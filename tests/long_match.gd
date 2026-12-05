@@ -42,6 +42,13 @@ func _ready() -> void:
 		if rec and s.tick % 50 == 0:
 			rec.sum(s.tick, s.checksum())
 		if s.tick % 3000 == 0:
+			var h0 := Time.get_ticks_usec()
+			s.entity_hashes()
+			var h1 := Time.get_ticks_usec()
+			SimChecks.run(s, false, 3, 10)
+			var h2 := Time.get_ticks_usec()
+			SimChecks.run(s, true, 0, 10)
+			print("   online fingerprints %.1f ms (every 5 s) | rule checks %.1f ms (every 5 s), part 0 + map scan %.1f ms (every 5 min)" % [(h1 - h0) / 1000.0, (h2 - h1) / 1000.0, (Time.get_ticks_usec() - h2) / 1000.0])
 			if rec:
 				var r0 := Time.get_ticks_usec()
 				rec.save()

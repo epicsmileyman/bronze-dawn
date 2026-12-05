@@ -10,6 +10,7 @@ signal game_started(seed: int)
 signal status(msg: String)
 signal cmds_received(peer: int, tick: int, cmds: Array)
 signal checksum_received(peer: int, tick: int, value: int)
+signal hashes_received(peer: int, tick: int, hashes: PackedInt64Array)   # desync diagnosis
 signal peer_left(peer: int)
 signal codes_changed
 signal connection_lost(reason: String)
@@ -502,6 +503,18 @@ func send_checksum(tick: int, value: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func recv_checksum(tick: int, value: int) -> void:
 	checksum_received.emit(multiplayer.get_remote_sender_id(), tick, value)
+
+
+## Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
+## units differ (game.gd _on_hashes).
+func send_hashes(peer: int, tick: int, hashes: PackedInt64Array) -> void:
+	if online:
+		recv_hashes.rpc_id(peer, tick, hashes)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func recv_hashes(tick: int, hashes: PackedInt64Array) -> void:
+	hashes_received.emit(multiplayer.get_remote_sender_id(), tick, hashes)
 
 
 # ------------------------------------------------------------------ invite codes

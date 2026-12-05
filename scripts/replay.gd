@@ -117,6 +117,30 @@ static func load_file(p: String) -> Dictionary:
 	return d
 
 
+## Plays a recording forward with just the rules (no graphics): fast. Returns {"sim": Sim,
+## "mismatch": first tick whose checksum differs from the recording or -1, "broken": first rule-check
+## failures if checks is on}.
+static func simulate(rep: Dictionary, to: int, checks := false) -> Dictionary:
+	var s := Sim.new(Mods.data, rep.plist, int(rep.seed), rep.settings)
+	var mismatch := -1
+	var broken := []
+	var seen := {}
+	to = mini(to, int(rep.end_tick))
+	while s.tick < to:
+		for pc in rep.cmds.get(s.tick + 1, []):
+			s.apply_cmd(int(pc[0]), pc[1])
+		s.step()
+		if s.tick % 50 == 0 and mismatch < 0 and rep.sums.has(s.tick) and int(rep.sums[s.tick]) != s.checksum():
+			mismatch = s.tick
+		if checks:
+			for v in SimChecks.run(s, s.tick % 50 == 0):
+				var kind := RegEx.create_from_string("[0-9]+").sub(str(v).split(":")[0], "#", true)
+				if not seen.has(kind):
+					seen[kind] = true
+					broken.append("tick %d (%d:%02d): %s" % [s.tick, s.tick / 600, (s.tick / 10) % 60, v])
+	return {"sim": s, "mismatch": mismatch, "broken": broken}
+
+
 ## Newest replay file, or "" if none.
 static func newest() -> String:
 	var files := _files()

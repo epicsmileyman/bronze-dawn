@@ -49,13 +49,24 @@ func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	me = g.my_slot
 
 
-## Runs n ticks through the real game loop (commands, AIs, sim, recording).
+## Runs n ticks through the real game loop (commands, AIs, sim, recording), checking the game's
+## rules (scripts/sim_checks.gd) after every frame: a broken rule is a FAIL naming the tick.
+var checks := true
+var _seen := {}
+
+
 func run(n: int) -> void:
 	var to: int = s.tick + n
 	var guard := n * 4 + 20
 	while s.tick < to and guard > 0:
 		g._process(0.1)
 		guard -= 1
+		if checks:
+			for v in SimChecks.run(s, s.tick % 50 == 0):
+				var kind := RegEx.create_from_string("[0-9]+").sub(str(v).split(":")[0], "#", true)
+				if not _seen.has(kind):
+					_seen[kind] = true
+					check(false, "rule broken at tick %d: %s" % [s.tick, v])
 
 
 ## A command as if this player clicked (goes through game.send like the UI does).

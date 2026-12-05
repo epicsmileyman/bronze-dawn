@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa replay_qa"
-ALL="qa test bugfix_qa replay_qa kit_example wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
+ALL="qa test bugfix_qa replay_qa kit_example invariants_qa wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
 
 mode=${1:-quick}
 case "$mode" in
@@ -57,7 +57,7 @@ run_one() {
   elif grep -qE "FAIL|SCRIPT ERROR|Parse Error|DESYNC|[1-9][0-9]* failed" "$LOGS/$t.log"; then verdict=FAIL
   elif [ "$t" = test ] && ! grep -q "DETERMINISM OK" "$LOGS/$t.log"; then verdict="FAIL(no DETERMINISM OK)"
   fi
-  summary=$(grep -E "passed|DETERMINISM|OK|checksum" "$LOGS/$t.log" | tail -1 | tr -s ' =' ' ' | cut -c1-70)
+  summary=$(grep -E "passed|DETERMINISM|OK|checksum|====="  "$LOGS/$t.log" | tail -1 | tr -s ' =' ' ' | cut -c1-70)
   printf "  %-5s %-12s %4ss  %s\n" "${verdict%%(*}" "$t" "$(( $(date +%s) - start ))" "$summary"
   if [ "$verdict" != PASS ]; then
     [ "$verdict" != FAIL ] && echo "        $verdict"
@@ -86,6 +86,20 @@ if [ "$mode" = all ]; then
   echo "  host:   $h"; echo "  client: $c"
   hs=$(echo "$h" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$"); cs=$(echo "$c" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$")
   if [ -n "$hs" ] && [ "$hs" = "$cs" ] && ! echo "$h$c" | grep -qi "desync true"; then echo "  PASS  nettest"; else echo "  FAIL  nettest"; fail=$((fail+1)); fi
+  echo "== deliberate desync (client hurts one unit): both must report it and name the unit"
+  (BREAK=1 ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_host.log" 2>&1 &)
+  sleep 4
+  BREAK=1 ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_client.log" 2>&1
+  sleep 3
+  bid=$(grep -oE "client: broke #[0-9]+" "$LOGS/desync_client.log" | grep -oE "[0-9]+$")
+  ok=1
+  for r in host client; do
+    l=$(grep -h "^$r: DIFF" "$LOGS/desync_$r.log")
+    echo "  $r: $(echo "$l" | cut -c1-110)"
+    echo "$l" | grep -q "1 entities/players differ | *#$bid: different" || ok=0
+    grep -q "^$r: desync report .* has replay true hashes true" "$LOGS/desync_$r.log" || ok=0
+  done
+  if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; fail=$((fail+1)); fi
 fi
 
 echo "== $( [ $fail -eq 0 ] && echo ALL PASSED || echo "$fail FAILED" ) in $(( $(date +%s) - t0 ))s"

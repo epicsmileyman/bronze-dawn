@@ -37,6 +37,11 @@ var ais: Array = []
 var rec: Replay = null          # this match being recorded (live games)
 var replay: Dictionary = {}     # playing back a recorded match (watch only), else empty
 var replay_mismatch := -1
+var desync_dir := ""           # the desync report folder, once one is saved
+var _hash_hist: Dictionary = {}  # checksum tick -> sim.entity_hashes() (last few, for desync reports)
+var _hashes_sent: Dictionary = {}  # peers we've sent our fingerprints to
+var _hashes_owed: Dictionary = {}  # peers to send fingerprints to at the next fingerprint tick
+var _rule_seen: Dictionary = {}    # SimChecks rules already written to the log this match
 var debug_view := false        # F10: id + state over every unit and building (for bug screenshots)       # first tick whose checksum differs from the recording
 
 var selected: Array = []     # entity ids
@@ -134,6 +139,7 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 	if replay.is_empty():
 		Net.cmds_received.connect(_on_cmds)
 		Net.checksum_received.connect(_on_checksum)
+		Net.hashes_received.connect(_on_hashes)
 		Net.peer_left.connect(_on_peer_left)
 
 	for kind in Mods.data.game.get("tiles", {}):
@@ -296,7 +302,97 @@ func _on_cmds(peer: int, t: int, cmds: Array) -> void:
 func _on_checksum(peer: int, t: int, v: int) -> void:
 	their_sums[[peer, t]] = v
 	if my_sums.has(t) and my_sums[t] != v:
-		desync = true
+		_on_desync(peer, t, my_sums[t], v)
+
+
+## Our copy of the game and `peer`'s disagree at tick t. Save a desync report (once), and swap
+## per-entity fingerprints with them so the report can name the units that differ.
+func _on_desync(peer: int, t: int, mine: int, theirs: int) -> void:
+	desync = true
+	if desync_dir == "":
+		var msg := "OUT OF SYNC with %s at tick %d (%d:%02d): my checksum %d, theirs %d" % [
+			str(Net.players.get(peer, {}).get("name", peer)), t, t / 600, (t / 10) % 60, mine, theirs]
+		print(msg)
+		desync_dir = save_bug_report("desync_%s_" % str(my_peer % 10000), false, msg + "\n")
+		_save_hashes()
+		messages.append(["Out of sync! A report was saved to bug_reports (desync_...): please send it", Time.get_ticks_msec()])
+	if not _hashes_sent.has(peer):
+		_hashes_sent[peer] = true
+		# fingerprints are taken every 100 ticks on every machine: send the one for this tick if we
+		# have it, else the next one (the other machine sends the same tick's)
+		if _hash_hist.has(t):
+			Net.send_hashes(peer, t, _hash_hist[t])
+		else:
+			_hashes_owed[peer] = true
+
+
+func _save_hashes() -> void:
+	var f := FileAccess.open(desync_dir + "/hashes.var", FileAccess.WRITE)
+	if f:
+		f.store_var({"peer": my_peer, "hashes": _hash_hist, "sums": my_sums})
+		f.close()
+
+
+## The other machine's fingerprints for tick t: which entities differ? Written to diff.txt in the report.
+func _on_hashes(peer: int, t: int, theirs: PackedInt64Array) -> void:
+	if desync_dir == "":
+		_on_desync(peer, t, my_sums.get(t, 0), their_sums.get([peer, t], 0))
+	var lines := ["fingerprints from %s for tick %d" % [str(Net.players.get(peer, {}).get("name", peer)), t]]
+	if not _hash_hist.has(t) and t > sim.tick:
+		await _wait_tick(t)        # they're ahead of us: compare when we get there
+	if not _hash_hist.has(t):
+		lines.append("(too old here to compare)")
+	else:
+		lines.append_array(diff_hashes(_hash_hist[t], theirs, sim))
+	_save_hashes()     # now including the tick that was compared, for tests/desync_compare
+	var f := FileAccess.open(desync_dir + "/diff_%s.txt" % str(peer).replace("-", "m"), FileAccess.WRITE)
+	if f:
+		f.store_string("\n".join(lines) + "\n")
+		f.close()
+	print("\n".join(lines.slice(0, 12)))
+	if lines.size() > 2:
+		messages.append(["Out of sync: " + lines[2].strip_edges(), Time.get_ticks_msec()])
+
+
+func _wait_tick(t: int) -> void:
+	while sim != null and sim.tick < t:
+		await get_tree().process_frame
+
+
+## Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
+static func diff_hashes(mine: PackedInt64Array, theirs: PackedInt64Array, s: Sim) -> Array:
+	var a := {}
+	var b := {}
+	for i in range(0, mine.size(), 2):
+		a[mine[i]] = mine[i + 1]
+	for i in range(0, theirs.size(), 2):
+		b[theirs[i]] = theirs[i + 1]
+	var ids := {}
+	for k in a:
+		ids[k] = true
+	for k in b:
+		ids[k] = true
+	var keys := ids.keys()
+	keys.sort()
+	var out := []
+	var n := 0
+	for k in keys:
+		var what := ""
+		if not a.has(k):
+			what = "only on THEIR machine"
+		elif not b.has(k):
+			what = "only on MY machine"
+		elif a[k] != b[k]:
+			what = "different"
+		if what == "":
+			continue
+		n += 1
+		if n <= 40:
+			var desc := "player slot %d" % (-k - 1) if k < 0 else ("#%d" % k)
+			var e = s.players[-k - 1] if k < 0 and -k - 1 < s.players.size() else s.ents.get(k, null)
+			out.append("  %s: %s   now here: %s" % [desc, what, str(e).left(400) if e != null else "(gone)"])
+	out.insert(0, "%d entities/players differ" % n)
+	return out
 
 
 func _on_peer_left(peer: int) -> void:
@@ -692,12 +788,22 @@ func _tick_once(t: int) -> void:
 		var cs := sim.checksum()
 		if replay.is_empty():
 			my_sums[sim.tick] = cs
+			if rec:
+				rec.sum(sim.tick, cs)     # before the desync check below, so a desync report includes it
+			if Net.online and sim.tick % 100 == 0:
+				_hash_hist[sim.tick] = sim.entity_hashes()
+				_hash_hist.erase(sim.tick - 1000)
+				for p in _hashes_owed:
+					Net.send_hashes(p, sim.tick, _hash_hist[sim.tick])
+				_hashes_owed.clear()
 			Net.send_checksum(sim.tick, cs)
 			for k in their_sums:
 				if k[1] == sim.tick and their_sums[k] != cs:
-					desync = true
+					_on_desync(k[0], sim.tick, cs, their_sums[k])
+			# the rule checks (scripts/sim_checks.gd), spread out: a tenth of the units every 50 ticks, so
+			# everything is checked every ~50 s; the whole-map scan every 5 min. First break of each -> log.
+			_run_checks(sim.tick % 3000 == 0, (sim.tick / 50) % 10, 10)
 			if rec:
-				rec.sum(sim.tick, cs)
 				if sim.tick % 3000 == 0:      # every 5 minutes of game time
 					rec.save()
 		elif replay_mismatch < 0 and replay.sums.has(sim.tick) and int(replay.sums[sim.tick]) != cs:
@@ -713,9 +819,20 @@ func fast_forward(to: int) -> void:
 	prev_pos.clear()
 
 
+## Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+## and in F9 reports). Never changes the game.
+func _run_checks(deep: bool, part := 0, parts := 1) -> void:
+	for v in SimChecks.run(sim, deep, part, parts):
+		var kind := RegEx.create_from_string("[0-9]+").sub(str(v).split(":")[0], "#", true)
+		if not _rule_seen.has(kind):
+			_rule_seen[kind] = true
+			push_warning("RULE BROKEN at tick %d (%d:%02d): %s" % [sim.tick, sim.tick / 600, (sim.tick / 10) % 60, v])
+
+
 ## F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-func save_bug_report() -> String:
-	var dir := "user://bug_reports/" + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+## Also used for desync reports (prefix "desync_", not opened mid-game).
+func save_bug_report(prefix := "", open_folder := true, note := "") -> String:
+	var dir := "user://bug_reports/" + prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 	DirAccess.make_dir_recursive_absolute(dir)
 	if rec:
 		rec.save()
@@ -730,12 +847,13 @@ func save_bug_report() -> String:
 		lf.close()
 	var f := FileAccess.open(dir + "/info.txt", FileAccess.WRITE)
 	if f:
-		f.store_string(bug_info() + _error_summary(log_text))
+		f.store_string(note + bug_info() + _error_summary(log_text))
 		f.close()
 	var abs_dir := ProjectSettings.globalize_path(dir)
-	if DisplayServer.get_name() != "headless" and OS.get_environment("BD_TEST") == "":
+	if open_folder and DisplayServer.get_name() != "headless" and OS.get_environment("BD_TEST") == "":
 		OS.shell_open(abs_dir)
-	messages.append(["Bug report saved (F9): " + abs_dir, Time.get_ticks_msec()])
+	if open_folder:
+		messages.append(["Bug report saved (F9): " + abs_dir, Time.get_ticks_msec()])
 	return dir
 
 
@@ -757,7 +875,7 @@ func _error_summary(log_text: String) -> String:
 	var ls := log_text.split("\n")
 	for i in ls.size():
 		var l: String = ls[i]
-		if (l.begins_with("SCRIPT ERROR") or l.begins_with("ERROR:")) and not _log_noise(l):
+		if (l.begins_with("SCRIPT ERROR") or l.begins_with("ERROR:") or l.contains("RULE BROKEN") or l.begins_with("OUT OF SYNC")) and not _log_noise(l):
 			var at := ls[i + 1].strip_edges() if i + 1 < ls.size() and ls[i + 1].strip_edges().begins_with("at:") else ""
 			errs.append(l + ("  " + at if at != "" else ""))
 	var out := "errors in log this session: %d\n" % errs.size()

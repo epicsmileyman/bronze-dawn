@@ -6,6 +6,7 @@ extends Node
 ##   CAM=<x,y>       camera on this tile (default: the recording player's camera from info.txt, else start)
 ##   SLOT=<n>        view as this player slot (default: whoever recorded it)
 ##   REVEAL=1        no fog of war
+##   CHECKS=1        run the rule checks (scripts/sim_checks.gd) every tick: first tick each one breaks
 ##   ENT=<id,id>     print these entities in full (and select them: DEBUG=1 shows the first one's data)
 ##   DEBUG=1         screenshot with the F10 debug view (ids + states over everything)
 ## Prints: version/mod warnings, whether playback stayed identical to the recording, a per-player summary.
@@ -47,6 +48,11 @@ func _ready() -> void:
 	var to := int(rep.end_tick)
 	if OS.get_environment("TICK") != "":
 		to = int(OS.get_environment("TICK"))
+	if OS.get_environment("CHECKS") == "1":
+		var r := Replay.simulate(rep, to, true)
+		print("REPLAY CHECKS: %d rules broken" % r.broken.size())
+		for b in r.broken:
+			print("  RULE BROKEN ", b)
 	var t0 := Time.get_ticks_msec()
 	g.fast_forward(to)
 	print("REPLAY: ran to tick %d in %.1f s" % [g.sim.tick, (Time.get_ticks_msec() - t0) / 1000.0])

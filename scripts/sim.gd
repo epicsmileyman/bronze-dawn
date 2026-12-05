@@ -350,6 +350,32 @@ func remove_peer(peer: int) -> void:
 			emit_event(-1, "%s disconnected." % players[s].name)
 
 
+## Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
+## player, as pairs [id, hash, id, hash...]; players use id -(slot + 1). Covers more than checksum()
+## (state, target, cargo), so two machines' copies can be compared entity by entity. Trees, rocks etc.
+## are left out to keep it cheap (checksum() still covers them).
+func entity_hashes() -> PackedInt64Array:
+	var out := PackedInt64Array()
+	out.resize(active.size() * 2 + players.size() * 2)
+	var i := 0
+	for id in active:
+		var e: Dictionary = ents[id]
+		var h := int(e.get("x", e.get("tx", 0))) + int(e.get("y", e.get("ty", 0))) * 3 + int(e.hp) * 11 + int(e.get("amount", 0)) * 5
+		h = (h * 31 + int(e.get("owner", -1)) * 7 + str(e.get("st", "")).hash() + int(e.get("tgt", 0)) * 13 + int(e.get("carry_n", 0)) * 17) & 0x7fffffffffff
+		h = (h * 31 + int(e.get("claim", -1)) * 3 + e.get("garrison", []).size() * 19 + e.get("queue", []).size() * 23 + (1 if e.get("alive", false) else 0) + (2 if e.get("cold", false) else 0)) & 0x7fffffffffff
+		out[i] = id
+		out[i + 1] = h
+		i += 2
+	for p in players:
+		var h: int = int(p.tech_points) + p.techs.size() * 7 + str(p.civ).hash()
+		for r in p.res:
+			h = (h * 31 + int(p.res[r])) & 0x7fffffffffff
+		out[i] = -(int(p.slot) + 1)
+		out[i + 1] = h
+		i += 2
+	return out
+
+
 func checksum() -> int:
 	var h := tick
 	for id in order:
