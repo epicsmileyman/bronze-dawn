@@ -65,6 +65,37 @@
     "upkeep": 4,
     "sight": 7
   },
+  "elite_spearman": {
+    "name": "Elite Spearman",
+    "sprite": "sprites/units/elite_spearman.png",
+    "icon": "sprites/icons/unit_elite_spearman.png",
+    "tags": [
+      "infantry",
+      "melee",
+      "elite"
+    ],
+    "hp": 85,
+    "attack": 8,
+    "armor": 2,
+    "range": 1.2,
+    "speed": 1.1,
+    "attack_cooldown": 1.5,
+    "cost": {
+      "food": 40,
+      "wood": 20,
+      "metal": 15
+    },
+    "train_time": 10,
+    "pop": 1,
+    "description": "Bronze-helmeted veteran spearmen. Tougher and harder-hitting; still the answer to Axemen.",
+    "bonus": {
+      "heavy": 10
+    },
+    "upkeep": 5,
+    "sight": 7,
+    "upgraded_from": "spearman",
+    "tier": 2
+  },
   "axeman": {
     "name": "Bronze Axeman",
     "sprite": "sprites/units/axeman.png",
@@ -96,6 +127,40 @@
     "upkeep": 5,
     "sight": 7
   },
+  "elite_axeman": {
+    "name": "Elite Axeman",
+    "sprite": "sprites/units/elite_axeman.png",
+    "icon": "sprites/icons/unit_elite_axeman.png",
+    "tags": [
+      "infantry",
+      "melee",
+      "heavy",
+      "elite"
+    ],
+    "hp": 110,
+    "attack": 13,
+    "armor": 3,
+    "range": 1.2,
+    "speed": 1.0,
+    "attack_cooldown": 1.6,
+    "cost": {
+      "food": 60,
+      "metal": 60
+    },
+    "train_time": 14,
+    "pop": 1,
+    "requires": [
+      "bronze_age"
+    ],
+    "bonus": {
+      "building": 6
+    },
+    "description": "Veteran heavy infantry in bronze scale armour. Smashes buildings and lightly armoured troops.",
+    "upkeep": 6,
+    "sight": 7,
+    "upgraded_from": "axeman",
+    "tier": 2
+  },
   "archer": {
     "name": "Archer",
     "sprite": "sprites/units/archer.png",
@@ -124,6 +189,38 @@
     "upkeep": 4,
     "sight": 8
   },
+  "elite_archer": {
+    "name": "Elite Archer",
+    "sprite": "sprites/units/elite_archer.png",
+    "icon": "sprites/icons/unit_elite_archer.png",
+    "tags": [
+      "ranged",
+      "archer",
+      "elite"
+    ],
+    "hp": 48,
+    "attack": 7,
+    "armor": 1,
+    "range": 5.5,
+    "speed": 1.15,
+    "attack_cooldown": 1.8,
+    "cost": {
+      "food": 30,
+      "wood": 30,
+      "leather": 10,
+      "metal": 15
+    },
+    "train_time": 11,
+    "pop": 1,
+    "description": "Veteran archers with bronze helmets. Shoot harder and a little further.",
+    "bonus": {
+      "infantry": 3
+    },
+    "upkeep": 5,
+    "sight": 8,
+    "upgraded_from": "archer",
+    "tier": 2
+  },
   "slinger": {
     "name": "Slinger",
     "sprite": "sprites/units/slinger.png",
@@ -150,6 +247,37 @@
     "description": "Fast, cheap skirmisher. Hunts down archers.",
     "upkeep": 4,
     "sight": 8
+  },
+  "elite_slinger": {
+    "name": "Elite Slinger",
+    "sprite": "sprites/units/elite_slinger.png",
+    "icon": "sprites/icons/unit_elite_slinger.png",
+    "tags": [
+      "ranged",
+      "elite"
+    ],
+    "hp": 42,
+    "attack": 6,
+    "armor": 1,
+    "range": 4.5,
+    "speed": 1.3,
+    "attack_cooldown": 1.4,
+    "cost": {
+      "food": 35,
+      "leather": 10,
+      "metal": 10
+    },
+    "train_time": 9,
+    "pop": 1,
+    "bonus": {
+      "archer": 5,
+      "infantry": 1
+    },
+    "description": "Veteran slingers with bronze helmets. Hit harder; still deadly against archers.",
+    "upkeep": 5,
+    "sight": 8,
+    "upgraded_from": "slinger",
+    "tier": 2
   },
   "champion": {
     "name": "Champion",

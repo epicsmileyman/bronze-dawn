@@ -1464,9 +1464,10 @@ func _refresh_selection() -> void:
 			return
 		if not first.done:
 			return
-		for u in d.get("trains", []):
-			if not Mods.data.units.has(u):
+		for u0 in d.get("trains", []):
+			if not Mods.data.units.has(u0):
 				continue
+			var u: String = sim.unit_for(game.my_slot, u0)    # the Elite version once upgraded
 			var ud: Dictionary = Mods.data.units[u]
 			var ok: bool = sim.has_reqs(game.my_slot, ud.get("requires", []))
 			var ucost: Dictionary = sim.unit_cost(game.my_slot, u)

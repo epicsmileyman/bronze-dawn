@@ -149,7 +149,9 @@
     "researches": [
       "military_drill",
       "siege_craft",
-      "legionary_drill"
+      "legionary_drill",
+      "elite_spearmen",
+      "elite_axemen"
     ]
   },
   "archery_range": {
@@ -174,7 +176,9 @@
     "description": "Trains archers and slingers.",
     "researches": [
       "recurve_practice",
-      "medjay"
+      "medjay",
+      "elite_archers",
+      "elite_slingers"
     ]
   },
   "smithy": {

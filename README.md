@@ -425,6 +425,21 @@ archers beat spearmen, slingers beat archers. Hover a troop's train button for i
 Soldiers fight back when hit (even while attacking a building) and pick the next target
 by themselves. Run `tests/combat.tscn` to re-check every troop, the matchups and the AI.
 
+**Elite troops (tier 2).** Spearmen, Axemen, Archers and Slingers each have an Elite version: a bronze
+helmet with a crest in your colour, bronze armour, and two gold chevrons on the button. Research the
+upgrade once, mostly paid in metal, at the building that trains them. Every one you already have, inside
+towers or still in training, becomes Elite, keeping how hurt it was, and that building trains Elites
+from then on (at a slightly higher metal price). Upgrades you bought for the base unit still count.
+
+| Upgrade | Where | Cost | Elite version (base -> elite) |
+|---|---|---|---|
+| Elite Spearmen | Barracks | 150 metal, 100 food, 3 research | HP 60->85, attack 6->8, armour 1->2; trains for +15 metal |
+| Elite Axemen | Barracks | 200 metal, 150 food, 4 research | HP 80->110, attack 10->13, armour 2->3; +20 metal |
+| Elite Archers | Archery Range | 150 metal, 100 wood, 3 research | HP 35->48, attack 5->7, armour 0->1, range 5->5.5; +15 metal |
+| Elite Slingers | Archery Range | 120 metal, 80 food, 3 research | HP 30->42, attack 4->6, armour 0->1, range 4->4.5; +10 metal |
+
+Normal and Hard computer players buy these once they're in the Bronze Age and have metal to spare.
+
 Select villagers to see build buttons. Select a building to train units or research.
 Hover any button for its cost and description.
 
@@ -618,7 +633,12 @@ A unit is a *civilian* (not auto-attacking) if its tags include `"civilian"`.
   "effects": [{"target": "tag:infantry", "stat": "attack", "add": 2}]
 }
 ```
-Effect targets: `tag:<tag>`, `unit:<id>`, `unit:*`, `building:<id>`, `building:*`.
+Effect targets: `tag:<tag>`, `unit:<id>` (also hits that unit's Elite version), `unit:*`, `building:<id>`, `building:*`.
+
+**Tier 2 units:** give a unit an upgraded version in `units.json` with `"upgraded_from": "<base id>"`
+(it isn't listed in any `trains`), and a tech with `"upgrades_unit": {"from": "<base>", "to": "<elite>"}`
+in a building's `researches`. Researching it converts the player's existing units and makes the building
+train the new one instead. Art for the four core Elites comes from `tools/gen_elite.py`.
 Use `"add"` or `"mul"`. Stats you can change: everything numeric above, `cost_mul`
 (e.g. `"mul": 0.8` = 20% cheaper), plus
 `gather_food`, `gather_wood`, `gather_clay`, `gather_metal` and `build_rate` (villager

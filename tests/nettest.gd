@@ -114,11 +114,8 @@ func _ready() -> void:
 						bd = d
 						best = e
 			g.send({"t": "gather", "ids": vs, "tgt": best.id})
-<<<<<<< HEAD
 	# the host waits (in real seconds) so the other side can finish before it leaves
 	await get_tree().create_timer(6.0 if role == "host" else 2.0, true, false, true).timeout
-=======
-	await get_tree().create_timer(2.0).timeout
 	if OS.get_environment("BREAK") == "1":
 		var diff := ""
 		if g.desync_dir != "":
@@ -127,7 +124,6 @@ func _ready() -> void:
 					diff = FileAccess.get_file_as_string(g.desync_dir.path_join(fn))
 		print(role, ": desync report ", g.desync_dir, " has replay ", FileAccess.file_exists(g.desync_dir.path_join("replay.bdreplay")), " hashes ", FileAccess.file_exists(g.desync_dir.path_join("hashes.var")))
 		print(role, ": DIFF ", diff.replace("\n", " | ").left(300))
->>>>>>> c6edea3 (Rule checks (sim_checks.gd), automatic desync reports with fingerprint exchange + compare tool, cheaper live checks)
 	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync)
 	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()

@@ -732,5 +732,69 @@
       }
     ],
     "description": "Romans only. Water carried from the hills: farms produce 15% faster, food gathering +10%."
+  },
+  "elite_spearmen": {
+    "name": "Elite Spearmen",
+    "icon": "sprites/icons/tech_elite_spearman.png",
+    "cost": {
+      "food": 100,
+      "metal": 150,
+      "research": 3
+    },
+    "time": 30,
+    "upgrades_unit": {
+      "from": "spearman",
+      "to": "elite_spearman"
+    },
+    "effects": [],
+    "description": "Tier 2: every Spearman you have becomes an Elite Spearman (HP 60 -> 85, attack 6 -> 8, armour 1 -> 2), and the Barracks trains Elite ones from now on."
+  },
+  "elite_axemen": {
+    "name": "Elite Axemen",
+    "icon": "sprites/icons/tech_elite_axeman.png",
+    "cost": {
+      "food": 150,
+      "metal": 200,
+      "research": 4
+    },
+    "time": 30,
+    "upgrades_unit": {
+      "from": "axeman",
+      "to": "elite_axeman"
+    },
+    "effects": [],
+    "description": "Tier 2: every Axeman you have becomes an Elite Axeman (HP 80 -> 110, attack 10 -> 13, armour 2 -> 3), and the Barracks trains Elite ones from now on."
+  },
+  "elite_archers": {
+    "name": "Elite Archers",
+    "icon": "sprites/icons/tech_elite_archer.png",
+    "cost": {
+      "wood": 100,
+      "metal": 150,
+      "research": 3
+    },
+    "time": 30,
+    "upgrades_unit": {
+      "from": "archer",
+      "to": "elite_archer"
+    },
+    "effects": [],
+    "description": "Tier 2: every Archer you have becomes an Elite Archer (HP 35 -> 48, attack 5 -> 7, armour 0 -> 1), and the Archery Range trains Elite ones from now on."
+  },
+  "elite_slingers": {
+    "name": "Elite Slingers",
+    "icon": "sprites/icons/tech_elite_slinger.png",
+    "cost": {
+      "food": 80,
+      "metal": 120,
+      "research": 3
+    },
+    "time": 30,
+    "upgrades_unit": {
+      "from": "slinger",
+      "to": "elite_slinger"
+    },
+    "effects": [],
+    "description": "Tier 2: every Slinger you have becomes an Elite Slinger (HP 30 -> 42, attack 4 -> 6, armour 0 -> 1), and the Archery Range trains Elite ones from now on."
   }
 }

@@ -299,6 +299,12 @@ func civ_points_needed() -> int:
 	return int(D.game.get("civ_unlock_points", 500))
 
 
+## Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+## researched, see "upgrades_unit" in techs.json), else `type` itself.
+func unit_for(slot: int, type: String) -> String:
+	return players[slot].get("tier2", {}).get(type, type)
+
+
 func tech_allowed(slot: int, tech: String) -> bool:
 	var td: Dictionary = D.techs.get(tech, {})
 	return not td.has("civ") or td.civ == players[slot].civ
@@ -336,9 +342,14 @@ func recompute(slot: int) -> void:
 	var effs: Array = []
 	if D.civs.has(p.civ):
 		effs.append_array(D.civs[p.civ].get("effects", []))
+	var tier2 := {}
 	for tech in p.techs:
 		if D.techs.has(tech):
 			effs.append_array(D.techs[tech].get("effects", []))
+			var up: Dictionary = D.techs[tech].get("upgrades_unit", {})
+			if up.has("from") and D.units.has(str(up.get("to", ""))):
+				tier2[str(up.from)] = str(up.to)
+	p.tier2 = tier2
 	if p.get("starving", false):
 		effs.append_array(D.game.get("starving_effects", []))
 	if int(p.get("despair_until", 0)) > tick:
@@ -390,7 +401,13 @@ func _matches(target: String, key: String) -> bool:
 		return key.begins_with("unit:")
 	if target == "building:*":
 		return key.begins_with("building:")
-	return target == key
+	if target == key:
+		return true
+	# an upgrade for a unit also counts for its Elite version ("upgraded_from")
+	return target.begins_with("unit:") and key.begins_with("unit:") and \
+		str(D.units.get(key.substr(5), {}).get("upgraded_from", "")) == target.substr(5)
+
+
 ## Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases
 ## and gets poorer the further you go from water, with gentle natural variation on top.
 ## Built from a hash of the map seed (no random numbers drawn), so it's the same on every computer.

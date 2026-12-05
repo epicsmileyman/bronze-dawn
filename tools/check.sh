@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa replay_qa"
-ALL="qa test bugfix_qa replay_qa kit_example invariants_qa wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
+ALL="qa test bugfix_qa replay_qa kit_example invariants_qa elite_qa wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
 
 mode=${1:-quick}
 case "$mode" in

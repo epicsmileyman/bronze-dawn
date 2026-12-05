@@ -290,6 +290,19 @@ func think(sim: Sim) -> Array:
 			cmds.append({"t": "trade", "give": rich, "get": poor, "n": 100})
 	# ---- upgrades: research points only, instant. Buy the next one on the list we can afford.
 	_research(sim, cmds, me, bld, upgrades, villagers.size())
+	# tier 2: once in the Bronze Age, spend spare metal turning its soldiers into Elites
+	if upgrades and me.techs.has("bronze_age"):
+		for b in bld.get("barracks", []) + bld.get("archery_range", []):
+			if not b.done or not b.queue.is_empty():
+				continue
+			for t in sim.bdef(b).get("researches", []):
+				var td: Dictionary = sim.D.techs.get(t, {})
+				if not td.has("upgrades_unit") or me.techs.has(t) or sim._tech_queued(slot, t):
+					continue
+				var cost: Dictionary = td.get("cost", {})
+				if _afford(sim, cost) and int(me.res.get("metal", 0)) >= int(cost.get("metal", 0)) + 60:
+					cmds.append({"t": "research", "b": b.id, "tech": t})
+					break
 	# ---- found a civilization, then research its own upgrades
 	if sim.can_choose_civ(slot):
 		var opts := []

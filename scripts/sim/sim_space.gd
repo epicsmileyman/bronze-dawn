@@ -169,7 +169,9 @@ func build_cost(slot: int, type: String) -> Dictionary:
 
 
 ## Unit cost after upgrades that make units cheaper.
+## What training `type` costs this player (for the Elite version once upgraded).
 func unit_cost(slot: int, type: String) -> Dictionary:
+	type = unit_for(slot, type)
 	return _scaled(D.units.get(type, {}).get("cost", {}), pstat(slot, "unit:" + type, "cost_mul", 1.0))
 
 

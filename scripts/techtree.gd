@@ -611,6 +611,9 @@ func _show_details(key: String) -> void:
 		_dl("Effects", 16, Color8(110, 60, 20))
 		for line in lines:
 			_dl("  •  " + line)
+	var up: Dictionary = td.get("upgrades_unit", {})
+	if D.units.has(str(up.get("from", ""))) and D.units.has(str(up.get("to", ""))):
+		_dl("Tier 2: %s  →  %s" % [D.units[up.from].get("name", up.from), D.units[up.to].get("name", up.to)], 16, Color8(110, 60, 20))
 	var unlocks := []
 	for u in D.units:
 		if t in D.units[u].get("requires", []):

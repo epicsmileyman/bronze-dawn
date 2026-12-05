@@ -47,6 +47,17 @@ func data_checks() -> void:
 			if u in D.buildings[b].get("trains", []):
 				made = true
 		# (the Leader is never trained: you start with him and he founds your Village Center)
+		if d.has("upgraded_from"):
+			# tier 2: made by upgrading the base unit, which must be trained somewhere, by a tech
+			var base: String = str(d.upgraded_from)
+			check(D.units.has(base), "unit %s upgraded_from unknown unit %s" % [u, base])
+			var by_tech := false
+			for t in D.techs:
+				var up: Dictionary = D.techs[t].get("upgrades_unit", {})
+				if up.get("from") == base and up.get("to") == u:
+					by_tech = true
+			check(by_tech, "no tech upgrades %s to %s" % [base, u])
+			made = not made and by_tech     # not trained directly, only through the upgrade
 		check(made or "leader" in d.get("tags", []), "unit %s is not trained anywhere" % u)
 		if d.has("rows"):
 			var t := Mods.tex(d.sprite)
@@ -85,6 +96,11 @@ func data_checks() -> void:
 		check(_sprite_ok(d.get("icon")), "tech %s icon" % t)
 		for r in d.get("requires", []):
 			check(D.techs.has(r), "tech %s requires unknown %s" % [t, r])
+		if d.has("upgrades_unit"):
+			var up: Dictionary = d.upgrades_unit
+			check(D.units.has(str(up.get("from", ""))) and D.units.has(str(up.get("to", ""))), "tech %s upgrades unknown units %s" % [t, up])
+			if D.units.has(str(up.get("to", ""))):
+				check(D.units[up.to].get("upgraded_from") == up.get("from"), "tech %s: %s should say upgraded_from %s" % [t, up.to, up.get("from")])
 		if d.has("civ"):
 			check(D.civs.has(d.civ), "tech %s for unknown civ %s" % [t, d.civ])
 			check(t in D.civs[d.civ].get("techs", []), "tech %s listed under its civ" % t)

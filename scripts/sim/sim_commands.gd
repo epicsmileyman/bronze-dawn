@@ -330,8 +330,11 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			var d: Dictionary = bdef(b)
 			var what: String = str(c.get("u" if t == "train" else "tech", ""))
 			if t == "train":
-				if not what in d.get("trains", []) or not D.units.has(what):
+				# asking for a unit or its Elite version both work; you get whichever you've unlocked
+				var base: String = str(D.units.get(what, {}).get("upgraded_from", what))
+				if not base in d.get("trains", []) or not D.units.has(base):
 					return
+				what = unit_for(slot, base)
 				var ud: Dictionary = D.units[what]
 				if not has_reqs(slot, ud.get("requires", [])):
 					return

@@ -143,8 +143,46 @@ func _learn(slot: int, tech: String, cost: Dictionary) -> void:
 	players[slot].tech_points += int(cost.get("research", 0))
 	recompute(slot)
 	emit_event(slot, "Researched %s." % D.techs[tech].get("name", tech))
+	_apply_unit_upgrade(slot, tech)
 	if not was_ready and can_choose_civ(slot):
 		emit_event(slot, "You can now found a civilization! Open the Upgrades window (T).")
+
+
+## Tier 2: a researched "upgrades_unit" turns every unit of that type the player has (out in the
+## world, in towers, and waiting in training queues) into the Elite version, keeping how hurt it is.
+func _apply_unit_upgrade(slot: int, tech: String) -> void:
+	var up: Dictionary = D.techs.get(tech, {}).get("upgrades_unit", {})
+	var from := str(up.get("from", ""))
+	var to := str(up.get("to", ""))
+	if from == "" or not D.units.has(to):
+		return
+	var n := 0
+	for id in active:
+		var e: Dictionary = ents[id]
+		if e.owner != slot:
+			continue
+		if e.k == "u" and e.type == from:
+			_retype_unit(e, to)
+			n += 1
+		elif e.k == "b":
+			for g in e.get("garrison", []):
+				if g.type == from:
+					_retype_unit(g, to)
+					n += 1
+			for q in e.queue:
+				if q.k == "u" and q.id == from:
+					q.id = to
+	if n > 0:
+		emit_event(slot, "%d %s upgraded to %s." % [n, D.units[from].get("name", from), D.units[to].get("name", to)])
+
+
+func _retype_unit(e: Dictionary, to: String) -> void:
+	var old_max := maxi(1, max_hp(e))
+	e.type = to
+	e.erase("key")       # cached stat key, speed and military flag belong to the old type
+	e.erase("spd")
+	e.erase("mil")
+	e.hp = clampi(int(e.hp) * max_hp(e) / old_max, 1, max_hp(e))
 
 
 ## Turn a building into its upgraded version in place, keeping how damaged it is.
