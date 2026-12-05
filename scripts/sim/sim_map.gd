@@ -1,0 +1,740 @@
+extends "res://scripts/sim/sim_base.gd"
+## Map generation: terrain, water, soil, resources, start positions, ruins.
+
+
+func _generate_soil() -> void:
+	soil.resize(N * N)
+	# distance (in steps) from every tile to the nearest water
+	var dist := PackedInt32Array()
+	dist.resize(N * N)
+	dist.fill(1 << 20)
+	var front: Array = []
+	for i in N * N:
+		if terrain[i] == 3:
+			dist[i] = 0
+			front.append(i)
+	var step := 0
+	while front.size() > 0:
+		step += 1
+		var nxt: Array = []
+		for i in front:
+			var x: int = i % N
+			var y: int = i / N
+			for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var xx: int = x + dd.x
+				var yy: int = y + dd.y
+				if inb(xx, yy) and dist[idx(xx, yy)] > step:
+					dist[idx(xx, yy)] = step
+					nxt.append(idx(xx, yy))
+		front = nxt
+	# a little smooth variation so it isn't perfect rings
+	var CELL := 6
+	var gw := N / CELL + 2
+	var grid := PackedInt32Array()
+	grid.resize(gw * gw)
+	for gy in gw:
+		for gx in gw:
+			var h := (map_seed * 374761393 + gx * 668265263 + gy * 2147483647) & 0x7fffffff
+			h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+			grid[gy * gw + gx] = h % 17 - 8      # -8 .. +8
+	for y in N:
+		for x in N:
+			var i := idx(x, y)
+			var fx := float(x % CELL) / CELL
+			var fy := float(y % CELL) / CELL
+			fx = fx * fx * (3 - 2 * fx)
+			fy = fy * fy * (3 - 2 * fy)
+			var gx := x / CELL
+			var gy := y / CELL
+			var a := lerpf(grid[gy * gw + gx], grid[gy * gw + gx + 1], fx)
+			var b := lerpf(grid[(gy + 1) * gw + gx], grid[(gy + 1) * gw + gx + 1], fx)
+			var noise := lerpf(a, b, fy)
+			# 100% next to water, about 50% ten tiles away, about 20% at twenty-five tiles
+			var d: int = maxi(dist[i], 1)
+			var v := 6.0 + 94.0 * _soil_fall(d - 1) / 1000000.0
+			v += noise * clampf((d - 1) / 3.0, 0.0, 1.0)   # riverbanks stay at the top
+			if terrain[i] == 1:
+				v -= 10.0   # sand drains water away
+			soil[i] = clampi(int(round(v)), 0, 100)
+
+
+## Fair farmland: a start with no water nearby gets a small pond a few tiles inland,
+## so every player has fertile ground (and green grass) close to home.
+func _add_start_ponds() -> void:
+	var c := Vector2(N / 2.0, N / 2.0)
+	for st in start_tiles:
+		var near := false
+		for y in range(st.y - 9, st.y + 10):
+			for x in range(st.x - 9, st.x + 10):
+				if inb(x, y) and terrain[idx(x, y)] == 3:
+					near = true
+		if near:
+			continue
+		var dir := (c - Vector2(st)).normalized()
+		var p := Vector2(st) + dir * 7.0
+		for y in range(int(p.y) - 3, int(p.y) + 4):
+			for x in range(int(p.x) - 3, int(p.x) + 4):
+				if not inb(x, y) or _near_a_start(x, y, 5):
+					continue
+				# a rounded pond about 4 tiles across
+				var dx := x + 0.5 - p.x
+				var dy := y + 0.5 - p.y
+				if dx * dx + dy * dy <= 3.6:
+					terrain[idx(x, y)] = 3
+
+
+func _near_a_start(x: int, y: int, r: int) -> bool:
+	for st in start_tiles:
+		if maxi(absi(x - st.x), absi(y - st.y)) <= r:
+			return true
+	return false
+
+
+## Average soil over a building's footprint.
+func soil_of_area(tx: int, ty: int, n: int) -> int:
+	var t := 0
+	var c := 0
+	for y in range(ty, ty + n):
+		for x in range(tx, tx + n):
+			if inb(x, y):
+				t += soil[idx(x, y)]
+				c += 1
+	return t / maxi(c, 1)
+
+
+func soil_mul(s: int) -> float:
+	return SOIL_MIN_OUTPUT + (SOIL_MAX_OUTPUT - SOIL_MIN_OUTPUT) * clampi(s, 0, 100) / 100.0
+
+
+func _generate_map() -> void:
+	terrain.resize(N * N)
+	tvar.resize(N * N)
+	occ.resize(N * N)
+	occ.fill(0)
+	for i in N * N:
+		tvar[i] = rand(3)
+	match map_type:
+		"desert":
+			_gen_desert()
+		"plains":
+			_gen_plains()
+		"lakes":
+			_gen_lakes()
+		"mountains":
+			_gen_mountains()
+		_:
+			_gen_river()
+
+	# start points spread evenly around the edge of the map, then make sure they're dry
+	var inset := maxi(6, N / 9)
+	var L := N - 1 - 2 * inset
+	var ring := 4 * L
+	var offset := rand(ring)
+	for p in players:
+		var t: int = (offset + p.slot * ring / players.size()) % ring
+		var side := t / L
+		var d := t % L
+		var sx: int
+		var sy: int
+		match side:
+			0:
+				sx = inset + d; sy = inset
+			1:
+				sx = N - 1 - inset; sy = inset + d
+			2:
+				sx = N - 1 - inset - d; sy = N - 1 - inset
+			_:
+				sx = inset; sy = N - 1 - inset - d
+		var dry := _dry_spot(sx, sy, inset)
+		sx = dry.x
+		sy = dry.y
+		for dy in range(-4, 5):
+			for dx in range(-4, 5):
+				if inb(sx + dx, sy + dy) and terrain[idx(sx + dx, sy + dy)] == 3:
+					terrain[idx(sx + dx, sy + dy)] = 2
+		start_tiles.append(Vector2i(sx, sy))
+	_add_start_ponds()
+
+	astar.region = Rect2i(0, 0, N, N)
+	astar.cell_size = Vector2(1, 1)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.update()
+	for y in N:
+		for x in N:
+			if terrain[idx(x, y)] == 3:
+				astar.set_point_solid(Vector2i(x, y), true)
+
+	if map_type == "mountains":
+		_place_mountains()
+	_ensure_connected()
+	_generate_soil()
+
+	var rich: Array = RICHNESS.get(str(settings.get("resources", "normal")), [1.0, 1.0])
+	amount_mul = rich[1]
+	var type_mul: Dictionary = {
+		"desert": {"palm": 0.7, "cedar": 0.0, "bush": 0.5, "clay": 1.6, "metal": 1.6, "fish": 0.7, "gazelle": 1.4},
+		"plains": {"palm": 1.0, "cedar": 1.8, "bush": 2.2, "clay": 0.8, "metal": 0.7, "aurochs": 1.5, "fish": 0.6},
+		"lakes": {"palm": 1.3, "cedar": 0.8, "bush": 1.3, "clay": 1.2, "metal": 1.0, "fish": 1.6, "deer": 1.4},
+		"mountains": {"palm": 0.4, "cedar": 1.7, "bush": 1.0, "clay": 0.8, "metal": 1.8, "fish": 0.7, "deer": 1.3, "boar": 1.3},
+	}.get(map_type, {})
+
+	var g: Dictionary = D.game
+	for p in players:
+		var st: Vector2i = start_tiles[p.slot]
+		for b in g.get("start_buildings", ["town_center"]):
+			if D.buildings.has(b):
+				spawn_building(p.slot, b, st.x - 1, st.y - 1, true)
+		var su: Dictionary = g.get("start_units", {"villager": 3})
+		for u in su:
+			if D.units.has(u):
+				for i in int(su[u]):
+					var spots8 := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
+						Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
+					var placed_n: int = 0
+					for q in order:
+						if ents[q].k == "u" and ents[q].owner == p.slot:
+							placed_n += 1
+					var off: Vector2i = spots8[placed_n % spots8.size()] * (1 + placed_n / spots8.size())
+					var t := nearest_free(st + off, 6)
+					spawn_unit(p.slot, u, t.x, t.y)
+		var near: Dictionary = g.get("map_resources", {}).get("near_start", {})
+		var dirs := [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
+		var used_dirs := []
+		for r in near:
+			if not D.resources.has(r) or not _lives_here(r):
+				continue
+			if D.resources[r].get("water", false):
+				_place_fish(r, int(near[r]), st, 16)
+				continue
+			var cnt := int(near[r])
+			# cluster each type in its own direction 6-9 tiles away
+			var ang := rand(8)
+			while ang in used_dirs and used_dirs.size() < 8:
+				ang = (ang + 3) % 8
+			used_dirs.append(ang)
+			var dist := 6 + rand(3)
+			var dv: Array = dirs[ang]
+			var spins := 0
+			while spins < 8 and not (st.x + dv[0] * dist >= 3 and st.x + dv[0] * dist < N - 3 and st.y + dv[1] * dist >= 3 and st.y + dv[1] * dist < N - 3):
+				ang = (ang + 1) % 8
+				dv = dirs[ang]
+				spins += 1
+			var cx: int = st.x + dv[0] * dist
+			var cy: int = st.y + dv[1] * dist
+			var placed := 0
+			var tries := 0
+			while placed < cnt and tries < 200:
+				tries += 1
+				var x := cx + rand(5) - 2
+				var y := cy + rand(5) - 2
+				if _free_for_resource(x, y, 3):
+					spawn_resource(r, x, y)
+					placed += 1
+	var sc: Dictionary = g.get("map_resources", {}).get("scattered", {})
+	for r in sc:
+		if not D.resources.has(r) or not _lives_here(r):
+			continue
+		if D.resources[r].get("water", false):
+			_place_fish(r, int(round(float(sc[r]) * N * N / 4096.0 * rich[0] * float(type_mul.get(r, 1.0)))))
+			continue
+		var cnt := int(round(float(sc[r]) * N * N / 4096.0 * rich[0] * float(type_mul.get(r, 1.0))))
+		var tries := 0
+		var placed := 0
+		while placed < cnt and tries < cnt * 30:
+			tries += 1
+			var x := rand(N)
+			var y := rand(N)
+			if not _free_for_resource(x, y, 10):
+				continue
+			# desert life gathers around water
+			if map_type == "desert" and r in ["palm", "bush"] and not _water_near(x, y, 4):
+				continue
+			spawn_resource(r, x, y)
+			placed += 1
+			# animals come in herds: the rest graze around the first
+			var herd := int(D.resources[r].get("herd", 1))
+			var hn := 1
+			var htries := 0
+			while hn < herd and htries < herd * 8:
+				htries += 1
+				var hx := x + rand(5) - 2
+				var hy := y + rand(5) - 2
+				if _free_for_resource(hx, hy, 10):
+					spawn_resource(r, hx, hy)
+					hn += 1
+					placed += 1
+			if D.resources[r].type == "wood":
+				for k in 3:
+					var x2 := x + rand(3) - 1
+					var y2 := y + rand(3) - 1
+					if _free_for_resource(x2, y2, 10):
+						spawn_resource(r, x2, y2)
+						placed += 1
+	_place_ruins()
+
+
+## Abandoned buildings: every kind once per 64x64 of map, away from the start points and from each
+## other, each with clear ground around it so an Outpost can go right beside it.
+func _place_ruins() -> void:
+	var cfg: Dictionary = D.game.get("ruins", {})
+	var kinds := []
+	for b in D.buildings:
+		if D.buildings[b].has("ruin"):
+			kinds.append(b)
+	if kinds.is_empty():
+		return
+	var per := maxi(1, int(round(float(cfg.get("per_type", 1)) * float(cfg.get("per_64x64", 1.0)) * N * N / 4096.0)))
+	var want := []
+	for i in per:
+		for k in kinds:
+			want.append(k)
+	var min_start := int(cfg.get("min_from_start", 13))
+	var spacing := int(cfg.get("spacing", 9))
+	var spots := []
+	for kind in want:
+		# small or crowded maps: ease off on the spacing until it fits
+		var placed := false
+		for ease in 4:
+			var ms := maxi(7, min_start - ease * 2)
+			var spc := maxi(4, spacing - ease * 2)
+			for tries in 500:
+				var x := 3 + rand(N - 8)
+				var y := 3 + rand(N - 8)
+				if not area_free(x - 1, y - 1, 4) or (ease < 2 and not area_free(x - 2, y - 2, 6)):
+					continue
+				var ok := true
+				for st in start_tiles:
+					if maxi(absi(st.x - x), absi(st.y - y)) < ms:
+						ok = false
+				for sp in spots:
+					if maxi(absi(sp.x - x), absi(sp.y - y)) < spc:
+						ok = false
+				if not ok:
+					continue
+				var r := spawn_building(-1, kind, x, y, true)
+				if not r.is_empty():
+					r.claim = -1
+					r.site = 0
+					ruins.append(r.id)
+					spots.append(Vector2i(x, y))
+					placed = true
+				break
+			if placed:
+				break
+
+
+## The ruin an Outpost on this tile would claim: the nearest one within reach with no outpost yet.
+func ruin_for_outpost(tx: int, ty: int) -> Dictionary:
+	var reach := int(D.game.get("ruins", {}).get("claim_range", 2))
+	var best := {}
+	var bd := 1 << 30
+	for id in ruins:
+		var r: Dictionary = ents.get(id, {})
+		if r.is_empty() or not ent(int(r.get("site", 0))).is_empty():
+			continue
+		var n := size_of(r)
+		var dx := maxi(maxi(r.tx - tx, tx - (r.tx + n - 1)), 0)
+		var dy := maxi(maxi(r.ty - ty, ty - (r.ty + n - 1)), 0)
+		var d := maxi(dx, dy)
+		if d <= reach and d < bd:
+			bd = d
+			best = r
+	return best
+
+
+## The ruins a player holds (has a finished Outpost beside).
+func ruins_of(slot: int) -> Array:
+	return ruins.filter(func(id): return ents.has(id) and int(ents[id].get("claim", -1)) == slot)
+
+
+## Nearest spot with no water within 5 tiles, staying near the map edge band.
+func _dry_spot(sx: int, sy: int, inset: int) -> Vector2i:
+	var lo := maxi(4, inset / 2)
+	for r in range(0, N / 2):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var x := sx + dx
+				var y := sy + dy
+				if x < lo or y < lo or x > N - 1 - lo or y > N - 1 - lo:
+					continue
+				if not _water_near(x, y, 5):
+					return Vector2i(x, y)
+	return Vector2i(sx, sy)
+
+
+## If water cuts any base off, dig a land bridge to the first base.
+func _ensure_connected() -> void:
+	if start_tiles.size() < 2:
+		return
+	var a: Vector2i = start_tiles[0]
+	for i in range(1, start_tiles.size()):
+		var b: Vector2i = start_tiles[i]
+		if not astar.get_id_path(a, b).is_empty():
+			continue
+		var n := maxi(absi(b.x - a.x), absi(b.y - a.y))
+		for k in n + 1:
+			var x := a.x + (b.x - a.x) * k / n
+			var y := a.y + (b.y - a.y) * k / n
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				var t: Vector2i = Vector2i(x, y) + d
+				if not inb(t.x, t.y):
+					continue
+				# a mountain in the way: a pass is cut through it
+				var o: int = occ[idx(t.x, t.y)]
+				if o != 0 and ents.has(o) and D.resources.get(ents[o].get("type", ""), {}).get("obstacle", false):
+					kill(ents[o])
+				if terrain[idx(t.x, t.y)] == 3:
+					terrain[idx(t.x, t.y)] = 2
+					astar.set_point_solid(t, false)
+
+
+# ---- map types
+# Every map type keeps its character, but the seed (the lobby's "New Map" button) decides the layout:
+# which way the river runs and whether it forks or takes a tributary, where the lakes lie and how
+# they're shaped, how many streams cross the plains, how many oases the desert has and how big.
+
+## A point on the map's edge: side 0 top, 1 right, 2 bottom, 3 left, `along` 0..N-1 along it.
+func _edge_pt(side: int, along: int) -> Vector2i:
+	along = clampi(along, 0, N - 1)
+	match side:
+		0:
+			return Vector2i(along, 0)
+		1:
+			return Vector2i(N - 1, along)
+		2:
+			return Vector2i(along, N - 1)
+	return Vector2i(0, along)
+
+
+## Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
+## `wig` tiles off the straight line). r: how wide (0 = one tile, 1 = three). gap: every so many
+## tiles it's left dry for a few (streams with crossings; 0 = none). Returns the points it went through.
+func _carve_path(a: Vector2i, b: Vector2i, r: int, wig: int, gap := 0, t := 3) -> Array:
+	var d := b - a
+	var steps := maxi(maxi(absi(d.x), absi(d.y)), 1)
+	var perp := Vector2i(-signi(d.y), signi(d.x))
+	if perp.x != 0 and perp.y != 0:
+		perp = Vector2i(perp.x, 0) if rand(2) == 0 else Vector2i(0, perp.y)
+	var o := 0
+	var v := rand(3) - 1
+	var pts := []
+	var prev := a
+	for i in steps + 1:
+		if rand(5) == 0:
+			v = clampi(v + rand(3) - 1, -1, 1)
+		o += v
+		if absi(o) >= wig:
+			o = clampi(o, -wig, wig)
+			v = -signi(o)
+		var p: Vector2i = a + d * i / steps + perp * o
+		# fill between this point and the last, so the water never breaks
+		var n := maxi(absi(p.x - prev.x), absi(p.y - prev.y))
+		for k in range(1, n + 1):
+			var q: Vector2i = prev + (p - prev) * k / n
+			if t < 0 or (gap > 0 and (pts.size() + k) % gap < 2):
+				continue
+			_blob(q.x, q.y, r, t)
+		if t >= 0 and n == 0 and not (gap > 0 and pts.size() % gap < 2):
+			_blob(p.x, p.y, r, t)
+		prev = p
+		pts.append(p)
+	return pts
+
+
+## Shallow crossings (sandbars right across the water) every so often along a river's course;
+## r: how wide the river is there (as in _carve_path).
+func _fords(pts: Array, every: int, r := 1) -> void:
+	var k := every / 2 + rand(every / 2 + 1)
+	while k < pts.size():
+		var p: Vector2i = pts[k]
+		var fr := r + 2
+		for dy in range(-fr, fr + 1):
+			for dx in range(-fr, fr + 1):
+				if dx * dx + dy * dy <= fr * fr and inb(p.x + dx, p.y + dy) and terrain[idx(p.x + dx, p.y + dy)] == 3:
+					terrain[idx(p.x + dx, p.y + dy)] = 1
+		k += every - 3 + rand(7)
+
+
+## A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
+func _lake(cx: int, cy: int, r: int, shore: int) -> void:
+	var ax := rand(3) - 1
+	var ay := rand(3) - 1
+	var long := rand(3)
+	if shore >= 0:
+		_blob(cx, cy, r + 2, shore)
+		for k in long:
+			_blob(cx + ax * r * (k + 1) / 2, cy + ay * r * (k + 1) / 2, r + 1, shore)
+	_blob(cx, cy, r, 3)
+	for k in long:
+		_blob(cx + ax * r * (k + 1) / 2, cy + ay * r * (k + 1) / 2, r - 1, 3)
+	for k in 3 + rand(4):
+		_blob(cx + rand(r + 1) - r / 2, cy + rand(r + 1) - r / 2, maxi(2, r / 2 + rand(3) - 1), 3)
+
+
+func _gen_river() -> void:
+	terrain.fill(0)
+	for _b in N * N / 180:
+		_blob(rand(N), rand(N), 2 + rand(4), 1)
+	for _b in N * N / 500:
+		_blob(rand(N), rand(N), 1 + rand(3), 2)
+	# the main river: from one side of the map to the other, straight across or corner to corner
+	var side := rand(4)
+	var a := _edge_pt(side, N / 4 + rand(N / 2))
+	var b := _edge_pt((side + 2) % 4, N / 4 + rand(N / 2))
+	if rand(3) == 0:      # corner to corner
+		var c := rand(2)
+		a = Vector2i(rand(N / 5), rand(N / 5)) if c == 0 else Vector2i(N - 1 - rand(N / 5), rand(N / 5))
+		b = Vector2i(N - 1 - rand(N / 5), N - 1 - rand(N / 5)) if c == 0 else Vector2i(rand(N / 5), N - 1 - rand(N / 5))
+	var wig := 3 + rand(N / 12 + 1)
+	var shape := rand(4)
+	# a broad river: only a few shallow fords, so bridges matter (three or so along its length)
+	var fords := maxi(14, N / 3)
+	if shape == 2:
+		# forks: one river comes in, two go out (a delta)
+		var mid: Vector2i = a + (b - a) * (40 + rand(20)) / 100
+		var main := _carve_path(a, mid, 3, wig)
+		var spread := N / 4 + rand(N / 6)
+		var perp := Vector2i(-signi(b.y - a.y), signi(b.x - a.x))
+		var b1 := Vector2i(clampi(b.x + perp.x * spread / 2, 0, N - 1), clampi(b.y + perp.y * spread / 2, 0, N - 1))
+		var b2 := Vector2i(clampi(b.x - perp.x * spread / 2, 0, N - 1), clampi(b.y - perp.y * spread / 2, 0, N - 1))
+		_fords(main, fords, 3)
+		_fords(_carve_path(mid, b1, 2, wig), fords, 2)
+		_fords(_carve_path(mid, b2, 2, wig), fords, 2)
+	elif shape == 3:
+		# a wide, slow river with a few islands in it
+		var wide := _carve_path(a, b, 4, wig)
+		for k in 2 + rand(3):
+			var ip: Vector2i = wide[wide.size() / 6 + rand(wide.size() * 2 / 3)]
+			_blob(ip.x, ip.y, 2, 0)
+		_fords(wide, fords, 4)
+	else:
+		var main := _carve_path(a, b, 3, wig)
+		_fords(main, fords, 3)
+		if shape == 1 and main.size() > 10:
+			# a tributary from one of the other sides joins it
+			var join: Vector2i = main[main.size() / 4 + rand(main.size() / 2)]
+			var ts := (side + 1 + 2 * rand(2)) % 4
+			var src := _edge_pt(ts, N / 5 + rand(N * 3 / 5))
+			_fords(_carve_path(src, join, 1, 2 + rand(4)), fords, 1)
+
+
+func _gen_desert() -> void:
+	terrain.fill(1)
+	for _b in N * N / 400:
+		_blob(rand(N), rand(N), 1 + rand(3), 2)
+	# sometimes a dry riverbed (a wadi) winds across the sand
+	if rand(2) == 0:
+		var side := rand(4)
+		_carve_path(_edge_pt(side, rand(N)), _edge_pt((side + 2) % 4, rand(N)), 1, 4 + rand(6), 0, 2)
+	# sometimes one great oasis in the middle
+	if rand(3) == 0:
+		var cx := N / 2 + rand(N / 5) - N / 10
+		var cy := N / 2 + rand(N / 5) - N / 10
+		_blob(cx, cy, N / 9 + 4, 0)
+		_lake(cx, cy, N / 14 + 1, -1)
+	# oases: a pond ringed with grass; how many and how big changes map to map
+	var count := maxi(3, N * N / (650 + rand(600)))
+	for k in count:
+		var cx := 6 + rand(N - 12)
+		var cy := 6 + rand(N - 12)
+		var big := rand(4) == 0
+		_blob(cx, cy, (6 if big else 4) + rand(3), 0)
+		_blob(cx, cy, (2 if big else 1) + rand(2), 3)
+
+
+func _gen_plains() -> void:
+	terrain.fill(0)
+	for _b in N * N / 600:
+		_blob(rand(N), rand(N), 1 + rand(3), 1)
+	for _b in N * N / 400:
+		_blob(rand(N), rand(N), 1 + rand(2), 2)
+	# one to three thin streams, each its own way across, with plenty of crossings
+	var streams := 1 + rand(3)
+	for st in streams:
+		var side := rand(4)
+		var a := _edge_pt(side, N / 6 + rand(N * 2 / 3))
+		var b := _edge_pt((side + 1 + rand(3)) % 4, N / 6 + rand(N * 2 / 3))
+		_carve_path(a, b, 0, 3 + rand(5), 8 + rand(4))
+	# ponds and meres
+	for k in 2 + rand(N / 24 + 1):
+		var cx := 8 + rand(N - 16)
+		var cy := 8 + rand(N - 16)
+		_blob(cx, cy, 2 + rand(3), 3)
+
+
+func _gen_lakes() -> void:
+	terrain.fill(0)
+	for _b in N * N / 220:
+		_blob(rand(N), rand(N), 2 + rand(3), 1)
+	# the two lakes: either side of a line through the middle (any direction), each its own size and shape
+	var r := maxi(5, N / 8)
+	var dir: Vector2i = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, -1)][rand(4)]
+	var off := N / 5 + rand(N / 10)
+	var centres := []
+	for s in [-1, 1]:
+		var cx := clampi(N / 2 + dir.x * off * s + rand(N / 8) - N / 16, r + 6, N - r - 7)
+		var cy := clampi(N / 2 + dir.y * off * s + rand(N / 8) - N / 16, r + 6, N - r - 7)
+		var lr := r * (75 + rand(50)) / 100
+		_lake(cx, cy, lr, 1)
+		centres.append(Vector2i(cx, cy))
+	# sometimes a stream joins them
+	if rand(3) == 0:
+		_fords(_carve_path(centres[0], centres[1], 0, 3), 9)
+	# and a few little ponds about
+	for k in rand(4):
+		_blob(8 + rand(N - 16), 8 + rand(N - 16), 2 + rand(2), 3)
+
+
+## Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
+## through them), foothills and crags scattered everywhere, and a few mountain lakes and streams.
+## The terrain is laid here; the mountains themselves go in once the start points are known.
+func _gen_mountains() -> void:
+	terrain.fill(0)
+	for _b in N * N / 300:
+		_blob(rand(N), rand(N), 1 + rand(3), 1)
+	for _b in N * N / 350:
+		_blob(rand(N), rand(N), 1 + rand(3), 2)
+	_ranges = []
+	for k in 4 + rand(3):
+		var a := Vector2i(N / 8 + rand(N * 3 / 4), N / 8 + rand(N * 3 / 4))
+		var len := N / 3 + rand(N / 3)
+		var dirs := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
+		var dv: Vector2i = dirs[rand(4)]
+		var b := Vector2i(clampi(a.x + dv.x * len, 4, N - 5), clampi(a.y + dv.y * len, 4, N - 5))
+		var pts := _carve_path(a, b, 0, 3 + rand(5), 0, -1)
+		_ranges.append(pts)
+		for p in pts:
+			_blob(p.x, p.y, 3, 2)       # stony ground along the range
+	for k in 2 + rand(3):
+		_lake(8 + rand(N - 16), 8 + rand(N - 16), 3 + rand(3), 1)
+	for k in 1 + rand(2):
+		var side := rand(4)
+		_carve_path(_edge_pt(side, N / 5 + rand(N * 3 / 5)), _edge_pt((side + 1 + rand(3)) % 4, N / 5 + rand(N * 3 / 5)), 0, 4, 9)
+
+
+## Can a mountain of size n go with its corner here (dry, free, well away from every start)?
+func _mountain_fits(x: int, y: int, n: int) -> bool:
+	if x < 1 or y < 1 or x + n >= N - 1 or y + n >= N - 1:
+		return false
+	for st in start_tiles:
+		if x + n > st.x - 10 and x < st.x + 11 and y + n > st.y - 10 and y < st.y + 11:
+			return false
+	return area_free(x, y, n)
+
+
+func _place_mountains() -> void:
+	for pts in _ranges:
+		var since_pass := 0
+		var next_pass := 12 + rand(10)
+		var i := 0
+		while i < pts.size():
+			var p: Vector2i = pts[i]
+			since_pass += 1
+			if since_pass >= next_pass:
+				# a pass through the range
+				since_pass = 0
+				next_pass = 12 + rand(10)
+				i += 4 + rand(3)
+				continue
+			var n := 3 if rand(10) < 6 else (2 if rand(3) < 2 else 1)
+			var placed := false
+			while n >= 1 and not placed:
+				var x := p.x - n / 2 + rand(3) - 1
+				var y := p.y - n / 2 + rand(3) - 1
+				if _mountain_fits(x, y, n):
+					spawn_resource("mountain_%d" % n, x, y)
+					placed = true
+				n -= 1
+			# the range is a few peaks thick in places
+			if rand(3) == 0:
+				var q := p + Vector2i(rand(5) - 2, rand(5) - 2) * 2
+				var m := 1 + rand(2)
+				if _mountain_fits(q.x, q.y, m):
+					spawn_resource("mountain_%d" % m, q.x, q.y)
+			i += 2
+	# foothills and crags all over, in little groups
+	for k in N * N / 200:
+		var cx := rand(N)
+		var cy := rand(N)
+		for j in 1 + rand(3):
+			var m := 1 if rand(3) > 0 else 2
+			var x := cx + rand(5) - 2
+			var y := cy + rand(5) - 2
+			if _mountain_fits(x, y, m):
+				spawn_resource("mountain_%d" % m, x, y)
+	_ranges = []
+
+
+func _blob(cx: int, cy: int, r: int, t: int) -> void:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			if dx * dx + dy * dy <= r * r and inb(cx + dx, cy + dy):
+				terrain[idx(cx + dx, cy + dy)] = t
+
+
+func _water_near(x: int, y: int, r: int) -> bool:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			if not inb(x + dx, y + dy) or terrain[idx(x + dx, y + dy)] == 3:
+				return true
+	return false
+
+
+## Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
+func _lives_here(r: String) -> bool:
+	var maps: Array = D.resources[r].get("maps", [])
+	return maps.is_empty() or map_type in maps
+
+
+## Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
+## `r` tiles of it (a few near each start, when there's water close by); otherwise anywhere.
+func _place_fish(r: String, cnt: int, around := Vector2i(-1, -1), rad := 0) -> void:
+	var placed := 0
+	var tries := 0
+	while placed < cnt and tries < cnt * 60 + 200:
+		tries += 1
+		var x := rand(N) if around.x < 0 else around.x + rand(2 * rad + 1) - rad
+		var y := rand(N) if around.x < 0 else around.y + rand(2 * rad + 1) - rad
+		if not _shore_water(x, y):
+			continue
+		var ok := true
+		for s in start_tiles:
+			if absi(s.x - x) <= 4 and absi(s.y - y) <= 4:
+				ok = false
+		# shoals spread out along the shore, not stacked on each other
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				if inb(x + dx, y + dy) and occ[idx(x + dx, y + dy)] != 0 and ents.get(occ[idx(x + dx, y + dy)], {}).get("type", "") == r:
+					ok = false
+		if ok:
+			spawn_resource(r, x, y)
+			placed += 1
+
+
+## Open water with dry, free ground right next to it (where a villager can stand and fish).
+func _shore_water(x: int, y: int) -> bool:
+	if not inb(x, y) or x < 2 or y < 2 or x >= N - 2 or y >= N - 2:
+		return false
+	if terrain[idx(x, y)] != 3 or occ[idx(x, y)] != 0:
+		return false
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var c: Vector2i = Vector2i(x, y) + d
+		if terrain[idx(c.x, c.y)] != 3 and occ[idx(c.x, c.y)] == 0:
+			return true
+	return false
+
+
+func _free_for_resource(x: int, y: int, start_gap: int) -> bool:
+	if not inb(x, y) or x < 1 or y < 1 or x >= N - 1 or y >= N - 1:
+		return false
+	if terrain[idx(x, y)] == 3 or occ[idx(x, y)] != 0:
+		return false
+	for s in start_tiles:
+		if absi(s.x - x) <= start_gap and absi(s.y - y) <= start_gap:
+			if start_gap > 3 or (absi(s.x - x) <= 3 and absi(s.y - y) <= 3):
+				return false
+	return true

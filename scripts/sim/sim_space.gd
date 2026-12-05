@@ -1,0 +1,346 @@
+extends "res://scripts/sim/sim_map.gd"
+## Who is where: tile occupancy, building footprints, spatial grids and area searches.
+
+
+func area_free(tx: int, ty: int, n: int) -> bool:
+	for y in range(ty, ty + n):
+		for x in range(tx, tx + n):
+			if not inb(x, y) or terrain[idx(x, y)] == 3 or occ[idx(x, y)] != 0:
+				return false
+	return true
+
+
+func _occupy(tx: int, ty: int, n: int, id: int) -> void:
+	for y in range(ty, ty + n):
+		for x in range(tx, tx + n):
+			occ[idx(x, y)] = id
+			astar.set_point_solid(Vector2i(x, y), _tile_solid(x, y, id))
+			for side in side_grids:
+				side_grids[side].set_point_solid(Vector2i(x, y), _solid_for(side, x, y, id))
+
+
+func _solid_for(side, x: int, y: int, id: int) -> bool:
+	return _tile_solid(x, y, id, side)
+
+
+## Every piece of the bridge this piece belongs to (joined pieces of the same kind and owner) is done?
+func _span_done(b: Dictionary) -> bool:
+	var seen := {b.id: true}
+	var todo := [b]
+	while not todo.is_empty():
+		var g: Dictionary = todo.pop_back()
+		if not g.done:
+			return false
+		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var t: Vector2i = Vector2i(g.tx, g.ty) + o
+			if inb(t.x, t.y):
+				var n := ent(occ[idx(t.x, t.y)])
+				if not n.is_empty() and n.k == "b" and n.type == b.type and n.owner == b.owner and not seen.has(n.id):
+					seen[n.id] = true
+					todo.append(n)
+	return true
+
+
+## A fish shoal on this tile (a bridge can go over it: the fish move off)?
+func _fish_at(tx: int, ty: int) -> bool:
+	var o: int = occ[idx(tx, ty)]
+	return o != 0 and ents.has(o) and ents[o].k == "r" and D.resources.get(ents[o].type, {}).get("water", false)
+
+
+## Can't be walked through? Water and anything standing on a tile block it, except: a finished
+## bridge (anyone crosses a plain one; a gated one only its own side, while its gates are open), and
+## a gate of the side whose path grid this is (`side`; null = the shared grid), unless it's been closed.
+func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
+	if id != 0:
+		var e: Dictionary = ents.get(id, {})
+		if not e.is_empty() and e.k == "b":
+			var d: Dictionary = bdef(e)
+			if d.get("bridge", false):
+				if not e.done:
+					return true
+				if not d.get("gate", false):
+					return false
+				if e.get("locked", false) or side == null:
+					return true
+				return side_of(e.owner) != side
+			if d.get("gate", false) and side != null and e.owner >= 0 and side_of(e.owner) == side \
+					and not e.get("locked", false) and terrain[idx(x, y)] != 3:
+				return false
+		return true
+	return terrain[idx(x, y)] == 3
+
+
+func _new_side_grid(side) -> void:
+	var g := AStarGrid2D.new()
+	g.region = astar.region
+	g.cell_size = astar.cell_size
+	g.diagonal_mode = astar.diagonal_mode
+	g.default_compute_heuristic = astar.default_compute_heuristic
+	g.default_estimate_heuristic = astar.default_estimate_heuristic
+	g.update()
+	for y in N:
+		for x in N:
+			if astar.is_point_solid(Vector2i(x, y)):
+				g.set_point_solid(Vector2i(x, y), _solid_for(side, x, y, occ[idx(x, y)]))
+	side_grids[side] = g
+
+
+func grid_for(slot: int) -> AStarGrid2D:
+	if slot < 0 or side_grids.is_empty():
+		return astar
+	return side_grids.get(side_of(slot), astar)
+
+
+## Can a unit of this player stand on / walk through this tile? (their own side's gates are open)
+func walkable_for(slot: int, t: Vector2i) -> bool:
+	return inb(t.x, t.y) and not grid_for(slot).is_point_solid(t)
+
+
+func walkable(t: Vector2i) -> bool:
+	return inb(t.x, t.y) and not astar.is_point_solid(t)
+
+
+func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:
+	if slot >= 0:
+		if walkable_for(slot, from):
+			return from
+		for r in range(1, max_r + 1):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if maxi(absi(dx), absi(dy)) == r and walkable_for(slot, Vector2i(from.x + dx, from.y + dy)):
+						return Vector2i(from.x + dx, from.y + dy)
+		return from
+	if walkable(from):
+		return from
+	for r in range(1, max_r + 1):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var t := Vector2i(from.x + dx, from.y + dy)
+				if walkable(t):
+					return t
+	return from
+
+
+## Can this unit construct this building type? (unit "builds" list, building "built_by" tags)
+func can_unit_build(u: Dictionary, type: String) -> bool:
+	var ud: Dictionary = udef(u)
+	if not ud.get("can_build", false):
+		return false
+	if ud.has("builds") and not type in ud.builds:
+		return false
+	var bd: Dictionary = D.buildings.get(type, {})
+	if bd.has("built_by"):
+		for tag in bd.built_by:
+			if tag in ud.get("tags", []):
+				return true
+		return false
+	return true
+
+
+func stat_add(slot: int, key: String, n := 1) -> void:
+	if slot < 0 or slot >= players.size():
+		return
+	var st: Dictionary = players[slot].stats
+	st[key] = int(st.get(key, 0)) + n
+
+
+func stat_res(slot: int, key: String, r: String, n: int) -> void:
+	if slot < 0 or slot >= players.size() or n <= 0:
+		return
+	var d: Dictionary = players[slot].stats[key]
+	d[r] = int(d.get(r, 0)) + n
+
+
+func has_capital(slot: int) -> bool:
+	for id in buildings_of(slot):
+		if bdef(ents[id]).get("is_capital", false):
+			return true
+	return false
+
+
+## Cost to place a building now (a building marked first_free costs nothing until you own one).
+func build_cost(slot: int, type: String) -> Dictionary:
+	var bd: Dictionary = D.buildings.get(type, {})
+	if bd.get("first_free", false) and bd.get("is_capital", false) and not has_capital(slot):
+		return {}
+	return _scaled(bd.get("cost", {}), pstat(slot, "building:" + type, "cost_mul", 1.0))
+
+
+## Unit cost after upgrades that make units cheaper.
+func unit_cost(slot: int, type: String) -> Dictionary:
+	return _scaled(D.units.get(type, {}).get("cost", {}), pstat(slot, "unit:" + type, "cost_mul", 1.0))
+
+
+func _scaled(cost: Dictionary, mul: float) -> Dictionary:
+	if is_equal_approx(mul, 1.0):
+		return cost
+	var out := {}
+	for r in cost:
+		out[r] = int(round(int(cost[r]) * mul))
+	return out
+
+
+func can_place(slot: int, type: String, tx: int, ty: int) -> bool:
+	if not D.buildings.has(type):
+		return false
+	var d: Dictionary = D.buildings[type]
+	if not has_reqs(slot, d.get("requires", [])):
+		return false
+	if d.has("limit") and slot >= 0 and count_of(slot, type) >= int(d.limit):
+		return false
+	# bridges: on open water, one piece at a time
+	if d.get("bridge", false):
+		return inb(tx, ty) and tx > 0 and ty > 0 and tx < N - 1 and ty < N - 1 \
+			and terrain[idx(tx, ty)] == 3 and (occ[idx(tx, ty)] == 0 or _fish_at(tx, ty))
+	# gates are two tiles wide: both have to be free ground or your own wall
+	if int(d.get("span", 1)) > 1:
+		return gate_tiles(slot, type, tx, ty).size() == 2 or gate_tiles(slot, type, tx, ty, 1).size() == 2
+	# gates and towers can go onto a piece of your own wall (it's replaced)
+	if d.get("on_wall", false) and int(d.get("size", 1)) == 1 and not wall_piece_at(slot, tx, ty).is_empty():
+		return true
+	if d.get("needs_ruin", false):
+		return area_free(tx, ty, int(d.get("size", 1))) and not ruin_for_outpost(tx, ty).is_empty()
+	return area_free(tx, ty, int(d.get("size", 1)))
+
+
+## Research this building writes per minute (finished buildings only).
+func research_rate(b: Dictionary) -> float:
+	if b.k != "b" or not b.done:
+		return 0.0
+	var d: Dictionary = bdef(b)
+	return float(d.get("research_per_min", 0.0)) + float(d.get("research_per_worker", 0.0)) * b.get("garrison", []).size()
+
+
+## Research a player writes per minute, all buildings together.
+func research_per_min(slot: int) -> float:
+	var t := 0.0
+	for id in buildings_of(slot):
+		t += research_rate(ents[id])
+	return t
+
+
+## How many of this building a player has (finished or going up).
+func count_of(slot: int, type: String) -> int:
+	return buildings_of(slot).filter(func(id): return ents[id].type == type).size()
+
+
+## The two tiles a gate placed at (tx, ty) would take, in order (or [] if it doesn't fit). On a wall it
+## runs along the wall (into the next piece, or the one before); on open ground across x, or along y
+## when turned (rot 1).
+func gate_tiles(slot: int, type: String, tx: int, ty: int, rot := 0) -> Array:
+	var on_wall := not wall_piece_at(slot, tx, ty).is_empty()
+	var free_here := area_free(tx, ty, 1)
+	if not on_wall and not free_here:
+		return []
+	var axes := [Vector2i(1, 0), Vector2i(0, 1)]
+	if on_wall:
+		# the way the wall runs here
+		var along_y: bool = not wall_at_any(slot, tx + 1, ty) and not wall_at_any(slot, tx - 1, ty) \
+			and (wall_at_any(slot, tx, ty + 1) or wall_at_any(slot, tx, ty - 1))
+		axes = [Vector2i(0, 1)] if along_y else [Vector2i(1, 0)]
+	elif rot == 1:
+		axes = [Vector2i(0, 1)]
+	else:
+		axes = [Vector2i(1, 0)]
+	for ax in axes:
+		for dir in [1, -1]:
+			var o: Vector2i = Vector2i(tx, ty) + ax * dir
+			var fits := (not wall_piece_at(slot, o.x, o.y).is_empty()) if on_wall else area_free(o.x, o.y, 1)
+			if fits:
+				return [Vector2i(tx, ty), o] if dir == 1 else [o, Vector2i(tx, ty)]
+	return []
+
+
+## Any wall-type building of this player's (wall, gate or tower) on this tile?
+func wall_at_any(slot: int, tx: int, ty: int) -> bool:
+	if not inb(tx, ty):
+		return false
+	var w := ent(occ[idx(tx, ty)])
+	return not w.is_empty() and w.k == "b" and w.owner == slot and bdef(w).get("wall", false)
+
+
+## A plain wall piece (not a gate or tower) of this player's on this tile, or {}.
+func wall_piece_at(slot: int, tx: int, ty: int) -> Dictionary:
+	if not inb(tx, ty):
+		return {}
+	var w := ent(occ[idx(tx, ty)])
+	if w.is_empty() or w.k != "b" or w.owner != slot or not bdef(w).get("line", false):
+		return {}
+	return w
+
+
+func enemy_mask(slot: int) -> int:
+	var m = _emask.get(slot)
+	if m == null:
+		m = 0
+		for p in players:
+			if is_enemy(slot, p.slot):
+				m |= 1 << (p.slot + 1)
+		_emask[slot] = m
+	return m
+
+
+func _build_grid() -> void:
+	# the cell lists are emptied and refilled rather than thrown away and made again every tick
+	# (cells nobody has stood in for a while are dropped now and then, so the table doesn't grow)
+	if tick % 300 == 0:
+		_grid.clear()
+	else:
+		for k in _grid:
+			(_grid[k] as Array).clear()
+	_gmask.clear()
+	var old_claims := claims
+	claims = {}
+	mil_count.clear()
+	for id in active:
+		var e: Dictionary = ents[id]
+		if e.k != "u":
+			continue
+		var m = e.get("mil")
+		if m == null:
+			m = is_military(e)
+			e.mil = m
+		if m:
+			mil_count[e.owner] = mil_count.get(e.owner, 0) + 1
+		# who is working which farm (in the order they got there: see below). Only buildings (fields)
+		# are ever asked about, so trees, bushes and mines aren't recorded (that was most of the cost).
+		if e.st == "gather" or e.st == "return":
+			var tg = ents.get(e.tgt)
+			if tg != null and tg.k == "b":
+				if not claims.has(e.tgt):
+					claims[e.tgt] = []
+				claims[e.tgt].append(id)
+		var key := Vector2i(e.x / (CELL * M), e.y / (CELL * M))
+		if not _grid.has(key):
+			_grid[key] = []
+		_grid[key].append(id)
+		_gmask[key] = _gmask.get(key, 0) | (1 << (e.owner + 1))
+	# whoever already had a place at a field keeps it (a farmer off at the drop-off isn't bumped
+	# by a villager sent there meanwhile): earlier claimants first, newcomers after them
+	for tgt in claims:
+		var now: Array = claims[tgt]
+		var before: Array = old_claims.get(tgt, [])
+		if now.size() < 2 or before.is_empty():
+			continue
+		var keep := before.filter(func(i): return i in now)
+		if keep.size() == now.size() and keep == now:
+			continue
+		for i in now:
+			if not i in keep:
+				keep.append(i)
+		claims[tgt] = keep
+
+
+## Units (by id) within r milli-tiles (square) of a point, from the grid.
+func units_near(c: Vector2i, r: int) -> Array:
+	var out := []
+	var cell := CELL * M
+	for gy in range((c.y - r) / cell, (c.y + r) / cell + 1):
+		for gx in range((c.x - r) / cell, (c.x + r) / cell + 1):
+			for id in _grid.get(Vector2i(gx, gy), []):
+				var u = ents.get(id)
+				if u != null and absi(u.x - c.x) < r and absi(u.y - c.y) < r:
+					out.append(id)
+	return out

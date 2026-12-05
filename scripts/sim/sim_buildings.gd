@@ -1,0 +1,169 @@
+extends "res://scripts/sim/sim_economy.gd"
+## Buildings each tick: towers, production queues, training, research, upgrades.
+
+
+func _bflag(type: String) -> int:
+	var f = _bflags.get(type)
+	if f == null:
+		var d: Dictionary = D.buildings.get(type, {})
+		f = (1 if float(d.get("attack", 0)) > 0 else 0) \
+			| (2 if d.has("research_per_min") or d.has("research_per_worker") else 0) \
+			| (4 if d.has("generates") else 0)
+		_bflags[type] = f
+	return f
+
+
+func _update_building(b: Dictionary) -> void:
+	if not b.done:
+		return
+	# those inside heal too (once a second)
+	if (tick + b.id) % TPS == 0 and not b.get("garrison", []).is_empty():
+		for u in b.garrison:
+			_heal(u)
+	var flags := _bflag(b.type)
+	if flags == 0:
+		if not b.queue.is_empty():
+			_work_queue(b)
+		return
+	# Research: Village Centers write it slowly, the Palace faster, more with scholars inside.
+	# Counted in thousandths per minute so it comes out the same on every computer.
+	var rpm := research_rate(b) if flags & 2 else 0.0
+	if rpm > 0.0 and b.owner >= 0:
+		b.racc = int(b.get("racc", 0)) + int(round(rpm * 1000.0))
+		var per_point := TPS * 60 * 1000
+		while b.racc >= per_point:
+			b.racc -= per_point
+			players[b.owner].res["research"] = players[b.owner].res.get("research", 0) + 1
+			stat_add(b.owner, "research")
+	# landmarks and the like: a steady trickle of something
+	var gen: Dictionary = bdef(b).get("generates", {}) if flags & 4 else {}
+	if not gen.is_empty() and b.owner >= 0:
+		var every := maxi(1, int(round(float(gen.get("every", 1.0)) * TPS)))
+		if (tick + b.id) % every == 0:
+			for r in gen:
+				if r != "every":
+					players[b.owner].res[r] = players[b.owner].res.get(r, 0) + int(gen[r])
+					stat_res(b.owner, "made", r, int(gen[r]))
+	if b.cd > 0:
+		b.cd -= 1
+	var atk := stat(b, "attack", 0) if flags & 1 else 0.0
+	if atk > 0 and b.cd <= 0 and (tick + b.id) % 3 == 0:
+		var foe := _find_enemy(b, int(stat(b, "range", 5) * M), true)
+		if not foe.is_empty() and foe.k == "u":
+			_deal_damage(b, foe)
+			b.cd = maxi(1, int(round(stat(b, "attack_cooldown", 2) * TPS)))
+	# archers inside shoot too, each with their own bow, out to the tower's range
+	var g: Array = b.get("garrison", []) if atk > 0 else []
+	if g.size() > 0:
+		var foe2 := {}
+		var looked := false
+		for u in g:
+			if u.cd > 0:
+				u.cd -= 1
+				continue
+			if not looked:
+				foe2 = _find_enemy(b, int(stat(b, "range", 5) * M), true)
+				looked = true
+			if foe2.is_empty() or foe2.k != "u" or foe2.hp <= 0:
+				continue
+			_deal_damage(u, foe2)
+			var fc := center_milli(foe2)
+			if (fc.x - u.x) - (fc.y - u.y) != 0:
+				u.face = 1 if (fc.x - u.x) - (fc.y - u.y) > 0 else -1
+			if foe2.get("tgt", 0) == u.id:
+				foe2.tgt = b.id       # they can't reach the archer: they go for the tower
+			u.cd = maxi(1, int(round(stat(u, "attack_cooldown", 1.5) * TPS)))
+			u.act_tick = tick
+	if b.queue.is_empty():
+		return
+	_work_queue(b)
+
+
+## Training, research, workshop goods and upgrades: the front of a building's queue.
+func _work_queue(b: Dictionary) -> void:
+	var q: Dictionary = b.queue[0]
+	var slot: int = b.owner
+	if q.k == "u":
+		var need := maxi(1, int(round(pstat(slot, "unit:" + q.id, "train_time", 10) * TPS)))
+		if b.qprog < need:
+			b.qprog += 1
+			return
+		var upop := int(pstat(slot, "unit:" + q.id, "pop", 1))
+		if players[slot].pop + upop > players[slot].pop_cap:
+			return   # waits for a house
+		var spot := _spawn_spot(b)
+		var u := spawn_unit(slot, q.id, spot.x, spot.y)
+		stat_add(slot, "troops_trained" if is_military(u) else "villagers_trained")
+		players[slot].pop += upop
+		b.queue.pop_front()
+		b.qprog = 0
+		if b.rally.x >= 0:
+			var on := occ[idx(b.rally.x, b.rally.y)] if inb(b.rally.x, b.rally.y) else 0
+			var tgt := ent(on)
+			if not tgt.is_empty() and udef(u).get("carry", 0) > 0 and _is_gatherable(u, tgt):
+				u.st = "gather"
+				u.tgt = tgt.id
+			else:
+				# to the spawn point, each new one a step aside from the last so they gather round the flag
+				var ring := _formation(b.rally, 9)
+				if ring.size() > 1 and ring[0] == b.rally:
+					ring.pop_front()      # (the flag's own tile stays clear, so you can see it)
+				var k := int(b.get("rally_i", 0))
+				b.rally_i = k + 1
+				u.st = "move"
+				set_path(u, ring[k % ring.size()])
+	elif q.k == "g":
+		var need := maxi(1, int(round(float(bdef(b).get("upgrade", {}).get("time", 10)) * TPS)))
+		b.qprog += 1
+		if b.qprog >= need:
+			b.queue.pop_front()
+			b.qprog = 0
+			upgrade_to(b, q.id)
+	elif q.k == "p":
+		var pd: Dictionary = bdef(b).get("produces", {}).get(q.id, {})
+		var need := maxi(1, int(round(float(pd.get("time", 6)) * TPS * 100.0 / maxf(1.0, stat(b, "work_rate", 100.0)))))
+		b.qprog += 1
+		if b.qprog >= need:
+			players[slot].res[q.id] = players[slot].res.get(q.id, 0) + int(pd.get("amount", 10))
+			stat_res(slot, "made", q.id, int(pd.get("amount", 10)))
+			b.queue.pop_front()
+			b.qprog = 0
+	else:
+		# (upgrades are instant now; an old queued one just finishes)
+		b.queue.pop_front()
+		b.qprog = 0
+		_learn(slot, q.id, q.cost)
+
+
+## A player gets an upgrade: its effects apply at once, and the research spent on it counts
+## towards founding a civilization.
+func _learn(slot: int, tech: String, cost: Dictionary) -> void:
+	players[slot].techs[tech] = true
+	var was_ready := can_choose_civ(slot)
+	players[slot].tech_points += int(cost.get("research", 0))
+	recompute(slot)
+	emit_event(slot, "Researched %s." % D.techs[tech].get("name", tech))
+	if not was_ready and can_choose_civ(slot):
+		emit_event(slot, "You can now found a civilization! Open the Upgrades window (T).")
+
+
+## Turn a building into its upgraded version in place, keeping how damaged it is.
+func upgrade_to(b: Dictionary, to: String) -> void:
+	if not D.buildings.has(to) or b.type == to:
+		return
+	var frac := float(b.hp) / maxf(1.0, max_hp(b))
+	b.type = to
+	b.key = key_of(b)
+	b.hp = maxi(1, int(round(frac * max_hp(b))))
+	var mate = ents.get(int(b.get("pair", 0)))
+	if mate != null:
+		upgrade_to(mate, to)
+
+
+func _spawn_spot(b: Dictionary) -> Vector2i:
+	var n := size_of(b)
+	# prefer the front (bottom) side of the building
+	for c in [Vector2i(b.tx + n / 2, b.ty + n), Vector2i(b.tx + n, b.ty + n / 2), Vector2i(b.tx + n, b.ty + n)]:
+		if walkable(c):
+			return c
+	return nearest_free(Vector2i(b.tx + n, b.ty + n), 10)

@@ -196,7 +196,7 @@ func _ready() -> void:
 	while units_of(s, g.my_slot, "villager").size() <= before and s.tick - t0 < 400:
 		await get_tree().process_frame     # every frame: under load a 0.2 s wait let it find work first
 	var newest: Dictionary = units_of(s, g.my_slot, "villager").back()
-	ok(newest.st == "idle", "the new villager waits by the Village Center (state %s, %d ticks after training, pop %d/%d, queue %d)" % [newest.st, s.tick - t0, me_p.pop, me_p.pop_cap, tc.queue.size()])
+	ok(newest.st == "idle", "the new villager waits by the Village Center (state %s, %d ticks after training, pop %d/%d, queue %d)" % [newest.st, s.tick - t0, s.players[g.my_slot].pop, s.players[g.my_slot].pop_cap, tc.queue.size()])
 	g.cam.position = g.unit_screen(newest)
 	await get_tree().create_timer(0.4).timeout
 	await snap("new_villager_question")

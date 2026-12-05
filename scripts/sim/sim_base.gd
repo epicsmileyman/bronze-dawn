@@ -1,0 +1,483 @@
+extends RefCounted
+## State, constants and small helpers every other part uses (stats, costs, techs, resources).
+## The rules are split into a chain of files that together make ONE class, Sim (scripts/sim.gd):
+##   sim_base -> sim_map -> sim_space -> sim_spawn -> sim_move -> sim_commands -> sim_seasons -> sim_combat -> sim_economy -> sim_buildings -> sim.gd
+## Each extends the one before, so any function can be called from any file. A function called from
+## a file EARLIER in the chain than the one defining it needs a stub in the generated section at the
+## end of this file: tools/sim_stubs.py writes them (tools/check.sh runs it).
+##
+## The whole game rules, deterministic so every player's copy stays identical.
+##
+## Rules for keeping multiplayer in sync:
+##  * positions are integers in milli-tiles (1000 = one tile)
+##  * randomness only comes from rand() below
+##  * entities are always processed in creation order
+##  * the outside world only talks to the sim through apply_cmd()
+
+const TPS := 10          # simulation ticks per second
+const M := 1000          # milli-tiles per tile
+const UPKEEP_SECONDS := 6     # how often units eat
+const REACH := 760       # how close a villager must be to gather / build / drop off
+const HUNT_RANGE := 3500 # spear-throwing distance for hunting
+
+var D: Dictionary
+var N: int
+var terrain := PackedByteArray()   # 0 grass, 1 sand, 2 dirt, 3 water
+var tvar := PackedByteArray()
+var soil := PackedByteArray()      # soil quality per tile, 0 (barren) .. 100 (rich); farms grow faster on good soil
+var map_seed := 1
+var occ := PackedInt32Array()      # entity id blocking each tile
+var astar := AStarGrid2D.new()
+
+var ents: Dictionary = {}
+var order: Array = []
+var next_id := 1
+var players: Array = []            # by slot
+var peer_slot: Dictionary = {}
+var tick := 0
+var rng_state := 1
+var shots: Array = []              # [from_px, to_px, tick] for drawing arrows
+var events: Array = []             # {slot, msg}
+var claims: Dictionary = {}         # building id -> unit ids gathering there (rebuilt every tick)
+var winner := -2                   # -2 still playing, -1 draw, else slot (a member of the winning side)
+var winners: Array = []            # every slot on the winning side (teammates win together)
+var start_tiles: Array = []
+var _beasts: Array = []          # ids of wild animals charging a hunter (or walking back home)
+var dying: Dictionary = {}       # ids killed this tick, removed at the end of step()
+var loot_fx: Array = []          # {x, y, tick, text, slot}: plunder shown rising off a fallen storehouse (drawing only)
+var quiet_gone: Dictionary = {}  # ids that left the map this tick without dying (into a tower, a Leader settling)
+var profiling := false           # tests turn this on to time each part of step()
+var prof: Dictionary = {}
+const CELL := 8                  # spatial grid cell size in tiles, for fast searches
+var _grid: Dictionary = {}       # cell -> unit ids (rebuilt every tick)
+var _bgrid: Dictionary = {}      # cell -> building ids (kept up to date as buildings appear/vanish)
+var _rgrid: Dictionary = {}      # resource type -> {cell -> resource ids}
+var _owned_b: Dictionary = {}    # player slot -> Array of building ids
+var amount_mul := 1.0
+
+
+## Map choices offered in the lobby. Mods can't add map types yet, but they can
+## change resources, start units etc. in game.json.
+const MAP_TYPES := {
+	"river": "River Valley", "desert": "Desert Oasis", "plains": "Fertile Plains", "lakes": "Twin Lakes",
+	"mountains": "Mountain Ranges", "random": "Random"}
+const MAP_SIZES := {"small": 108, "medium": 144, "large": 216, "huge": 288}   # about 5x the area they used to be
+const RICHNESS := {   # [how many resource spots, how much each holds]
+	"scarce": [0.6, 0.7], "normal": [1.0, 1.0], "rich": [1.4, 1.3], "very_rich": [1.9, 1.6]}
+const START_RES := {"low": 0.5, "standard": 1.0, "high": 2.0, "very_high": 4.0}
+
+var map_type := "river"
+var settings: Dictionary = {}
+var ruins: Array = []        # ids of the abandoned buildings on the map
+var stains: Array = []       # blood left where the starving ate: {x, y, tick} (just for drawing)
+var active: Array = []       # ids of units and buildings, in creation order (order minus trees, bushes, rocks...)
+var season_ticks := 0        # how long each season lasts (0 = seasons off)
+var max_pop := 150           # population limit per player (lobby option)
+var disasters_on := false    # lobby option: one natural disaster per season, 10% chance each
+var disaster: Dictionary = {}    # the coming or current disaster: {id, season, start, end, active, n, ...}; {} = none
+var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
+var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when there's no flood)
+var scorch: Array = []           # burnt ground where trees burned: {x, y, tick} (just for drawing)
+
+# ---------------------------------------------------------------- market
+## Market prices start at each material's value (game.json "market": {"values": ...}) and drift:
+## selling a material makes it cheaper, buying it makes it dearer; they creep back over time.
+## Kept in thousandths (whole numbers), so every computer works them out exactly the same.
+var prices: Dictionary = {}
+
+
+func _base_price(r: String) -> int:
+	return int(round(float(D.game.get("market", {}).get("values", {}).get(r, 1.0)) * 1000.0))
+
+
+func _price(r: String) -> int:
+	if not prices.has(r):
+		prices[r] = _base_price(r)
+	return int(prices[r])
+## How fast a farm grows on this soil: never below 20% (on 0% soil), up to 150% on 100% soil.
+const SOIL_MIN_OUTPUT := 0.2
+const SOIL_MAX_OUTPUT := 1.5
+# ---- gates: each side (a team, or a player on their own) that owns a gate gets its own path grid,
+# in which its own gates are open. Everyone else's grid has them as solid as any wall.
+var side_grids := {}
+var mil_count := {}          # player -> soldiers they have (refreshed with the grid)
+var _gmask := {}             # grid cell -> bit per player with units in it (so searches skip friendly crowds)
+var _emask := {}             # player -> bits of their enemies
+## Villagers called to arms look this far (tiles) for enemies, and go back to work when none are left.
+const ARMS_RADIUS := 14
+## How far (tiles) a villager looks for more of the same once their tree, deposit, animal or shoal is
+## used up, before giving up and standing idle.
+const RETARGET_RADIUS := 20
+## What a kind of building does each tick, worked out once per type: 1 shoots, 2 writes research,
+## 4 generates something. Most buildings (houses, walls, farms...) do none of these.
+var _bflags := {}
+## The unit types that are villagers (they gather and build): "villager", plus any a mod adds.
+var _vtypes: Array = []
+
+
+func rand(n: int) -> int:
+	rng_state = (rng_state * 1103515245 + 12345) & 0x7fffffff
+	return (rng_state >> 8) % maxi(n, 1)
+
+
+func idx(x: int, y: int) -> int:
+	return y * N + x
+
+
+func inb(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < N and y < N
+
+
+func isqrt(v: int) -> int:
+	return int(sqrt(float(v)))
+
+
+func tile_of(e: Dictionary) -> Vector2i:
+	return Vector2i(e.x / M, e.y / M)
+
+
+func ent(id) -> Dictionary:
+	return ents.get(id, {})
+
+
+func udef(e: Dictionary) -> Dictionary:
+	return D.units[e.type]
+
+
+func bdef(e: Dictionary) -> Dictionary:
+	return D.buildings[e.type]
+
+
+func key_of(e: Dictionary) -> String:
+	return ("unit:" if e.k == "u" else "building:") + e.type
+
+
+func stat(e: Dictionary, s: String, dflt := 0.0) -> float:
+	if e.owner < 0:
+		return dflt
+	var k = e.get("key")
+	if k == null:
+		k = key_of(e)      # built once per entity (making the string every call was slow with thousands of units)
+		e.key = k
+	var c: Dictionary = players[e.owner].cache.get(k, {})
+	return float(c.get(s, dflt))
+
+
+func pstat(slot: int, key: String, s: String, dflt := 0.0) -> float:
+	return float(players[slot].cache.get(key, {}).get(s, dflt))
+
+
+func max_hp(e: Dictionary) -> int:
+	return int(round(stat(e, "hp", 1)))
+
+
+func tags_of(e: Dictionary) -> Array:
+	if e.k == "u":
+		return udef(e).get("tags", [])
+	if e.k == "b":
+		return ["building"]
+	return []
+
+
+func is_military(e: Dictionary) -> bool:
+	return e.k == "u" and not ("civilian" in tags_of(e))
+
+
+func size_of(e: Dictionary) -> int:
+	if e.k == "b":
+		return int(bdef(e).get("size", 1))
+	if e.k == "r":
+		return int(D.resources.get(e.type, {}).get("size", 1))     # mountains are 1-3 tiles
+	return 1
+
+
+func center_milli(e: Dictionary) -> Vector2i:
+	if e.k == "u":
+		return Vector2i(e.x, e.y)
+	if e.has("ax"):
+		return Vector2i(e.ax, e.ay)     # a wild animal out of its spot (charging a hunter)
+	var n := size_of(e)
+	return Vector2i(e.tx * M + n * M / 2, e.ty * M + n * M / 2)
+
+
+## Distance in milli-tiles from unit e to the nearest point of target t.
+func dist_to(e: Dictionary, t: Dictionary) -> int:
+	if t.k == "u" or t.has("ax"):
+		var c := center_milli(t)
+		var dx: int = c.x - e.x
+		var dy: int = c.y - e.y
+		return isqrt(dx * dx + dy * dy)
+	var n := size_of(t)
+	var px: int = clampi(e.x, t.tx * M, (t.tx + n) * M)
+	var py: int = clampi(e.y, t.ty * M, (t.ty + n) * M)
+	var ex: int = px - e.x
+	var ey: int = py - e.y
+	return isqrt(ex * ex + ey * ey)
+
+
+## Every material in the game (game.json "resources"), in display order.
+## Materials the market deals in (research can't be bought, sold or given away).
+func tradeable() -> Array:
+	var vals: Dictionary = D.game.get("market", {}).get("values", {})
+	return resources().filter(func(r): return vals.has(r))
+
+
+func resources() -> Array:
+	return D.game.get("resources", ["food", "wood", "clay", "metal"])
+
+
+func _empty_res() -> Dictionary:
+	var r := {}
+	for k in resources():
+		r[k] = 0
+	return r
+
+
+## A material's market value (1.0 = its usual worth), for showing.
+func market_value(r: String) -> float:
+	return _price(r) / 1000.0
+
+
+## How much of `get_r` you receive for `n` of `give_r`.
+func trade_quote(give_r: String, get_r: String, n: int) -> int:
+	if give_r == get_r or n <= 0:
+		return 0
+	var keep := int(round(float(D.game.get("market", {}).get("keep", 0.75)) * 1000.0))
+	return n * _price(give_r) * keep / (_price(get_r) * 1000)
+
+
+func has_market(slot: int) -> bool:
+	for id in buildings_of(slot):
+		var b: Dictionary = ents[id]
+		if b.done and bdef(b).get("market", false):
+			return true
+	return false
+
+
+func _drift_prices() -> void:
+	for r in prices.keys():
+		var b := _base_price(r)
+		var p := int(prices[r])
+		var step := (b - p) / 20          # 5% of the way back each time
+		prices[r] = b if step == 0 else p + step
+
+
+func can_afford(slot: int, cost: Dictionary) -> bool:
+	for r in cost:
+		if players[slot].res.get(r, 0) < int(cost[r]):
+			return false
+	return true
+
+
+func pay(slot: int, cost: Dictionary, sign_value := 1) -> void:
+	for r in cost:
+		players[slot].res[r] = players[slot].res.get(r, 0) - sign_value * int(cost[r])
+	if cost.has("food"):
+		players[slot].food_spent += sign_value * int(cost.food)
+
+
+func has_reqs(slot: int, reqs) -> bool:
+	if reqs == null:
+		return true
+	for r in reqs:
+		if not players[slot].techs.has(r):
+			return false
+	return true
+
+
+## Can this player still pick a civilization, and have they earned enough points?
+func can_choose_civ(slot: int) -> bool:
+	var p: Dictionary = players[slot]
+	return p.civ == str(D.game.get("start_civ", "")) and p.tech_points >= civ_points_needed()
+
+
+func is_wanderer(slot: int) -> bool:
+	return players[slot].civ == str(D.game.get("start_civ", ""))
+
+
+func civ_points_needed() -> int:
+	return int(D.game.get("civ_unlock_points", 500))
+
+
+func tech_allowed(slot: int, tech: String) -> bool:
+	var td: Dictionary = D.techs.get(tech, {})
+	return not td.has("civ") or td.civ == players[slot].civ
+
+
+func emit_event(slot: int, msg: String) -> void:
+	events.append({"slot": slot, "msg": msg})
+
+
+func recompute(slot: int) -> void:
+	var p: Dictionary = players[slot]
+	var old: Dictionary = p.cache
+	var c := {}
+	for t in D.units:
+		var d: Dictionary = D.units[t]
+		c["unit:" + t] = {
+			"hp": float(d.get("hp", 10)), "attack": float(d.get("attack", 0)), "armor": float(d.get("armor", 0)),
+			"range": float(d.get("range", 1)), "speed": float(d.get("speed", 1)),
+			"attack_cooldown": float(d.get("attack_cooldown", 1.5)), "train_time": float(d.get("train_time", 10)),
+			"gather_rate": float(d.get("gather_rate", 1)), "carry": float(d.get("carry", 0)),
+			"build_rate": 1.0, "gather_food": 1.0, "gather_wood": 1.0, "gather_clay": 1.0, "gather_metal": 1.0,
+			"heal_per_second": float(d.get("heal_per_second", 0)), "pop": float(d.get("pop", 1)),
+			"cost_mul": 1.0, "upkeep": float(d.get("upkeep", 0)),
+		}
+	for t in D.buildings:
+		var d: Dictionary = D.buildings[t]
+		c["building:" + t] = {
+			"hp": float(d.get("hp", 100)), "armor": float(d.get("armor", 0)), "attack": float(d.get("attack", 0)),
+			"range": float(d.get("range", 0)), "attack_cooldown": float(d.get("attack_cooldown", 2)),
+			"build_time": float(d.get("build_time", 20)), "pop_provided": float(d.get("pop_provided", 0)),
+			"resource_amount": float(d.get("resource", {}).get("amount", 0)),
+			"farm_rate": 1.0,   # how fast food comes off this field (upgrades raise it)
+			"cost_mul": 1.0,
+		}
+	var effs: Array = []
+	if D.civs.has(p.civ):
+		effs.append_array(D.civs[p.civ].get("effects", []))
+	for tech in p.techs:
+		if D.techs.has(tech):
+			effs.append_array(D.techs[tech].get("effects", []))
+	if p.get("starving", false):
+		effs.append_array(D.game.get("starving_effects", []))
+	if int(p.get("despair_until", 0)) > tick:
+		effs.append_array(D.game.get("hunger", {}).get("despair_effects", []))
+	var sd := season_def()
+	if not sd.is_empty():
+		effs.append_array(sd.get("effects", []))
+	if disaster.get("active", false):
+		effs.append_array(disaster_def().get("effects", []))
+	for id in ruins_of(slot):
+		effs.append_array(bdef(ents[id]).get("ruin", {}).get("effects", []))
+	for e in effs:
+		var target: String = str(e.get("target", ""))
+		var s: String = str(e.get("stat", ""))
+		for k in c:
+			if _matches(target, k):
+				var v: float = float(c[k].get(s, 0.0 if e.has("add") else 1.0))
+				if e.has("add"):
+					v += float(e.add)
+				if e.has("mul"):
+					v *= float(e.mul)
+				c[k][s] = v
+	p.cache = c
+	if old.size() > 0:
+		for id in active:
+			var x: Dictionary = ents[id]
+			if x.owner == slot and x.k != "r":
+				_raise_hp(x, c, old)
+				# (and the troops inside)
+				for u in x.get("garrison", []):
+					_raise_hp(u, c, old)
+
+
+func _raise_hp(x: Dictionary, c: Dictionary, old: Dictionary) -> void:
+	var k := key_of(x)
+	var dh := int(round(c[k].hp)) - int(round(old[k].hp))
+	if dh > 0:
+		x.hp += dh
+
+
+func _matches(target: String, key: String) -> bool:
+	if target.begins_with("tag:"):
+		if key.begins_with("building:"):
+			return target.substr(4) in D.buildings.get(key.substr(9), {}).get("tags", [])
+		if not key.begins_with("unit:"):
+			return false
+		return target.substr(4) in D.units[key.substr(5)].get("tags", [])
+	if target == "unit:*":
+		return key.begins_with("unit:")
+	if target == "building:*":
+		return key.begins_with("building:")
+	return target == key
+## Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases
+## and gets poorer the further you go from water, with gentle natural variation on top.
+## Built from a hash of the map seed (no random numbers drawn), so it's the same on every computer.
+## exp(-k / 13) in millionths, by repeated whole-number multiplying (not exp(), whose last digits can
+## differ between computers): the same soil on every machine.
+var _fall: PackedInt32Array
+
+
+func _soil_fall(k: int) -> int:
+	if _fall.is_empty():
+		_fall.resize(N * 2 + 2)
+		var v := 1000000
+		for i in _fall.size():
+			_fall[i] = v
+			v = v * 925961 / 1000000
+	return _fall[clampi(k, 0, _fall.size() - 1)]
+
+
+static func soil_name(s: int) -> String:
+	return ["Poor", "Thin", "Average", "Good", "Rich"][clampi(s / 20, 0, 4)]
+var _ranges: Array = []     # the mountain ranges' courses (map generation only)
+
+
+## Running totals for the end-of-game scoreboard.
+static func new_stats() -> Dictionary:
+	return {"gathered": {}, "made": {}, "research": 0, "villagers_trained": 0, "troops_trained": 0,
+		"villagers_killed": 0, "troops_killed": 0, "buildings_destroyed": 0, "buildings_built": 0,
+		"units_lost": 0, "buildings_lost": 0, "starved": 0, "eaten": 0}
+
+
+# ---- generated stubs (tools/sim_stubs.py) - real versions are further down the chain ----
+func ruins_of(slot: int) -> Array:   # -> sim_map.gd
+	return []
+func area_free(tx: int, ty: int, n: int) -> bool:   # -> sim_space.gd
+	return false
+func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:   # -> sim_space.gd
+	return Vector2i()
+func buildings_of(slot: int) -> Array:   # -> sim_spawn.gd
+	return []
+func kill(e: Dictionary) -> void:   # -> sim_spawn.gd
+	pass
+func spawn_building(slot: int, type: String, tx: int, ty: int, done: bool) -> Dictionary:   # -> sim_spawn.gd
+	return {}
+func spawn_resource(type: String, tx: int, ty: int) -> Dictionary:   # -> sim_spawn.gd
+	return {}
+func spawn_unit(slot: int, type: String, tx: int, ty: int) -> Dictionary:   # -> sim_spawn.gd
+	return {}
+func cold_mul(e: Dictionary, what: String) -> float:   # -> sim_seasons.gd
+	return 0.0
+func disaster_def() -> Dictionary:   # -> sim_seasons.gd
+	return {}
+func season_def() -> Dictionary:   # -> sim_seasons.gd
+	return {}
+func _back_to_work(e: Dictionary) -> void:   # -> sim_combat.gd
+	pass
+func _die_inside(u: Dictionary) -> void:   # -> sim_combat.gd
+	pass
+func _find_enemy(e: Dictionary, radius: int, units_first: bool) -> Dictionary:   # -> sim_combat.gd
+	return {}
+func can_garrison(slot: int, b: Dictionary) -> bool:   # -> sim_combat.gd
+	return false
+func eject(b: Dictionary, who := 0) -> void:   # -> sim_combat.gd
+	pass
+func unit_fits(b: Dictionary, u: Dictionary) -> bool:   # -> sim_combat.gd
+	return false
+func _dist_pt(from: Vector2i, t: Dictionary) -> int:   # -> sim_economy.gd
+	return 0
+func _is_gatherable(e: Dictionary, t: Dictionary) -> bool:   # -> sim_economy.gd
+	return false
+func _is_site(e: Dictionary, t: Dictionary) -> bool:   # -> sim_economy.gd
+	return false
+func _job_t(e: Dictionary, fallback: String) -> String:   # -> sim_economy.gd
+	return ""
+func _retarget(e: Dictionary, rtype: String) -> bool:   # -> sim_economy.gd
+	return false
+func _rtype(t: Dictionary) -> String:   # -> sim_economy.gd
+	return ""
+func _learn(slot: int, tech: String, cost: Dictionary) -> void:   # -> sim_buildings.gd
+	pass
+func _go_awol(slot: int) -> void:   # -> sim.gd
+	pass
+func _heal(e: Dictionary) -> void:   # -> sim.gd
+	pass
+func is_enemy(a: int, b: int) -> bool:   # -> sim.gd
+	return false
+func side_of(slot: int):   # -> sim.gd
+	pass
+func step() -> void:   # -> sim.gd
+	pass
+# ---- end of generated stubs ----
