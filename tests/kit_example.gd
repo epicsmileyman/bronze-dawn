@@ -12,5 +12,5 @@ func _ready() -> void:
 	check(int(s.players[me].res.wood) == 500, "give() sets resources")
 	var b := building("house")
 	check(not b.is_empty() and b.owner == me, "building() places a building near the start")
-	check(g.rec.data.cmds.size() > 0, "the match is recorded")
+	check(g.rec.all_cmds().size() > 0, "the match is recorded")
 	finish("kit_example")

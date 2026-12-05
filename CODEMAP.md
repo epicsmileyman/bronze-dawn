@@ -555,16 +555,21 @@ Sections (`# ===== name`) and functions with line numbers. `sim.gd` = gameplay, 
   - `apply_volumes()` 126
   - `_notification(what)` 139
 
-## replay.gd (93 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
-  - `start(seed_value, plist, colors, settings, players, my_peer)` 21
-  - `add(tick, peer, cmd)` 36
-  - `sum(tick, value)` 43
-  - `set_end(tick)` 48
-  - `save(to)` 52
-  - `load_file(p)` 62
-  - `newest()` 72 - Newest replay file, or "" if none.
-  - `_files()` 77
-  - `_prune()` 89
+## replay.gd (142 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
+  - `start(seed_value, plist, colors, settings, players, my_peer)` 25
+  - `add(tick, peer, cmd)` 40
+  - `sum(tick, value)` 47
+  - `_pack()` 54 - Moves the commands since the last pack into a serialized chunk.
+  - `set_end(tick)` 60
+  - `save(to, wait)` 66 - Saves in the background: the game only pays for serializing the commands since the last save;
+  - `flush()` 78 - Waits for a background save to finish.
+  - `_write(p, out)` 84
+  - `all_cmds()` 92 - Every command recorded so far, {tick: [[peer, cmd], ...]} (for tests and tools; not cheap).
+  - `_merge(chs, rest)` 96
+  - `load_file(p)` 107
+  - `newest()` 121 - Newest replay file, or "" if none.
+  - `_files()` 126
+  - `_prune()` 138
 
 ## cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
   - `_art(name)` 14

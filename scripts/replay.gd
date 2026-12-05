@@ -7,15 +7,19 @@ extends RefCounted
 ## File: FileAccess.store_var of a Dictionary, zstd-compressed:
 ##   v, game_version, mod_hash, seed, settings, players (Net.players), plist, colors, my_peer,
 ##   cmds {tick: [[peer, cmd], ...]} in the exact order they were applied (players then AIs),
-##   sums {tick: checksum} every 50 ticks, end_tick
+##   sums {tick: checksum} every 50 ticks, end_tick.
+## While recording, commands are packed into serialized chunks every 50 ticks (`chunks`) and files are
+## written on a worker thread, so saving costs the game almost nothing even in a 2-hour match. load_file() merges them back into `cmds`.
 ## Play one back here with tests/replay.tscn (see HANDOFF.md).
 
 const DIR := "user://replays"
 const KEEP := 10        # newest replays kept in user://replays
 const FORMAT := 1
 
-var data: Dictionary = {}
+var data: Dictionary = {}     # data.cmds holds only the commands since the last save
+var chunks: Array = []        # PackedByteArray per earlier save: var_to_bytes({tick: [[peer, cmd]...]})
 var path := ""
+var _task := -1               # background write in progress (WorkerThreadPool task id)
 
 
 static func start(seed_value: int, plist: Array, colors: Array, settings: Dictionary, players: Dictionary, my_peer: int) -> Replay:
@@ -43,20 +47,61 @@ func add(tick: int, peer: int, cmd: Dictionary) -> void:
 func sum(tick: int, value: int) -> void:
 	data.sums[tick] = value
 	data.end_tick = tick
+	_pack()     # every 50 ticks: a small piece of work, instead of a big one at each save
+
+
+## Moves the commands since the last pack into a serialized chunk.
+func _pack() -> void:
+	if not data.cmds.is_empty():
+		chunks.append(var_to_bytes(data.cmds))
+		data.cmds = {}
 
 
 func set_end(tick: int) -> void:
 	data.end_tick = tick
 
 
-func save(to: String = "") -> bool:
-	var p := to if to != "" else path
+## Saves in the background: the game only pays for serializing the commands since the last save;
+## compressing and writing the file happen on a worker thread. wait=true blocks until it's on disk.
+func save(to: String = "", wait: bool = false) -> void:
+	_pack()
+	var out := data.duplicate()          # a snapshot the thread owns (sums keeps growing here)
+	out.sums = data.sums.duplicate()
+	out.chunks = chunks.duplicate()      # PackedByteArrays: copy-on-write, cheap
+	flush()                              # one write at a time
+	_task = WorkerThreadPool.add_task(_write.bind(to if to != "" else path, out))
+	if wait:
+		flush()
+
+
+## Waits for a background save to finish.
+func flush() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+static func _write(p: String, out: Dictionary) -> void:
 	var f := FileAccess.open_compressed(p, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		return false
-	f.store_var(data)
-	f.close()
-	return true
+	if f:
+		f.store_var(out)
+		f.close()
+
+
+## Every command recorded so far, {tick: [[peer, cmd], ...]} (for tests and tools; not cheap).
+func all_cmds() -> Dictionary:
+	return _merge(chunks, data.cmds)
+
+
+static func _merge(chs: Array, rest: Dictionary) -> Dictionary:
+	var out := {}
+	for ch in chs:
+		var d = bytes_to_var(ch)
+		for t in d:
+			out[t] = d[t]
+	for t in rest:
+		out[t] = rest[t]
+	return out
 
 
 static func load_file(p: String) -> Dictionary:
@@ -65,7 +110,11 @@ static func load_file(p: String) -> Dictionary:
 		return {}
 	var d = f.get_var()
 	f.close()
-	return d if typeof(d) == TYPE_DICTIONARY else {}
+	if typeof(d) != TYPE_DICTIONARY:
+		return {}
+	d.cmds = _merge(d.get("chunks", []), d.get("cmds", {}))
+	d.erase("chunks")
+	return d
 
 
 ## Newest replay file, or "" if none.

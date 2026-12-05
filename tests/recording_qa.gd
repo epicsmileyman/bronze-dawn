@@ -39,15 +39,19 @@ func _ready() -> void:
 	for i in 1500:
 		if i == 30:
 			g.send({"t": "move", "ids": mine, "x": g.sim.start_tiles[g.my_slot].x + 6, "y": g.sim.start_tiles[g.my_slot].y + 6})
+		if i == 500 or i == 1000:
+			g.rec.save()     # autosaves mid-match: the file is built from several chunks
 		g._process(0.1)
+	check(g.rec.chunks.size() > 10, "commands packed in many chunks (%d)" % g.rec.chunks.size())
 	var end_tick: int = g.sim.tick
 	var end_sum: int = g.sim.checksum()
 	var n_ents: int = g.sim.ents.size()
 	check(end_tick > 300, "match ran (%d ticks)" % end_tick)
-	check(g.rec.data.cmds.size() > 0, "commands recorded (%d ticks with commands)" % g.rec.data.cmds.size())
+	check(g.rec.all_cmds().size() > 0, "commands recorded (%d ticks with commands)" % g.rec.all_cmds().size())
 	var player_cmds := 0
-	for t in g.rec.data.cmds:
-		for pc in g.rec.data.cmds[t]:
+	var allc: Dictionary = g.rec.all_cmds()
+	for t in allc:
+		for pc in allc[t]:
 			if int(pc[0]) == g.my_peer:
 				player_cmds += 1
 	check(player_cmds >= 1, "the player's own command is in the recording")
@@ -59,6 +63,15 @@ func _ready() -> void:
 	check(FileAccess.file_exists(dir + "/screenshot.png"), "bug report has a screenshot")
 	var info := FileAccess.get_file_as_string(dir + "/info.txt")
 	check(info.contains("tick %d" % end_tick) and info.contains("selected: 2"), "bug report info.txt describes the moment")
+
+	# pressing F9 (the default key) makes a report too
+	var n_before := DirAccess.get_directories_at("user://bug_reports").size()
+	await get_tree().create_timer(1.1).timeout      # folder names are per second
+	var key := InputEventKey.new()
+	key.keycode = KEY_F9
+	key.pressed = true
+	g._unhandled_input(key)
+	check(DirAccess.get_directories_at("user://bug_reports").size() == n_before + 1, "F9 key saves a bug report")
 
 	# play it back from the file
 	var rep := Replay.load_file(dir + "/replay.bdreplay")

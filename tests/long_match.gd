@@ -45,10 +45,13 @@ func _ready() -> void:
 			if rec:
 				var r0 := Time.get_ticks_usec()
 				rec.save()
+				var save_ms := (Time.get_ticks_usec() - r0) / 1000   # game-thread cost
+				rec.flush()
 				var n_cmds := 0
-				for tk in rec.data.cmds:
-					n_cmds += rec.data.cmds[tk].size()
-				print("   recording: %d commands, file %d KB, save took %d ms" % [n_cmds, FileAccess.get_file_as_bytes(rec.path).size() / 1024, (Time.get_ticks_usec() - r0) / 1000])
+				var allc: Dictionary = rec.all_cmds()
+				for tk in allc:
+					n_cmds += allc[tk].size()
+				print("   recording: %d commands, file %d KB, save took %d ms" % [n_cmds, FileAccess.get_file_as_bytes(rec.path).size() / 1024, save_ms])
 			var units := 0
 			var blds := 0
 			for id in s.active:

@@ -718,7 +718,7 @@ func save_bug_report() -> String:
 	DirAccess.make_dir_recursive_absolute(dir)
 	if rec:
 		rec.save()
-		rec.save(dir + "/replay.bdreplay")
+		rec.save(dir + "/replay.bdreplay", true)
 	var img := get_viewport().get_texture().get_image()
 	if img:
 		img.save_png(dir + "/screenshot.png")
@@ -904,7 +904,7 @@ func _input(ev: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	if rec and sim and sim.tick > 0:
-		rec.save()
+		rec.save("", true)
 	Cursors.set_cursor("arrow")
 	Mods.set_slot_colors([])
 
