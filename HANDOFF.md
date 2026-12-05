@@ -1,45 +1,231 @@
-# Bronze Dawn — handoff for the next agent (Dec 4, 2026)
+# Bronze Dawn - handoff for the next agent (Dec 5, 2026: the two branches merged)
+
+Read this first, then `README.md` (the player and modder guide, kept up to date with every feature).
 
 ## Who and how
-- **User:** Matt, usually on his phone. Replies should be short and outcome-first.
-- **For each change, deliver:**
-  - tests passing;
-  - screenshots of anything visual;
-  - a short plain-language summary.
-- **Don't build Windows zips unless asked.** Matt asked to stop rebuilding the Windows game (`BronzeDawn-Windows.zip`) after every change. Only build it when he says "build it".
-- **Gemini:** Matt likes routine work offloaded to his Gemini connector, which is only available when the Claude desktop app is open on his PC. It wasn't reachable this session.
+- **User:** Matt, usually on his phone. Replies short and outcome-first. Plays long multiplayer matches with
+  friends (big cities, 2,000+ units); T-Mobile Home Internet (CGNAT: can't host without a tunnel, can join).
+- **For each change, deliver:** the change, tests passing, screenshots of anything visual, a short
+  plain-language summary, and the source zip.
+- **Windows zip:** one branch's notes say Matt asked to stop rebuilding `BronzeDawn-Windows.zip` after every
+  change ("build it" = build). The merge (a big milestone) got one. Default: build only when asked.
+- **Gemini:** Matt likes routine work offloaded to his Gemini connector (only when the Claude desktop app is
+  open on his PC). It wasn't reachable in these sessions.
 
-## Project
-- **What it is:** a Godot 4.3 GDScript isometric RTS, in a Bronze Age setting.
-  - Deterministic lockstep multiplayer, so all sim math must stay integer/deterministic. Commands go through `sim.apply_cmd`, and `sim.checksum()` is compared across machines.
-  - Moddable JSON data lives in `mods/core/` (units, buildings, resources, techs, civs, game.json).
-- **Main scripts:**
-  - `scripts/sim.gd`: the simulation, integer milli-tiles, M=1000, TPS=10.
-  - `game.gd`: drawing and input.
-  - `hud.gd`: panels.
-  - `ai.gd`: computer players.
-  - `vision.gd`: fog of war.
-  - `main.gd`: menus and lobby.
-  - `net.gd`: networking.
-  - `ground.gd`: the ground shader.
-  - `mods.gd`: data and textures.
-  - `settings*.gd`: settings.
-- **Godot binary:** `/home/claude/godot/Godot_v4.3-stable_linux.x86_64` (in the old workspace; reinstall Godot 4.3 if missing).
-- **Running tests:**
-  - Command: `xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . tests/<name>.tscn`
-  - Tests print `ok:` / `FAIL:` lines.
-  - Check syntax first, because a parse error can hang Godot.
-  - Run `--import` after adding PNGs.
-- **Build, only when asked:**
-  - Export: `godot --headless --path . --export-release "Windows Desktop" build/BronzeDawn.exe`.
-  - Zip the exe, README.md and `mods/` as `BronzeDawn-Windows.zip`.
-  - Source zip: everything except `build/` and `.godot/`.
-- **GDScript gotchas:**
-  - Give explicit types where `:=` would infer Variant.
-  - Never change sim state from drawing code.
-  - Spawned resources must be indexed in `_rgrid` or they won't be drawn.
-- **README.md** documents every feature and lists every test. Keep it updated.
+## History: two branches, merged
+Both grew from the same handoff. Matt sent them in separate sessions and merged them on Dec 5:
+- **Branch A (Dec 4, "BronzeDawn_1.zip")**: natural ground shader (`ground.gd`) with mountains, decor, rounded
+  water; free/quarter view turning with an eased angle (`view_angle`, `_vq`); animals and fishing; natural
+  disasters; plunder; bridges and gated bridges; AWOL after losing the Village Center; Romans; fog-of-war lobby
+  option; no-villagers defeat rule; adaptive command delay; big bug audit and performance pass.
+- **Branch B (Dec 5, this session's base)**: dev tooling (match recording + F9 bug reports, F10 debug view,
+  replay viewer, rule checks, desync reports with entity fingerprints, `tools/check.sh`, `CODEMAP.md`, test kit,
+  sim split into `scripts/sim/`); Elite tier-2 troops; fed units heal; every building redrawn in a lit 3D
+  style with all four sides (`_v1/_v2/_v3.png`); 4-way building turns.
+- **How it was merged** (git history shows it): A was committed on the shared baseline, B's commits
+  cherry-picked on top. The sim split was redone on A's bigger `sim.gd` (same file layout; A's new functions
+  sit next to their neighbours), so B's later commits applied. B's own view rotation was dropped for A's
+  (eased, free mode, ground shader); B's four-sided art is plugged into it: `view_art(path, rot + _vq)` in
+  game.gd picks the side, `_draw_vflip` carries the mirror flag for art without sides (the ruins).
+  B's art pipeline now leaves out the ground pad (A's natural ground draws dirt round buildings and casts
+  shadows itself) and draws the Romans too. Elite upgrades follow A's instant research (no "time"), but keep
+  their metal cost (Matt asked for metal); `research_qa` allows that. `replay_qa` is A's play-again test;
+  B's recording test is now `recording_qa`.
 
+## Layout
+```
+scripts/
+  sim.gd        THE SIMULATION (class Sim): end of a chain of files in scripts/sim/
+  sim/          sim_base -> sim_map -> sim_space -> sim_spawn -> sim_move -> sim_commands -> sim_seasons
+                -> sim_combat -> sim_economy -> sim_buildings -> sim.gd. Each extends the one before: ONE
+                class, any function callable from anywhere. tools/sim_stubs.py writes stubs at the end of
+                sim_base.gd for functions used earlier in the chain than they're defined (check.sh runs it)
+  sim_checks.gd rules that must always hold (SimChecks.run): tests, replays, live games
+  replay.gd     match recording / playback
+  game.gd       camera, input, drawing, view turning (view_angle/_vq), recording hooks, F9/F10, desync reports
+  ground.gd     the natural ground shader (also draws water while the view is turned)
+  fog_layer.gd, post_fx.gd, hud.gd, techtree.gd, vision.gd, minimap.gd, net.gd, mods.gd, settings*.gd, ai.gd ...
+mods/core/      JSON data + sprites (buildings: <name>.png + _v1/_v2/_v3.png sides)
+tools/          art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py) redraws all buildings;
+                gen_elite.py; check.sh; codemap.py; sim_stubs.py
+tests/          ~100 scenes; tests/kit.gd is the base for new ones
+```
+
+## Hard rules (break these and multiplayer desyncs)
+
+- **The simulation must be deterministic.** All gameplay math in `sim.gd` uses integers ("milli-tiles":
+  `Sim.M` = 1000 per tile, `Sim.TPS` = 10 ticks/s). No floats that feed back into state, no `randf()`, no
+  iteration over unordered things that changes outcomes. Ties broken by entity id.
+- **Every player action is a command** (`apply_cmd(peer, {"t": ...})`), sent through `game.send()`. Never
+  change sim state from UI code (tests do it directly; that's fine).
+- `checksum()` (sim.gd, end of file) is compared between machines every so often.
+- Anything purely visual (fog, animation timing, sounds, health bars) lives in game.gd/vision.gd/hud.gd and
+  must only *read* the sim.
+
+## Fixing bugs fast (read this)
+
+1. **Find the code:** open `CODEMAP.md` (every section/function of every script with line numbers and its
+   doc line, regenerated by `tools/check.sh`), then Read only that range. Don't read whole big files.
+2. **Reproduce:** if Matt sends a bug report folder (F9 in game: `replay.bdreplay`, `screenshot.png`,
+   `info.txt` with tick, camera tile and the selected entities in full), unzip it into its own folder and:
+   `REPLAY=<folder> SHOT=/home/claude/art/bug.png xvfb-run -a $G --rendering-driver opengl3 --path . res://tests/replay.tscn`
+   Options: `TICK=` (stop earlier; 600 = 1 min), `CAM=x,y`, `SLOT=`, `REVEAL=1`, `ENT=id,id` (print entities).
+   It says `REPLAY MATCH` if playback is identical to his game; `DRIFT` from tick N means code/data changed
+   since he recorded (or a determinism bug - which `test`/`nettest` should then also catch).
+   Replays only play back on the same game version + mods (check the warnings it prints).
+   No report? Ask him to press F9 right when it happens, with the misbehaving thing selected.
+3. **Pin it with a test:** copy `tests/kit_example.gd` (base `tests/kit.gd`: `start()`, `unit()`,
+   `building()`, `give()`, `cmd()`, `run(ticks)`, `check()`, `finish()`), make it fail, fix, make it pass,
+   add it to `ALL` in `tools/check.sh`.
+4. **Check:** `tools/check.sh` (~1-2 min: syntax of every script + qa, determinism, bugfix, replay) while
+   iterating; `tools/check.sh all` (~4 min, includes real host+client sync and a deliberate desync) before shipping.
+   Logs: `/tmp/bd_logs/<test>.log`. Exit code 0 = all passed.
+5. **Git:** the project is a git repo (it travels inside the source zip). Commit after each finished
+   change (`git add -A && git commit -m ...`), so `git diff` shows exactly what changed and bad edits revert.
+
+6. **Rules broken?** `scripts/sim_checks.gd` lists what must always be true (no negative resources,
+   hp within max, lists in order, footprints marked, no unit inside a building, fields not over-worked...).
+   It runs every tick in kit tests and `invariants_qa`, with `CHECKS=1` in the replay viewer, and every
+   30 s in real games (first break of each rule goes to the log as `RULE BROKEN`, which F9's info.txt
+   lists). When you fix a bug a rule could have caught, add the rule.
+7. **Desyncs** save a report on their own (`bug_reports/desync_<peer>_<time>/`: replay, hashes.var, info,
+   log) and swap per-entity fingerprints (`Sim.entity_hashes`) with the other player, writing
+   `diff_<peer>.txt` naming the units that differ. Matt's folder alone is usually enough. With both
+   players' folders: `A=<folder> B=<folder> ... res://tests/desync_compare.tscn` says whether the
+   commands differed, the first differing checksum, which units, and which machine computed wrongly.
+8. **F10** in game = debug view (ids + states over everything, full data of the selected thing). Ask
+   Matt for an F9 report with F10 on when a unit "does something weird".
+
+Recording lives in `game.gd` (`rec`, `_tick_once`, `fast_forward`, `save_bug_report`, `bug_info`) and
+`scripts/replay.gd`. Every applied command (players' and AIs') is stored per tick in apply order, plus the
+checksum every 50 ticks; saved every 5 game minutes, at game end, on leaving, and on F9. If you add a new
+source of commands, record it in `_tick_once` too or replays will drift.
+
+## Fresh sandbox setup
+Godot and the Windows export templates aren't kept between sessions:
+```
+mkdir -p /home/claude/godot && cd /home/claude/godot
+curl -sSLO https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip && unzip -q Godot_v4.3-stable_linux.x86_64.zip
+curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+D=~/.local/share/godot/export_templates/4.3.stable; mkdir -p $D; unzip -q t.tpz 'templates/windows_*' 'templates/version.txt'; mv templates/* $D/
+cd /home/claude/bronze_dawn && mkdir -p build && timeout 300 $G --headless --path . --import
+```
+(`build/` must exist before exporting.) A new `class_name` script also needs `--import` before it's found.
+
+## Commands you will use
+
+```
+G=/home/claude/godot/Godot_v4.3-stable_linux.x86_64      # Godot binary in this sandbox
+cd /home/claude/bronze_dawn
+
+# syntax check one script (a parse error makes Godot HANG instead of exiting - always check first)
+timeout 60 $G --headless --path . --check-only --script scripts/sim.gd
+#   ("Identifier not found: Net/Mods" from --check-only on game.gd etc. is normal: autoloads)
+
+# run a test scene (most need a window -> xvfb)
+timeout 300 xvfb-run -a -s "-screen 0 1600x900x24" $G --rendering-driver opengl3 --path . res://tests/qa.tscn
+
+# two-machine sync test (run together)
+(ROLE=host timeout 400 xvfb-run -a $G --rendering-driver opengl3 --path . res://tests/nettest.tscn > /tmp/nh.log 2>&1 &)
+sleep 4; ROLE=client timeout 400 xvfb-run -a $G --rendering-driver opengl3 --path . res://tests/nettest.tscn > /tmp/nc.log 2>&1
+grep -h checksum /tmp/nh.log /tmp/nc.log      # both lines must show the same checksum, desync false
+
+# after changing or adding art/sounds: re-import
+timeout 200 $G --headless --path . --import
+
+# Windows build (only when Matt asks, or for a big milestone) + the source zip
+timeout 300 $G --headless --path . --export-release "Windows Desktop" build/BronzeDawn.exe
+rm -rf /home/claude/release/BronzeDawn && mkdir -p /home/claude/release/BronzeDawn
+cp build/BronzeDawn.exe README.md /home/claude/release/BronzeDawn/ && cp -r mods /home/claude/release/BronzeDawn/
+cd /home/claude/release && zip -qr /home/claude/BronzeDawn-Windows.zip BronzeDawn
+cd /home/claude && zip -qr BronzeDawn.zip bronze_dawn -x 'bronze_dawn/.godot/*' 'bronze_dawn/build/*'   # includes .git
+```
+
+Commands longer than ~10 minutes (e.g. `long_match`) must be run in the background and polled.
+
+## Tests
+`tools/check.sh all` runs the whole list in `ALL` (both branches' tests) plus host+client sync and a
+deliberate desync; ~15 min on 2 cores. Known: `combat` prints "PROBLEMS FOUND" (the same 8 on branch A
+before the merge: its training/ranged checks predate A's changes); `fit_qa` needs `tests/fit_all.sh`;
+`bugfix_qa` and `settings_sweep` are slow under load (run with JOBS=2). Harmless noise: ObjectDB/RID leaks,
+ALSA, V-Sync warnings.
+
+## GDScript gotchas seen here
+
+- Type inference fails on Dictionary values: write `var x: int = d.foo` (not `:=`) or Godot hangs on load.
+- Reusing a loop variable name in nested scopes can break parsing.
+- `%` in format strings needs `%%`.
+- `isqrt` is `Sim.isqrt` (not global).
+- Tests that reach into UI by child index break when layouts change (shot_tree did).
+
+## Art and audio
+
+- Everything is generated by `tools/*.py` (no external assets). Magenta pixels are recoloured to the
+  team colour at load. Per-civilization variants live under `mods/core/sprites/civs/<civ>/...` and are
+  picked automatically (`Mods.civ_sprite`, falls back to the base sprite).
+- **Four sides + turning view (2026-12-05):** Q/E turn the view (`game.view_rot`, display only). All
+  map->screen goes through `game.iso()` (turned by `rot_xy`), back through `world_to_tile` (`unrot_xy`);
+  use `tile_top()` for a footprint's top corner, `depth_of()` for draw order, `rot_mask()` for wall joins,
+  `gate_axis/gate_pos` for gates, `screen_face()` for units' left/right, `iso_transform()` for textures
+  laid over the map (fog), minimap `_view_xf()`. Ground layers are cached per view (`_ground_cache`).
+  Buildings: `view_art(path, rot + view_rot)` -> `<sprite>_v1/_v2/_v3.png`. `b.rot` is 0-3 (R cycles).
+  The art: `tools/views3d.py` RECORDS each generator's drawing (3D points via a recording Iso.p,
+  ImageDraw calls via a Recorder) and RENDERS it from 4 sides: boxes turned (light3d), features put on the
+  wall they belong to or hidden, front-only things completed (features mirrored onto back walls, edge
+  battlements to back edges, each connected free shape given its missing half), painter's sort with
+  "standing on a box" rule, faces culled by outward normal. `civ_buildings.battered` is recorded as a box.
+  tools/gen_buildings3d.py (the hand-drawn sample) is no longer used. tests/view_qa, art_qa.
+- **Buildings (3D style, 2026-12-05):** `tools/gen_buildings_all.py` redraws EVERY building sprite (base +
+  5 civs, stages 0-2, plus `<name>_turned.png` for each, walls/gates, wood tower, outposts) by running the
+  old generators (gen_art.building, civ_buildings.build, gen_walls, gen_ruins) through `tools/light3d.py`,
+  which swaps in lit/textured versions of their drawing pieces (box, poly, door, windows, banner, crenels,
+  pad + a shadow pass). Then it applies the hand-drawn `tools/gen_buildings3d.py` versions (base and
+  Babylonian Village Center, House, Barracks). Running gen_art.py / gen_civs.py / gen_walls.py /
+  gen_ruins.py / gen_trade_art.py alone brings back the OLD flat buildings: always run
+  gen_buildings_all.py after them. It checks every image keeps its size. tests/art_qa checks every picture
+  has its three other sides.
+- `tools/gen_walls.py` (walls, gates incl. `gate_wide`, wooden tower), `gen_civs.py` (civ variants; it
+  regenerates a lot - prefer small targeted scripts), `gen_audio.py` (UI sounds, effects, 3 music tracks
+  as ogg via ffmpeg).
+- Never draw copyrighted characters/logos.
+
+## Recent session history (latest last)
+
+Market + leather/bricks; lobby colour button; walls/gates/towers with point-to-point placement; tower
+garrisons; selection type buttons; idle-villager box; call to arms; abandoned ruins + outposts; Palace and
+Research; seasons; 5x bigger maps, scouts, fogged minimap, full map; winter hunger, firewood, cannibalism
+with blood toggle; 2,000+ unit performance work + population limit; building HP bars under attack;
+rotate buildings (R); "?" over idle villagers; farmers keep their field (claims fix); fog of war on the
+world view (grey); last-Village-Center victory + scoreboard; softer UI sounds + new music; seasons 10 min;
+clearer upgrade tree (family rows, lit lines only when requirement met, research badges); 2-wide gates;
+CGNAT detection + lobby help (playit.gg / Tailscale / friend hosts); animal animations desynced;
+research slowed (VC 1/min, Palace 2 + 1/scholar), costs 1-10 by rarity, "civilization points" renamed;
+dev tooling: match recording + F9 bug reports + replay viewer, tools/check.sh, CODEMAP.md, tests/kit.gd, git;
+sim.gd split into scripts/sim/ chain, rule checks (sim_checks.gd), automatic desync reports + compare tool,
+F10 debug view, game log in F9 reports.
+Tier 2 troops: elite_spearman/axeman/archer/slinger (units.json "upgraded_from"), techs elite_* with
+"upgrades_unit" at Barracks/Archery Range (metal); Sim.unit_for() maps base->elite for training/cost/HUD;
+_apply_unit_upgrade converts units (incl. garrisons, queues); _matches lets unit:<base> effects hit elites;
+AI researches them after Bronze Age; art from tools/gen_elite.py; tests/elite_qa, elite_shot.
+Healing when fed: Sim._regen / regen_active (sim.gd, once a second per unit), game.json "regen"; not while
+starving or within after_hit_seconds of `e.hurt`; tests/regen_qa. Fixed two old bugs the rule checks /
+check.sh exposed: kill() of a gate half left the other half half-removed (crashed _update_pop), and
+eject() appended units out of id order (tests/order_qa). check.sh per-test timeout is 240 s.
+
+## Open ideas / loose ends
+
+- No relay server exists: a host on CGNAT needs playit.gg or Tailscale (lobby explains it).
+- Rotation mirrors the building picture (two facings), since each building has one drawn view.
+- Farm bug was reproduced only for "another villager sent to the farm while the farmer is away";
+  if Matt still sees farmers wander, ask for the exact situation.
+- README "Ideas for next versions" section has more.
+- **Found 2026-12-05, not fixed yet (told Matt):** in `long_match` (8 Hard AIs, Huge, pop 500) the AIs go
+  from ~2,000 units at minute 30 to ~37 by minute 35, i.e. the first winter (seasons 10 min, winter =
+  minutes 30-40) wipes them out. Same on the code before the tooling changes. Likely AIs don't stock
+  food/firewood for winter at that scale. Long-match numbers above (2,500 units at min 40) predate it.
+
+---
+# Branch A's notes (Dec 4), kept as they were
 ## Done this session (all tested)
 1. **River rotation fix.** The tiled water layer can't rotate, so when the view is turned it's hidden and `ground.gd`'s shader draws the water (`draw_water` uniform, rounded shores, foam). Test: `rot_ground`.
 2. **Fog of war lobby option** (`Net.settings.fog`):
@@ -109,4 +295,9 @@
    - A GPU shader for team colours. It needs a separate canvas item per sprite, so it's a large drawing rewrite.
    - Update HUD buttons in place instead of rebuilding them (they're currently throttled to 4 a second).
    - A cheap straight-line check before running A* on short chases.
-3. **No build:** the Windows build hasn't been made since these changes. Build only when Matt asks.
+3. **Build:** the merged game was built once (Dec 5). Build again only when Matt asks.
+
+## Loose ends from branch B
+- Computer players lose almost everyone in the first winter of a long AI match (minutes 30-40,
+  `long_match`). Not looked at yet (branch A's AI audit item above may be related).
+- Ruins have no turned sides (the recorder garbles their shapes): they show mirrored.
