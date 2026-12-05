@@ -490,6 +490,40 @@ def tech_icon(kind):
             for k in range(cnt):
                 x = 6 + k * 3
                 P.p(x, y, CLAYC_D); P.p(x, y + 1, CLAYC_D); P.p(x + 1, y, CLAYC_D)
+    elif kind == "legion":
+        # a red legionary shield (scutum) with a gold boss and lightning
+        P.rect(7, 3, 20, 24, RED_D); P.rect(8, 4, 19, 23, RED)
+        P.ell(11, 11, 16, 16, GOLD); P.p(13, 12, GOLD_L)
+        P.line(10, 6, 12, 10, GOLD); P.line(17, 6, 15, 10, GOLD); P.line(10, 21, 12, 17, GOLD); P.line(17, 21, 15, 17, GOLD)
+        P.line(22, 2, 22, 25, WOOD_D); P.poly([(20, 2), (22, -1), (24, 2)], IRON_L)
+    elif kind == "testudo":
+        # the tortoise: rows of red shields locked together
+        for row in range(3):
+            for col in range(3):
+                x = 2 + col * 8 + (4 if row == 1 else 0); y = 4 + row * 7
+                if x > 20:
+                    continue
+                P.rect(x, y, x + 7, y + 6, RED_D); P.rect(x + 1, y + 1, x + 6, y + 5, RED)
+                P.p(x + 3, y + 3, GOLD)
+    elif kind == "concrete":
+        # a round arch of dressed stone on two piers
+        P.rect(3, 12, 8, 25, STONE); P.rect(19, 12, 24, 25, STONE)
+        for i in range(9):
+            ang = math.pi * (1 + i / 8)
+            x = 13.5 + 8 * math.cos(ang); y = 13 + 8 * math.sin(ang)
+            P.ell(int(x) - 2, int(y) - 2, int(x) + 2, int(y) + 2, STONE_L if i % 2 else STONE)
+        P.hline(3, 24, 25, STONE_D); P.p(13, 5, GOLD)
+    elif kind == "aqueduct":
+        # an aqueduct: a water channel carried on a row of tall round arches
+        SKY = (150, 196, 226)
+        P.rect(0, 4, 27, 25, STONE)
+        P.hline(0, 27, 4, STONE_L); P.rect(0, 5, 27, 6, WATER); P.hline(0, 27, 5, WATER_L)
+        P.hline(0, 27, 8, STONE_D)
+        for x in (1, 10, 19):
+            P.rect(x + 1, 13, x + 6, 25, SKY)       # the opening
+            P.ell(x + 1, 10, x + 6, 16, SKY)         # its round top
+            P.vline(x + 7, 9, 25, STONE_D)
+        P.hline(0, 27, 25, STONE_D)
     return compose("tech", img)
 
 
@@ -554,6 +588,21 @@ def civ_icon(kind):
             y1 = 25 - i * 5
             P.rect(x0, y1 - 4, x1, y1, GOLD if i % 2 == 0 else GOLD_L)
         P.vline(13, 9, 24, BRZ_D)
+    elif kind == "romans":
+        # the eagle (aquila) with spread wings over a laurel wreath
+        for side in (-1, 1):
+            for k in range(7):
+                ang = math.pi * (0.15 + k * 0.12)
+                x = 13.5 + side * 10.5 * math.cos(ang)
+                y = 15 + 9.5 * math.sin(ang)
+                P.ell(int(x) - 1, int(y) - 1, int(x) + 1, int(y) + 1, GREEN if k % 2 else GREEN_L)
+        P.poly([(13, 7), (2, 3), (4, 8), (9, 11), (13, 13)], GOLD)          # left wing
+        P.poly([(14, 7), (25, 3), (23, 8), (18, 11), (14, 13)], GOLD)       # right wing
+        P.line(3, 4, 9, 9, GOLD_L); P.line(24, 4, 18, 9, GOLD_L)
+        P.ell(11, 5, 16, 14, GOLD); P.ell(12, 3, 15, 7, GOLD_L)            # body, head
+        P.p(15, 5, RED_D)
+        P.poly([(11, 14), (13, 19), (16, 14)], GOLD)                         # tail
+        P.rect(9, 19, 18, 21, RED)                                          # the standard's red bar
     return compose("civ", img)
 
 
@@ -566,9 +615,10 @@ def make_icons(root, save):
     for t in ["bronze_age", "tools", "irrigation", "wheel", "bronze_weapons", "bronze_armor", "fletching", "masonry",
               "walls", "iron", "iron_sword", "bow", "sheaf", "spears", "tablet",
               "pottery", "plough", "axes", "mining", "watch", "drill", "recurve", "medicine",
-              "royalguard", "law", "pyramid", "medjay", "ram", "roads", "gardens", "math"]:
+              "royalguard", "law", "pyramid", "medjay", "ram", "roads", "gardens", "math",
+              "legion", "testudo", "concrete", "aqueduct"]:
         save(tech_icon(t), f"icons/tech_{t}.png")
     for r in ["food", "wood", "clay", "metal"]:
         save(res_icon(r), f"icons/res_{r}.png")
-    for c in ["wanderers", "hittites", "egyptians", "assyrians", "babylonians"]:
+    for c in ["wanderers", "hittites", "egyptians", "assyrians", "babylonians", "romans"]:
         save(civ_icon(c), f"icons/civ_{c}.png")

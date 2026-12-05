@@ -3,7 +3,7 @@
     "name": "Wanderers",
     "selectable": false,
     "icon": "sprites/icons/civ_wanderers.png",
-    "description": "A nomad tribe with no civilization yet. Research upgrades to earn points, then found a civilization at your Town Center.",
+    "description": "A nomad tribe with no civilization yet. Spend research points on upgrades to earn civilization points, then found a civilization at your Village Center.",
     "effects": []
   },
   "hittites": {
@@ -96,6 +96,29 @@
       "ziggurat_builders",
       "hanging_gardens",
       "babylonian_math"
+    ]
+  },
+  "romans": {
+    "name": "Romans",
+    "description": "Legions and engineers: infantry +1 armour, villagers build 20% faster.",
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "armor",
+        "add": 1
+      },
+      {
+        "target": "tag:villager",
+        "stat": "build_rate",
+        "mul": 1.2
+      }
+    ],
+    "icon": "sprites/icons/civ_romans.png",
+    "techs": [
+      "legionary_drill",
+      "testudo",
+      "roman_concrete",
+      "aqueducts"
     ]
   }
 }

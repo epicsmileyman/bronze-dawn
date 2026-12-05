@@ -5,7 +5,7 @@ extends RefCounted
 ## Cursors grow with the UI scale so they stay easy to see on big screens.
 
 const DIR := "res://mods/core/sprites/ui/cursors/"
-const HOTSPOT := {"arrow": Vector2(0, 0), "spear": Vector2(0, 0)}   # others: (2, 2) art pixels
+const HOTSPOT := {"arrow": Vector2(0, 0), "spear": Vector2(0, 0), "flag": Vector2(2, 15)}   # others: (2, 2) art pixels
 
 static var current := ""
 static var _cache: Dictionary = {}   # "name@scale" -> ImageTexture

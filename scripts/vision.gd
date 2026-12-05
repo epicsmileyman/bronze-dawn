@@ -23,15 +23,19 @@ var terrain_img: Image
 var _last_tile := {}       # entity id -> tile it last revealed from
 var _fog_dirty := false
 var _base_t := 0.0
+var _base_n := -1          # how many resources there were at the last refresh
+var _base_age := 0         # skipped refreshes in a row (refreshed anyway every 30 s)
 var _t := 0.0
 var reveal_all := false    # debug / spectators
+var keep_units := true     # lobby "Fog of war": enemy troops stay in view wherever you've explored (else only in sight)
 var cell_left: PackedInt32Array   # per 4x4 cell: tiles not explored yet (0 = nothing left to uncover there)
 
 const FOG := Color(0.30, 0.29, 0.27, 1.0)
 
 ## The fog over the game world itself (one pixel per tile, drawn as diamonds over the map):
-## thick grey fog where you've never been, dimmed where you've been but can't see now, clear in sight.
-const DIM := 120
+## thick grey fog where you've never been; clear everywhere you've explored (enemy units still only
+## show while something of yours can see them - see can_see()).
+const DIM := 0            # fog over explored ground that's out of sight (was 120, a faint haze)
 const FOG_L := 150        # the fog's grey (0 black .. 255 white)
 const FOG_A := 250        # how thick it is over unexplored ground (255 = solid)
 var vis: PackedByteArray          # per tile: in sight right now (worked out for the part of the map on screen)
@@ -41,6 +45,7 @@ var fog_bytes: PackedByteArray     # LA8: black, alpha
 var fog_main_img: Image
 var fog_main_tex: ImageTexture
 var _main_dirty := true
+var _view_sig := 0        # what update_view last worked from (to skip it when nothing changed)
 
 
 var _tint: Callable
@@ -109,7 +114,7 @@ func _build_terrain() -> void:
 ## Resources drawn into the base picture (trees, bushes, clay, ore change slowly: a refresh every few seconds).
 func _refresh_base() -> void:
 	base_img.copy_from(terrain_img)
-	var rc := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190)}
+	var rc := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
 	for id in sim.order:
 		var e: Dictionary = sim.ents[id]
 		if e.k != "r":
@@ -122,13 +127,15 @@ func _refresh_base() -> void:
 
 
 func sight_of(e: Dictionary) -> int:
+	var r := 0
 	if e.k == "u":
-		return int(sim.udef(e).get("sight", 7))
-	if e.k == "b":
-		if not e.done:
-			return 3
-		return int(sim.bdef(e).get("sight", 6))
-	return 0
+		r = int(sim.udef(e).get("sight", 7))
+	elif e.k == "b":
+		r = 3 if not e.done else int(sim.bdef(e).get("sight", 6))
+	# a blizzard: everyone sees less far
+	if r > 0 and sim.disaster.get("active", false) and sim.disaster.id == "blizzard":
+		r = maxi(2, int(round(r * float(sim.disaster_def().get("sight_mul", 1.0)))))
+	return r
 
 
 ## Mine or an ally's (they share what they see).
@@ -141,7 +148,14 @@ func update(delta: float) -> void:
 	_base_t += delta
 	if _base_t > 3.0:
 		_base_t = 0.0
-		_refresh_base()
+		# only when a tree, bush, rock or herd has gone (or appeared): the map has thousands of them
+		var rn := sim.order.size() - sim.active.size()
+		if rn != _base_n or _base_age >= 10:
+			_base_n = rn
+			_base_age = 0
+			_refresh_base()
+		else:
+			_base_age += 1
 	if _t < 0.25:
 		return
 	_t = 0.0
@@ -232,11 +246,6 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 	y0 = clampi(y0, 0, n - 1)
 	x1 = clampi(x1, 0, n - 1)
 	y1 = clampi(y1, 0, n - 1)
-	for i in _vis_list:
-		vis[i] = 0
-		fog_bytes[i * 2 + 1] = DIM if explored[i] == 1 else FOG_A
-	_vis_list = PackedInt32Array()
-	vis_rect = Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
 	var friends := {}
 	for p in sim.players:
 		if is_friend(p.slot):
@@ -257,6 +266,19 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 			var b: Dictionary = sim.ents[id]
 			var m := sim.size_of(b)
 			srcs[Vector3i(b.tx + m / 2, b.ty + m / 2, sight_of(b))] = true
+	# nothing of ours moved (or changed how far it sees) and the view is where it was: the same as last
+	# time, so no redrawing the fog and no new picture for the graphics card
+	var rect := Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+	var sig := hash([rect, srcs.keys()])
+	if sig == _view_sig and rect == vis_rect:
+		flush_main()      # (newly explored ground may still need showing)
+		return
+	_view_sig = sig
+	for i in _vis_list:
+		vis[i] = 0
+		fog_bytes[i * 2 + 1] = DIM if explored[i] == 1 else FOG_A
+	_vis_list = PackedInt32Array()
+	vis_rect = rect
 	for k in srcs:
 		var r: int = k.z
 		if r <= 0 or k.x + r < x0 or k.x - r > x1 or k.y + r < y0 or k.y - r > y1:
@@ -294,6 +316,14 @@ func visible_tile(x: int, y: int) -> bool:
 	return seen[(y / CELL) * cells + x / CELL] == 1
 
 
+## Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
+## visible" fog, else only while something of yours can see it.
+func unit_shown(x: int, y: int) -> bool:
+	if keep_units:
+		return is_explored(x, y)
+	return visible_tile(x, y)
+
+
 ## Can I see this unit/building now? Mine and my allies' always; others only in sight.
 func can_see(e: Dictionary) -> bool:
 	if reveal_all or e.is_empty():
@@ -302,6 +332,15 @@ func can_see(e: Dictionary) -> bool:
 		return true
 	if e.k == "u":
 		var t: Vector2i = sim.tile_of(e)
-		return visible_tile(t.x, t.y)
+		return unit_shown(t.x, t.y)
 	# buildings: once you've seen where they stand
-	return is_explored(e.tx, e.ty)
+	return building_known(e)
+
+
+## Have I seen any of where this building stands (its corners or middle)?
+func building_known(e: Dictionary) -> bool:
+	if reveal_all:
+		return true
+	var n := sim.size_of(e) - 1
+	return is_explored(e.tx + n / 2, e.ty + n / 2) or is_explored(e.tx, e.ty) or is_explored(e.tx + n, e.ty) \
+		or is_explored(e.tx, e.ty + n) or is_explored(e.tx + n, e.ty + n)

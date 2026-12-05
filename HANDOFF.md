@@ -1,164 +1,112 @@
-# Bronze Dawn - handoff for the next agent
+# Bronze Dawn — handoff for the next agent (Dec 4, 2026)
 
-Read this first, then `README.md` (the player and modder guide, kept up to date with every feature).
+## Who and how
+- **User:** Matt, usually on his phone. Replies should be short and outcome-first.
+- **For each change, deliver:**
+  - tests passing;
+  - screenshots of anything visual;
+  - a short plain-language summary.
+- **Don't build Windows zips unless asked.** Matt asked to stop rebuilding the Windows game (`BronzeDawn-Windows.zip`) after every change. Only build it when he says "build it".
+- **Gemini:** Matt likes routine work offloaded to his Gemini connector, which is only available when the Claude desktop app is open on his PC. It wasn't reachable this session.
 
-## The project and the person
+## Project
+- **What it is:** a Godot 4.3 GDScript isometric RTS, in a Bronze Age setting.
+  - Deterministic lockstep multiplayer, so all sim math must stay integer/deterministic. Commands go through `sim.apply_cmd`, and `sim.checksum()` is compared across machines.
+  - Moddable JSON data lives in `mods/core/` (units, buildings, resources, techs, civs, game.json).
+- **Main scripts:**
+  - `scripts/sim.gd`: the simulation, integer milli-tiles, M=1000, TPS=10.
+  - `game.gd`: drawing and input.
+  - `hud.gd`: panels.
+  - `ai.gd`: computer players.
+  - `vision.gd`: fog of war.
+  - `main.gd`: menus and lobby.
+  - `net.gd`: networking.
+  - `ground.gd`: the ground shader.
+  - `mods.gd`: data and textures.
+  - `settings*.gd`: settings.
+- **Godot binary:** `/home/claude/godot/Godot_v4.3-stable_linux.x86_64` (in the old workspace; reinstall Godot 4.3 if missing).
+- **Running tests:**
+  - Command: `xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --path . tests/<name>.tscn`
+  - Tests print `ok:` / `FAIL:` lines.
+  - Check syntax first, because a parse error can hang Godot.
+  - Run `--import` after adding PNGs.
+- **Build, only when asked:**
+  - Export: `godot --headless --path . --export-release "Windows Desktop" build/BronzeDawn.exe`.
+  - Zip the exe, README.md and `mods/` as `BronzeDawn-Windows.zip`.
+  - Source zip: everything except `build/` and `.godot/`.
+- **GDScript gotchas:**
+  - Give explicit types where `:=` would infer Variant.
+  - Never change sim state from drawing code.
+  - Spawned resources must be indexed in `_rgrid` or they won't be drawn.
+- **README.md** documents every feature and lists every test. Keep it updated.
 
-- **Bronze Dawn** is an original Bronze Age base-building RTS (think early Age of Empires) made in
-  **Godot 4.3, GDScript**, Windows build for playing with friends over the internet. Moddable through JSON.
-- It started because modding the game *TFC2 (The Fertile Crescent 2)* was blocked; this is its own game now.
-- The user is **Matt**. He plays long multiplayer matches with friends (big cities, 2,000+ units, hundreds of
-  buildings) and asks for features and fixes in plain language, often several at once. He plays on
-  **T-Mobile Home Internet (CGNAT: he can't host without a tunnel; he can join others)**.
-- What he expects back each time: the change done, tests passing, a fresh **Windows build zip** and **source
-  zip**, screenshots of anything visual, and a short plain-language summary (what changed, what to know).
-  He reads on a phone: keep replies short, lead with the outcome.
+## Done this session (all tested)
+1. **River rotation fix.** The tiled water layer can't rotate, so when the view is turned it's hidden and `ground.gd`'s shader draws the water (`draw_water` uniform, rounded shores, foam). Test: `rot_ground`.
+2. **Fog of war lobby option** (`Net.settings.fog`):
+   - `"explored"` (default): enemy troops stay visible anywhere explored.
+   - `"sight"`: the old behaviour.
+   - Buildings count as found if any part of their footprint was seen (`vision.building_known`).
+   - The lobby settings grid is now 4 columns so the menu still fits at 1280x720.
+   - Test: `fog_qa`.
+3. **Bug-audit fixes:**
+   - Command-button tooltips: a custom `hud.hover_tip`, so they survive panel rebuilds and show at once.
+   - Settings lambdas are disconnected on exit.
+   - Allies are no longer treated as enemies: cursor, right-click, rings and HP bars.
+   - Right-clicking a full farm no longer pulls villagers off their jobs.
+   - Hunger, fire and floods no longer sound the "under attack" alarm (it needs `e.hurt`).
+   - Garrisoned units are now included in starvation, healing, HP upgrades, unit `max` counts, and the HUD People/Food breakdowns.
+   - Two-tile gates share build progress and HP.
+   - Villagers remember what they were sent to gather (`gather_t`).
+   - Market prices are integer thousandths and are in the checksum.
+   - Soil falloff uses an integer table instead of `exp()`.
+   - UPnP/join race: attempt tokens added, and a tunnel address is kept.
+   - The wall panel counts a 2-tile gate once, with no double upgrade cost.
+   - Civ sprites from mod folders next to the exe now load.
+   - Palace/building names in "full" messages; no winter breath on mad villagers in summer; lobby preview updates on colour change; AI wood-fallback count fixed; no cannibal hunt right after the dead were eaten.
+   - Already fixed before this session: the leather count per hide, and the idle-button guard.
+4. **New rule: no villagers means defeat** (`sim._has_or_can_make_villager`, called in `_check_victory`).
+   - Only applies after a Village Center has been founded.
+   - The player is defeated when they have no villager outside, inside a building or in training, and can't afford one.
+   - With a Market, one material they're short of can be covered by trading.
+   - Test: `defeat_qa`.
+5. **Performance:**
+   - Changes:
+     - The draw sort is now a packed int64 native sort.
+     - Tower battlements are baked into one texture per tower sprite.
+     - Seasonal ground details are baked into culled chunks (`DetailChunk`) and drawn live only while the view turns.
+     - Wall masks are cached.
+     - Blood pools are baked.
+     - Team recolour works on the raw bytes.
+     - `_after_tick` loops over `sim.active`.
+     - Chasers re-path only when their target has moved, and less often when it's far away.
+     - `_grid` cell arrays are reused.
+     - The AI enemy-target lookup uses per-player building lists.
+     - The minimap base is refreshed only when the resource count changes.
+     - The fog view update is skipped when nothing has changed.
+     - HUD rebuilds are capped at 4 a second when only numbers change.
+   - **Measured** on the 8-player huge late game (`render_perf`):
+     - Script time per frame dropped about 25%.
+     - The sim went from 1.72 to about 1.66 ms/tick.
+     - The test machine uses software rendering, so absolute FPS there isn't meaningful.
+6. **Tests passing:**
+   - qa, bugfix_qa, market_qa, hunger_qa, wall_qa, team_qa, food_qa, gather_qa, net_qa, tooltip_qa, ui_qa, settings_qa, spawn_qa;
+   - fog_qa, defeat_qa, replay_qa, siege_qa, research_qa, animals_qa, bridge_qa, plunder_qa, season_qa, leader_qa, awol_qa;
+   - disaster_qa, ruin_qa, seed_qa, arms_qa, rot_ground, rotate_shot, settings_sweep, fit_qa (lobby);
+   - soak (3 minutes; memory grew 4.9 MB).
+   - tooltip_qa, spawn_qa and settings_qa were updated for the new tooltip and alarm behaviour.
 
-## Layout
-
-```
-project.godot          autoloads: Mods (mods.gd), Net (net.gd), Settings (settings.gd), Sfx (audio.gd)
-scenes/main.tscn       menu + lobby (scripts/main.gd); the game is created from there
-scripts/
-  sim.gd        THE SIMULATION (class Sim). Deterministic lockstep, everything gameplay lives here
-  ai.gd         computer players (SimpleAI): read the sim, emit the same commands a player would
-  game.gd       the match on this computer: camera, input, drawing the world, sending commands
-  hud.gd        top bar, selection panel, buttons, menu, scoreboard
-  techtree.gd   Upgrades window (T)
-  vision.gd     fog of war (client side only)
-  minimap.gd    minimap + full map (M)
-  net.gd        ENet lobby, invite codes, UPnP, tunnels, command relay, checksums
-  mods.gd       loads mods/*/ JSON, team-colour recolouring, per-civ sprite lookup
-  settings.gd / settings_panel.gd   options + keybinds (KEY_ACTIONS)
-  audio.gd      Sfx: sounds, music playlist (music_1..3.ogg, quiet gaps between)
-  market.gd, overlay.gd, ui_theme.gd, cursors.gd, menu_bg.gd
-mods/core/      buildings.json units.json techs.json civs.json resources.json game.json + sprites/
-example_mods/   sample mods
-sounds/         generated .wav effects + .ogg music
-tools/          Python generators for ALL art and audio (PIL / numpy / scipy, ffmpeg for ogg)
-tests/          ~50 test scenes (*.tscn + *.gd), see below
-build/          Windows export output (not in source zip)
-```
-
-## Hard rules (break these and multiplayer desyncs)
-
-- **The simulation must be deterministic.** All gameplay math in `sim.gd` uses integers ("milli-tiles":
-  `Sim.M` = 1000 per tile, `Sim.TPS` = 10 ticks/s). No floats that feed back into state, no `randf()`, no
-  iteration over unordered things that changes outcomes. Ties broken by entity id.
-- **Every player action is a command** (`apply_cmd(peer, {"t": ...})`), sent through `game.send()`. Never
-  change sim state from UI code (tests do it directly; that's fine).
-- `checksum()` (sim.gd, end of file) is compared between machines every so often.
-- Anything purely visual (fog, animation timing, sounds, health bars) lives in game.gd/vision.gd/hud.gd and
-  must only *read* the sim.
-
-## Simulation essentials (sim.gd)
-
-- Entities are Dictionaries in `ents` (id -> dict); `k` is `"u"` unit, `"b"` building, `"r"` resource.
-  `order` = all ids in creation order (used by checksum); `active` = units + buildings only (use this for loops).
-- Spatial grid: `_grid` (cells of `CELL`=8 tiles) of unit ids, rebuilt every other tick in `_build_grid`,
-  plus `_gmask` (which players have units per cell), `mil_count`, and `claims` (who works which field;
-  incumbents keep their place - see the comment there). `_bgrid` for buildings, `_rgrid` for resources.
-  `occ` = per-tile occupant id. `units_near()`, `_find_enemy()` (ring search, nearest first),
-  `nearest_resource()`.
-- Per-entity caches: `e.key` (stat key), `e.spd`, `e.mil`. Idle units are only updated once a second.
-- Unit states: idle, move, attack, gather, return, build, garrison, cannibal, feast.
-- Players: `players[slot]` with `res`, `techs`, `alive`, `founded`, `stats` (scoreboard totals),
-  `food_eaten`, `team`, `civ`...
-- Victory (`_check_victory`): before founding, the Leader keeps you alive; once you've had a finished
-  Village Center (`is_capital`), losing every *finished* one is defeat. Last side standing wins.
-- Gates are 2 tiles: `_spawn_gate` makes two pieces linked by `pair`; `gfront` piece draws the wide sprite;
-  they build/upgrade/die together. `gate_tiles()` picks the two tiles.
-- Seasons (10 min default), hunger/firewood/cannibalism, research (VC 1/min, Palace 2 + 1/scholar),
-  ruins + outposts, walls/towers/garrisons, market, teams: all in sim.gd, data in game.json/buildings.json.
-
-## Commands you will use
-
-```
-G=/home/claude/godot/Godot_v4.3-stable_linux.x86_64      # Godot binary in this sandbox
-cd /home/claude/bronze_dawn
-
-# syntax check one script (a parse error makes Godot HANG instead of exiting - always check first)
-timeout 60 $G --headless --path . --check-only --script scripts/sim.gd
-#   ("Identifier not found: Net/Mods" from --check-only on game.gd etc. is normal: autoloads)
-
-# run a test scene (most need a window -> xvfb)
-timeout 300 xvfb-run -a -s "-screen 0 1600x900x24" $G --rendering-driver opengl3 --path . res://tests/qa.tscn
-
-# two-machine sync test (run together)
-(ROLE=host timeout 400 xvfb-run -a $G --rendering-driver opengl3 --path . res://tests/nettest.tscn > /tmp/nh.log 2>&1 &)
-sleep 4; ROLE=client timeout 400 xvfb-run -a $G --rendering-driver opengl3 --path . res://tests/nettest.tscn > /tmp/nc.log 2>&1
-grep -h checksum /tmp/nh.log /tmp/nc.log      # both lines must show the same checksum, desync false
-
-# after changing or adding art/sounds: re-import
-timeout 200 $G --headless --path . --import
-
-# Windows build + the two zips Matt gets
-timeout 300 $G --headless --path . --export-release "Windows Desktop" build/BronzeDawn.exe
-rm -rf /home/claude/release/BronzeDawn && mkdir -p /home/claude/release/BronzeDawn
-cp build/BronzeDawn.exe README.md /home/claude/release/BronzeDawn/ && cp -r mods /home/claude/release/BronzeDawn/
-cd /home/claude/release && zip -qr /home/claude/BronzeDawn-Windows.zip BronzeDawn
-cd /home/claude && zip -qr BronzeDawn.zip bronze_dawn -x 'bronze_dawn/.godot/*' 'bronze_dawn/build/*'
-```
-
-Commands longer than ~10 minutes (e.g. `long_match`) must be run in the background and polled.
-
-## Tests (tests/*.tscn) - run the relevant ones after every change
-
-| Test | Checks |
-|---|---|
-| `qa` | 628 data + mechanic checks (the big one) |
-| `test` | two identical AI matches stay in sync: must print `DETERMINISM OK` |
-| `nettest` (host+client) | real network lockstep sync |
-| `net_qa` (host+client) | lobby sync, disconnects, mod mismatch |
-| `bugfix_qa` | VC victory, scoreboard, idle "?", farmers keep field, rotation, fog, building HP bars |
-| `wall_qa` | walls, 2-wide gates, towers, upgrades, breaking through |
-| `team_qa`, `arms_qa`, `gather_qa`, `hunger_qa`, `market_qa`, `research_qa`, `ruin_qa`, `season_qa`, `settings_qa`, `ui_qa`, `combat`, `techcheck`, `mapgen`, `modcheck` | their feature |
-| `stress`, `long_match`, `render_stress`, `perf` | performance (see below) |
-| `*_shot` | screenshots to `/home/claude/art/` for checking visuals and sending to Matt |
-
-Known harmless noise in test output: "ObjectDB instances leaked", "RID allocations leaked", ALSA/audio
-driver errors, V-Sync warnings.
-
-## Performance (Matt's requirement: 2,000+ NPCs, hundreds of buildings)
-
-`long_match` (8 Hard AIs, Huge map, pop 500): ~2,500 units / 775 buildings at minute 40, ~29 ms per sim
-tick (budget 100 ms). Keep it that way: no whole-map loops per unit per tick; use the grids; throttle
-idle work to once a second; cache per type. Lobby "Population limit" 150/300/500/1000.
-
-## GDScript gotchas seen here
-
-- Type inference fails on Dictionary values: write `var x: int = d.foo` (not `:=`) or Godot hangs on load.
-- Reusing a loop variable name in nested scopes can break parsing.
-- `%` in format strings needs `%%`.
-- `isqrt` is `Sim.isqrt` (not global).
-- Tests that reach into UI by child index break when layouts change (shot_tree did).
-
-## Art and audio
-
-- Everything is generated by `tools/*.py` (no external assets). Magenta pixels are recoloured to the
-  team colour at load. Per-civilization variants live under `mods/core/sprites/civs/<civ>/...` and are
-  picked automatically (`Mods.civ_sprite`, falls back to the base sprite).
-- `tools/gen_walls.py` (walls, gates incl. `gate_wide`, wooden tower), `gen_civs.py` (civ variants; it
-  regenerates a lot - prefer small targeted scripts), `gen_audio.py` (UI sounds, effects, 3 music tracks
-  as ogg via ffmpeg).
-- Never draw copyrighted characters/logos.
-
-## Recent session history (latest last)
-
-Market + leather/bricks; lobby colour button; walls/gates/towers with point-to-point placement; tower
-garrisons; selection type buttons; idle-villager box; call to arms; abandoned ruins + outposts; Palace and
-Research; seasons; 5x bigger maps, scouts, fogged minimap, full map; winter hunger, firewood, cannibalism
-with blood toggle; 2,000+ unit performance work + population limit; building HP bars under attack;
-rotate buildings (R); "?" over idle villagers; farmers keep their field (claims fix); fog of war on the
-world view (grey); last-Village-Center victory + scoreboard; softer UI sounds + new music; seasons 10 min;
-clearer upgrade tree (family rows, lit lines only when requirement met, research badges); 2-wide gates;
-CGNAT detection + lobby help (playit.gg / Tailscale / friend hosts); animal animations desynced;
-research slowed (VC 1/min, Palace 2 + 1/scholar), costs 1-10 by rarity, "civilization points" renamed.
-
-## Open ideas / loose ends
-
-- No relay server exists: a host on CGNAT needs playit.gg or Tailscale (lobby explains it).
-- Rotation mirrors the building picture (two facings), since each building has one drawn view.
-- Farm bug was reproduced only for "another villager sent to the farm while the farmer is away";
-  if Matt still sees farmers wander, ask for the exact situation.
-- README "Ideas for next versions" section has more.
+## Unfinished: start here
+1. **Check the new defeat rule against the AI audit.**
+   - In `tests/ai_audit.tscn` (4 AIs, medium map, seed 7), 2 of the 4 AIs show "(out)" by about minute 23.
+   - It isn't confirmed whether that's normal conquest or the new no-villagers rule knocking AIs out after a famine. The audit shows starving episodes, slot 2 from 15:20.
+   - **To check:** temporarily disable the `elif p.get("founded"...)` branch in `_check_victory` and compare which slots are out and when. Also grep the event log for "no villagers left".
+   - **If AIs die from famine too easily:** keep the rule, but strengthen AI famine recovery (keep a food reserve for one villager, build farms earlier), or ask Matt.
+2. **Items left from the performance list:**
+   - Store per-unit prev positions instead of rebuilding the `prev_pos` dictionary each tick. This needs care: don't put presentation data into sim dictionaries.
+   - Per-player unit lists `_owned_u[slot]`, kept up to date on spawn, death, garrison and eject.
+   - Compact `active`/`order` lazily instead of `.erase()`.
+   - A typed `Unit` class instead of dictionaries. This is a big refactor; only do it if aiming for 3,000+ units.
+   - A GPU shader for team colours. It needs a separate canvas item per sprite, so it's a large drawing rewrite.
+   - Update HUD buttons in place instead of rebuilding them (they're currently throttled to 4 a second).
+   - A cheap straight-line check before running A* on short chases.
+3. **No build:** the Windows build hasn't been made since these changes. Build only when Matt asks.

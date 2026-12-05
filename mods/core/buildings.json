@@ -24,34 +24,10 @@
     ],
     "trains": [
       "villager",
-      "scout",
-      "leader"
+      "scout"
     ],
-    "researches": [
-      "bronze_age",
-      "tools",
-      "irrigation",
-      "bartering",
-      "palaces",
-      "wheel",
-      "hattusa_walls",
-      "nile_granaries",
-      "standing_army",
-      "code_of_laws",
-      "pottery",
-      "plough",
-      "town_watch",
-      "hittite_law",
-      "pyramid_builders",
-      "royal_roads",
-      "hanging_gardens",
-      "babylonian_math"
-    ],
-    "attack": 4,
-    "range": 6,
-    "attack_cooldown": 2.0,
     "is_capital": true,
-    "description": "Heart of a settlement: drop-off point, trains villagers and your Leader. Only a Leader can found one. Your first is free.",
+    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 1 research point a minute. It doesn't fight back: guard it with soldiers, walls and towers. Founded by your Leader (free).",
     "built_by": [
       "leader"
     ],
@@ -110,6 +86,7 @@
     ]
   },
   "farm": {
+    "flat": true,
     "name": "Farm",
     "sprites": [
       "sprites/buildings/farm_0.png",
@@ -126,9 +103,11 @@
     "build_time": 10,
     "resource": {
       "type": "food",
-      "infinite": true
+      "infinite": true,
+      "rate": 0.4,
+      "carry": 6
     },
-    "description": "A field that never runs out. One villager farms it. Good soil (dark earth, near water) grows food faster; poor sandy soil is slower.",
+    "description": "A field that never runs out, but slow to grow: about 20 food a minute on average soil. One villager farms it, bringing in 6 at a time. Good soil (dark earth, near water) grows food faster; poor sandy soil is slower.",
     "gather_action": "farm",
     "max_workers": 1,
     "soil_sprites": [
@@ -169,7 +148,8 @@
     "description": "Trains infantry.",
     "researches": [
       "military_drill",
-      "siege_craft"
+      "siege_craft",
+      "legionary_drill"
     ]
   },
   "archery_range": {
@@ -220,7 +200,8 @@
       "masonry",
       "iron_smelting",
       "composite_bows",
-      "iron_weapons"
+      "iron_weapons",
+      "testudo"
     ],
     "description": "Weapon and armour upgrades."
   },
@@ -708,5 +689,55 @@
     "needs_ruin": true,
     "description": "Build right beside an abandoned building (a ruin) to claim it: each kind of ruin gives a different +5% bonus while your outpost stands.",
     "sight": 9
+  },
+  "bridge": {
+    "name": "Bridge",
+    "icon": "sprites/icons/bld_bridge.png",
+    "sprites": [
+      "sprites/buildings/bridges/bridge_0.png",
+      "sprites/buildings/bridges/bridge_1.png",
+      "sprites/buildings/bridges/bridge_2.png"
+    ],
+    "size": 1,
+    "hp": 250,
+    "armor": 1,
+    "cost": {
+      "wood": 8
+    },
+    "build_time": 5,
+    "group": "defense",
+    "line": true,
+    "bridge": true,
+    "flat": true,
+    "description": "A plank bridge across water. Click a point on one bank, then the other: it's built a piece at a time from your side. Anyone can cross it, friend or foe, and it can be broken down."
+  },
+  "gate_bridge": {
+    "name": "Gated Bridge",
+    "icon": "sprites/icons/bld_gate_bridge.png",
+    "sprites": [
+      "sprites/buildings/bridges/gate_bridge_0.png",
+      "sprites/buildings/bridges/gate_bridge_1.png",
+      "sprites/buildings/bridges/gate_bridge_2.png"
+    ],
+    "gate_sprites": {
+      "a_open": "sprites/buildings/bridges/gate_bridge_end_a_open.png",
+      "a_closed": "sprites/buildings/bridges/gate_bridge_end_a_closed.png",
+      "b_open": "sprites/buildings/bridges/gate_bridge_end_b_open.png",
+      "b_closed": "sprites/buildings/bridges/gate_bridge_end_b_closed.png"
+    },
+    "size": 1,
+    "hp": 450,
+    "armor": 2,
+    "cost": {
+      "wood": 10,
+      "clay": 4
+    },
+    "build_time": 8,
+    "group": "defense",
+    "line": true,
+    "bridge": true,
+    "gate": true,
+    "flat": true,
+    "description": "A sturdy bridge with a gatehouse at each end. Open: your people and your allies cross, enemies are kept out. Closed: nobody crosses. Select it to open or close the gates. It can be broken down."
   }
 }

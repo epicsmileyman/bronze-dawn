@@ -27,6 +27,27 @@ func _ready() -> void:
 	ok(off.season() == "" and off.season_ticks == 0, "seasons can be turned off")
 	var ten := Sim.new(Mods.data, plist, 5, {"map": "plains", "size": "large", "seasons": "20"})
 	ok(ten.season_ticks == 20 * 60 * Sim.TPS, "or every 20 minutes")
+	for m in [1, 5]:
+		var sh := Sim.new(Mods.data, plist, 5, {"map": "plains", "size": "large", "seasons": str(m), "disasters": "on"})
+		ok(sh.season_ticks == m * 60 * Sim.TPS, "or every %d minute(s)" % m)
+		# a full year: the seasons go round, and any disaster stays inside its own season
+		var seen := {}
+		var spill := false
+		for i in 4 * m * 60 * Sim.TPS + 5:
+			sh.step()
+			seen[sh.season()] = true
+			if not sh.disaster.is_empty() and sh.disaster.get("active", false) and sh.disaster.season != sh.season():
+				spill = true
+		ok(seen.size() == 4, "%d-minute seasons: all four come round in %d minutes" % [m, 4 * m])
+		ok(not spill, "%d-minute seasons: disasters never run into the next season" % m)
+		for k in 4:
+			sh.disaster = {}
+			sh.season_ticks = m * 60 * Sim.TPS
+			var keep: int = sh.D.game.disasters.chance
+			sh.D.game.disasters.chance = 100
+			sh._roll_disaster()
+			sh.D.game.disasters.chance = keep
+			ok(int(sh.disaster.end) - int(sh.disaster.start) <= sh.season_ticks * 7 / 10, "%d-minute seasons: a disaster fits in its season" % m)
 	# speed the clock up for the test: a season every 60 s
 	s.season_ticks = 600
 	var base_farm := s.pstat(0, "building:farm", "farm_rate", 1.0) / 1.1   # spring is +10%

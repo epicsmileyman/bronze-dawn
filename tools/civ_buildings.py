@@ -6,6 +6,7 @@ Every civilization gets its own architecture, not just its own colours:
   Babylonians - mud brick with whole fronts of blue glazed brick, stepped battlements, gate towers, a ziggurat with a grand stair
   Assyrians   - grey fortress-palaces on stone platforms, towers at every corner, winged-bull gate guardians, a banded ziggurat
   Hittites    - cyclopean grey stone, round-arched lion gates, timber-framed upper floors, storage jars
+  Romans      - white travertine and marble, red-tiled pitched roofs, columned porticoes and pediments, a castrum
 Magenta still marks the player's colour (banners, awnings, pennants, hangings).
 build(civ, kind, n, h, stage) returns an image, or None to use the default building.
 """
@@ -741,8 +742,110 @@ def hittites(kind, iso, d, n, img):
     return True
 
 
+TRAV = (236, 228, 208); TRAV_L = (248, 242, 226); TRAV_D = (204, 192, 166)     # travertine / marble
+TILE_R = (182, 78, 50); TILE_D = (140, 56, 36); TILE_L = (212, 110, 74)         # terracotta roof tiles
+
+
+def gable(iso, d, a0, b0, a1, b1, z, h, along="v", pediment=TRAV, tiles=True):
+    """A tiled pitched roof. along="v": the ridge runs front to back and the triangular pediment faces the
+    viewer's left (the L face); along="u": the ridge runs left to right, the gable end faces right."""
+    P = iso.p
+    if along == "v":
+        m = (a0 + a1) / 2
+        back = [P(a0, b0, z), P(m, b0, z + h), P(m, b1, z + h), P(a0, b1, z)]
+        right = [P(m, b0, z + h), P(a1, b0, z), P(a1, b1, z), P(m, b1, z + h)]
+        A.poly(d, back, L(TILE_L)); outline_poly(d, back)
+        A.poly(d, right, L(TILE_R)); outline_poly(d, right)
+        if tiles:
+            for k in range(1, 8):
+                t = k / 8
+                ln(d, P(m + (a1 - m) * t, b0, z + h * (1 - t)), P(m + (a1 - m) * t, b1, z + h * (1 - t)), TILE_D)
+        tri = [P(a0, b1, z), P(a1, b1, z), P(m, b1, z + h)]
+        A.poly(d, tri, L(pediment)); outline_poly(d, tri)
+        return tri
+    m = (b0 + b1) / 2
+    front = [P(a0, b1, z), P(a1, b1, z), P(a1, m, z + h), P(a0, m, z + h)]
+    A.poly(d, front, L(TILE_R)); outline_poly(d, front)
+    if tiles:
+        for k in range(1, 6):
+            u = a0 + (a1 - a0) * k / 6
+            ln(d, P(u, b1, z), P(u, m, z + h), TILE_D)
+    tri = [P(a1, b1, z), P(a1, b0, z), P(a1, m, z + h)]
+    A.poly(d, tri, L(pediment)); outline_poly(d, tri)
+    return tri
+
+
+def romans(kind, iso, d, n, img):
+    a0, b0, a1, b1 = 0.15, 0.15, n - 0.15, n - 0.15
+    P = iso.p
+    if kind == "tc":
+        # the forum basilica: a stepped podium, a columned portico under a red-tiled pediment
+        A.box(iso, d, a0, b0, a1, b1, 0, 6, top=TRAV_D, left=TRAV, right=TRAV_D)
+        for k in range(3):     # front steps
+            A.box(iso, d, a0 + 0.6, b1 - 0.02 + k * 0.1, a1 - 0.6, b1 + 0.08 + k * 0.1, 0, 6 - k * 2, top=TRAV_L, left=TRAV, right=TRAV_D, outline=False)
+        A.box(iso, d, a0 + 0.15, b0 + 0.1, a1 - 0.15, b1 - 0.7, 6, 34, top=TRAV, left=TRAV_L, right=TRAV_D)
+        A.windows(iso, d, "R", a0 + 0.15, b0 + 0.1, a1 - 0.15, b1 - 0.7, [0.25, 0.5, 0.75], 22, 28)
+        A.face_rect(iso, d, "L", a0 + 0.15, b0 + 0.1, a1 - 0.15, b1 - 0.7, 0.4, 0.6, 6, 22, A.DARK)
+        for k in range(6):
+            column(iso, d, a0 + 0.2 + k * (a1 - a0 - 0.4) / 5, b1 - 0.12, 6, 32, TRAV_L, TRAV_D, 0.09)
+        A.box(iso, d, a0 + 0.1, b0 + 0.05, a1 - 0.1, b1, 32, 36, top=TRAV, left=TRAV_L, right=TRAV_D)
+        tri = gable(iso, d, a0 + 0.1, b0 + 0.05, a1 - 0.1, b1, 36, 18, "v")
+        x, y = P((a0 + a1) / 2, b1, 42)
+        d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG), outline=L(A.OUT))
+        x, y = P((a0 + a1) / 2, b1, 54)
+        d.rectangle([x - 1, y - 6, x + 1, y], fill=L(GOLD))          # gilded acroterion
+        pennant(iso, d, a1 - 0.1, b0 + 0.1, 36, 60)
+        statue(iso, d, a0 + 0.2, b1 + 0.25, 12, (214, 206, 190), (170, 162, 146))
+    elif kind == "house":
+        # a domus: white plaster, a red-tiled roof, a shuttered window, an awning in the player's colour
+        A.box(iso, d, a0, b0, a1, b1, 0, 20, top=TRAV, left=TRAV_L, right=TRAV_D)
+        A.door(iso, d, "L", a0, b0, a1, b1, 0.45, 0.16, 12)
+        A.windows(iso, d, "R", a0, b0, a1, b1, [0.3, 0.62], 12, 16)
+        A.face_rect(iso, d, "L", a0, b0, a1, b1, 0, 1, 0, 3, TILE_D)        # a red dado along the bottom
+        gable(iso, d, a0 - 0.08, b0 - 0.08, a1 + 0.08, b1 + 0.08, 20, 13, "u")
+        A.box(iso, d, a0 + 0.3, b1, a0 + 0.75, b1 + 0.25, 12, 13, top=MAG, left=MAG_D, right=MAG_DD, outline=False)
+    elif kind == "temple":
+        # a classical temple on a high podium: a stair, a deep porch of columns, a gilded pediment
+        A.box(iso, d, a0, b0, a1, b1, 0, 12, top=TRAV_D, left=TRAV, right=TRAV_D)
+        for k in range(4):
+            A.box(iso, d, a0 + 0.55, b1 - 0.05 + k * 0.1, a1 - 0.55, b1 + 0.05 + k * 0.1, 0, 12 - k * 3, top=TRAV_L, left=TRAV, right=TRAV_D, outline=False)
+        A.box(iso, d, a0 + 0.3, b0 + 0.2, a1 - 0.3, b1 - 1.0, 12, 40, top=TRAV, left=TRAV_L, right=TRAV_D)
+        for row in (b1 - 0.55, b1 - 0.12):
+            for k in range(5):
+                column(iso, d, a0 + 0.25 + k * (a1 - a0 - 0.5) / 4, row, 12, 40, TRAV_L, TRAV_D, 0.1)
+        for k in range(4):
+            column(iso, d, a1 - 0.15, b0 + 0.35 + k * (b1 - b0 - 0.9) / 3, 12, 40, TRAV_L, TRAV_D, 0.1)
+        A.box(iso, d, a0 + 0.1, b0 + 0.1, a1 - 0.1, b1, 40, 45, top=TRAV, left=GOLD, right=GOLD_D)
+        tri = gable(iso, d, a0 + 0.1, b0 + 0.1, a1 - 0.1, b1, 45, 20, "v")
+        x, y = P((a0 + a1) / 2, b1, 51)
+        d.polygon([(x - 7, y + 3), (x + 7, y + 3), (x, y - 3)], fill=L(MAG))
+        x, y = P((a0 + a1) / 2, b1, 65)
+        d.ellipse([x - 2, y - 4, x + 2, y], fill=L(GOLD), outline=L(GOLD_D))
+    elif kind == "barracks":
+        # a castrum: stone walls with battlements, a gate, the legion's tents and its gilded eagle standard
+        A.box(iso, d, a0, b0, a1, b1, 0, 3, top=(170, 150, 110), left=TRAV_D, right=TRAV_D, outline=False)
+        for (u0, v0, u1, v1) in ((a0, b0, a1, b0 + 0.25), (a0, b0, a0 + 0.25, b1)):
+            A.box(iso, d, u0, v0, u1, v1, 0, 20, top=TRAV_D, left=TRAV, right=TRAV_D)
+            A.crenels(iso, d, u0, v0, u1, v1, 20, 0.25)
+        for (u, v) in ((a0 + 0.9, b0 + 0.9), (a0 + 1.7, b0 + 0.9), (a0 + 0.9, b0 + 1.7)):
+            ridge_tent(iso, d, u - 0.35, v - 0.3, u + 0.35, v + 0.3, 14, 4, (226, 214, 186), (190, 176, 146), (240, 232, 210), stripes=False)
+        for (u0, v0, u1, v1) in ((a0, b1 - 0.25, a1, b1), (a1 - 0.25, b0, a1, b1)):
+            A.box(iso, d, u0, v0, u1, v1, 0, 16, top=TRAV_D, left=TRAV, right=TRAV_D)
+            A.crenels(iso, d, u0, v0, u1, v1, 16, 0.25)
+        A.face_rect(iso, d, "L", a0, b1 - 0.25, a1, b1, 0.42, 0.58, 0, 12, A.DARK)
+        for s in (0.25, 0.7):
+            A.face_rect(iso, d, "L", a0, b1 - 0.25, a1, b1, s, s + 0.08, 4, 14, MAG)
+        u, v = a1 - 0.5, b1 - 0.5
+        ln(d, P(u, v, 16), P(u, v, 44), A.WOOD_D, 2)
+        x, y = P(u, v, 46)
+        d.polygon([(x - 5, y - 2), (x, y - 6), (x + 5, y - 2), (x, y + 1)], fill=L(GOLD), outline=L(GOLD_D))
+    else:
+        return False
+    return True
+
+
 CIV_BUILDERS = {"wanderers": wanderers, "egyptians": egyptians, "babylonians": babylonians,
-                "assyrians": assyrians, "hittites": hittites}
+                "assyrians": assyrians, "hittites": hittites, "romans": romans}
 
 
 def build(civ, kind, n, h, stage):

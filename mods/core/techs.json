@@ -3,11 +3,8 @@
     "name": "Bronze Age",
     "icon": "sprites/icons/tech_bronze_age.png",
     "cost": {
-      "food": 300,
-      "metal": 100,
       "research": 7
     },
-    "time": 40,
     "effects": [],
     "description": "Advance to the Bronze Age: unlocks Axemen, the Temple and bronze upgrades."
   },
@@ -15,11 +12,8 @@
     "name": "Better Tools",
     "icon": "sprites/icons/tech_tools.png",
     "cost": {
-      "food": 100,
-      "wood": 60,
       "research": 2
     },
-    "time": 20,
     "effects": [
       {
         "target": "tag:villager",
@@ -33,11 +27,8 @@
     "name": "Irrigation",
     "icon": "sprites/icons/tech_irrigation.png",
     "cost": {
-      "wood": 120,
-      "clay": 60,
       "research": 2
     },
-    "time": 25,
     "effects": [
       {
         "target": "building:farm",
@@ -51,11 +42,8 @@
     "name": "The Wheel",
     "icon": "sprites/icons/tech_wheel.png",
     "cost": {
-      "food": 150,
-      "wood": 100,
       "research": 5
     },
-    "time": 30,
     "requires": [
       "bronze_age"
     ],
@@ -68,20 +56,17 @@
       {
         "target": "tag:villager",
         "stat": "carry",
-        "add": 5
+        "add": 10
       }
     ],
-    "description": "Villagers move 15% faster and carry 5 more."
+    "description": "Villagers move 15% faster and carry 10 more weight."
   },
   "bronze_weapons": {
     "name": "Bronze Weapons",
     "icon": "sprites/icons/tech_bronze_weapons.png",
     "cost": {
-      "food": 100,
-      "metal": 80,
       "research": 5
     },
-    "time": 30,
     "requires": [
       "bronze_age"
     ],
@@ -98,11 +83,8 @@
     "name": "Bronze Armour",
     "icon": "sprites/icons/tech_bronze_armor.png",
     "cost": {
-      "food": 100,
-      "metal": 100,
       "research": 5
     },
-    "time": 30,
     "requires": [
       "bronze_age"
     ],
@@ -124,11 +106,8 @@
     "name": "Fletching",
     "icon": "sprites/icons/tech_fletching.png",
     "cost": {
-      "food": 80,
-      "wood": 100,
       "research": 2
     },
-    "time": 25,
     "effects": [
       {
         "target": "tag:ranged",
@@ -147,11 +126,8 @@
     "name": "Masonry",
     "icon": "sprites/icons/tech_masonry.png",
     "cost": {
-      "wood": 100,
-      "clay": 150,
       "research": 3
     },
-    "time": 30,
     "effects": [
       {
         "target": "building:*",
@@ -171,11 +147,8 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_iron.png",
     "cost": {
-      "food": 150,
-      "metal": 200,
       "research": 10
     },
-    "time": 40,
     "requires": [
       "bronze_age"
     ],
@@ -198,11 +171,8 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_walls.png",
     "cost": {
-      "wood": 150,
-      "clay": 250,
       "research": 7
     },
-    "time": 35,
     "effects": [
       {
         "target": "building:*",
@@ -222,11 +192,8 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_bow.png",
     "cost": {
-      "wood": 200,
-      "metal": 80,
       "research": 7
     },
-    "time": 35,
     "effects": [
       {
         "target": "tag:archer",
@@ -246,11 +213,8 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_sheaf.png",
     "cost": {
-      "wood": 150,
-      "clay": 100,
       "research": 8
     },
-    "time": 30,
     "effects": [
       {
         "target": "building:farm",
@@ -270,11 +234,8 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_iron_sword.png",
     "cost": {
-      "food": 150,
-      "metal": 180,
       "research": 10
     },
-    "time": 40,
     "requires": [
       "bronze_age"
     ],
@@ -292,11 +253,8 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_spears.png",
     "cost": {
-      "food": 250,
-      "wood": 100,
       "research": 8
     },
-    "time": 35,
     "effects": [
       {
         "target": "unit:*",
@@ -316,11 +274,8 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_tablet.png",
     "cost": {
-      "food": 200,
-      "clay": 150,
       "research": 9
     },
-    "time": 35,
     "effects": [
       {
         "target": "tag:villager",
@@ -335,11 +290,8 @@
     "civ": "babylonians",
     "icon": "sprites/icons/civ_babylonians.png",
     "cost": {
-      "clay": 250,
-      "metal": 60,
       "research": 7
     },
-    "time": 35,
     "effects": [
       {
         "target": "building:*",
@@ -358,29 +310,23 @@
     "name": "Pottery",
     "icon": "sprites/icons/tech_pottery.png",
     "cost": {
-      "wood": 60,
-      "clay": 90,
       "research": 1
     },
-    "time": 20,
     "effects": [
       {
         "target": "tag:villager",
         "stat": "carry",
-        "add": 4
+        "add": 8
       }
     ],
-    "description": "Clay jars to carry more. Villagers carry +4."
+    "description": "Clay jars to carry more. Villagers carry +8 weight."
   },
   "plough": {
     "name": "Wooden Plough",
     "icon": "sprites/icons/tech_plough.png",
     "cost": {
-      "wood": 150,
-      "food": 75,
       "research": 3
     },
-    "time": 25,
     "requires": [
       "irrigation"
     ],
@@ -402,11 +348,8 @@
     "name": "Bronze Axes",
     "icon": "sprites/icons/tech_axes.png",
     "cost": {
-      "food": 100,
-      "metal": 60,
       "research": 4
     },
-    "time": 25,
     "requires": [
       "bronze_age"
     ],
@@ -423,11 +366,8 @@
     "name": "Shaft Mining",
     "icon": "sprites/icons/tech_mining.png",
     "cost": {
-      "wood": 150,
-      "food": 100,
       "research": 4
     },
-    "time": 30,
     "requires": [
       "bronze_age"
     ],
@@ -449,11 +389,8 @@
     "name": "Town Watch",
     "icon": "sprites/icons/tech_watch.png",
     "cost": {
-      "food": 100,
-      "wood": 100,
       "research": 2
     },
-    "time": 25,
     "effects": [
       {
         "target": "tag:tower",
@@ -464,24 +401,16 @@
         "target": "tag:tower",
         "stat": "range",
         "add": 1
-      },
-      {
-        "target": "building:town_center",
-        "stat": "attack",
-        "add": 2
       }
     ],
-    "description": "Lookouts on the walls. Watchtowers +2 attack and +1 range; Village Centers +2 attack."
+    "description": "Lookouts on the walls. Watchtowers +2 attack and +1 range."
   },
   "military_drill": {
     "name": "Military Drill",
     "icon": "sprites/icons/tech_drill.png",
     "cost": {
-      "food": 150,
-      "wood": 75,
       "research": 3
     },
-    "time": 30,
     "effects": [
       {
         "target": "tag:infantry",
@@ -500,11 +429,8 @@
     "name": "Recurve Practice",
     "icon": "sprites/icons/tech_recurve.png",
     "cost": {
-      "food": 120,
-      "wood": 120,
       "research": 4
     },
-    "time": 30,
     "requires": [
       "fletching"
     ],
@@ -521,11 +447,8 @@
     "name": "Medicine",
     "icon": "sprites/icons/tech_medicine.png",
     "cost": {
-      "food": 150,
-      "clay": 100,
       "research": 6
     },
-    "time": 35,
     "requires": [
       "bronze_age"
     ],
@@ -548,11 +471,8 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_royalguard.png",
     "cost": {
-      "food": 200,
-      "metal": 150,
       "research": 9
     },
-    "time": 40,
     "requires": [
       "bronze_age"
     ],
@@ -580,11 +500,8 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_law.png",
     "cost": {
-      "food": 150,
-      "clay": 150,
       "research": 8
     },
-    "time": 35,
     "effects": [
       {
         "target": "building:*",
@@ -599,11 +516,8 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_pyramid.png",
     "cost": {
-      "food": 150,
-      "clay": 200,
       "research": 7
     },
-    "time": 35,
     "effects": [
       {
         "target": "tag:villager",
@@ -618,11 +532,8 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_medjay.png",
     "cost": {
-      "food": 150,
-      "wood": 100,
       "research": 7
     },
-    "time": 30,
     "effects": [
       {
         "target": "tag:ranged",
@@ -642,11 +553,8 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_ram.png",
     "cost": {
-      "wood": 200,
-      "metal": 100,
       "research": 9
     },
-    "time": 40,
     "requires": [
       "bronze_age"
     ],
@@ -669,11 +577,8 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_roads.png",
     "cost": {
-      "wood": 150,
-      "clay": 150,
       "research": 8
     },
-    "time": 35,
     "effects": [
       {
         "target": "unit:*",
@@ -683,21 +588,18 @@
       {
         "target": "tag:villager",
         "stat": "carry",
-        "add": 5
+        "add": 10
       }
     ],
-    "description": "Assyrians only. Paved roads across the empire: all units 10% faster; villagers carry +5."
+    "description": "Assyrians only. Paved roads across the empire: all units 10% faster; villagers carry +10 weight."
   },
   "hanging_gardens": {
     "name": "Hanging Gardens",
     "civ": "babylonians",
     "icon": "sprites/icons/tech_gardens.png",
     "cost": {
-      "wood": 150,
-      "clay": 200,
       "research": 8
     },
-    "time": 40,
     "effects": [
       {
         "target": "building:farm",
@@ -717,11 +619,8 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_math.png",
     "cost": {
-      "food": 200,
-      "clay": 100,
       "research": 9
     },
-    "time": 35,
     "effects": [
       {
         "target": "unit:*",
@@ -735,11 +634,8 @@
     "name": "Bartering",
     "icon": "sprites/icons/tech_bartering.png",
     "cost": {
-      "food": 100,
-      "wood": 100,
       "research": 2
     },
-    "time": 25,
     "effects": [],
     "description": "Unlocks the Market: trade materials and send them to other players."
   },
@@ -747,16 +643,94 @@
     "name": "Palaces and World Landmarks",
     "icon": "sprites/icons/tech_palaces.png",
     "cost": {
-      "food": 300,
-      "wood": 200,
-      "metal": 100,
       "research": 6
     },
-    "time": 40,
     "requires": [
       "bronze_age"
     ],
     "effects": [],
     "description": "Unlocks the Palace, your civilization's great landmark. Its scholars write Research faster than the Village Center: up to 5 villagers can work inside."
+  },
+  "legionary_drill": {
+    "name": "Legionary Drill",
+    "icon": "sprites/icons/tech_legion.png",
+    "cost": {
+      "research": 8
+    },
+    "civ": "romans",
+    "effects": [
+      {
+        "target": "unit:spearman",
+        "stat": "hp",
+        "add": 15
+      },
+      {
+        "target": "unit:spearman",
+        "stat": "attack",
+        "add": 1
+      }
+    ],
+    "description": "Romans only. Daily drill under the centurion: spearmen +15 HP and +1 attack."
+  },
+  "testudo": {
+    "name": "Testudo",
+    "icon": "sprites/icons/tech_testudo.png",
+    "cost": {
+      "research": 9
+    },
+    "requires": [
+      "bronze_age"
+    ],
+    "civ": "romans",
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "armor",
+        "add": 2
+      }
+    ],
+    "description": "Romans only. The tortoise: shields locked overhead and in front. Infantry +2 armour."
+  },
+  "roman_concrete": {
+    "name": "Roman Concrete",
+    "icon": "sprites/icons/tech_concrete.png",
+    "cost": {
+      "research": 8
+    },
+    "civ": "romans",
+    "effects": [
+      {
+        "target": "building:*",
+        "stat": "hp",
+        "mul": 1.2
+      },
+      {
+        "target": "tag:villager",
+        "stat": "build_rate",
+        "mul": 1.1
+      }
+    ],
+    "description": "Romans only. Opus caementicium: buildings +20% HP, villagers build 10% faster."
+  },
+  "aqueducts": {
+    "name": "Aqueducts",
+    "icon": "sprites/icons/tech_aqueduct.png",
+    "cost": {
+      "research": 7
+    },
+    "civ": "romans",
+    "effects": [
+      {
+        "target": "building:farm",
+        "stat": "farm_rate",
+        "mul": 1.15
+      },
+      {
+        "target": "tag:villager",
+        "stat": "gather_food",
+        "mul": 1.1
+      }
+    ],
+    "description": "Romans only. Water carried from the hills: farms produce 15% faster, food gathering +10%."
   }
 }

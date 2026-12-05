@@ -37,6 +37,8 @@ var vpn_code := ""         # works over Tailscale / ZeroTier style virtual LANs
 var upnp_state := ""       # "", "working", "ok", or an error message
 var _upnp: UPNP
 var _upnp_thread: Thread
+var _upnp_threads := {}    # attempt -> its port-opening thread (a quick leave and re-host can overlap two)
+var _attempt := 0          # bumped by every host/join/leave: late answers from an older attempt are ignored
 var _port_mapped := false
 
 
@@ -75,6 +77,8 @@ static func slot_order(a: int, b: int) -> bool:
 
 
 func _process(delta: float) -> void:
+	if not _lag_queue.is_empty():
+		_flush_lagged()
 	if not online or not (multiplayer.multiplayer_peer is ENetMultiplayerPeer):
 		return
 	_ping_timer += delta
@@ -173,8 +177,9 @@ func join(code_or_ip: String, name: String) -> int:
 	multiplayer.multiplayer_peer = peer
 	online = true
 	status.emit("Joining lobby...")
+	var attempt := _attempt
 	get_tree().create_timer(10.0).timeout.connect(func():
-		if online and players.is_empty() and multiplayer.multiplayer_peer is ENetMultiplayerPeer \
+		if attempt == _attempt and online and players.is_empty() and multiplayer.multiplayer_peer is ENetMultiplayerPeer \
 				and multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 			status.emit("Couldn't reach that lobby. If the host is on T-Mobile Home Internet, Starlink or a phone hotspot, nobody can connect in to them: they need a playit.gg tunnel (Use tunnel in their lobby) or Tailscale - or someone with regular home internet hosts instead.")
 			leave())
@@ -182,6 +187,7 @@ func join(code_or_ip: String, name: String) -> int:
 
 
 func leave() -> void:
+	_attempt += 1
 	_close_port()
 	invite_code = ""
 	lan_code = ""
@@ -398,7 +404,7 @@ func set_ai_difficulty(id: int, diff: String) -> void:
 
 
 func _default_settings() -> void:
-	settings = {"map": "river", "size": "medium", "resources": "normal", "start_res": "standard", "seasons": "10", "pop_limit": "150",
+	settings = {"map": "river", "size": "medium", "resources": "normal", "start_res": "standard", "seasons": "10", "disasters": "off", "pop_limit": "150", "fog": "explored",
 		"seed": randi() % 1000000000}
 
 
@@ -444,7 +450,43 @@ func begin(p: Dictionary, gs: Dictionary) -> void:
 func send_cmds(tick: int, cmds: Array) -> void:
 	cmds_received.emit(my_id(), tick, cmds)
 	if online:
-		recv_cmds.rpc(tick, cmds)
+		if _lag_ms > 0:
+			# (testing only: hold our commands back like a slow, uneven internet link would)
+			var at := maxi(_lag_last, Time.get_ticks_msec() + _lag_ms + (randi() % maxi(1, _jitter_ms) if _jitter_ms > 0 else 0))
+			_lag_last = at
+			_lag_queue.append([at, tick, cmds])
+		else:
+			recv_cmds.rpc(tick, cmds)
+
+
+## Command delay: each player asks for what their own link needs; everyone plays with the largest, so a
+## slow link anywhere gets room (the player on it rarely waits themselves: the others wait for them).
+var delay_wants: Dictionary = {}     # peer id -> the command delay (ticks) that player asked for
+
+
+func share_delay(ticks: int) -> void:
+	if online:
+		recv_delay.rpc(ticks)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func recv_delay(ticks: int) -> void:
+	delay_wants[multiplayer.get_remote_sender_id()] = clampi(ticks, 0, 20)
+
+
+## Testing aid: NET_LAG_MS / NET_JITTER_MS make this computer's commands arrive late and unevenly.
+var _lag_ms := int(OS.get_environment("NET_LAG_MS")) if OS.get_environment("NET_LAG_MS") != "" else 0
+var _jitter_ms := int(OS.get_environment("NET_JITTER_MS")) if OS.get_environment("NET_JITTER_MS") != "" else 0
+var _lag_queue: Array = []
+var _lag_last := 0
+
+
+func _flush_lagged() -> void:
+	var now := Time.get_ticks_msec()
+	while not _lag_queue.is_empty() and _lag_queue[0][0] <= now:
+		var q: Array = _lag_queue.pop_front()
+		if online:
+			recv_cmds.rpc(q[1], q[2])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -534,11 +576,13 @@ func _make_local_codes() -> void:
 func _start_upnp() -> void:
 	upnp_state = "working"
 	codes_changed.emit()
-	_upnp_thread = Thread.new()
-	_upnp_thread.start(_upnp_work)
+	var th := Thread.new()
+	_upnp_threads[_attempt] = th
+	_upnp_thread = th
+	th.start(_upnp_work.bind(_attempt))
 
 
-func _upnp_work() -> void:
+func _upnp_work(attempt: int) -> void:
 	var u := UPNP.new()
 	var err := u.discover(2000, 2, "InternetGatewayDevice")
 	var result := {}
@@ -553,7 +597,7 @@ func _upnp_work() -> void:
 			result = {"error": BLOCKED_MSG, "upnp": u, "blocked": true}
 		else:
 			result = {"ext": ext, "upnp": u}
-	call_deferred("_upnp_done", result)
+	call_deferred("_upnp_done", result, attempt)
 
 
 ## Said when friends from outside can't reach this PC (no working internet code).
@@ -561,17 +605,24 @@ const BLOCKED_MSG := "Friends outside your home can't reach this PC directly. In
 var blocked := false      # the host can't take players from the internet without a tunnel
 
 
-func _upnp_done(r: Dictionary) -> void:
-	if _upnp_thread:
-		_upnp_thread.wait_to_finish()
+func _upnp_done(r: Dictionary, attempt: int) -> void:
+	var th: Thread = _upnp_threads.get(attempt)
+	if th:
+		th.wait_to_finish()
+		_upnp_threads.erase(attempt)
+	if th == _upnp_thread:
 		_upnp_thread = null
-	if not online:
-		if r.has("upnp"):
+	# from a lobby that's since been left (or a newer one): close what it opened and say nothing
+	if not online or attempt != _attempt:
+		if r.has("upnp") and not _port_mapped:     # (the same port: don't close a newer lobby's)
 			r.upnp.delete_port_mapping(PORT, "UDP")
 		return
 	if r.has("upnp"):
 		_upnp = r.upnp
 		_port_mapped = true
+	# a tunnel address pasted while this was still working stays the invite code
+	if upnp_state == "tunnel":
+		return
 	blocked = r.get("blocked", false)
 	if r.has("error"):
 		upnp_state = r.error
@@ -603,8 +654,9 @@ func _close_port() -> void:
 
 
 func _exit_tree() -> void:
-	if _upnp_thread:
-		_upnp_thread.wait_to_finish()
+	for a in _upnp_threads:
+		(_upnp_threads[a] as Thread).wait_to_finish()
+	_upnp_threads.clear()
 	_close_port()
 
 

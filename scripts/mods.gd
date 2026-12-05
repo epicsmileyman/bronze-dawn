@@ -36,6 +36,7 @@ func load_all() -> void:
 	_tex_cache.clear()
 	_team_cache.clear()
 	_team_slot_cache.clear()
+	_civ_paths.clear()
 
 	var found: Array = []
 	var roots := ["res://mods"]
@@ -187,12 +188,21 @@ func team_tex(path: String, color: Color) -> Texture2D:
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	for y in img.get_height():
-		for x in img.get_width():
-			var c := img.get_pixel(x, y)
-			if c.a > 0.0 and c.g < 0.25 and c.r > 0.3 and absf(c.r - c.b) < 0.15:
-				var lum := c.r
-				img.set_pixel(x, y, Color(color.r * lum, color.g * lum, color.b * lum, c.a))
+	# straight on the bytes (several times quicker than reading and writing Colors pixel by pixel):
+	# magenta-ish pixels (red and blue alike, little green) become the team colour, keeping their shade
+	var b := img.get_data()
+	var cr := int(color.r8)
+	var cg := int(color.g8)
+	var cb := int(color.b8)
+	for i in range(0, b.size(), 4):
+		if b[i + 3] == 0:
+			continue
+		var r: int = b[i]
+		if r > 76 and b[i + 1] < 64 and absi(r - int(b[i + 2])) < 39:
+			b[i] = cr * r / 255
+			b[i + 1] = cg * r / 255
+			b[i + 2] = cb * r / 255
+	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, b)
 	var t := ImageTexture.create_from_image(img)
 	_team_cache[key] = t
 	return t
@@ -227,7 +237,8 @@ func civ_sprite(path: String, civ: String) -> String:
 	var i := path.rfind("/sprites/")
 	if i >= 0:
 		var alt := path.substr(0, i) + "/sprites/civs/" + civ + "/" + path.substr(i + 9)
-		if ResourceLoader.exists(alt):
+		# (a mod folder next to the game or in user://mods isn't imported: look for the file itself too)
+		if ResourceLoader.exists(alt) or FileAccess.file_exists(alt):
 			out = alt
 	_civ_paths[key] = out
 	return out

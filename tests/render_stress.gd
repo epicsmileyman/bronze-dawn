@@ -16,6 +16,15 @@ func free_spot(near: Vector2i, n: int) -> Vector2i:
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
+	# QUALITY=0/1/2: measure with the Low / Medium / High graphics preset
+	if OS.get_environment("QUALITY") != "":
+		Settings.set_quality(int(OS.get_environment("QUALITY")))
+	# SHADOWS / POST / FX = 0..3: override one quality setting (to see what each costs)
+	for k in [["SHADOWS", "shadow_quality"], ["POST", "post_quality"], ["FX", "fx_quality"], ["GROUND", "ground_style"], ["SCENERY", "scenery"]]:
+		if OS.get_environment(k[0]) != "":
+			Settings.values[k[1]] = int(OS.get_environment(k[0])) if k[0] != "SCENERY" else OS.get_environment(k[0]) == "1"
+	Settings.values["fps_cap"] = 5          # unlimited: measure the real cost
+	Settings.apply()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame
@@ -61,6 +70,9 @@ func _ready() -> void:
 	Input.parse_input_event(mm)
 	# select a big mixed group, so the panel is busy too
 	g.selected = s.active.filter(func(id): return s.ents[id].k == "u" and s.ents[id].owner == g.my_slot).slice(0, 150)
+	# PAUSED=1: the game stands still, so only drawing is measured (the simulation isn't in the numbers)
+	if OS.get_environment("PAUSED") != "":
+		g.paused = true
 	for zoom in [2.0, 1.0, 0.6]:
 		g.zoom_level = zoom
 		g._apply_zoom()

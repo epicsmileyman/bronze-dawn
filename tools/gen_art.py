@@ -171,6 +171,9 @@ class Iso:
         return Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
 
 
+FARM_ORGANIC = False     # gen_farms.py: no fence posts/flag (it draws soft edges and the flag)
+
+
 def pad(iso, d, col=(190, 160, 116)):
     n = iso.n
     poly(d, [iso.p(0, 0), iso.p(n, 0), iso.p(n, n), iso.p(0, n)], col + (255,))
@@ -344,6 +347,8 @@ def building(kind, n, h, stage):
           "temple": 14, "tower": 60, "farm": 0, "wall": 22}[kind]
     if not full:
         zt = max(6, zt // 2)
+    if kind == "farm" and FARM_ORGANIC:
+        img = iso.new(); d = ImageDraw.Draw(img)      # no tan pad under a soft-edged field
     if kind == "farm":
         # tilled field, crop rows; stage1 = bare rows. FARM_SOIL picks the soil colours (see gen_farms.py)
         field, row, crop, crop_l, every = FARM_SOIL
@@ -359,6 +364,8 @@ def building(kind, n, h, stage):
                     x, y = round(x) // 2 * 2, round(y) // 2 * 2   # land on the 2x2 art-pixel grid
                     d.rectangle([x, y - 4, x + 1, y - 1], fill=crop + (255,))
                     d.rectangle([x, y - 6, x + 1, y - 5], fill=crop_l + (255,))
+        if FARM_ORGANIC:
+            return img      # gen_farms.py softens the edges and adds the flag itself
         # fence posts + a little magenta flag
         for (u, v) in [(0.1, 0.1), (n - 0.1, 0.1), (n - 0.1, n - 0.1), (0.1, n - 0.1)]:
             x, y = iso.p(u, v); d.line([(round(x), round(y)), (round(x), round(y) - 6)], fill=WOOD_D + (255,), width=2)

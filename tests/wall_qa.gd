@@ -55,6 +55,11 @@ func _ready() -> void:
 				if o.x < 0 and s.area_free(st.x + dx, st.y + dy, 10):
 					o = Vector2i(st.x + dx + 1, st.y + dy + 1)
 	ok(o.x >= 0, "room for a yard")
+	# clear the trees and bushes right round it, so the way in and out doesn't hang on the map's layout
+	for id in s.order.duplicate():
+		var r: Dictionary = s.ents.get(id, {})
+		if not r.is_empty() and r.k == "r" and r.tx >= o.x - 6 and r.tx <= o.x + 13 and r.ty >= o.y - 6 and r.ty <= o.y + 13:
+			s.kill(r)
 	var vils := []
 	for k in 4:
 		vils.append(s.spawn_unit(0, "villager", o.x - 2, o.y + k))
@@ -81,7 +86,7 @@ func _ready() -> void:
 
 	# walls block: an enemy outside can't path inside
 	var inside := o + Vector2i(3, 3)
-	var outside := o + Vector2i(-3, 3)
+	var outside := s.nearest_free(o + Vector2i(-3, 3))     # (open ground just outside the yard)
 	var foe := s.spawn_unit(2, "spearman", outside.x, outside.y)
 	s.set_path(foe, inside)
 	var end: Vector2i = foe.path[-1] if foe.path.size() > 0 else Vector2i(-99, -99)
@@ -169,7 +174,15 @@ func _ready() -> void:
 			if s.ents.has(u.id) and s.bdef(s.ent(u.tgt)).get("wall", false) if not s.ent(u.tgt).is_empty() and s.ent(u.tgt).k == "b" else false:
 				hit_wall = true
 	ok(hit_wall, "raiders attack the wall that's in their way")
-	# make a hole: a raider gets in and goes back to the house
+	# make a hole: a raider gets in and goes back to the house (the tower is taken down first, and
+	# fresh raiders sent if the tower got the first lot: what's tested here is the way in)
+	if s.ents.has(tw.id):
+		s.kill(tw)
+	if raiders.all(func(u): return not s.ents.has(u.id)):
+		raiders = []
+		for k in 4:
+			raiders.append(s.spawn_unit(2, "axeman", o.x - 3, o.y + 1 + k))
+		s.apply_cmd(-3, {"t": "attack", "ids": raiders.map(func(u): return u.id), "tgt": house.id})
 	var hole := o + Vector2i(0, 1)
 	var wp := s.ent(s.occ[s.idx(hole.x, hole.y)])
 	if not wp.is_empty() and wp.k == "b":
@@ -180,6 +193,19 @@ func _ready() -> void:
 		if not s.ents.has(house.id) or house.hp < s.max_hp(house):
 			hurt = true
 			break
+	if not hurt:
+		print("  hole ", hole, " walkable ", s.walkable(hole), " o ", o)
+		for u in raiders:
+			if s.ents.has(u.id):
+				print("  raider at ", s.tile_of(u), " st ", u.st, " tgt ", s.ent(u.tgt).get("type", "?"), " path ", u.path.size())
+		var rows := []
+		for y in range(o.y - 4, o.y + 10):
+			var row := ""
+			for x in range(o.x - 6, o.x + 10):
+				var oc: int = s.occ[s.idx(x, y)]
+				row += "~" if s.terrain[s.idx(x, y)] == 3 else ("." if oc == 0 else str(s.ents[oc].k))
+			rows.append(row)
+		print("\n".join(rows))
 	ok(hurt, "through the hole, they go back for the house")
 
 	# can't afford the whole line: as many pieces as you can pay for

@@ -13,7 +13,7 @@ func _ready() -> void:
 			orphan.append(t)
 	print("upgrades with no building to research them: ", orphan)
 	# research every tech available to each civ and check costs/stats
-	for civ in ["hittites", "egyptians", "assyrians", "babylonians"]:
+	for civ in ["hittites", "egyptians", "assyrians", "babylonians", "romans"]:
 		var s := Sim.new(D, [{"peer": 1, "name": "T", "civ": ""}, {"peer": -1, "name": "AI", "civ": ""}], 5)
 		var p: Dictionary = s.players[0]
 		p.res = {"food": 99999, "wood": 99999, "clay": 99999, "metal": 99999}
@@ -39,11 +39,16 @@ func _ready() -> void:
 				if be.is_empty():
 					continue
 				for t in s.bdef(be).get("researches", []):
-					if not p.techs.has(t) and be.queue.size() < 5:
-						var n: int = be.queue.size()
+					if not p.techs.has(t):
 						s.apply_cmd(1, {"t": "research", "b": be.id, "tech": t})
-						if be.queue.size() > n:
+						if p.techs.has(t):
 							queued += 1
+			# the general upgrades no building researches: bought from the Upgrades window
+			for t in D.techs:
+				if not p.techs.has(t) and s.tech_buildings(t).is_empty():
+					s.apply_cmd(1, {"t": "research", "b": 0, "tech": t})
+					if p.techs.has(t):
+						queued += 1
 			for i in 800:
 				s.step()
 			if s.can_choose_civ(0) and s.is_wanderer(0):

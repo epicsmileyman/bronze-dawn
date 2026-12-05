@@ -22,7 +22,7 @@ func _ready() -> void:
 	ok("leather" in s.resources() and "bricks" in s.resources(), "leather and bricks exist")
 	var p0: Dictionary = s.players[0]
 	ok(p0.res.leather == 0 and p0.res.bricks == 0, "start with no leather or bricks")
-	ok("bartering" in Mods.data.buildings.town_center.get("researches", []) or "bartering" in Mods.data.buildings.get("tc", {}).get("researches", []), "Bartering is researched at the town center")
+	ok(s.tech_buildings("bartering").is_empty(), "Bartering is bought from the Upgrades window (no building)")
 	var st: Vector2i = s.start_tiles[0]
 	var spot := Vector2i(-1, -1)
 	for r in range(6, 20):
@@ -68,7 +68,12 @@ func _ready() -> void:
 	s.apply_cmd(-1, {"t": "send", "to": 0, "r": "wood", "n": 10})
 	ok(p1.res.wood == p1w + 50, "can't send to yourself")
 	# kiln: clay + wood -> bricks
-	var k := s.spawn_building(0, "kiln", st.x - 8, st.y + 8, true)
+	var k := {}
+	for r in range(6, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if k.is_empty() and maxi(absi(dx), absi(dy)) == r and s.area_free(st.x + dx - 1, st.y + dy - 1, 4):
+					k = s.spawn_building(0, "kiln", st.x + dx, st.y + dy, true)
 	var clay0: int = p0.res.clay
 	s.apply_cmd(-1, {"t": "produce", "b": k.id, "what": "bricks"})
 	ok(p0.res.clay == clay0 - 20, "firing bricks costs clay")
@@ -86,14 +91,14 @@ func _ready() -> void:
 					tcs = Vector2i(st.x + dx, st.y + dy)
 	s.spawn_building(0, "town_center", tcs.x, tcs.y, true)
 	var vil := s.spawn_unit(0, "villager", st.x + 2, st.y + 2)
-	vil.carry_t = "food"; vil.carry_n = 10; vil.hunted = true
+	vil.carry_t = "food"; vil.carry_n = 10; vil.hides = 10
 	var lea0: int = p0.res.leather
 	vil.st = "return"
 	for i in 300:
 		if vil.carry_n == 0:
 			break
 		s.step()
-	ok(p0.res.leather > lea0, "hunting brings back leather (%d)" % (p0.res.leather - lea0))
+	ok(p0.res.leather - lea0 == 10, "hunting brings back leather, 1 per food (%d)" % (p0.res.leather - lea0))
 	# costs
 	ok(Mods.data.units.archer.cost.has("leather"), "archers need leather")
 	ok(Mods.data.buildings.temple.cost.has("bricks"), "temple needs bricks")

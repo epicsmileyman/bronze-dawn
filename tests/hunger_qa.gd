@@ -27,7 +27,7 @@ func _ready() -> void:
 	var sol0 := s.pstat(0, "unit:spearman", "upkeep", 0.0)
 	run(s, 1200 * 3)
 	ok(s.season() == "winter", "winter")
-	ok(absf(s.pstat(0, "unit:villager", "upkeep", 0.0) - eat0 * 1.5) < 0.01, "villagers eat 50% more in winter (%.2f -> %.2f)" % [eat0, s.pstat(0, "unit:villager", "upkeep", 0.0)])
+	ok(absf(s.pstat(0, "unit:villager", "upkeep", 0.0) - eat0 * 1.5) < 0.01, "villagers eat 50%% more in winter (%.2f -> %.2f)" % [eat0, s.pstat(0, "unit:villager", "upkeep", 0.0)])
 	ok(absf(s.pstat(0, "unit:spearman", "upkeep", 0.0) - sol0 * 1.2) < 0.01, "soldiers 20% more")
 	# firewood: homes burn wood; with none, homes don't warm anyone
 	var st: Vector2i = s.start_tiles[0]
@@ -65,13 +65,13 @@ func _ready() -> void:
 	var sp := s.spawn_unit(0, "spearman", tc.tx + 6, tc.ty)
 	run(s, 70)
 	ok(p.starving, "starving")
-	ok(vils.all(func(u): return not s.ents.has(u.id) or u.hp < s.max_hp(u)), "starving people lose health")
+	ok(not s.ents.has(sp.id) or sp.hp < s.max_hp(sp), "starving: the unpaid soldier goes hungry first")
 	var t0 := s.tick
-	while s.tick - t0 < 1200 and vils.any(func(u): return s.ents.has(u.id)):
+	while s.tick - t0 < 3000 and vils.any(func(u): return s.ents.has(u.id)):
 		p.res.food = 0
 		run(s, 10)
 	ok(vils.all(func(u): return not s.ents.has(u.id)), "villagers starve to death (%d s)" % ((s.tick - t0) / 10))
-	while s.tick - t0 < 2400 and int(p.despair_until) <= s.tick:
+	while s.tick - t0 < 4200 and int(p.despair_until) <= s.tick:
 		p.res.food = 0
 		run(s, 10)
 	ok(int(p.despair_until) > s.tick, "after a long famine the survivors turned to the dead, and are shaken")

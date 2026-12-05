@@ -84,6 +84,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+const MENU_CIV := "romans"     # whose buildings and people the menu background shows
 const SHORE := "res://mods/core/sprites/tiles/shore/shore_%d_%d.png"
 
 
@@ -150,7 +151,7 @@ func _draw() -> void:
 				var d: Dictionary = Mods.data.buildings.get(t[1], {})
 				if d.is_empty():
 					continue
-				tex = Mods.team_tex(d.sprites[-1], col)
+				tex = Mods.team_tex(Mods.civ_sprite(d.sprites[-1], MENU_CIV), col)     # a Roman town
 			else:
 				var d: Dictionary = Mods.data.resources.get(t[1], {})
 				if d.is_empty():
@@ -162,7 +163,7 @@ func _draw() -> void:
 		else:
 			var w: Dictionary = item[2]
 			var d: Dictionary = Mods.data.units.get(w.unit, {})
-			var tex := Mods.team_tex(d.get("sprite", ""), col)
+			var tex := Mods.team_tex(Mods.civ_sprite(d.get("sprite", ""), MENU_CIV), col)
 			if tex == null:
 				continue
 			var fw := tex.get_width() / 5

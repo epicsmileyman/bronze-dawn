@@ -1,13 +1,16 @@
 class_name UITheme
 extends RefCounted
 ## Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
-## clay panels with bronze trim, sandstone buttons, papyrus tooltips, a meander border band.
+## white marble panels with gold trim, gold-leaf buttons, dark marble icon slots, an egg-and-dart band
+## (made by tools/gen_marble_ui.py).
 
 const UI := "res://mods/core/sprites/ui/"
-const TEXT := Color8(236, 220, 180)        # papyrus
-const TEXT_DARK := Color8(52, 34, 22)      # ink on stone
-const GOLD := Color8(240, 196, 100)
-const MUTED := Color8(178, 156, 118)
+const TEXT := Color8(240, 226, 190)        # cream: text on the dark marble
+const TEXT_LIGHT := Color8(240, 226, 190)  # text over the map or on dark marble (always with a dark outline)
+const TEXT_DARK := Color8(40, 26, 16)      # ink on gold
+const GOLD := Color8(240, 196, 100)        # bright gold: titles and outlined HUD numbers
+const GOLD_TEXT := Color8(240, 196, 100)   # gold for plain text on the marble
+const MUTED := Color8(190, 168, 130)
 
 static var _font: Font
 static var _theme: Theme
@@ -120,7 +123,7 @@ static func build() -> Theme:
 	t.set_stylebox("pressed", "IconButton", slot_style(Color(0.8, 0.7, 0.6)))
 	t.set_stylebox("hover_pressed", "IconButton", slot_style(Color(0.8, 0.7, 0.6)))
 	t.set_stylebox("disabled", "IconButton", slot_style(Color(0.7, 0.62, 0.55)))
-	t.set_color("font_color", "IconButton", TEXT)
+	t.set_color("font_color", "IconButton", TEXT_LIGHT)
 	t.set_color("font_hover_color", "IconButton", GOLD)
 	t.set_color("font_outline_color", "IconButton", Color.BLACK)
 	t.set_constant("outline_size", "IconButton", 4)
@@ -129,8 +132,8 @@ static func build() -> Theme:
 	t.set_stylebox("normal", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6)))
 	t.set_stylebox("focus", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6), Color(1.2, 1.1, 0.9)))
 	t.set_color("font_color", "LineEdit", TEXT)
-	t.set_color("font_placeholder_color", "LineEdit", Color8(140, 120, 92))
-	t.set_color("caret_color", "LineEdit", GOLD)
+	t.set_color("font_placeholder_color", "LineEdit", Color8(150, 128, 100))
+	t.set_color("caret_color", "LineEdit", GOLD_TEXT)
 	t.set_color("selection_color", "LineEdit", Color8(150, 100, 40, 160))
 
 	t.set_stylebox("panel", "ItemList", tex_box("field", 6, Vector4(6, 6, 6, 6)))
@@ -151,10 +154,15 @@ static func build() -> Theme:
 	t.set_constant("shadow_offset_y", "Label", 1)
 
 	t.set_color("font_color", "CheckButton", TEXT)
-	t.set_color("font_hover_color", "CheckButton", GOLD)
+	t.set_color("font_hover_color", "CheckButton", GOLD_TEXT)
 	t.set_color("font_pressed_color", "CheckButton", TEXT)
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		t.set_stylebox(st, "CheckButton", StyleBoxEmpty.new())
+	# gold / grey switches (Godot's own are white: invisible on the marble)
+	t.set_icon("checked", "CheckButton", load(UI + "toggle_on.png"))
+	t.set_icon("unchecked", "CheckButton", load(UI + "toggle_off.png"))
+	t.set_icon("checked_disabled", "CheckButton", load(UI + "toggle_on_disabled.png"))
+	t.set_icon("unchecked_disabled", "CheckButton", load(UI + "toggle_off_disabled.png"))
 
 	var track := tex_box("bar_bg", 4)
 	track.content_margin_top = 4

@@ -20,7 +20,7 @@
     "pop": 1,
     "can_build": true,
     "gather_rate": 1.0,
-    "carry": 10,
+    "carry": 20,
     "description": "Gathers food, wood, clay and metal and builds everything.",
     "rows": 9,
     "anim_frames": 4,
@@ -207,7 +207,7 @@
     "builds": [
       "town_center"
     ],
-    "description": "Your tribe's leader. Founds Village Centers (your first one is free). Lose your Leader and every Village Center and you are out.",
+    "description": "Your tribe's leader. Founds your Village Center (free) and settles into it once it's finished. Until then, losing him is defeat.",
     "upkeep": 2,
     "sight": 8
   },

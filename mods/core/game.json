@@ -48,7 +48,9 @@
       "bush": 5,
       "clay": 2,
       "metal": 1,
-      "gazelle": 4
+      "gazelle": 3,
+      "hare": 2,
+      "fish": 2
     },
     "scattered": {
       "palm": 60,
@@ -56,7 +58,13 @@
       "bush": 14,
       "clay": 10,
       "metal": 8,
-      "gazelle": 12
+      "gazelle": 3,
+      "hare": 4,
+      "deer": 2,
+      "ostrich": 3,
+      "boar": 2,
+      "aurochs": 1,
+      "fish": 6
     }
   },
   "team_colors": [
@@ -72,7 +80,7 @@
     "#8a5a2a"
   ],
   "start_civ": "wanderers",
-  "civ_unlock_points": 500,
+  "civ_unlock_points": 10,
   "starving_effects": [
     {
       "target": "unit:*",
@@ -109,7 +117,7 @@
     },
     "leather": {
       "name": "Leather",
-      "text": "Comes from hunting: villagers bring back hides with the meat\n(1 leather for every 3 food from a gazelle).\nUsed for bows, slings and armour: archers, slingers, champions."
+      "text": "Comes from hunting: villagers bring back hides with the meat\n(1 leather for every food from a gazelle: 15 a gazelle).\nUsed for bows, slings and armour: archers, slingers, champions."
     },
     "bricks": {
       "name": "Bricks",
@@ -141,7 +149,7 @@
     "bricks",
     "research"
   ],
-  "leather_per_food": 3,
+  "leather_per_food": 1,
   "market": {
     "values": {
       "food": 1.0,
@@ -160,6 +168,90 @@
     "min_from_start": 13,
     "spacing": 9,
     "claim_range": 2
+  },
+  "carry_weights": {
+    "_note": "How heavy one piece of each material is. A villager carries up to their 'carry' in weight (20 to start), so heavy things come home in smaller loads. A hunted animal's hide rides along with each piece of its meat.",
+    "food": 2,
+    "wood": 2,
+    "clay": 2.5,
+    "metal": 4,
+    "hide": 1
+  },
+  "disasters": {
+    "chance": 10,
+    "list": {
+      "spring": {
+        "id": "flood",
+        "name": "Great Flood",
+        "duration": 75,
+        "icon": "sprites/icons/disaster_flood.png",
+        "text": "The rivers and lakes have burst their banks! Fields near the water are under the flood and grow nothing until it goes down, and everyone wading through it walks at half speed.\nWhen the water drains it leaves rich silt behind: the flooded fields' soil gets better.",
+        "reach": 3,
+        "silt": 15,
+        "wade_speed": 0.5,
+        "damage_pct": 10
+      },
+      "summer": {
+        "id": "wildfire",
+        "name": "Wildfire",
+        "duration": 90,
+        "icon": "sprites/icons/disaster_wildfire.png",
+        "text": "Dry heat and a spark: a forest is on fire! The fire spreads from tree to tree and burns the trees down.\nBuildings next to burning trees catch fire and lose health, and anyone standing in the flames is hurt. Keep away from the woods until it dies down.",
+        "spread_chance": 40,
+        "spread_range": 3,
+        "burn_seconds": 14,
+        "max_trees": 70,
+        "building_dps": 5,
+        "unit_dps": 3
+      },
+      "autumn": {
+        "id": "locusts",
+        "name": "Locust Swarm",
+        "duration": 60,
+        "icon": "sprites/icons/disaster_locusts.png",
+        "text": "A cloud of locusts is sweeping over the land, going from field to field.\nFields under the swarm grow nothing, and the berry bushes it passes over are eaten bare.",
+        "radius": 7,
+        "speed": 2.2,
+        "hover_seconds": 12,
+        "bush_eat": 2
+      },
+      "winter": {
+        "id": "blizzard",
+        "name": "Blizzard",
+        "duration": 60,
+        "icon": "sprites/icons/disaster_blizzard.png",
+        "text": "A blizzard is howling across the whole map! Everyone walks 30% slower, villagers gather 20% slower, you can see less far,\nand villagers need to be much closer to a heated home to keep warm.",
+        "warm_radius_mul": 0.5,
+        "sight_mul": 0.6,
+        "effects": [
+          {
+            "target": "unit:*",
+            "stat": "speed",
+            "mul": 0.7
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_food",
+            "mul": 0.8
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_wood",
+            "mul": 0.8
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_clay",
+            "mul": 0.8
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_metal",
+            "mul": 0.8
+          }
+        ]
+      }
+    }
   },
   "seasons": {
     "order": [
@@ -294,5 +386,8 @@
     "feast_food": 25,
     "bloody_seconds": 120,
     "stain_seconds": 120
+  },
+  "plunder": {
+    "share": 1.0
   }
 }

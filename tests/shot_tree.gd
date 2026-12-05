@@ -16,14 +16,23 @@ func _ready() -> void:
 	g.ais.pop_back()
 	var me: Dictionary = g.sim.players[g.my_slot]
 	me.civ = "wanderers"
-	me.tech_points = 560
-	me.res = {"food": 900, "wood": 700, "clay": 600, "metal": 400}
+	me.tech_points = 23
+	me.techs["bronze_age"] = true
+	me.res = {"food": 900, "wood": 700, "clay": 600, "metal": 400, "research": 5}
 	g.sim.recompute(g.my_slot)
 	g.hud.tree.open()
-	g.hud.tree._select("tech:shaft_mining")
+	g.hud.tree._select("tech:wheel")
 	for i in 10:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/tree_tech.png")
+	# The Wheel needs no building: the Research button buys it right there
+	for b in g.hud.tree.details.get_children():
+		if b is Button and b.text == "Research" and not b.disabled:
+			b.pressed.emit()
+	for i in 5:
+		g._process(0.1)
+		await get_tree().process_frame
+	print("WHEEL bought from the Upgrades window: ", me.techs.has("wheel"), "  research left: ", me.res.research)
 	g.hud.tree._select("civ:egyptians")
 	for i in 10:
 		await get_tree().process_frame

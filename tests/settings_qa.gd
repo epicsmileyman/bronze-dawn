@@ -63,6 +63,30 @@ func _ready() -> void:
 	Settings.set_v("ui_scale", 1.0)
 	Settings.set_v("ui_auto", true)
 
+	# graphics quality presets
+	Settings.set_quality(0)
+	ok(Engine.max_fps == 30 and not Settings.get_v("weather") and not Settings.get_v("ground_details") and int(Settings.get_v("detail_level")) == 0, "Low preset turns effects off, 30 FPS")
+	Settings.set_v("weather", true)
+	ok(int(Settings.get_v("quality")) == 3, "changing an option by hand makes it Custom")
+	Settings.set_v("weather", false)
+	ok(int(Settings.get_v("quality")) == 0, "changing it back is Low again")
+	Settings._focused = false
+	Settings._apply_fps()
+	ok(Engine.max_fps == 10, "10 FPS in the background")
+	Settings._focused = true
+	Settings._apply_fps()
+	Settings.set_quality(2)
+	ok(int(Settings.get_v("detail_level")) == 2 and Settings.get_v("weather") and Engine.max_fps == 60, "High preset")
+	Settings.set_quality(1)
+	ok(Settings.get_v("chimney_smoke") and int(Settings.get_v("minimap_rate")) == 1, "Medium preset")
+	sp._build_pages()
+	sp.show_tab("Graphics")
+	await _snap("settings_graphics_top")
+	var gsc: ScrollContainer = sp.pages["Graphics"]
+	gsc.scroll_vertical = 10000
+	await _snap("settings_graphics_bottom")
+	gsc.scroll_vertical = 0
+
 	# key rebinding, including swapping a key that's already used
 	Settings.bind_key("open_upgrades", KEY_U)
 	ok(Settings.key_for("open_upgrades") == KEY_U, "rebind upgrades to U")
@@ -152,6 +176,7 @@ func _ready() -> void:
 	g.cam.position = g.iso(g.sim.N, g.sim.N)
 	g._last_alert_ms = -100000
 	g.sim.ents[mine].hp -= 1
+	g.sim.ents[mine].hurt = g.sim.tick      # a blow from someone (hunger doesn't sound the alarm)
 	await get_tree().create_timer(0.4).timeout
 	var saw := false
 	for m in g.messages:

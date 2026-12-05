@@ -7,6 +7,8 @@ signal ui_scale_changed
 
 const BASE_HEIGHT := 720.0   # the interface is laid out for a 1280x720 window
 const MIN_HEIGHT := 600.0    # never scale so far that the menus stop fitting
+const BASE_WIDTH := 1280.0
+const MIN_WIDTH := 1066.0
 
 const PATH := "user://settings.cfg"
 
@@ -28,6 +30,8 @@ const KEY_ACTIONS := {
 	"delete_selected": ["Delete selected", KEY_DELETE],
 	"toggle_pause": ["Pause (single player)", KEY_P],
 	"rotate_building": ["Rotate building (while placing)", KEY_R],
+	"view_left": ["Turn the view left", KEY_Q],
+	"view_right": ["Turn the view right", KEY_E],
 }
 
 const DEFAULTS := {
@@ -42,6 +46,24 @@ const DEFAULTS := {
 	"show_fps": false,
 	"unit_animations": true,
 	"blood": true,             # blood in famines (bodies, bloodied villagers)
+	"quality": 1,              # preset: 0 low, 1 medium, 2 high, 3 custom (set when an option below is changed by hand)
+	"weather": true,           # falling snow and leaves
+	"ground_details": true,    # seasonal flowers, leaves, snow drifts and dry grass on the ground
+	"chimney_smoke": true,     # smoke from heated homes in winter
+	"detail_level": 1,         # small details (carried goods, frost): 0 only close up, 1 normal, 2 at every zoom
+	"minimap_rate": 1,         # 0 once a second, 1 three times a second, 2 ten times a second
+	"bg_fps": true,            # run at 10 FPS while the game window isn't in front
+	"shadow_quality": 2,       # 0 off, 1 people and animals, 2 + buildings and trees, 3 + soft (blurred) shadows
+	"post_quality": 1,         # 0 off, 1 colour grading, 2 + glow, 3 + tilt-shift (miniature) blur
+	"fx_quality": 2,           # 0 off, 1 low, 2 medium (+ combat sparks), 3 high (+ dust, more particles)
+	"pixel_filter": 0,         # 0 sharp pixels, 1 smoothed
+	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish
+	"ground_style": 0,         # 0 natural (blended, drawn by a shader), 1 classic diamond tiles
+	"smooth_fog": true,        # soft edges on the fog of war instead of stepped diamonds
+	"season_colors": true,     # tint the world for the season (warm summer, blue winter...)
+	"contrast": 1.0,
+	"saturation": 1.0,
+	"vignette": false,         # darken the screen's corners a little
 	# audio
 	"vol_master": 0.8,
 	"vol_music": 0.45,
@@ -61,6 +83,8 @@ const DEFAULTS := {
 	"always_show_health": false,
 	"show_progress_bars": true,
 	"show_hints": true,
+	"hover_info": true,
+	"view_rotation": 1,        # 0 off, 1 quarter turns (Q / E), 2 free (also middle-mouse drag)
 	"attack_alerts": true,
 	"idle_alerts": false,
 	"message_time": 6.0,
@@ -100,6 +124,47 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(apply_ui_scale)
 
 
+## What each graphics preset sets (Low is for slow PCs and laptops on battery).
+const QUALITY_PRESETS := [
+	{"unit_animations": false, "weather": false, "ground_details": false, "chimney_smoke": false,
+		"detail_level": 0, "minimap_rate": 0, "fps_cap": 0, "bg_fps": true, "shadow_quality": 0, "post_quality": 0, "fx_quality": 1},
+	{"unit_animations": true, "weather": true, "ground_details": true, "chimney_smoke": true,
+		"detail_level": 1, "minimap_rate": 1, "fps_cap": 1, "bg_fps": true, "shadow_quality": 2, "post_quality": 1, "fx_quality": 2},
+	{"unit_animations": true, "weather": true, "ground_details": true, "chimney_smoke": true,
+		"detail_level": 2, "minimap_rate": 2, "fps_cap": 1, "bg_fps": false, "shadow_quality": 3, "post_quality": 3, "fx_quality": 3},
+]
+const QUALITY_KEYS := ["unit_animations", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "fps_cap", "bg_fps", "shadow_quality", "post_quality", "fx_quality"]
+
+
+## Pick a preset: sets all its options at once.
+func set_quality(i: int) -> void:
+	values["quality"] = i
+	if i >= 0 and i < QUALITY_PRESETS.size():
+		for k in QUALITY_PRESETS[i]:
+			values[k] = QUALITY_PRESETS[i][k]
+	apply()
+	save_settings()
+	changed.emit()
+
+
+var _focused := true
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focused = false
+		_apply_fps()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
+		_apply_fps()
+
+
+func _apply_fps() -> void:
+	var cap: int = FPS_CAPS[clampi(int(get_v("fps_cap")), 0, FPS_CAPS.size() - 1)]
+	if not _focused and get_v("bg_fps"):
+		cap = 10          # in the background: barely draw (the game itself keeps running at full speed)
+	Engine.max_fps = cap
+
+
 func get_v(key: String):
 	return values.get(key, DEFAULTS[key])
 
@@ -107,7 +172,17 @@ func get_v(key: String):
 ## Change one option, apply it right away and save.
 func set_v(key: String, v) -> void:
 	values[key] = v
-	if key in ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto"]:
+	if key in QUALITY_KEYS:
+		# changed by hand: no longer exactly a preset (unless it happens to match one again)
+		values["quality"] = 3
+		for i in QUALITY_PRESETS.size():
+			var same := true
+			for k in QUALITY_PRESETS[i]:
+				if get_v(k) != QUALITY_PRESETS[i][k]:
+					same = false
+			if same:
+				values["quality"] = i
+	if key in ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "bg_fps"]:
 		apply()
 	save_settings()
 	changed.emit()
@@ -157,9 +232,13 @@ func effective_ui_scale() -> float:
 	var h := BASE_HEIGHT
 	if DisplayServer.get_name() != "headless":
 		h = float(DisplayServer.window_get_size().y)
-	var s: float = h / BASE_HEIGHT if get_v("ui_auto") else float(get_v("ui_scale"))
-	s = minf(s, h / MIN_HEIGHT)
-	return maxf(0.5, snappedf(s, 0.05))
+	var w := BASE_HEIGHT * 16.0 / 9.0
+	if DisplayServer.get_name() != "headless":
+		w = float(DisplayServer.window_get_size().x)
+	# auto: as big as fits both ways (a 16:10 or 4:3 screen is narrower than the 1280x720 layout)
+	var s: float = minf(h / BASE_HEIGHT, w / BASE_WIDTH) if get_v("ui_auto") else float(get_v("ui_scale"))
+	s = minf(s, minf(h / MIN_HEIGHT, w / MIN_WIDTH))
+	return maxf(0.5, floorf(s * 20.0 + 0.001) / 20.0)   # (rounded down: rounding up could stop it fitting)
 
 
 func apply_ui_scale() -> void:
@@ -173,8 +252,7 @@ func apply_ui_scale() -> void:
 
 func apply() -> void:
 	apply_ui_scale.call_deferred()
-	var cap: int = FPS_CAPS[clampi(int(get_v("fps_cap")), 0, FPS_CAPS.size() - 1)]
-	Engine.max_fps = cap
+	_apply_fps()
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if get_v("vsync") else DisplayServer.VSYNC_DISABLED)

@@ -271,5 +271,5 @@ func part_c() -> void:
 			"standing" if tc_alive else "DESTROYED", hp0, tc.hp if tc_alive else 0])
 		if ai_army > 0 and (first_response < 0 or first_response > 100):
 			problems.append("%s AI took too long (or never) to defend against a raid" % diff)
-		if tc_shots == 0:
-			problems.append("%s AI village center never shot at raiders" % diff)
+		if tc_shots != 0:
+			problems.append("%s AI village center shot at raiders (it shouldn't defend itself)" % diff)

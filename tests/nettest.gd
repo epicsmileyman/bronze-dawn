@@ -11,7 +11,10 @@ func _ready() -> void:
 		assert(d.ip == ip and d.port == 7777)
 	print(role, ": code roundtrip ok, 127.0.0.1 -> ", Net.encode_code("127.0.0.1", 7777))
 	print(role, ": typo rejected: ", Net.decode_code("K7QM-3XPA-9TRE").is_empty())
-	Engine.time_scale = 8.0
+	# with a fake slow link (NET_LAG_MS / NET_JITTER_MS on one side) play in real time, as people would
+	var laggy := OS.get_environment("NET_TEST_REAL") != ""
+	Engine.time_scale = 1.0 if laggy else 8.0
+	var end_tick := 900 if laggy else 1000
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame
@@ -46,8 +49,42 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	var sent := false
-	while g.sim.tick < 1000:
+	var flashes := 0
+	var shown := false
+	var raw_flicks := 0
+	var raw := false
+	var stall := 0.0
+	var max_delay := 0
+	var last := Time.get_ticks_msec()
+	while g.sim.tick < end_tick:
 		await get_tree().process_frame
+		var now := Time.get_ticks_msec()
+		if g.waiting and g.sim.tick > 3:
+			stall += (now - last) / 1000.0
+		last = now
+		if g.waiting != raw:
+			raw = g.waiting
+			if raw:
+				raw_flicks += 1
+				if OS.get_environment("NET_DEBUG") != "" and raw_flicks % 20 == 1:
+					var t: int = g.sim.tick + 1
+					var miss := []
+					for p in g.expected:
+						if not g.buffer.has(t) or not g.buffer[t].has(p):
+							miss.append(p)
+					var ahead := {}
+					for p in g.expected:
+						var mx := 0
+						for k in g.buffer:
+							if g.buffer[k].has(p):
+								mx = maxi(mx, k)
+						ahead[p] = mx - g.sim.tick
+					print(role, " stall at tick ", t, " missing ", miss, " commands in hand (ticks ahead) ", ahead, " my delay ", g.delay, " pings ", Net.pings)
+		if g.show_waiting != shown:
+			shown = g.show_waiting
+			if shown:
+				flashes += 1
+		max_delay = maxi(max_delay, g.delay)
 		if not sent and g.sim.tick > 20:
 			sent = true
 			# each human sends their villagers to the nearest bush
@@ -67,6 +104,8 @@ func _ready() -> void:
 						bd = d
 						best = e
 			g.send({"t": "gather", "ids": vs, "tgt": best.id})
-	await get_tree().create_timer(2.0).timeout
+	# the host waits (in real seconds) so the other side can finish before it leaves
+	await get_tree().create_timer(6.0 if role == "host" else 2.0, true, false, true).timeout
 	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync)
+	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()

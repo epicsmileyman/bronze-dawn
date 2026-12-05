@@ -51,7 +51,8 @@ func _process(delta: float) -> void:
 	if game == null or game.sim == null or not is_visible_in_tree():
 		return
 	_accum += delta
-	if _accum > (0.12 if big else 0.3):
+	var every: float = [1.0, 0.3, 0.1][clampi(int(Settings.get_v("minimap_rate")), 0, 2)]
+	if _accum > (minf(every, 0.12) if big else every):
 		_accum = 0.0
 		queue_redraw()
 
@@ -96,7 +97,7 @@ func _draw_inner() -> void:
 		var col := Mods.team_color(e.owner)
 		if e.k == "b":
 			# enemy buildings: once you've seen where they stand
-			if not friend and not v.is_explored(e.tx, e.ty):
+			if not friend and not v.building_known(e):
 				continue
 			var n := sim.size_of(e)
 			var c := tile_to_local(e.tx + n / 2.0, e.ty + n / 2.0)
@@ -105,8 +106,8 @@ func _draw_inner() -> void:
 			draw_rect(Rect2(c - Vector2(s, s / 2.0), Vector2(s * 2, s)), col)
 		else:
 			var t := sim.tile_of(e)
-			# enemy units: only while something of yours can see them
-			if not friend and not v.in_sight(t.x, t.y):
+			# enemy units: where you've explored, or only while in sight (lobby "Fog of war")
+			if not friend and not (v.is_explored(t.x, t.y) if v.keep_units else v.in_sight(t.x, t.y)):
 				continue
 			var c := tile_to_local(e.x / float(Sim.M), e.y / float(Sim.M))
 			var key := Vector2i(int(c.x / unit_px), int(c.y / unit_px))

@@ -50,12 +50,16 @@ func _ready() -> void:
 	ok(g.hud.idle_label.text == "3", "box shows 3 idle (%s)" % g.hud.idle_label.text)
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/idle_box.png")
 	_click(g.hud.idle_panel)
-	ok(g.selected.size() == 1 and g.selected[0] in vils.slice(0, 3), "click selects an idle villager")
-	var first: int = g.selected[0]
+	ok(g.selected.size() == 3 and vils.slice(0, 3).all(func(id): return id in g.selected), "click selects every idle villager (%d)" % g.selected.size())
 	_click(g.hud.idle_panel)
-	ok(g.selected.size() == 1 and g.selected[0] != first, "click again: the next one")
+	ok(g.selected.size() == 3, "click again: still all of them")
+	await get_tree().create_timer(0.5).timeout
+	get_viewport().get_texture().get_image().save_png("/home/claude/art/idle_all.png")
 	_click(g.hud.idle_panel, true)
-	ok(g.selected.size() == 3, "shift-click: all three")
+	ok(g.selected.size() == 1 and g.selected[0] in vils.slice(0, 3), "shift-click: one at a time")
+	var first: int = g.selected[0]
+	_click(g.hud.idle_panel, true)
+	ok(g.selected.size() == 1 and g.selected[0] != first, "shift-click again: the next one")
 	var far: Vector2i = s.start_tiles[g.my_slot] + Vector2i(20, 20)
 	s.apply_cmd(Net.my_id(), {"t": "move", "ids": vils.slice(0, 3), "x": far.x, "y": far.y})
 	await get_tree().create_timer(0.6).timeout

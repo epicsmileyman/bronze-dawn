@@ -72,7 +72,8 @@ func _ready() -> void:
 	legend.autowrap_mode = TextServer.AUTOWRAP_OFF
 	legend.custom_minimum_size = Vector2(700, 0)
 	legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	legend.text = "[color=#82d264]━ researched[/color]    [color=#facc5a]━ requirement met[/color]    [color=#8a7258]╍ still needed[/color]    [color=#facc5a]▢[/color] can research now    [color=#aad2ff]■ research cost[/color]"
+	legend.add_theme_color_override("default_color", UITheme.TEXT)
+	legend.text = "[color=#82d264]━ researched[/color]    [color=#facc5a]━ requirement met[/color]    [color=#a0886a]╍ still needed[/color]    [color=#facc5a]▢[/color] can research now    [color=#aad2ff]■ research cost[/color]"
 	v.add_child(legend)
 	v.add_child(UITheme.band())
 
@@ -94,7 +95,7 @@ func _ready() -> void:
 	dst.border_color = Color8(36, 22, 14)
 	dst.set_border_width_all(2)
 	dst.border_width_top = 4
-	dst.border_color = Color8(150, 104, 48)
+	dst.border_color = Color8(214, 166, 70)
 	dst.set_content_margin_all(14)
 	dpanel.add_theme_stylebox_override("panel", dst)
 	dpanel.custom_minimum_size = Vector2(330, 0)
@@ -266,7 +267,7 @@ func _add_node(key: String, pos: Vector2, icon: String, label: String) -> void:
 ## exactly what's still missing. Behind each icon: a gold frame = can be researched now, green = done.
 const C_DONE := Color8(130, 210, 100)
 const C_OPEN := Color8(250, 204, 90)
-const C_NOT := Color8(150, 126, 98)
+const C_NOT := Color8(160, 136, 106)
 const C_EDGE := Color8(30, 20, 14)
 
 
@@ -403,12 +404,13 @@ func refresh() -> void:
 	var sim: Sim = game.sim
 	var p: Dictionary = sim.players[game.my_slot]
 	var need := sim.civ_points_needed()
-	points_bar.max_value = need
-	points_bar.value = mini(p.tech_points, need)
-	if sim.is_wanderer(game.my_slot):
-		points_label.text = "Civilization points %d / %d  " % [p.tech_points, need]
+	points_bar.visible = false     # (no progress bar: just the number)
+	if sim.can_choose_civ(game.my_slot):
+		points_label.text = "Civilization points %d  -  ready to found a civilization!  " % p.tech_points
+	elif sim.is_wanderer(game.my_slot):
+		points_label.text = "Civilization points %d  (%d to found a civilization)  " % [p.tech_points, need]
 	else:
-		points_label.text = "%s  " % Mods.data.civs.get(p.civ, {}).get("name", p.civ)
+		points_label.text = "%s  ·  civilization points %d  " % [Mods.data.civs.get(p.civ, {}).get("name", p.civ), p.tech_points]
 	research_label.text = "Research %d  (+%s a minute)   " % [int(p.res.get("research", 0)), _fmt(sim.research_per_min(game.my_slot))]
 	for key in nodes:
 		var n: Dictionary = nodes[key]
@@ -429,7 +431,8 @@ func refresh() -> void:
 			_:
 				b.modulate = Color(0.32, 0.3, 0.29)
 				n.mark.text = ""
-		n.label.add_theme_color_override("font_color", UITheme.GOLD if key == selected_key else (UITheme.TEXT if st != "locked" else UITheme.MUTED))
+		n.button.tooltip_text = _hover_text(key, st)
+		n.label.add_theme_color_override("font_color", UITheme.GOLD_TEXT if key == selected_key else (UITheme.TEXT if st != "locked" else UITheme.MUTED))
 	canvas.queue_redraw()
 	if selected_key != "":
 		_show_details(selected_key)
@@ -443,6 +446,57 @@ func open() -> void:
 
 
 # ---------------------------------------------------------------- details
+## What hovering over an upgrade or civilization shows (after the usual tooltip delay): everything
+## you need to decide, without clicking.
+func _hover_text(key: String, st: String) -> String:
+	var D: Dictionary = Mods.data
+	var sim: Sim = game.sim
+	var slot: int = game.my_slot
+	var p: Dictionary = sim.players[slot]
+	var out := []
+	if key.begins_with("civ:"):
+		var c := key.substr(4)
+		var cd: Dictionary = D.civs[c]
+		out.append(str(cd.get("name", c)).to_upper())
+		out.append(str(cd.get("description", "")))
+		out.append("")
+		out.append("BONUSES (as soon as you found it)")
+		for line in _effect_lines(cd.get("effects", [])):
+			out.append("  •  " + line)
+		out.append("")
+		out.append("UNIQUE UPGRADES (only this civilization)")
+		for t in cd.get("techs", []):
+			var td: Dictionary = D.techs.get(t, {})
+			out.append("  •  %s: %s" % [td.get("name", t), ", ".join(_effect_lines(td.get("effects", [])))])
+		out.append("")
+		match st:
+			"done":
+				out.append("This is your civilization.")
+			"available":
+				out.append("Ready to found! Click it, then \"Found the %s\". You can only choose once." % cd.get("name", c))
+			_:
+				if sim.is_wanderer(slot):
+					out.append("Needs %d more civilization points to found." % maxi(0, sim.civ_points_needed() - int(p.tech_points)))
+				else:
+					out.append("You already founded the %s." % D.civs.get(p.civ, {}).get("name", p.civ))
+		return "\n".join(out)
+	var t := key.substr(5)
+	var td: Dictionary = D.techs.get(t, {})
+	out.append(str(td.get("name", t)).to_upper())
+	out.append(str(td.get("description", "")))
+	var rc := int(td.get("cost", {}).get("research", 0))
+	if rc > 0:
+		out.append("Cost: %d research" % rc)
+	match st:
+		"done":
+			out.append("Researched.")
+		"available":
+			out.append("Ready to research: click it.")
+		_:
+			out.append("Not yet: click it to see what it needs.")
+	return "\n".join(out)
+
+
 func _select(key: String) -> void:
 	selected_key = key
 	refresh()
@@ -537,7 +591,7 @@ func _show_details(key: String) -> void:
 				status = "This is your civilization."
 			"locked":
 				if sim.is_wanderer(slot):
-					status = "Needs %d more civilization points. Spend resources on upgrades to earn them." % (sim.civ_points_needed() - p.tech_points)
+					status = "Needs %d more civilization points. Spend research points on upgrades to earn them." % (sim.civ_points_needed() - p.tech_points)
 				else:
 					status = "You already founded the %s." % D.civs.get(p.civ, {}).get("name", p.civ)
 			_:
@@ -573,24 +627,32 @@ func _show_details(key: String) -> void:
 	var rn := int(cost.get("research", 0))
 	if rn > 0:
 		var have := int(sim.players[slot].res.get("research", 0))
-		_dl("Research: %d  (you have %d)" % [rn, have], 17, Color8(30, 70, 140) if have >= rn else Color8(150, 40, 30))
+		if st == "done":
+			_dl("Research: %d  (paid)" % rn, 17, Color8(90, 90, 90))      # already yours: no red "you have 0"
+		else:
+			_dl("Research: %d  (you have %d)" % [rn, have], 17, Color8(30, 70, 140) if have >= rn else Color8(150, 40, 30))
 	var parts := []
 	for r in cost:
 		if r != "research":
 			parts.append("%d %s" % [int(cost[r]), r])
 	var afford: bool = sim.can_afford(slot, cost)
-	_dl("Cost: %s   ·   Time: %ds" % [", ".join(parts), int(td.get("time", 20))], 15, UITheme.TEXT_DARK if afford else Color8(150, 40, 30))
+	if parts.size() > 0:     # (a mod can still give an upgrade other costs)
+		_dl("Also costs: %s" % ", ".join(parts), 15, UITheme.TEXT_DARK if afford else Color8(150, 40, 30))
+	_dl("Takes effect at once.", 14, Color8(70, 70, 70))
 	var where := []
 	for b in D.buildings:
 		if t in D.buildings[b].get("researches", []):
 			where.append(D.buildings[b].get("name", b))
-	_dl("Researched at: " + ", ".join(where), 15)
+	if where.is_empty():
+		_dl("No building needed: buy it right here.", 15, Color8(40, 80, 40))
+	else:
+		_dl("Researched at: " + ", ".join(where), 15)
 	if td.has("civ"):
 		_dl("Only for the %s." % D.civs.get(td.civ, {}).get("name", td.civ), 15, Color8(110, 60, 20))
 	var reqs: Array = td.get("requires", [])
 	if reqs.size() > 0:
 		_dl("Requires: " + ", ".join(reqs.map(func(r): return D.techs.get(r, {}).get("name", r))), 15)
-	_dl("Earns %d civilization points." % _points(cost), 14, Color8(110, 90, 60))
+	_dl("Earns %d civilization points." % int(cost.get("research", 0)), 14, Color8(110, 90, 60))
 
 	match st:
 		"done":
@@ -601,18 +663,23 @@ func _show_details(key: String) -> void:
 			_dl("Locked.", 16, Color8(120, 40, 30))
 		_:
 			var bld := _research_building(t)
+			var anywhere := where.is_empty()       # bought from this window, no building needed
 			var btn := Button.new()
 			btn.text = "Research"
-			btn.disabled = bld.is_empty() or not afford
-			if bld.is_empty():
+			btn.disabled = (bld.is_empty() and not anywhere) or not afford
+			if bld.is_empty() and not anywhere:
 				_dl("You need a %s to research this." % (where[0] if where.size() > 0 else "building"), 15, Color8(120, 40, 30))
 			elif not afford:
-				_dl("Not enough resources yet.", 15, Color8(120, 40, 30))
+				var short := int(cost.get("research", 0)) - int(sim.players[slot].res.get("research", 0))
+				var rate := sim.research_per_min(slot)
+				_dl("Not enough research points yet%s." % ((": about %d min more at +%s a minute" % [ceili(short / rate), _fmt(rate)]) if short > 0 and rate > 0 else ""), 15, Color8(120, 40, 30))
 			btn.pressed.connect(func():
 				var b2 := _research_building(t)
 				if not b2.is_empty():
 					game.send({"t": "research", "b": b2.id, "tech": t})
-					_accum = 1.0)
+				elif anywhere:
+					game.send({"t": "research", "b": 0, "tech": t})
+				_accum = 1.0)
 			details.add_child(btn)
 
 

@@ -1,0 +1,115 @@
+extends Node
+## Tooltips: a command button's description shows almost at once (other tooltips after 2 seconds) and
+## stays up while the mouse stays on the button, even while the panel underneath keeps changing (a
+## villager in training, resources coming in).
+var _main: Node
+
+var fails := 0
+
+
+func ok(c: bool, what: String) -> void:
+	if not c:
+		fails += 1
+		print("FAIL: ", what)
+	else:
+		print("ok: ", what)
+
+
+## The tooltip popup, if one is showing (the game's only PopupPanel is the tooltip).
+func tooltip_up() -> bool:
+	# the command buttons' own description box (hud.gd hover_tip), or Godot's tooltip elsewhere
+	var g = _main.game if _main != null else null
+	if g != null and g.hud != null and g.hud.hover_tip != null and g.hud.hover_tip.visible:
+		return true
+	for w in get_tree().root.find_children("*", "PopupPanel", true, false):
+		if w.visible:
+			return true
+	return false
+
+
+func hover(p: Vector2) -> void:
+	Input.warp_mouse(p)
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	Input.parse_input_event(mm)
+
+
+func _ready() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.load_settings()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	_main = main
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().create_timer(1.0).timeout
+	Net.single_player("Matt")
+	Net.add_ai()
+	Net.start_game()
+	await get_tree().create_timer(1.0).timeout
+	var g = main.game
+	var s: Sim = g.sim
+	g.ais.clear()
+	var me: int = g.my_slot
+	ok(is_equal_approx(float(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec", 0.5)), 2.0), "tooltips wait 2 seconds (%s)" % ProjectSettings.get_setting("gui/timers/tooltip_delay_sec", 0.5))
+	# the Leader founds the Village Center straight away, so there's one to train villagers at
+	var tc := {}
+	for id in s.order:
+		var e: Dictionary = s.ents[id]
+		if e.k == "u" and e.owner == me and e.type == "leader":
+			var st: Vector2i = s.tile_of(e)
+			for r in range(3, 20):
+				for dx in range(-r, r + 1):
+					for dy in [-r, r]:
+						if tc.is_empty() and s.area_free(st.x + dx - 1, st.y + dy - 1, 5) and s.can_place(me, "town_center", st.x + dx, st.y + dy):
+							tc = s.spawn_building(me, "town_center", st.x + dx, st.y + dy, true)
+			break
+	s.players[me].res.food = 5000
+	for k in 3:
+		g.send({"t": "train", "b": tc.id, "u": "villager"})
+	g.selected = [tc.id]
+	await get_tree().create_timer(0.6).timeout
+	var btn: Button = null
+	for b in g.hud.buttons.get_children():
+		if b is Button and not b.is_queued_for_deletion() and "Villager" in str(b.get_meta("tip", b.tooltip_text)):
+			btn = b
+	ok(btn != null, "the Village Center has a Train villager button")
+	var at: Vector2 = btn.get_global_rect().get_center()
+	hover(at)
+	await get_tree().create_timer(0.5).timeout
+	ok(tooltip_up(), "command button: its description shows almost at once")
+	await get_tree().create_timer(2.0).timeout
+	get_viewport().get_texture().get_image().save_png("/home/claude/art/tooltip_up.png")
+	var q0: int = tc.qprog
+	var gone_at := -1.0
+	for i in 30:
+		await get_tree().create_timer(0.2).timeout
+		if not tooltip_up() and gone_at < 0:
+			gone_at = 2.5 + i * 0.2
+	ok(gone_at < 0, "it stays up for 6 more seconds while the villager trains (gone at %.1fs)" % gone_at)
+	ok(tc.qprog != q0 or tc.queue.size() < 3, "(the panel underneath really was changing)")
+	hover(Vector2(640, 300))
+	await get_tree().create_timer(0.6).timeout
+	ok(not tooltip_up(), "moving the mouse away closes it")
+	await get_tree().create_timer(0.5).timeout
+	# the top bar: the People count (its description is rewritten several times a second)
+	var people: Control = null
+	for c in g.hud.find_children("*", "Control", true, false):
+		if c.tooltip_text.begins_with("PEOPLE"):
+			people = c
+	ok(people != null, "the People count has a description")
+	if people:
+		hover(people.get_global_rect().get_center())
+		await get_tree().create_timer(2.5).timeout
+		ok(tooltip_up(), "top bar: the description shows after 2 seconds")
+		var gone := -1.0
+		for i in 20:
+			await get_tree().create_timer(0.2).timeout
+			if not tooltip_up() and gone < 0:
+				gone = 2.5 + i * 0.2
+		ok(gone < 0, "top bar: it stays up while the mouse stays (gone at %.1fs)" % gone)
+		hover(Vector2(640, 300))
+		await get_tree().create_timer(0.6).timeout
+		ok(not tooltip_up(), "top bar: moving away closes it")
+	print("tooltip_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	get_tree().quit(1 if fails else 0)

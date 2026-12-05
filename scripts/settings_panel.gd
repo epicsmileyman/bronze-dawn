@@ -7,10 +7,12 @@ signal closed
 
 const TABS := ["Graphics", "Audio", "Controls", "Gameplay"]
 const TAB_KEYS := {
-	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood"],
+	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
+		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
+		"shadow_quality", "post_quality", "fx_quality", "ground_style", "scenery", "pixel_filter", "smooth_fog", "season_colors", "contrast", "saturation", "vignette"],
 	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
 	"Controls": ["scroll_speed", "edge_scroll", "zoom_speed", "invert_zoom", "default_zoom", "keys"],
-	"Gameplay": ["always_show_health", "show_progress_bars", "show_hints", "attack_alerts", "idle_alerts",
+	"Gameplay": ["always_show_health", "show_progress_bars", "show_hints", "hover_info", "view_rotation", "attack_alerts", "idle_alerts",
 		"message_time", "game_speed", "pause_in_menu", "confirm_resign"],
 }
 
@@ -49,8 +51,8 @@ func _ready() -> void:
 
 	_page_box = PanelContainer.new()
 	var inner := StyleBoxFlat.new()
-	inner.bg_color = Color8(36, 24, 16, 200)
-	inner.border_color = Color8(120, 84, 44)
+	inner.bg_color = Color8(40, 27, 18, 150)     # a shade darker than the marble round it
+	inner.border_color = Color8(196, 150, 62)
 	inner.set_border_width_all(2)
 	inner.set_content_margin_all(14)
 	_page_box.add_theme_stylebox_override("panel", inner)
@@ -126,6 +128,26 @@ func _build_pages() -> void:
 
 # ------------------------------------------------------------------ pages
 func _page_graphics(g: GridContainer) -> void:
+	_label(g, "Graphics quality", "Low is for slow PCs and older laptops: it turns off the purely-for-looks effects and draws less when zoomed out.")
+	var q := OptionButton.new()
+	for l in ["Low (fastest)", "Medium", "High", "Custom"]:
+		q.add_item(l)
+	q.select(clampi(int(Settings.get_v("quality")), 0, 3))
+	q.set_item_disabled(3, true)
+	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	q.tooltip_text = "Sets the options below in one go. Changing one of them yourself makes it Custom."
+	q.item_selected.connect(func(i):
+		Settings.set_quality(i)
+		(func():
+			_build_pages()
+			show_tab(current)).call_deferred())
+	g.add_child(q)
+	_option(g, "Shadows", "shadow_quality", ["Off", "Low", "Medium", "High"],
+		"Off: none (fastest).  Low: soft shadows under people and animals.  Medium: buildings and trees cast shadows too.  High: soft, blurred shadows.")
+	_option(g, "Post-processing", "post_quality", ["Off", "Low", "Medium", "High"],
+		"Effects laid over the whole picture.  Off: none (fastest).  Low: film-style colour grading.  Medium: + a glow around bright things (fire, snow, water).  High: + a tilt-shift blur at the top and bottom of the screen, like a miniature model.  (Costs the most on slow graphics cards.)")
+	_option(g, "Effects", "fx_quality", ["Off", "Low", "Medium", "High"],
+		"How much is going on: weather, smoke, fire, disaster animations.  Off: only what you need to play.  Low: fewer particles.  Medium: + sparks and a flash when something is hit.  High: + dust kicked up by walking units, arrow trails, more particles everywhere.")
 	_option(g, "Window mode", "window_mode", ["Windowed", "Fullscreen", "Borderless fullscreen"])
 	var res := []
 	for r in Settings.RESOLUTIONS:
@@ -159,6 +181,22 @@ func _page_graphics(g: GridContainer) -> void:
 	_check(g, "Show FPS counter", "show_fps")
 	_check(g, "Villager work animations", "unit_animations", "Chopping, mining, building and farming animations.")
 	_check(g, "Show blood", "blood", "Blood in famines, when the starving turn on each other.")
+	_check(g, "Weather (falling snow, leaves)", "weather", "Snow falling in winter and leaves drifting down in autumn.")
+	_check(g, "Seasonal ground details", "ground_details", "Flowers in spring, dry grass in summer, fallen leaves in autumn, snow drifts in winter.")
+	_check(g, "Chimney smoke", "chimney_smoke", "Smoke curling up from heated homes in winter.")
+	_option(g, "Small details", "detail_level", ["Only close up", "Normal", "Always"],
+		"Carried goods, frost on cold villagers and the seasonal ground: how far out you can zoom and still see them. Fewer = faster when zoomed out.")
+	_option(g, "Minimap updates", "minimap_rate", ["Once a second", "3 times a second", "10 times a second"])
+	_check(g, "Slow down in background", "bg_fps", "Draws only 10 frames a second while another window is in front (saves power and heat; the game keeps playing).")
+	_option(g, "Ground", "ground_style", ["Natural (blended)", "Classic tiles"],
+		"Natural: grass, sand and dirt run into each other in ragged patches, lush by the water, dry far from it, worn to bare earth round buildings. Classic: the old diamond tiles (a little faster on very old graphics cards).")
+	_check(g, "Scenery and wildlife", "scenery", "Rocks, bushes, grass tufts, flowers, reeds and lily pads all over the land, plus birds flying over, butterflies and fish rising. Only for looks.")
+	_option(g, "Pixel look", "pixel_filter", ["Sharp pixels", "Smoothed"], "Sharp keeps the pixel art crisp; Smoothed blurs it slightly, which some find easier on the eyes at odd zoom levels.")
+	_check(g, "Smooth fog edges", "smooth_fog", "Soft edges where the fog of war starts, instead of stepped diamonds.")
+	_check(g, "Season colours", "season_colors", "Tints the world for the season: warm in summer, golden in autumn, cold blue in winter.")
+	_slider(g, "Contrast", "contrast", 0.7, 1.4, 0.05, "%d%%", 100.0)
+	_slider(g, "Colour saturation", "saturation", 0.0, 1.6, 0.05, "%d%%", 100.0)
+	_check(g, "Vignette", "vignette", "Darkens the corners of the screen a little, like an old photograph.")
 
 
 func _page_audio(g: GridContainer) -> void:
@@ -214,6 +252,9 @@ func _page_gameplay(g: GridContainer) -> void:
 	_check(g, "Always show health bars", "always_show_health", "Otherwise only damaged or selected things show one.")
 	_check(g, "Show construction and training bars", "show_progress_bars")
 	_check(g, "Show tips for new players", "show_hints")
+	_option(g, "View rotation", "view_rotation", ["Off", "Quarter turns", "Free"],
+		"Turn the map to see it from another side. Quarter turns: %s / %s turn it 90 degrees. Free: the same keys, or hold the middle mouse button and drag sideways to turn it to any angle. Off: always the usual view." % [Settings.key_name("view_left"), Settings.key_name("view_right")])
+	_check(g, "Info card when hovering", "hover_info", "Rest the mouse on a unit, building, animal or resource in the world to see what it is and what it does.")
 	_check(g, "Warn me when I'm attacked", "attack_alerts", "A horn and a message. Press the alert key to jump there.")
 	_check(g, "Tell me when a villager goes idle", "idle_alerts")
 	_choice(g, "Messages stay for", "message_time", [4.0, 6.0, 10.0, 15.0], ["4 seconds", "6 seconds", "10 seconds", "15 seconds"])

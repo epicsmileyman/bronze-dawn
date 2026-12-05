@@ -54,19 +54,23 @@ func _ready() -> void:
 		if hunter == null:
 			continue
 		g.cam.position = g.unit_screen(hunter)
-		if hunter.st == "cannibal" and not shot_chase and s.dist_to(hunter, s.ent(hunter.tgt)) < 1800:
+		# the moment a blow lands
+		if hunter.st == "cannibal" and not shot_chase and hunter.path.is_empty() and s.tick - hunter.act_tick <= 1 and hunter.act_tick > 0:
 			Engine.time_scale = 1.0
-			await get_tree().create_timer(0.3).timeout
+			await get_tree().create_timer(0.12).timeout
 			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_chase.png")
+			print("attack shot")
 			shot_chase = true
 			Engine.time_scale = 2.0
 		if hunter.st == "feast":
 			Engine.time_scale = 1.0
-			await get_tree().create_timer(1.2).timeout
-			g.selected = [hunter.id]
-			await get_tree().create_timer(0.4).timeout
+			await get_tree().create_timer(0.15).timeout
+			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_kill.png")
+			await get_tree().create_timer(1.6).timeout
 			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_feast.png")
-			print("feast shot")
+			await get_tree().create_timer(4.5).timeout
+			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_feast_late.png")
+			print("feast shots")
 			# after the meal: the stain on the ground, blood on the villager
 			p.res.food = 3000
 			while hunter.st == "feast":

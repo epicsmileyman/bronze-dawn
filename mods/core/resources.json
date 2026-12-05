@@ -2,7 +2,7 @@
   "palm": {
     "name": "Palm Tree",
     "type": "wood",
-    "amount": 120,
+    "amount": 60,
     "sprites": [
       "sprites/resources/palm_0.png",
       "sprites/resources/palm_1.png",
@@ -13,7 +13,7 @@
   "cedar": {
     "name": "Cedar Tree",
     "type": "wood",
-    "amount": 200,
+    "amount": 100,
     "sprites": [
       "sprites/resources/cedar_0.png",
       "sprites/resources/cedar_1.png"
@@ -23,7 +23,7 @@
   "bush": {
     "name": "Fruit Bush",
     "type": "food",
-    "amount": 150,
+    "amount": 15,
     "sprites": [
       "sprites/resources/bush_0.png",
       "sprites/resources/bush_1.png"
@@ -31,9 +31,10 @@
     "action": "pick"
   },
   "clay": {
+    "flat": true,
     "name": "Clay Pit",
     "type": "clay",
-    "amount": 400,
+    "amount": 200,
     "sprites": [
       "sprites/resources/clay_0.png"
     ],
@@ -42,7 +43,7 @@
   "metal": {
     "name": "Copper Ore",
     "type": "metal",
-    "amount": 300,
+    "amount": 150,
     "sprites": [
       "sprites/resources/metal_0.png"
     ],
@@ -51,13 +52,174 @@
   "gazelle": {
     "name": "Gazelle",
     "type": "food",
-    "amount": 120,
+    "amount": 15,
     "huntable": true,
     "action": "hunt",
     "sheet": "sprites/resources/gazelle.png",
     "sheet_frames": 3,
     "sprites": [
       "sprites/resources/gazelle.png"
-    ]
+    ],
+    "herd": 3,
+    "hp": 1,
+    "desc": "Quick, timid grazer. One spear brings it down."
+  },
+  "hare": {
+    "name": "Hare",
+    "type": "food",
+    "amount": 6,
+    "hp": 1,
+    "huntable": true,
+    "action": "hunt",
+    "sheet": "sprites/resources/hare.png",
+    "sheet_frames": 3,
+    "sprites": [
+      "sprites/resources/hare.png"
+    ],
+    "herd": 1,
+    "desc": "Small game: a little meat, one spear."
+  },
+  "ostrich": {
+    "name": "Ostrich",
+    "type": "food",
+    "amount": 22,
+    "hp": 2,
+    "huntable": true,
+    "action": "hunt",
+    "sheet": "sprites/resources/ostrich.png",
+    "sheet_frames": 3,
+    "sprites": [
+      "sprites/resources/ostrich.png"
+    ],
+    "herd": 2,
+    "maps": [
+      "desert",
+      "random"
+    ],
+    "desc": "Big desert bird: two spears."
+  },
+  "deer": {
+    "name": "Red Deer",
+    "type": "food",
+    "amount": 28,
+    "hp": 2,
+    "huntable": true,
+    "action": "hunt",
+    "sheet": "sprites/resources/deer.png",
+    "sheet_frames": 3,
+    "sprites": [
+      "sprites/resources/deer.png"
+    ],
+    "herd": 3,
+    "maps": [
+      "river",
+      "lakes",
+      "plains",
+      "mountains"
+    ],
+    "desc": "Good meat: two spears."
+  },
+  "boar": {
+    "name": "Wild Boar",
+    "type": "food",
+    "amount": 34,
+    "hp": 3,
+    "huntable": true,
+    "action": "hunt",
+    "sheet": "sprites/resources/boar.png",
+    "sheet_frames": 3,
+    "sprites": [
+      "sprites/resources/boar.png"
+    ],
+    "herd": 2,
+    "maps": [
+      "river",
+      "lakes",
+      "plains",
+      "mountains"
+    ],
+    "aggressive": {
+      "damage": 3,
+      "rate": 1.5,
+      "speed": 1.7,
+      "calm": 6,
+      "leash": 7
+    },
+    "desc": "Charges whoever wounds it. Three spears."
+  },
+  "aurochs": {
+    "name": "Aurochs",
+    "type": "food",
+    "amount": 60,
+    "hp": 5,
+    "huntable": true,
+    "action": "hunt",
+    "sheet": "sprites/resources/aurochs.png",
+    "sheet_frames": 3,
+    "sprites": [
+      "sprites/resources/aurochs.png"
+    ],
+    "herd": 3,
+    "maps": [
+      "river",
+      "plains"
+    ],
+    "aggressive": {
+      "damage": 4,
+      "rate": 2.0,
+      "speed": 1.4,
+      "calm": 6,
+      "leash": 8
+    },
+    "desc": "Huge wild cattle. Lots of meat, but it fights back. Five spears."
+  },
+  "fish": {
+    "name": "Fish",
+    "type": "food",
+    "amount": 40,
+    "action": "fish",
+    "water": true,
+    "flat": true,
+    "sprites": [
+      "sprites/resources/fish_0.png",
+      "sprites/resources/fish_1.png"
+    ],
+    "desc": "A shoal off the shore, fished from the bank. No hides."
+  },
+  "mountain_1": {
+    "name": "Crag",
+    "type": "mountain",
+    "obstacle": true,
+    "size": 1,
+    "amount": 0,
+    "sprites": [
+      "sprites/resources/mountain_1_0.png",
+      "sprites/resources/mountain_1_1.png"
+    ],
+    "desc": "Solid rock: nothing can be built on it or walk through it. Build around it."
+  },
+  "mountain_2": {
+    "name": "Mountain",
+    "type": "mountain",
+    "obstacle": true,
+    "size": 2,
+    "amount": 0,
+    "sprites": [
+      "sprites/resources/mountain_2_0.png",
+      "sprites/resources/mountain_2_1.png"
+    ],
+    "desc": "Solid rock: nothing can be built on it or walk through it. Build around it."
+  },
+  "mountain_3": {
+    "name": "High Peak",
+    "type": "mountain",
+    "obstacle": true,
+    "size": 3,
+    "amount": 0,
+    "sprites": [
+      "sprites/resources/mountain_3_0.png",
+      "sprites/resources/mountain_3_1.png"
+    ],
+    "desc": "Solid rock: nothing can be built on it or walk through it. Build around it."
   }
 }

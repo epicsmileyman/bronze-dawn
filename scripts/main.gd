@@ -12,7 +12,10 @@ var setting_pickers: Dictionary = {}
 var preview: TextureRect
 var preview_note: Label
 var reroll_btn: Button
+var seed_edit: LineEdit
 var center: CenterContainer
+var menu_scroll: ScrollContainer
+var settings_scroll: ScrollContainer
 var _preview_key := ""
 var civ_pick: OptionButton
 var civ_desc: Label
@@ -22,8 +25,12 @@ var civ_ids: Array = []
 var ai_buttons: Array = []
 var code_box: VBoxContainer
 var main_panel: PanelContainer
+var players_scroll: ScrollContainer
 var home_box: VBoxContainer
 var home_only: Array = []
+var mods_label: Label
+var mods_home: Node
+var mods_lobby: Node
 var settings_panel: SettingsPanel
 
 
@@ -50,20 +57,34 @@ func _build_menu() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(bg)
+	# the menu sits centred in a scroll box: on a short or narrow screen (or a big UI scale) it can
+	# still be scrolled to, instead of its buttons being cut off at the edges
+	menu_scroll = ScrollContainer.new()
+	menu_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_scroll.anchor_right = 0.5      # menu on the left, town scene on the right
+	menu_scroll.offset_left = 40
+	menu_scroll.name = "MenuScroll"
+	menu.add_child(menu_scroll)
 	center = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.anchor_right = 0.5      # menu on the left, town scene on the right
-	center.offset_left = 40
-	menu.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	menu_scroll.add_child(center)
 	var panel := PanelContainer.new()
 	var sb := UITheme.panel_style()
 	panel.add_theme_stylebox_override("panel", sb)
 	center.add_child(panel)
 	main_panel = panel
+	var sscroll := ScrollContainer.new()
+	sscroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sscroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sscroll.name = "MenuScroll"
+	menu.add_child(sscroll)
 	var sc := CenterContainer.new()
-	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu.add_child(sc)
+	sscroll.add_child(sc)
+	settings_scroll = sscroll
 	settings_panel = SettingsPanel.new()
 	settings_panel.visible = false
 	settings_panel.closed.connect(func(): show_settings(false))
@@ -152,7 +173,11 @@ func _build_menu() -> void:
 	left.add_child(code_box)
 	left.add_child(_section("Players"))
 	players_box = VBoxContainer.new()
-	left.add_child(players_box)
+	players_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	players_scroll = ScrollContainer.new()
+	players_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	players_scroll.add_child(players_box)
+	left.add_child(players_scroll)
 	var aib := Button.new()
 	aib.text = "+ Add Computer Opponent"
 	aib.pressed.connect(func(): Net.add_ai())
@@ -177,18 +202,20 @@ func _build_menu() -> void:
 	# ---- map maker
 	right.add_child(_section("Map"))
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
+	grid.columns = 4      # two settings a row, so the list stays short enough for the buttons below
+	grid.add_theme_constant_override("h_separation", 8)
 	right.add_child(grid)
 	setting_pickers = {}
 	_setting_row(grid, "Environment", "map", Sim.MAP_TYPES)
-	_setting_row(grid, "Map size", "size", {"small": "Small (2 players)", "medium": "Medium (2-4)", "large": "Large (4-6)", "huge": "Huge (6-8)"})
+	_setting_row(grid, "Map size", "size", {"small": "Small (2)", "medium": "Medium (2-4)", "large": "Large (4-6)", "huge": "Huge (6-8)"})
 	_setting_row(grid, "Resources", "resources", {"scarce": "Scarce", "normal": "Normal", "rich": "Rich", "very_rich": "Very rich"})
-	_setting_row(grid, "Starting stockpile", "start_res", {"low": "Low", "standard": "Standard", "high": "High", "very_high": "Very high"})
-	_setting_row(grid, "Seasons", "seasons", {"10": "Every 10 minutes", "20": "Every 20 minutes", "off": "Off"})
-	_setting_row(grid, "Population limit", "pop_limit", {"150": "150 per player", "300": "300 per player", "500": "500 per player", "1000": "1000 per player"})
+	_setting_row(grid, "Stockpile", "start_res", {"low": "Low", "standard": "Standard", "high": "High", "very_high": "Very high"})
+	_setting_row(grid, "Seasons", "seasons", {"1": "Every 1 min", "5": "Every 5 min", "10": "Every 10 min", "20": "Every 20 min", "off": "Off"})
+	_setting_row(grid, "Disasters", "disasters", {"off": "Off", "on": "On (10% a season)"})
+	_setting_row(grid, "Fog of war", "fog", {"explored": "Explored stays visible", "sight": "Enemies only in sight"})
+	_setting_row(grid, "Population", "pop_limit", {"150": "150 each", "300": "300 each", "500": "500 each", "1000": "1000 each"})
 	preview = TextureRect.new()
-	preview.custom_minimum_size = Vector2(300, 150)
+	preview.custom_minimum_size = Vector2(300, 120)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -197,13 +224,37 @@ func _build_menu() -> void:
 	pframe.add_child(preview)
 	right.add_child(pframe)
 	preview_note = Label.new()
-	preview_note.add_theme_color_override("font_color", Color(0.8, 0.72, 0.55))
+	preview_note.add_theme_color_override("font_color", UITheme.MUTED)
 	preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(preview_note)
+	# the map's seed: shown so a map you like can be played again (type it back in: same seed, same
+	# environment, size and number of players = the same map). Only the host can change it.
+	var seedrow := HBoxContainer.new()
+	seedrow.add_theme_constant_override("separation", 6)
+	right.add_child(seedrow)
+	var sl := Label.new()
+	sl.text = "Seed"
+	seedrow.add_child(sl)
+	seed_edit = LineEdit.new()
+	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_edit.custom_minimum_size = Vector2(110, 0)
+	seed_edit.max_length = 10
+	seed_edit.tooltip_text = "This map's seed. The same seed with the same environment, map size and number of players makes the same map: type one in and press Enter to play a map again."
+	seed_edit.text_submitted.connect(func(_t): _apply_seed())
+	seed_edit.focus_exited.connect(_apply_seed)
+	seedrow.add_child(seed_edit)
+	var copyb := Button.new()
+	copyb.text = "Copy"
+	copyb.tooltip_text = "Copy the seed"
+	copyb.pressed.connect(func():
+		DisplayServer.clipboard_set(str(Net.settings.get("seed", "")))
+		status_label.text = "Seed %s copied." % str(Net.settings.get("seed", "")))
+	seedrow.add_child(copyb)
 	reroll_btn = Button.new()
-	reroll_btn.text = "New Map (reroll)"
+	reroll_btn.text = "New Map"
+	reroll_btn.tooltip_text = "Reroll: a new random seed, same environment"
 	reroll_btn.pressed.connect(func(): Net.reroll_map())
-	right.add_child(reroll_btn)
+	seedrow.add_child(reroll_btn)
 
 	var h4 := HBoxContainer.new()
 	lobby_box.add_child(h4)
@@ -226,11 +277,26 @@ func _build_menu() -> void:
 		mods.text += "\nMod errors: " + "; ".join(Mods.errors)
 	mods.add_theme_color_override("font_color", UITheme.MUTED)
 	mods.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mods.custom_minimum_size = Vector2(400, 0)
 	v.add_child(mods)
+	mods_label = mods
+	mods_home = v
+	mods_lobby = left
 	status_label = Label.new()
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(status_label)
 	_refresh_lobby()
+
+
+## The host typed a seed: use it (digits only; anything else puts the current one back).
+func _apply_seed() -> void:
+	if seed_edit == null or not Net.is_host():
+		return
+	var t := seed_edit.text.strip_edges()
+	if t.is_valid_int() and int(t) >= 0 and int(t) != int(Net.settings.get("seed", -1)):
+		Net.set_setting("seed", int(t) % 2147483647)
+		status_label.text = "Map seed set to %d." % int(t)
+	seed_edit.text = str(Net.settings.get("seed", ""))
 
 
 func _section(text: String) -> Label:
@@ -248,6 +314,8 @@ func _join() -> void:
 func show_settings(on: bool) -> void:
 	main_panel.visible = not on
 	settings_panel.visible = on
+	settings_scroll.mouse_filter = Control.MOUSE_FILTER_PASS if on else Control.MOUSE_FILTER_IGNORE
+	menu_scroll.visible = not on
 	if not on and name_edit and Settings.player_name != "":
 		name_edit.text = Settings.player_name
 
@@ -391,7 +459,7 @@ func _refresh_codes() -> void:
 		var c := Label.new()
 		c.text = r[1]
 		c.add_theme_font_size_override("font_size", 20)
-		c.add_theme_color_override("font_color", UITheme.GOLD)
+		c.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 		c.add_theme_font_override("font", UITheme.title_font())
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(c)
@@ -402,7 +470,7 @@ func _refresh_codes() -> void:
 		h.add_child(b)
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_color_override("font_color", Color(0.8, 0.72, 0.55))
+	note.add_theme_color_override("font_color", UITheme.MUTED)
 	if Net.upnp_state == "working":
 		note.text = "Opening a port on your router for internet play..."
 	elif Net.upnp_state == "ok":
@@ -470,9 +538,15 @@ func _refresh_lobby() -> void:
 	var in_lobby := Net.players.size() > 0
 	lobby_box.visible = in_lobby
 	home_box.visible = not in_lobby
-	center.anchor_right = 1.0 if in_lobby else 0.5
+	menu_scroll.anchor_right = 1.0 if in_lobby else 0.5
+	menu_scroll.offset_left = 10 if in_lobby else 40
 	for nd in home_only:
 		nd.visible = not in_lobby
+	var mods_parent: Node = mods_lobby if in_lobby else mods_home
+	if mods_label.get_parent() != mods_parent:
+		mods_label.reparent(mods_parent)
+		if not in_lobby:
+			mods_home.move_child(mods_label, mods_home.get_child_count() - 2)   # above the status line
 	var host := Net.is_host()
 
 	for c in players_box.get_children():
@@ -512,12 +586,17 @@ func _refresh_lobby() -> void:
 				dl.text = "Computer - " + str(p.get("difficulty", "normal")).capitalize()
 				row.add_child(dl)
 
+	# the player list shows up to 5 rows; with more (up to 8) it scrolls
+	players_scroll.custom_minimum_size = Vector2(0, 42 * mini(ids.size(), 5))
 	for key in setting_pickers:
 		var ob: OptionButton = setting_pickers[key]
 		var keys: Array = ob.get_meta("keys")
 		ob.select(maxi(0, keys.find(str(Net.settings.get(key, "")))))
 		ob.disabled = not host
 	reroll_btn.visible = host
+	seed_edit.editable = host
+	if not seed_edit.has_focus():
+		seed_edit.text = str(Net.settings.get("seed", ""))
 	start_btn.visible = host and in_lobby
 	for b in ai_buttons:
 		b.visible = host
@@ -530,7 +609,7 @@ func _refresh_lobby() -> void:
 		for c in Mods.data.civs:
 			if Mods.data.civs[c].get("selectable", true):
 				names.append(Mods.data.civs[c].get("name", c))
-		civ_desc.text = "Everyone starts as %s. Spend %d resources on upgrades, then found a civilization: %s." % [
+		civ_desc.text = "Everyone starts as %s. Spend %d research points on upgrades, then found a civilization: %s." % [
 			Mods.data.civs[start_civ].get("name", start_civ), int(Mods.data.game.get("civ_unlock_points", 500)), ", ".join(names)]
 		return
 	var me: Dictionary = Net.players.get(Net.my_id(), {})
@@ -545,7 +624,8 @@ func _refresh_lobby() -> void:
 func _update_preview() -> void:
 	var ids: Array = Net.players.keys()
 	ids.sort_custom(Net.play_order)
-	var key := str(Net.settings) + str(ids)
+	# (colours too: changing one moves the spawn dots' colour on the preview)
+	var key := str(Net.settings) + str(ids) + str(ids.map(func(i): return Net.players[i].get("color", 0)))
 	if key == _preview_key or ids.is_empty():
 		return
 	_preview_key = key
@@ -557,7 +637,7 @@ func _update_preview() -> void:
 	var img := Image.create(n * 4, n * 2, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var cols := [Color8(170, 160, 92), Color8(222, 192, 134), Color8(176, 140, 100), Color8(66, 140, 168)]
-	var rcol := {"wood": Color8(60, 100, 42), "food": Color8(176, 60, 50), "clay": Color8(150, 80, 54), "metal": Color8(150, 150, 150)}
+	var rcol := {"wood": Color8(60, 100, 42), "food": Color8(176, 60, 50), "clay": Color8(150, 80, 54), "metal": Color8(150, 150, 150), "mountain": Color8(104, 84, 66)}
 	for y in n:
 		for x in n:
 			var c: Color = cols[sim.terrain[sim.idx(x, y)]]
@@ -582,8 +662,11 @@ func _update_preview() -> void:
 
 
 func _on_game_started(seed_value: int) -> void:
-	menu.queue_free()
+	if menu != null:
+		menu.queue_free()
 	menu = null
+	if game != null and is_instance_valid(game):
+		game.queue_free()        # (a new game straight after another: the old one goes)
 	lobby_box = null
 	game = preload("res://scripts/game.gd").new()
 	add_child(game)

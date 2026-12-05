@@ -27,6 +27,10 @@ func _ready() -> void:
 	ok(Mods.data.buildings.values().all(func(b): return not b.get("cost", {}).has("research")), "buildings don't cost research")
 	ok(Mods.data.units.values().all(func(u): return not u.get("cost", {}).has("research")), "units don't cost research")
 	ok(not "research" in s.tradeable(), "the market doesn't deal in research")
+	# upgrades cost research points only, and happen at once
+	ok(Mods.data.techs.values().all(func(t): return t.get("cost", {}).keys() == ["research"]), "every upgrade costs research points only (no materials)")
+	ok(Mods.data.techs.values().all(func(t): return not t.has("time")), "no upgrade has a research time")
+	ok(int(Mods.data.game.civ_unlock_points) == 10, "founding a civilization takes 10 research points spent on upgrades")
 	for r in ["food", "wood", "clay", "metal", "bricks", "leather"]:
 		p.res[r] = 3000
 	var st: Vector2i = s.start_tiles[0]
@@ -55,7 +59,7 @@ func _ready() -> void:
 					spot = Vector2i(st.x + dx, st.y + dy)
 	ok(not s.can_place(0, "palace", spot.x, spot.y), "no Palace before the upgrade")
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "palaces"})
-	ok(tc.queue.size() == 1, "Palaces researched at the Village Center")
+	ok(p.techs.has("palaces") and tc.queue.is_empty(), "Palaces researched at the Village Center, at once")
 	for i in 420:
 		s.step()
 	ok(p.techs.has("palaces"), "upgrade done")
@@ -95,7 +99,7 @@ func _ready() -> void:
 	s.apply_cmd(-1, {"t": "ungarrison", "b": pal.id})
 	ok(pal.garrison.is_empty() and vs.all(func(v): return s.ents.has(v.id)), "everyone comes back out")
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "wheel"})
-	ok(tc.queue.size() == 1, "with research banked, The Wheel can be researched")
+	ok(p.techs.has("wheel"), "with research banked, The Wheel can be researched (at once)")
 	# can't be traded or given away
 	s.spawn_building(0, "market", far.x, far.y, true)
 	var rr: int = p.res.research
@@ -103,5 +107,18 @@ func _ready() -> void:
 	s.apply_cmd(-1, {"t": "trade", "give": "research", "get": "food", "n": 50})
 	s.apply_cmd(-1, {"t": "send", "to": 1, "r": "research", "n": 50})
 	ok(p.res.research == rr and s.players[1].res.research == r1b, "research can't be sold or sent")
+	# an upgrade with no materials at all: only the points go, and it works straight away
+	for r in ["food", "wood", "clay", "metal", "bricks", "leather"]:
+		p.res[r] = 0
+	p.res.research = 3
+	var tp0: int = p.tech_points
+	var gather0: float = s.pstat(0, "unit:villager", "gather_rate")
+	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "tools"})
+	ok(p.techs.has("tools") and p.res.research == 1, "Better Tools with no materials: just 2 research points (left %d)" % p.res.research)
+	ok(s.pstat(0, "unit:villager", "gather_rate") > gather0, "...and villagers gather faster that same moment")
+	ok(p.res.food == 0 and p.res.wood == 0 and p.res.clay == 0 and p.res.metal == 0, "no food, wood, clay or metal spent")
+	ok(p.tech_points == tp0 + 2, "the 2 points count towards founding a civilization (%d)" % (p.tech_points - tp0))
+	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "irrigation"})
+	ok(not p.techs.has("irrigation") and p.res.research == 1, "not enough points: nothing happens")
 	print("research_qa: %d passed, %d failed" % [passes, fails])
 	get_tree().quit(1 if fails else 0)

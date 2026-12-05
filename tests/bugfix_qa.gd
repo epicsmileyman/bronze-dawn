@@ -184,6 +184,12 @@ func _ready() -> void:
 	s.players[g.my_slot].res.food += 500
 	s._update_pop()
 	tc.rally = Vector2i(-1, -1)     # (the computer that played this side earlier set a gather point)
+	tc.queue.clear()                # ...and may have left villagers queued
+	tc.qprog = 0
+	if s.players[g.my_slot].pop + 1 > s.players[g.my_slot].pop_cap:   # ...or filled every house
+		var hs := free_spot(s, g.my_slot, "house", Vector2i(tc.tx, tc.ty))
+		s.spawn_building(g.my_slot, "house", hs.x, hs.y, true)
+		s._update_pop()
 	g.send({"t": "train", "b": tc.id, "u": "villager"})
 	var before: int = units_of(s, g.my_slot, "villager").size()
 	var t0 := s.tick

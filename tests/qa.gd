@@ -46,7 +46,8 @@ func data_checks() -> void:
 		for b in D.buildings:
 			if u in D.buildings[b].get("trains", []):
 				made = true
-		check(made, "unit %s is not trained anywhere" % u)
+		# (the Leader is never trained: you start with him and he founds your Village Center)
+		check(made or "leader" in d.get("tags", []), "unit %s is not trained anywhere" % u)
 		if d.has("rows"):
 			var t := Mods.tex(d.sprite)
 			check(t != null and t.get_height() % int(d.rows) == 0, "unit %s sheet height fits %d rows" % [u, d.rows])
@@ -87,11 +88,12 @@ func data_checks() -> void:
 		if d.has("civ"):
 			check(D.civs.has(d.civ), "tech %s for unknown civ %s" % [t, d.civ])
 			check(t in D.civs[d.civ].get("techs", []), "tech %s listed under its civ" % t)
-		var where := false
+		# (an upgrade no building lists is bought straight from the Upgrades window)
+		var where := 0
 		for b in D.buildings:
 			if t in D.buildings[b].get("researches", []):
-				where = true
-		check(where, "tech %s is researched somewhere" % t)
+				where += 1
+		check(where <= 1, "tech %s is researched at one place at most" % t)
 		for e in d.get("effects", []):
 			var tg: String = str(e.get("target", ""))
 			var ok := tg.begins_with("tag:") or tg in ["unit:*", "building:*"]
@@ -109,7 +111,7 @@ func data_checks() -> void:
 		var d: Dictionary = D.resources[r]
 		for sp in d.get("sprites", []):
 			check(_sprite_ok(sp), "resource %s sprite" % r)
-		check(d.get("type", "") in ["food", "wood", "clay", "metal"], "resource %s type" % r)
+		check(d.get("type", "") in ["food", "wood", "clay", "metal"] or (d.get("obstacle", false) and d.get("type", "") == "mountain"), "resource %s type" % r)
 	var g: Dictionary = D.game
 	for k in ["near_start", "scattered"]:
 		for r in g.get("map_resources", {}).get(k, {}):
@@ -200,6 +202,12 @@ func gameplay_checks() -> void:
 		if not s.walkable(s.tile_of(v)):
 			stuck += 1
 	check(stuck == 0, "no unit left inside a building")
+	# the Leader who founded it settles into it and leaves the map
+	run(s, 60)
+	check(not s.ents.has(leader.id), "the founding leader settles into the village center")
+	# a Leader trained later (for another Village Center): stand one in for the checks below
+	var lspot: Vector2i = s.nearest_free(Vector2i(vc.tx - 2, vc.ty - 2), 8, me)
+	leader = s.spawn_unit(me, "leader", lspot.x, lspot.y)
 
 	# gather every resource type and drop it off
 	for rt in ["wood", "food", "clay", "metal"]:
@@ -219,14 +227,23 @@ func gameplay_checks() -> void:
 		s.apply_cmd(1, {"t": "gather", "ids": [vills[0].id], "tgt": node.id})
 		run(s, 900)
 		check(s.players[me].res[rt] > before, "gathered and dropped off %s (+%d in 90s)" % [rt, s.players[me].res[rt] - before])
+	# carrying by weight: 20 to start, light things come home in bigger loads than heavy ones
+	var cv: Dictionary = vills[0]
+	var probe := {"k": "r", "type": "palm"}
+	check(s.carry_cap(cv, probe, "wood") == 10 and s.carry_cap(cv, probe, "food") == 10, "10 wood or food a trip")
+	check(s.carry_cap(cv, probe, "clay") == 8, "8 clay a trip")
+	check(s.carry_cap(cv, probe, "metal") == 5, "5 copper a trip")
+	check(s.carry_cap(cv, {"k": "r", "type": "gazelle"}, "food") == 6, "6 meat a trip (each with its hide)")
 	# hunting
 	var gz := find(s, func(e): return e.type == "gazelle")
 	if not gz.is_empty():
-		var fb: int = s.players[me].res.food
+		var fb: int = s.players[me].food_in      # (food brought in: the stockpile itself also gets eaten)
+		var lb: int = s.players[me].res.get("leather", 0)
 		s.apply_cmd(1, {"t": "gather", "ids": [vills[1].id], "tgt": gz.id})
 		run(s, 900)
 		check(not gz.get("alive", true) or not s.ents.has(gz.id), "gazelle was hunted down")
-		check(s.players[me].res.food > fb, "hunting brought food home")
+		check(s.players[me].food_in > fb, "hunting brought food home")
+		check(s.players[me].res.get("leather", 0) > lb, "and its hides, as leather")
 	# resource depletion frees the tile
 	var bush := find(s, func(e): return e.type == "bush")
 	if not bush.is_empty():
@@ -247,6 +264,8 @@ func gameplay_checks() -> void:
 	for b in Mods.data.buildings:
 		if b == "town_center" or Mods.data.buildings[b].has("ruin") or Mods.data.buildings[b].get("needs_ruin", false):
 			continue   # ruins only come with the map; outposts need one (tests/ruin_qa.gd)
+		if Mods.data.buildings[b].get("bridge", false):
+			continue   # bridges go on water (tests/bridge_qa.gd)
 		var n := int(Mods.data.buildings[b].get("size", 1))
 		var sp := free_spot(s, Vector2i(vc.tx + 1, vc.ty + 1), n)
 		var before: Dictionary = s.players[me].res.duplicate()
@@ -364,18 +383,21 @@ func gameplay_checks() -> void:
 	check(p2.civ == "hittites", "found the Hittites")
 	s.apply_cmd(1, {"t": "research", "b": vc.id, "tech": "nile_granaries"})
 	check(vc.queue.is_empty(), "other civ's upgrade refused")
-	s.apply_cmd(1, {"t": "research", "b": vc.id, "tech": "hattusa_walls"})
-	check(vc.queue.size() == 1, "own civ's upgrade accepted")
 	# HP upgrades raise current HP of existing buildings
 	var hp_b: int = vc.hp
-	run(s, 360)
+	s.apply_cmd(1, {"t": "research", "b": vc.id, "tech": "hattusa_walls"})
+	check(p2.techs.has("hattusa_walls") and vc.queue.is_empty(), "own civ's upgrade accepted (at once, no queue)")
+	run(s, 10)
 	check(vc.hp > hp_b, "Walls of Hattusa raised existing building HP (%d -> %d)" % [hp_b, vc.hp])
 
 	# combat with towers and village center
-	var foe_sp := s.spawn_unit(1, "spearman", vc.tx + 5, vc.ty + 1)
+	# (the Village Center doesn't fight back: the towers built earlier do, at anyone in range)
+	var twr := s.buildings_of(me).filter(func(i): return s.stat(s.ents[i], "attack") > 0)
+	var near_t: Vector2i = Vector2i(vc.tx + 5, vc.ty + 1) if twr.is_empty() else s.nearest_free(Vector2i(s.ents[twr[0]].tx + 2, s.ents[twr[0]].ty))
+	var foe_sp := s.spawn_unit(1, "spearman", near_t.x, near_t.y)
 	var hp0: int = foe_sp.hp
 	run(s, 60)
-	check(not s.ents.has(foe_sp.id) or foe_sp.hp < hp0, "village center shoots enemies in range")
+	check(not s.ents.has(foe_sp.id) or foe_sp.hp < hp0, "towers shoot enemies in range")
 	if built.has("watchtower"):
 		var wt: Dictionary = built.watchtower
 		var foe2 := s.spawn_unit(1, "villager", wt.tx + 3, wt.ty)

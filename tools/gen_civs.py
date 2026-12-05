@@ -67,6 +67,16 @@ CIVS = {
                   "cap": "pointed", "CAP": (226, 220, 200), "helmet": "crested", "leader_cap": "pointed",
                   "LEADER_CLOTH": (232, 226, 206), "SOLDIER_CLOTH": (120, 64, 52)},
     },
+    # Rome: white travertine and marble, red terracotta tiles, columns and pediments;
+    # red wool tunics, crested legionary helmets, a white toga for the leader
+    "romans": {
+        "pal": {"WALL_L": (244, 238, 222), "WALL": (230, 222, 202), "WALL_D": (196, 184, 160),
+                "ROOF": (184, 80, 52), "ROOF_D": (142, 58, 38),
+                "CLOTH": (172, 44, 38), "CLOTH_D": (130, 30, 26), "HAIR": (46, 30, 20),
+                "SKIN": (214, 160, 116), "SKIN_D": (170, 120, 82)},
+        "style": {"AWNING": ((172, 44, 38), (244, 238, 222)), "accent": "sash", "helmet": "crested",
+                  "LEADER_CLOTH": (246, 242, 230), "SOLDIER_CLOTH": (172, 44, 38)},
+    },
 }
 
 UNITS = ["villager", "spearman", "archer", "axeman", "slinger", "hero", "leader", "scout"]
@@ -107,7 +117,10 @@ def make(civ, cfg):
 
 
 if __name__ == "__main__":
+    only = sys.argv[1:]          # e.g. python3 tools/gen_civs.py romans   (just that one)
     for civ, cfg in CIVS.items():
+        if only and civ not in only:
+            continue
         make(civ, cfg)
         print("made", civ)
     # leave gen_art as it was
