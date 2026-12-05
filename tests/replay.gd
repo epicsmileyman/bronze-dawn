@@ -6,7 +6,8 @@ extends Node
 ##   CAM=<x,y>       camera on this tile (default: the recording player's camera from info.txt, else start)
 ##   SLOT=<n>        view as this player slot (default: whoever recorded it)
 ##   REVEAL=1        no fog of war
-##   ENT=<id,id>     print these entities in full
+##   ENT=<id,id>     print these entities in full (and select them: DEBUG=1 shows the first one's data)
+##   DEBUG=1         screenshot with the F10 debug view (ids + states over everything)
 ## Prints: version/mod warnings, whether playback stayed identical to the recording, a per-player summary.
 func _ready() -> void:
 	OS.set_environment("BD_TEST", "1")
@@ -66,9 +67,12 @@ func _ready() -> void:
 		print("  slot %d %s alive %s units %d buildings %d res %s" % [i, p.get("name", "?"), p.alive, units, blds, p.res])
 	for idt in OS.get_environment("ENT").split(",", false):
 		print("  ent ", idt, ": ", s.ents.get(int(idt), "(gone)"))
+		if s.ents.has(int(idt)):
+			g.selected.append(int(idt))
 
 	var shot := OS.get_environment("SHOT")
 	if shot != "":
+		g.debug_view = OS.get_environment("DEBUG") == "1"
 		if OS.get_environment("REVEAL") == "1":
 			g.vision.reveal_all = true
 		var cam := OS.get_environment("CAM")

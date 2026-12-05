@@ -63,6 +63,19 @@ func _ready() -> void:
 	check(FileAccess.file_exists(dir + "/screenshot.png"), "bug report has a screenshot")
 	var info := FileAccess.get_file_as_string(dir + "/info.txt")
 	check(info.contains("tick %d" % end_tick) and info.contains("selected: 2"), "bug report info.txt describes the moment")
+	check(FileAccess.file_exists(dir + "/log.txt"), "bug report has the game's log")
+	check(info.contains("errors in log this session:"), "info.txt counts logged errors")
+	# F10 debug view draws without errors
+	var k10 := InputEventKey.new()
+	k10.keycode = KEY_F10
+	k10.pressed = true
+	g._unhandled_input(k10)
+	check(g.debug_view, "F10 turns the debug view on")
+	for i in 5:
+		await get_tree().process_frame
+	check(g._debug_line(g.sim.ents[mine[0]]).begins_with("villager"), "debug line names the unit")
+	g._unhandled_input(k10)
+	check(not g.debug_view, "F10 again turns it off")
 
 	# pressing F9 (the default key) makes a report too
 	var n_before := DirAccess.get_directories_at("user://bug_reports").size()

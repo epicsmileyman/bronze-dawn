@@ -36,7 +36,8 @@ var prev_pos: Dictionary = {}
 var ais: Array = []
 var rec: Replay = null          # this match being recorded (live games)
 var replay: Dictionary = {}     # playing back a recorded match (watch only), else empty
-var replay_mismatch := -1       # first tick whose checksum differs from the recording
+var replay_mismatch := -1
+var debug_view := false        # F10: id + state over every unit and building (for bug screenshots)       # first tick whose checksum differs from the recording
 
 var selected: Array = []     # entity ids
 var vision: Vision          # what this player has explored / sees (the maps' fog)
@@ -722,15 +723,54 @@ func save_bug_report() -> String:
 	var img := get_viewport().get_texture().get_image()
 	if img:
 		img.save_png(dir + "/screenshot.png")
+	var log_text := _session_log()
+	var lf := FileAccess.open(dir + "/log.txt", FileAccess.WRITE)
+	if lf:
+		lf.store_string(log_text)
+		lf.close()
 	var f := FileAccess.open(dir + "/info.txt", FileAccess.WRITE)
 	if f:
-		f.store_string(bug_info())
+		f.store_string(bug_info() + _error_summary(log_text))
 		f.close()
 	var abs_dir := ProjectSettings.globalize_path(dir)
 	if DisplayServer.get_name() != "headless" and OS.get_environment("BD_TEST") == "":
 		OS.shell_open(abs_dir)
 	messages.append(["Bug report saved (F9): " + abs_dir, Time.get_ticks_msec()])
 	return dir
+
+
+## This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+## even though they don't crash the game. Only the last 3000 lines.
+func _session_log() -> String:
+	var path := "user://logs/godot.log"
+	if not FileAccess.file_exists(path):
+		return "(no log file: file logging is off)\n"
+	var lines := FileAccess.get_file_as_string(path).split("\n")
+	if lines.size() > 3000:
+		lines = lines.slice(lines.size() - 3000)
+	return "\n".join(lines)
+
+
+## Error lines from the log, for the top of info.txt (harmless engine noise left out).
+func _error_summary(log_text: String) -> String:
+	var errs := []
+	var ls := log_text.split("\n")
+	for i in ls.size():
+		var l: String = ls[i]
+		if (l.begins_with("SCRIPT ERROR") or l.begins_with("ERROR:")) and not _log_noise(l):
+			var at := ls[i + 1].strip_edges() if i + 1 < ls.size() and ls[i + 1].strip_edges().begins_with("at:") else ""
+			errs.append(l + ("  " + at if at != "" else ""))
+	var out := "errors in log this session: %d\n" % errs.size()
+	for e in errs.slice(maxi(0, errs.size() - 25)):
+		out += "  " + e + "\n"
+	return out
+
+
+static func _log_noise(l: String) -> bool:
+	for n in ["leaked", "audio", "ALSA", "V-Sync", "vsync", "pulseaudio", "WASAPI"]:
+		if l.containsn(n):
+			return true
+	return false
 
 
 ## What was on screen when F9 was pressed: time, camera, selection (full entity data).
@@ -1010,6 +1050,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				paused = not paused
 		elif ev.is_action("bug_report"):
 			save_bug_report()
+		elif ev.is_action("debug_view"):
+			debug_view = not debug_view
 
 
 ## Villagers fight: the selected ones, or every villager if none are selected.
@@ -3664,6 +3706,8 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 	_draw_build_lists(ci)
 	_draw_building_health(ci)
 	_draw_rotate_hint(ci)
+	if debug_view:
+		_draw_debug(ci)
 	if not Settings.get_v("show_progress_bars"):
 		return
 	var vp := get_viewport_rect().size
@@ -3713,6 +3757,64 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 			var label := "+%d" % (e.queue.size() - 1) if e.queue.size() > 1 else ""
 			_progress_bar(ci, top + Vector2(10, -14), 48.0 + n * 12.0, frac2, Color8(110, 190, 210), label,
 				Mods.team_tex(icon_path, Mods.team_color(my_slot)) if icon_path != "" else null)
+
+
+## F10 debug view: "#id state" over everything on screen (what the game thinks each thing is doing),
+## and the full data of the one thing selected in a box at the left. Purely visual.
+func _draw_debug(ci: CanvasItem) -> void:
+	var f := UITheme.font()
+	var vp := get_viewport_rect().size
+	var view := Rect2(Vector2(-40, -40), vp + Vector2(80, 80))
+	var shown := 0
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if vision != null and not vision.reveal_all and not vision.can_see(e):
+			continue
+		var at: Vector2 = to_screen(unit_screen(e)) + Vector2(0, 16) if e.k == "u" else to_screen(_building_top(e)) + Vector2(0, -30)
+		if not view.has_point(at):
+			continue
+		var txt := "#%d %s" % [id, _debug_line(e)]
+		var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		ci.draw_rect(Rect2(at.x - tw / 2 - 2, at.y - 10, tw + 4, 13), Color(0, 0, 0, 0.6))
+		ci.draw_string(f, Vector2(at.x - tw / 2, at.y), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+			Color(1, 0.9, 0.5) if id in selected else Color(0.85, 0.95, 1.0))
+		shown += 1
+		if shown >= 400:
+			break
+	var lines := ["DEBUG VIEW (F10)  tick %d  %d:%02d  entities %d" % [sim.tick, sim.tick / 600, (sim.tick / 10) % 60, sim.ents.size()]]
+	if selected.size() == 1 and sim.ents.has(selected[0]):
+		var e: Dictionary = sim.ents[selected[0]]
+		var keys := e.keys()
+		keys.sort()
+		for k in keys:
+			var v := str(e[k])
+			lines.append("%s: %s" % [k, v.left(70) + ("..." if v.length() > 70 else "")])
+	var y := 70.0
+	var w := 0.0
+	for l in lines:
+		w = maxf(w, f.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+	ci.draw_rect(Rect2(8, y - 14, w + 12, lines.size() * 15 + 6), Color(0, 0, 0, 0.7))
+	for l in lines:
+		ci.draw_string(f, Vector2(14, y), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.9, 1, 0.8))
+		y += 15
+
+
+func _debug_line(e: Dictionary) -> String:
+	if e.k == "u":
+		var s := "%s %s" % [e.type, e.st]
+		if int(e.get("tgt", 0)) != 0:
+			s += ">%d" % int(e.tgt)
+		if int(e.get("carry_n", 0)) > 0:
+			s += " %d%s" % [int(e.carry_n), str(e.carry_t).left(1)]
+		if int(e.get("claim", -1)) >= 0:
+			s += " c%d" % int(e.claim)
+		return s
+	var b := "%s %d/%d" % [e.type, int(e.hp), int(sim.max_hp(e))]
+	if not e.get("done", true):
+		b += " building"
+	if e.get("queue", []).size() > 0:
+		b += " q%d" % e.queue.size()
+	return b
 
 
 ## Health bars over buildings that are under attack (hit in the last 15 seconds), and over every

@@ -33,6 +33,7 @@ const KEY_ACTIONS := {
 	"view_left": ["Turn the view left", KEY_Q],
 	"view_right": ["Turn the view right", KEY_E],
 	"bug_report": ["Save bug report (replay + screenshot)", KEY_F9],
+	"debug_view": ["Debug view (ids and states over units)", KEY_F10],
 }
 
 const DEFAULTS := {
