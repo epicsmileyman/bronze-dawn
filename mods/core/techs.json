@@ -1,0 +1,762 @@
+{
+  "bronze_age": {
+    "name": "Bronze Age",
+    "icon": "sprites/icons/tech_bronze_age.png",
+    "cost": {
+      "food": 300,
+      "metal": 100,
+      "research": 7
+    },
+    "time": 40,
+    "effects": [],
+    "description": "Advance to the Bronze Age: unlocks Axemen, the Temple and bronze upgrades."
+  },
+  "tools": {
+    "name": "Better Tools",
+    "icon": "sprites/icons/tech_tools.png",
+    "cost": {
+      "food": 100,
+      "wood": 60,
+      "research": 2
+    },
+    "time": 20,
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "gather_rate",
+        "mul": 1.25
+      }
+    ],
+    "description": "Villagers gather 25% faster."
+  },
+  "irrigation": {
+    "name": "Irrigation",
+    "icon": "sprites/icons/tech_irrigation.png",
+    "cost": {
+      "wood": 120,
+      "clay": 60,
+      "research": 2
+    },
+    "time": 25,
+    "effects": [
+      {
+        "target": "building:farm",
+        "stat": "farm_rate",
+        "mul": 1.15
+      }
+    ],
+    "description": "Water channels: farms produce 15% faster."
+  },
+  "wheel": {
+    "name": "The Wheel",
+    "icon": "sprites/icons/tech_wheel.png",
+    "cost": {
+      "food": 150,
+      "wood": 100,
+      "research": 5
+    },
+    "time": 30,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "speed",
+        "mul": 1.15
+      },
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 5
+      }
+    ],
+    "description": "Villagers move 15% faster and carry 5 more."
+  },
+  "bronze_weapons": {
+    "name": "Bronze Weapons",
+    "icon": "sprites/icons/tech_bronze_weapons.png",
+    "cost": {
+      "food": 100,
+      "metal": 80,
+      "research": 5
+    },
+    "time": 30,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "attack",
+        "add": 2
+      }
+    ],
+    "description": "+2 attack for infantry."
+  },
+  "bronze_armor": {
+    "name": "Bronze Armour",
+    "icon": "sprites/icons/tech_bronze_armor.png",
+    "cost": {
+      "food": 100,
+      "metal": 100,
+      "research": 5
+    },
+    "time": 30,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "armor",
+        "add": 1
+      },
+      {
+        "target": "tag:ranged",
+        "stat": "armor",
+        "add": 1
+      }
+    ],
+    "description": "+1 armour for infantry and ranged units."
+  },
+  "fletching": {
+    "name": "Fletching",
+    "icon": "sprites/icons/tech_fletching.png",
+    "cost": {
+      "food": 80,
+      "wood": 100,
+      "research": 2
+    },
+    "time": 25,
+    "effects": [
+      {
+        "target": "tag:ranged",
+        "stat": "range",
+        "add": 1
+      },
+      {
+        "target": "tag:ranged",
+        "stat": "attack",
+        "add": 1
+      }
+    ],
+    "description": "+1 range and +1 attack for ranged units."
+  },
+  "masonry": {
+    "name": "Masonry",
+    "icon": "sprites/icons/tech_masonry.png",
+    "cost": {
+      "wood": 100,
+      "clay": 150,
+      "research": 3
+    },
+    "time": 30,
+    "effects": [
+      {
+        "target": "building:*",
+        "stat": "hp",
+        "mul": 1.2
+      },
+      {
+        "target": "building:*",
+        "stat": "armor",
+        "add": 1
+      }
+    ],
+    "description": "Buildings get 20% more HP and +1 armour."
+  },
+  "iron_smelting": {
+    "name": "Iron Smelting",
+    "civ": "hittites",
+    "icon": "sprites/icons/tech_iron.png",
+    "cost": {
+      "food": 150,
+      "metal": 200,
+      "research": 10
+    },
+    "time": 40,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "attack",
+        "add": 2
+      },
+      {
+        "target": "tag:infantry",
+        "stat": "armor",
+        "add": 1
+      }
+    ],
+    "description": "Hittites only. The secret of iron: infantry +2 attack and +1 armour."
+  },
+  "hattusa_walls": {
+    "name": "Walls of Hattusa",
+    "civ": "hittites",
+    "icon": "sprites/icons/tech_walls.png",
+    "cost": {
+      "wood": 150,
+      "clay": 250,
+      "research": 7
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "building:*",
+        "stat": "hp",
+        "mul": 1.25
+      },
+      {
+        "target": "tag:tower",
+        "stat": "attack",
+        "add": 3
+      }
+    ],
+    "description": "Hittites only. Buildings +25% HP, watchtowers +3 attack."
+  },
+  "composite_bows": {
+    "name": "Composite Bows",
+    "civ": "egyptians",
+    "icon": "sprites/icons/tech_bow.png",
+    "cost": {
+      "wood": 200,
+      "metal": 80,
+      "research": 7
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "tag:archer",
+        "stat": "attack",
+        "add": 2
+      },
+      {
+        "target": "tag:archer",
+        "stat": "range",
+        "add": 1
+      }
+    ],
+    "description": "Egyptians only. Archers +2 attack and +1 range."
+  },
+  "nile_granaries": {
+    "name": "Nile Granaries",
+    "civ": "egyptians",
+    "icon": "sprites/icons/tech_sheaf.png",
+    "cost": {
+      "wood": 150,
+      "clay": 100,
+      "research": 8
+    },
+    "time": 30,
+    "effects": [
+      {
+        "target": "building:farm",
+        "stat": "farm_rate",
+        "mul": 1.15
+      },
+      {
+        "target": "unit:*",
+        "stat": "upkeep",
+        "mul": 0.75
+      }
+    ],
+    "description": "Egyptians only. Farms produce 15% faster and all units eat 25% less."
+  },
+  "iron_weapons": {
+    "name": "Iron Weapons",
+    "civ": "assyrians",
+    "icon": "sprites/icons/tech_iron_sword.png",
+    "cost": {
+      "food": 150,
+      "metal": 180,
+      "research": 10
+    },
+    "time": 40,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "attack",
+        "add": 3
+      }
+    ],
+    "description": "Assyrians only. Infantry +3 attack."
+  },
+  "standing_army": {
+    "name": "Standing Army",
+    "civ": "assyrians",
+    "icon": "sprites/icons/tech_spears.png",
+    "cost": {
+      "food": 250,
+      "wood": 100,
+      "research": 8
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "unit:*",
+        "stat": "train_time",
+        "mul": 0.8
+      },
+      {
+        "target": "tag:infantry",
+        "stat": "speed",
+        "mul": 1.1
+      }
+    ],
+    "description": "Assyrians only. Units train 20% faster; infantry move 10% faster."
+  },
+  "code_of_laws": {
+    "name": "Code of Laws",
+    "civ": "babylonians",
+    "icon": "sprites/icons/tech_tablet.png",
+    "cost": {
+      "food": 200,
+      "clay": 150,
+      "research": 9
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "gather_rate",
+        "mul": 1.2
+      }
+    ],
+    "description": "Babylonians only. Villagers gather everything 20% faster."
+  },
+  "ziggurat_builders": {
+    "name": "Ziggurat Builders",
+    "civ": "babylonians",
+    "icon": "sprites/icons/civ_babylonians.png",
+    "cost": {
+      "clay": 250,
+      "metal": 60,
+      "research": 7
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "building:*",
+        "stat": "armor",
+        "add": 2
+      },
+      {
+        "target": "tag:villager",
+        "stat": "build_rate",
+        "mul": 1.3
+      }
+    ],
+    "description": "Babylonians only. Buildings +2 armour; villagers build 30% faster."
+  },
+  "pottery": {
+    "name": "Pottery",
+    "icon": "sprites/icons/tech_pottery.png",
+    "cost": {
+      "wood": 60,
+      "clay": 90,
+      "research": 1
+    },
+    "time": 20,
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 4
+      }
+    ],
+    "description": "Clay jars to carry more. Villagers carry +4."
+  },
+  "plough": {
+    "name": "Wooden Plough",
+    "icon": "sprites/icons/tech_plough.png",
+    "cost": {
+      "wood": 150,
+      "food": 75,
+      "research": 3
+    },
+    "time": 25,
+    "requires": [
+      "irrigation"
+    ],
+    "effects": [
+      {
+        "target": "building:farm",
+        "stat": "farm_rate",
+        "mul": 1.1
+      },
+      {
+        "target": "tag:villager",
+        "stat": "gather_food",
+        "mul": 1.1
+      }
+    ],
+    "description": "Ox-drawn ploughs: farms produce 10% faster; food gathering +10%."
+  },
+  "bronze_axes": {
+    "name": "Bronze Axes",
+    "icon": "sprites/icons/tech_axes.png",
+    "cost": {
+      "food": 100,
+      "metal": 60,
+      "research": 4
+    },
+    "time": 25,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "gather_wood",
+        "mul": 1.25
+      }
+    ],
+    "description": "Sharper tools for the woodcutters. Wood gathering +25%."
+  },
+  "shaft_mining": {
+    "name": "Shaft Mining",
+    "icon": "sprites/icons/tech_mining.png",
+    "cost": {
+      "wood": 150,
+      "food": 100,
+      "research": 4
+    },
+    "time": 30,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "gather_metal",
+        "mul": 1.25
+      },
+      {
+        "target": "tag:villager",
+        "stat": "gather_clay",
+        "mul": 1.2
+      }
+    ],
+    "description": "Timber-shored mine shafts. Metal gathering +25%, clay gathering +20%."
+  },
+  "town_watch": {
+    "name": "Town Watch",
+    "icon": "sprites/icons/tech_watch.png",
+    "cost": {
+      "food": 100,
+      "wood": 100,
+      "research": 2
+    },
+    "time": 25,
+    "effects": [
+      {
+        "target": "tag:tower",
+        "stat": "attack",
+        "add": 2
+      },
+      {
+        "target": "tag:tower",
+        "stat": "range",
+        "add": 1
+      },
+      {
+        "target": "building:town_center",
+        "stat": "attack",
+        "add": 2
+      }
+    ],
+    "description": "Lookouts on the walls. Watchtowers +2 attack and +1 range; Village Centers +2 attack."
+  },
+  "military_drill": {
+    "name": "Military Drill",
+    "icon": "sprites/icons/tech_drill.png",
+    "cost": {
+      "food": 150,
+      "wood": 75,
+      "research": 3
+    },
+    "time": 30,
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "hp",
+        "add": 15
+      },
+      {
+        "target": "tag:infantry",
+        "stat": "speed",
+        "mul": 1.1
+      }
+    ],
+    "description": "Marching in formation. Infantry +15 HP and move 10% faster."
+  },
+  "recurve_practice": {
+    "name": "Recurve Practice",
+    "icon": "sprites/icons/tech_recurve.png",
+    "cost": {
+      "food": 120,
+      "wood": 120,
+      "research": 4
+    },
+    "time": 30,
+    "requires": [
+      "fletching"
+    ],
+    "effects": [
+      {
+        "target": "tag:ranged",
+        "stat": "attack_cooldown",
+        "mul": 0.85
+      }
+    ],
+    "description": "Daily drills at the butts. Ranged units shoot 15% faster."
+  },
+  "medicine": {
+    "name": "Medicine",
+    "icon": "sprites/icons/tech_medicine.png",
+    "cost": {
+      "food": 150,
+      "clay": 100,
+      "research": 6
+    },
+    "time": 35,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "unit:*",
+        "stat": "heal_per_second",
+        "add": 0.5
+      },
+      {
+        "target": "tag:villager",
+        "stat": "hp",
+        "add": 10
+      }
+    ],
+    "description": "Healers and herbs. All units slowly heal; villagers +10 HP."
+  },
+  "royal_guard": {
+    "name": "Royal Guard (Mesedi)",
+    "civ": "hittites",
+    "icon": "sprites/icons/tech_royalguard.png",
+    "cost": {
+      "food": 200,
+      "metal": 150,
+      "research": 9
+    },
+    "time": 40,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "unit:champion",
+        "stat": "hp",
+        "add": 100
+      },
+      {
+        "target": "unit:champion",
+        "stat": "attack",
+        "add": 5
+      },
+      {
+        "target": "unit:leader",
+        "stat": "hp",
+        "add": 80
+      }
+    ],
+    "description": "Hittites only. The king's bodyguard: Champion +100 HP and +5 attack, Leader +80 HP."
+  },
+  "hittite_law": {
+    "name": "Hittite Law Code",
+    "civ": "hittites",
+    "icon": "sprites/icons/tech_law.png",
+    "cost": {
+      "food": 150,
+      "clay": 150,
+      "research": 8
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "building:*",
+        "stat": "cost_mul",
+        "mul": 0.8
+      }
+    ],
+    "description": "Hittites only. Orderly labour: all buildings cost 20% less."
+  },
+  "pyramid_builders": {
+    "name": "Pyramid Builders",
+    "civ": "egyptians",
+    "icon": "sprites/icons/tech_pyramid.png",
+    "cost": {
+      "food": 150,
+      "clay": 200,
+      "research": 7
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "build_rate",
+        "mul": 1.4
+      }
+    ],
+    "description": "Egyptians only. Organised work gangs: villagers build 40% faster."
+  },
+  "medjay": {
+    "name": "Medjay Scouts",
+    "civ": "egyptians",
+    "icon": "sprites/icons/tech_medjay.png",
+    "cost": {
+      "food": 150,
+      "wood": 100,
+      "research": 7
+    },
+    "time": 30,
+    "effects": [
+      {
+        "target": "tag:ranged",
+        "stat": "speed",
+        "mul": 1.2
+      },
+      {
+        "target": "unit:slinger",
+        "stat": "range",
+        "add": 1
+      }
+    ],
+    "description": "Egyptians only. Desert scouts: ranged units move 20% faster; slingers +1 range."
+  },
+  "siege_craft": {
+    "name": "Siege Craft",
+    "civ": "assyrians",
+    "icon": "sprites/icons/tech_ram.png",
+    "cost": {
+      "wood": 200,
+      "metal": 100,
+      "research": 9
+    },
+    "time": 40,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [
+      {
+        "target": "unit:axeman",
+        "stat": "attack",
+        "add": 4
+      },
+      {
+        "target": "unit:axeman",
+        "stat": "hp",
+        "add": 20
+      }
+    ],
+    "description": "Assyrians only. Masters of the assault: Bronze Axemen +4 attack and +20 HP."
+  },
+  "royal_roads": {
+    "name": "Royal Roads",
+    "civ": "assyrians",
+    "icon": "sprites/icons/tech_roads.png",
+    "cost": {
+      "wood": 150,
+      "clay": 150,
+      "research": 8
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "unit:*",
+        "stat": "speed",
+        "mul": 1.1
+      },
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 5
+      }
+    ],
+    "description": "Assyrians only. Paved roads across the empire: all units 10% faster; villagers carry +5."
+  },
+  "hanging_gardens": {
+    "name": "Hanging Gardens",
+    "civ": "babylonians",
+    "icon": "sprites/icons/tech_gardens.png",
+    "cost": {
+      "wood": 150,
+      "clay": 200,
+      "research": 8
+    },
+    "time": 40,
+    "effects": [
+      {
+        "target": "building:farm",
+        "stat": "farm_rate",
+        "mul": 1.15
+      },
+      {
+        "target": "building:town_center",
+        "stat": "pop_provided",
+        "add": 5
+      }
+    ],
+    "description": "Babylonians only. Terraced gardens: farms produce 15% faster; Village Centers house 5 more people."
+  },
+  "babylonian_math": {
+    "name": "Babylonian Mathematics",
+    "civ": "babylonians",
+    "icon": "sprites/icons/tech_math.png",
+    "cost": {
+      "food": 200,
+      "clay": 100,
+      "research": 9
+    },
+    "time": 35,
+    "effects": [
+      {
+        "target": "unit:*",
+        "stat": "cost_mul",
+        "mul": 0.85
+      }
+    ],
+    "description": "Babylonians only. Base-60 bookkeeping: all units cost 15% less."
+  },
+  "bartering": {
+    "name": "Bartering",
+    "icon": "sprites/icons/tech_bartering.png",
+    "cost": {
+      "food": 100,
+      "wood": 100,
+      "research": 2
+    },
+    "time": 25,
+    "effects": [],
+    "description": "Unlocks the Market: trade materials and send them to other players."
+  },
+  "palaces": {
+    "name": "Palaces and World Landmarks",
+    "icon": "sprites/icons/tech_palaces.png",
+    "cost": {
+      "food": 300,
+      "wood": 200,
+      "metal": 100,
+      "research": 6
+    },
+    "time": 40,
+    "requires": [
+      "bronze_age"
+    ],
+    "effects": [],
+    "description": "Unlocks the Palace, your civilization's great landmark. Its scholars write Research faster than the Village Center: up to 5 villagers can work inside."
+  }
+}

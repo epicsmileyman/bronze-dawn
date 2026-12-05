@@ -1,0 +1,298 @@
+{
+  "map_size": 64,
+  "start_resources": {
+    "food": 200,
+    "wood": 200,
+    "clay": 100,
+    "metal": 0,
+    "leather": 0,
+    "bricks": 0,
+    "research": 5
+  },
+  "start_buildings": [],
+  "start_units": {
+    "villager": 5,
+    "leader": 1
+  },
+  "max_pop": 150,
+  "resource_icons": {
+    "food": "sprites/icons/res_food.png",
+    "wood": "sprites/icons/res_wood.png",
+    "clay": "sprites/icons/res_clay.png",
+    "metal": "sprites/icons/res_metal.png",
+    "leather": "sprites/icons/res_leather.png",
+    "bricks": "sprites/icons/res_bricks.png",
+    "research": "sprites/icons/res_research.png"
+  },
+  "tiles": {
+    "grass": [
+      "sprites/tiles/grass_0.png",
+      "sprites/tiles/grass_1.png",
+      "sprites/tiles/grass_2.png"
+    ],
+    "sand": [
+      "sprites/tiles/sand_0.png",
+      "sprites/tiles/sand_1.png"
+    ],
+    "dirt": [
+      "sprites/tiles/dirt_0.png"
+    ],
+    "water": [
+      "sprites/tiles/water_0.png",
+      "sprites/tiles/water_1.png"
+    ]
+  },
+  "map_resources": {
+    "near_start": {
+      "palm": 10,
+      "bush": 5,
+      "clay": 2,
+      "metal": 1,
+      "gazelle": 4
+    },
+    "scattered": {
+      "palm": 60,
+      "cedar": 30,
+      "bush": 14,
+      "clay": 10,
+      "metal": 8,
+      "gazelle": 12
+    }
+  },
+  "team_colors": [
+    "#3b6fd8",
+    "#d83b3b",
+    "#3bb04a",
+    "#e0c030",
+    "#9b4bd8",
+    "#e07a2a",
+    "#2ac0c0",
+    "#e8e8e8",
+    "#e05aa8",
+    "#8a5a2a"
+  ],
+  "start_civ": "wanderers",
+  "civ_unlock_points": 500,
+  "starving_effects": [
+    {
+      "target": "unit:*",
+      "stat": "gather_rate",
+      "mul": 0.7
+    },
+    {
+      "target": "unit:*",
+      "stat": "attack",
+      "mul": 0.75
+    },
+    {
+      "target": "unit:*",
+      "stat": "speed",
+      "mul": 0.85
+    }
+  ],
+  "resource_info": {
+    "food": {
+      "name": "Food",
+      "text": "Picked from fruit bushes, hunted from gazelles, and grown on farms.\nPays for villagers and soldiers, and everyone eats some every minute."
+    },
+    "wood": {
+      "name": "Wood",
+      "text": "Chopped from palm and cedar trees.\nUsed for most buildings, farms, spearmen and archers."
+    },
+    "clay": {
+      "name": "Clay",
+      "text": "Dug from clay pits.\nUsed as mud for houses, barracks and Village Centers, and fired into bricks at a Brick Kiln."
+    },
+    "metal": {
+      "name": "Metal (copper)",
+      "text": "Mined from copper ore.\nCast into bronze for axemen, champions, temples and many upgrades."
+    },
+    "leather": {
+      "name": "Leather",
+      "text": "Comes from hunting: villagers bring back hides with the meat\n(1 leather for every 3 food from a gazelle).\nUsed for bows, slings and armour: archers, slingers, champions."
+    },
+    "bricks": {
+      "name": "Bricks",
+      "text": "Fired from clay at a Brick Kiln (20 clay + 5 wood makes 10 bricks).\nUsed for strong buildings: smithy, watchtower, temple and market."
+    },
+    "research": {
+      "name": "Research",
+      "text": "Written on clay tablets. Every upgrade costs 1 to 10 (the rarer, the more).\nEach Village Center writes 1 a minute; the Palace writes 2, plus 1 more for each villager working inside (up to 5)."
+    }
+  },
+  "team_color_names": [
+    "Blue",
+    "Red",
+    "Green",
+    "Yellow",
+    "Purple",
+    "Orange",
+    "Teal",
+    "White",
+    "Pink",
+    "Brown"
+  ],
+  "resources": [
+    "food",
+    "wood",
+    "clay",
+    "metal",
+    "leather",
+    "bricks",
+    "research"
+  ],
+  "leather_per_food": 3,
+  "market": {
+    "values": {
+      "food": 1.0,
+      "wood": 1.0,
+      "clay": 1.0,
+      "metal": 1.5,
+      "leather": 2.0,
+      "bricks": 2.0
+    },
+    "keep": 0.75,
+    "shift": 0.03
+  },
+  "ruins": {
+    "per_type": 1,
+    "per_64x64": 0.25,
+    "min_from_start": 13,
+    "spacing": 9,
+    "claim_range": 2
+  },
+  "seasons": {
+    "order": [
+      "spring",
+      "summer",
+      "autumn",
+      "winter"
+    ],
+    "warm_radius": 7,
+    "cold": {
+      "gather": 0.75,
+      "build": 0.75,
+      "speed": 0.85
+    },
+    "list": {
+      "spring": {
+        "name": "Spring",
+        "icon": "sprites/icons/season_spring.png",
+        "tint": [
+          1.0,
+          1.02,
+          0.98
+        ],
+        "text": "Spring rains: farms grow 10% faster.",
+        "effects": [
+          {
+            "target": "building:farm",
+            "stat": "farm_rate",
+            "mul": 1.1
+          }
+        ]
+      },
+      "summer": {
+        "name": "Summer",
+        "icon": "sprites/icons/season_summer.png",
+        "tint": [
+          1.06,
+          1.02,
+          0.9
+        ],
+        "text": "Long hot days: farms grow 25% faster, and ripe berries and game: food gathering +10%.",
+        "effects": [
+          {
+            "target": "building:farm",
+            "stat": "farm_rate",
+            "mul": 1.25
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_food",
+            "mul": 1.1
+          }
+        ]
+      },
+      "autumn": {
+        "name": "Autumn",
+        "icon": "sprites/icons/season_autumn.png",
+        "tint": [
+          1.06,
+          0.95,
+          0.84
+        ],
+        "text": "Harvest time: farms grow 10% faster and food gathering +20%.",
+        "effects": [
+          {
+            "target": "building:farm",
+            "stat": "farm_rate",
+            "mul": 1.1
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_food",
+            "mul": 1.2
+          }
+        ]
+      },
+      "winter": {
+        "name": "Winter",
+        "icon": "sprites/icons/season_winter.png",
+        "tint": [
+          0.86,
+          0.93,
+          1.1
+        ],
+        "cold": true,
+        "text": "Cold and hungry: farms grow at half speed, foraging -25%. Everyone eats 20% more, villagers 50% more to keep warm.\nHomes burn firewood (wood) to stay warm. Villagers more than 7 tiles from a heated Village Center, house or Palace,\nor anywhere once the firewood runs out, get cold: they work 25% slower and walk 15% slower.",
+        "effects": [
+          {
+            "target": "building:farm",
+            "stat": "farm_rate",
+            "mul": 0.5
+          },
+          {
+            "target": "tag:villager",
+            "stat": "gather_food",
+            "mul": 0.75
+          },
+          {
+            "target": "unit:*",
+            "stat": "upkeep",
+            "mul": 1.2
+          },
+          {
+            "target": "tag:villager",
+            "stat": "upkeep",
+            "mul": 1.25
+          }
+        ]
+      }
+    }
+  },
+  "hunger": {
+    "damage": 2,
+    "desperate_after": 90,
+    "flesh_food": 20,
+    "despair_seconds": 180,
+    "despair_effects": [
+      {
+        "target": "tag:villager",
+        "stat": "gather_rate",
+        "mul": 0.85
+      },
+      {
+        "target": "tag:villager",
+        "stat": "build_rate",
+        "mul": 0.85
+      }
+    ],
+    "hunt_every": 25,
+    "hunt_damage": 4,
+    "feast_seconds": 8,
+    "feast_food": 25,
+    "bloody_seconds": 120,
+    "stain_seconds": 120
+  }
+}

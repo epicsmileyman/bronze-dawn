@@ -1,0 +1,210 @@
+class_name UITheme
+extends RefCounted
+## Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
+## clay panels with bronze trim, sandstone buttons, papyrus tooltips, a meander border band.
+
+const UI := "res://mods/core/sprites/ui/"
+const TEXT := Color8(236, 220, 180)        # papyrus
+const TEXT_DARK := Color8(52, 34, 22)      # ink on stone
+const GOLD := Color8(240, 196, 100)
+const MUTED := Color8(178, 156, 118)
+
+static var _font: Font
+static var _theme: Theme
+
+
+static func get_theme() -> Theme:
+	if _theme == null:
+		_theme = build()
+	return _theme
+static var _title_font: Font
+static var _bold_font: Font
+
+
+## Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
+static func font() -> Font:
+	if _font == null:
+		_font = _load_font("res://fonts/FiraSans-Medium.ttf")
+	return _font
+
+
+static func bold_font() -> Font:
+	if _bold_font == null:
+		_bold_font = _load_font("res://fonts/FiraSans-SemiBold.ttf")
+	return _bold_font
+
+
+## Titles: Cinzel, carved Roman-style capitals.
+static func title_font() -> Font:
+	if _title_font == null:
+		var base := _load_font("res://fonts/Cinzel.ttf")
+		var v := FontVariation.new()
+		v.base_font = base
+		v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 800}
+		_title_font = v
+	return _title_font
+
+
+static func _load_font(path: String) -> FontFile:
+	var f: FontFile = load(path)
+	if f:
+		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		f.hinting = TextServer.HINTING_LIGHT
+		f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		f.generate_mipmaps = false
+	return f
+
+
+static func tex_box(name: String, margin: int, content: Vector4 = Vector4(-1, -1, -1, -1), tint := Color.WHITE) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = load(UI + name + ".png")
+	s.texture_margin_left = margin
+	s.texture_margin_top = margin
+	s.texture_margin_right = margin
+	s.texture_margin_bottom = margin
+	if content.x >= 0:
+		s.content_margin_left = content.x
+		s.content_margin_top = content.y
+		s.content_margin_right = content.z
+		s.content_margin_bottom = content.w
+	s.modulate_color = tint
+	return s
+
+
+static func panel_style() -> StyleBoxTexture:
+	var s := tex_box("panel", 16, Vector4(20, 18, 20, 18))
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	return s
+
+
+static func band_style() -> StyleBoxTexture:
+	var s := tex_box("topbar", 0, Vector4(10, 6, 10, 6))
+	s.texture_margin_top = 4
+	s.texture_margin_bottom = 4
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	return s
+
+
+static func slot_style(tint := Color.WHITE) -> StyleBoxTexture:
+	return tex_box("slot", 8, Vector4(4, 4, 4, 4), tint)
+
+
+static func build() -> Theme:
+	var t := Theme.new()
+	t.default_font = font()
+	t.default_font_size = 16
+
+	t.set_stylebox("panel", "PanelContainer", panel_style())
+	t.set_stylebox("panel", "Panel", panel_style())
+
+	var bpad := Vector4(12, 6, 12, 8)
+	for cls in ["Button", "OptionButton", "MenuButton"]:
+		t.set_stylebox("normal", cls, tex_box("button_normal", 8, bpad))
+		t.set_stylebox("hover", cls, tex_box("button_hover", 8, bpad))
+		t.set_stylebox("pressed", cls, tex_box("button_pressed", 8, Vector4(12, 8, 12, 6)))
+		t.set_stylebox("disabled", cls, tex_box("button_disabled", 8, bpad))
+		t.set_stylebox("focus", cls, StyleBoxEmpty.new())
+		t.set_stylebox("hover_pressed", cls, tex_box("button_pressed", 8, Vector4(12, 8, 12, 6)))
+		t.set_color("font_color", cls, TEXT_DARK)
+		t.set_color("font_hover_color", cls, Color8(30, 16, 8))
+		t.set_color("font_pressed_color", cls, Color8(30, 16, 8))
+		t.set_color("font_hover_pressed_color", cls, Color8(30, 16, 8))
+		t.set_color("font_focus_color", cls, TEXT_DARK)
+		t.set_color("font_disabled_color", cls, Color8(70, 60, 50))
+
+	# square icon buttons in the game HUD: recessed bronze-rimmed slots
+	t.set_type_variation("IconButton", "Button")
+	t.set_stylebox("normal", "IconButton", slot_style())
+	t.set_stylebox("hover", "IconButton", slot_style(Color(1.35, 1.25, 1.05)))
+	t.set_stylebox("pressed", "IconButton", slot_style(Color(0.8, 0.7, 0.6)))
+	t.set_stylebox("hover_pressed", "IconButton", slot_style(Color(0.8, 0.7, 0.6)))
+	t.set_stylebox("disabled", "IconButton", slot_style(Color(0.7, 0.62, 0.55)))
+	t.set_color("font_color", "IconButton", TEXT)
+	t.set_color("font_hover_color", "IconButton", GOLD)
+	t.set_color("font_outline_color", "IconButton", Color.BLACK)
+	t.set_constant("outline_size", "IconButton", 4)
+	t.set_color("icon_disabled_color", "IconButton", Color(0.45, 0.4, 0.36))
+
+	t.set_stylebox("normal", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6)))
+	t.set_stylebox("focus", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6), Color(1.2, 1.1, 0.9)))
+	t.set_color("font_color", "LineEdit", TEXT)
+	t.set_color("font_placeholder_color", "LineEdit", Color8(140, 120, 92))
+	t.set_color("caret_color", "LineEdit", GOLD)
+	t.set_color("selection_color", "LineEdit", Color8(150, 100, 40, 160))
+
+	t.set_stylebox("panel", "ItemList", tex_box("field", 6, Vector4(6, 6, 6, 6)))
+	t.set_color("font_color", "ItemList", TEXT)
+
+	t.set_stylebox("panel", "PopupMenu", panel_style())
+	t.set_stylebox("hover", "PopupMenu", tex_box("button_hover", 8, Vector4(6, 2, 6, 2)))
+	t.set_color("font_color", "PopupMenu", TEXT)
+	t.set_color("font_hover_color", "PopupMenu", TEXT_DARK)
+
+	t.set_stylebox("panel", "TooltipPanel", tex_box("papyrus", 6, Vector4(10, 8, 10, 8)))
+	t.set_color("font_color", "TooltipLabel", TEXT_DARK)
+	t.set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0))
+
+	t.set_color("font_color", "Label", TEXT)
+	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.55))
+	t.set_constant("shadow_offset_x", "Label", 1)
+	t.set_constant("shadow_offset_y", "Label", 1)
+
+	t.set_color("font_color", "CheckButton", TEXT)
+	t.set_color("font_hover_color", "CheckButton", GOLD)
+	t.set_color("font_pressed_color", "CheckButton", TEXT)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		t.set_stylebox(st, "CheckButton", StyleBoxEmpty.new())
+
+	var track := tex_box("bar_bg", 4)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	t.set_stylebox("slider", "HSlider", track)
+	t.set_stylebox("grabber_area", "HSlider", tex_box("bar_fill", 4))
+	t.set_stylebox("grabber_area_highlight", "HSlider", tex_box("bar_fill", 4))
+	t.set_icon("grabber", "HSlider", load(UI + "grabber.png"))
+	t.set_icon("grabber_highlight", "HSlider", load(UI + "grabber.png"))
+
+	t.set_stylebox("background", "ProgressBar", tex_box("bar_bg", 4))
+	t.set_stylebox("fill", "ProgressBar", tex_box("bar_fill", 4))
+	return t
+
+
+## A big title in the carved display font with a dark outline.
+static func title(text: String, size := 40, color := GOLD) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", title_font())
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color8(40, 26, 18))
+	l.add_theme_constant_override("outline_size", maxi(6, size / 5))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("shadow_offset_x", 3)
+	l.add_theme_constant_override("shadow_offset_y", 3)
+	return l
+
+
+static func ornament() -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = load(UI + "sun.png")
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	return r
+
+
+static func band() -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxTexture.new()
+	s.texture = load(UI + "band.png")
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	p.add_theme_stylebox_override("panel", s)
+	p.custom_minimum_size = Vector2(0, 24)
+	return p
+
+
+static func apply_cursor() -> void:
+	Cursors.set_cursor("arrow", true)
+	if not Settings.ui_scale_changed.is_connected(Cursors.refresh):
+		Settings.ui_scale_changed.connect(Cursors.refresh)

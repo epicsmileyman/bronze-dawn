@@ -1,0 +1,63 @@
+{
+  "palm": {
+    "name": "Palm Tree",
+    "type": "wood",
+    "amount": 120,
+    "sprites": [
+      "sprites/resources/palm_0.png",
+      "sprites/resources/palm_1.png",
+      "sprites/resources/palm_2.png"
+    ],
+    "action": "chop"
+  },
+  "cedar": {
+    "name": "Cedar Tree",
+    "type": "wood",
+    "amount": 200,
+    "sprites": [
+      "sprites/resources/cedar_0.png",
+      "sprites/resources/cedar_1.png"
+    ],
+    "action": "chop"
+  },
+  "bush": {
+    "name": "Fruit Bush",
+    "type": "food",
+    "amount": 150,
+    "sprites": [
+      "sprites/resources/bush_0.png",
+      "sprites/resources/bush_1.png"
+    ],
+    "action": "pick"
+  },
+  "clay": {
+    "name": "Clay Pit",
+    "type": "clay",
+    "amount": 400,
+    "sprites": [
+      "sprites/resources/clay_0.png"
+    ],
+    "action": "dig"
+  },
+  "metal": {
+    "name": "Copper Ore",
+    "type": "metal",
+    "amount": 300,
+    "sprites": [
+      "sprites/resources/metal_0.png"
+    ],
+    "action": "mine"
+  },
+  "gazelle": {
+    "name": "Gazelle",
+    "type": "food",
+    "amount": 120,
+    "huntable": true,
+    "action": "hunt",
+    "sheet": "sprites/resources/gazelle.png",
+    "sheet_frames": 3,
+    "sprites": [
+      "sprites/resources/gazelle.png"
+    ]
+  }
+}

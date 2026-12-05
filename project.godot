@@ -1,0 +1,30 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Bronze Dawn"
+config/description="A moddable Bronze Age base-building RTS"
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/icon="res://icon.png"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[autoload]
+
+Mods="*res://scripts/mods.gd"
+Net="*res://scripts/net.gd"
+Settings="*res://scripts/settings.gd"
+Sfx="*res://scripts/audio.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/aspect="expand"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

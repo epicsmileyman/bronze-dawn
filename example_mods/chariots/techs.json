@@ -1,0 +1,10 @@
+{
+  "the_wheel_of_war": {
+    "name": "Spoked Wheels",
+    "icon": "res://mods/core/sprites/icons/tech_wheel.png",
+    "cost": {"wood": 150, "metal": 80},
+    "time": 35,
+    "effects": [],
+    "description": "Unlocks Chariot Archers."
+  }
+}

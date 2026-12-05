@@ -1,0 +1,352 @@
+class_name SettingsPanel
+extends PanelContainer
+## The tabbed settings window: Graphics, Audio, Controls, Gameplay.
+## Used on the main menu and from the in-game menu. Every change applies and saves immediately.
+
+signal closed
+
+const TABS := ["Graphics", "Audio", "Controls", "Gameplay"]
+const TAB_KEYS := {
+	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood"],
+	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
+	"Controls": ["scroll_speed", "edge_scroll", "zoom_speed", "invert_zoom", "default_zoom", "keys"],
+	"Gameplay": ["always_show_health", "show_progress_bars", "show_hints", "attack_alerts", "idle_alerts",
+		"message_time", "game_speed", "pause_in_menu", "confirm_resign"],
+}
+
+var in_game := false
+var tab_buttons: Dictionary = {}
+var pages: Dictionary = {}
+var current := "Graphics"
+var _capturing := ""            # action waiting for a key press
+var _key_buttons: Dictionary = {}
+var _page_box: Control
+
+
+func _init(from_game := false) -> void:
+	in_game = from_game
+
+
+func _ready() -> void:
+	add_theme_stylebox_override("panel", UITheme.panel_style())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size = Vector2(640, 0)
+	add_child(v)
+	v.add_child(UITheme.title("SETTINGS", 30))
+	v.add_child(UITheme.band())
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	v.add_child(tabs)
+	for name in TABS:
+		var b := Button.new()
+		b.text = name
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(show_tab.bind(name))
+		tabs.add_child(b)
+		tab_buttons[name] = b
+
+	_page_box = PanelContainer.new()
+	var inner := StyleBoxFlat.new()
+	inner.bg_color = Color8(36, 24, 16, 200)
+	inner.border_color = Color8(120, 84, 44)
+	inner.set_border_width_all(2)
+	inner.set_content_margin_all(14)
+	_page_box.add_theme_stylebox_override("panel", inner)
+	_page_box.custom_minimum_size = Vector2(0, 410)
+	v.add_child(_page_box)
+	_build_pages()
+
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 8)
+	v.add_child(bottom)
+	var reset := Button.new()
+	reset.text = "Reset this tab"
+	reset.pressed.connect(func():
+		Settings.reset_section(TAB_KEYS[current])
+		_build_pages()
+		show_tab(current))
+	bottom.add_child(reset)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(sp)
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(140, 0)
+	back.pressed.connect(close)
+	bottom.add_child(back)
+	show_tab(current)
+	# options can also change elsewhere (name box, pause key), so rebuild whenever the window opens
+	visibility_changed.connect(func():
+		if visible:
+			_build_pages()
+			show_tab(current))
+
+
+func close() -> void:
+	_capturing = ""
+	visible = false
+	closed.emit()
+
+
+func show_tab(name: String) -> void:
+	current = name
+	for n in pages:
+		pages[n].visible = n == name
+	for n in tab_buttons:
+		var b: Button = tab_buttons[n]
+		# the open tab is lit, the others are dimmed
+		b.self_modulate = Color.WHITE if n == name else Color(0.62, 0.55, 0.48)
+		b.add_theme_color_override("font_color", Color8(30, 16, 8) if n == name else Color8(70, 52, 36))
+
+
+func _build_pages() -> void:
+	for c in _page_box.get_children():
+		c.queue_free()
+	pages.clear()
+	_key_buttons.clear()
+	for name in TABS:
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 24)
+		g.add_theme_constant_override("v_separation", 9)
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_right", 16)
+		m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		m.add_child(g)
+		sc.add_child(m)
+		_page_box.add_child(sc)
+		pages[name] = sc
+		call("_page_" + name.to_lower(), g)
+
+
+# ------------------------------------------------------------------ pages
+func _page_graphics(g: GridContainer) -> void:
+	_option(g, "Window mode", "window_mode", ["Windowed", "Fullscreen", "Borderless fullscreen"])
+	var res := []
+	for r in Settings.RESOLUTIONS:
+		res.append("%d x %d" % [r.x, r.y])
+	_option(g, "Window size", "resolution", res, "Used in windowed mode.")
+	_check(g, "V-Sync", "vsync", "Locks the frame rate to your monitor to stop tearing.")
+	var caps := []
+	for c in Settings.FPS_CAPS:
+		caps.append("Unlimited" if c == 0 else "%d FPS" % c)
+	_option(g, "Frame rate limit", "fps_cap", caps)
+	_check(g, "Auto UI scale (fit window)", "ui_auto", "Sizes menus and the HUD to your window: 100% at 720p, 150% at 1080p, 200% at 1440p.")
+	var row := _slider(g, "UI scale", "ui_scale", 0.5, 2.5, 0.05, "%d%%", 100.0, "", false)
+	var sl: HSlider = row.get_child(0)
+	var lbl: Label = row.get_child(1)
+	var sync := func():
+		if not is_instance_valid(sl):
+			return
+		var auto: bool = Settings.get_v("ui_auto")
+		sl.editable = not auto
+		sl.modulate = Color(1, 1, 1, 0.45) if auto else Color.WHITE
+		if auto:
+			sl.set_value_no_signal(Settings.effective_ui_scale())
+		lbl.text = "%d%%" % int(round(Settings.effective_ui_scale() * 100))
+	sync.call()
+	Settings.ui_scale_changed.connect(sync)
+	Settings.changed.connect(sync)
+	row.tree_exiting.connect(func():
+		Settings.ui_scale_changed.disconnect(sync)
+		Settings.changed.disconnect(sync))
+	_slider(g, "Brightness", "brightness", 0.6, 1.4, 0.05, "%d%%", 100.0)
+	_check(g, "Show FPS counter", "show_fps")
+	_check(g, "Villager work animations", "unit_animations", "Chopping, mining, building and farming animations.")
+	_check(g, "Show blood", "blood", "Blood in famines, when the starving turn on each other.")
+
+
+func _page_audio(g: GridContainer) -> void:
+	_slider(g, "Master volume", "vol_master", 0.0, 1.0, 0.05, "%d%%", 100.0)
+	_slider(g, "Music", "vol_music", 0.0, 1.0, 0.05, "%d%%", 100.0)
+	_slider(g, "Sound effects", "vol_effects", 0.0, 1.0, 0.05, "%d%%", 100.0, "build_done")
+	_slider(g, "Interface sounds", "vol_ui", 0.0, 1.0, 0.05, "%d%%", 100.0, "ui_select")
+	_check(g, "Mute when the game is in the background", "mute_unfocused")
+	_check(g, "Battle sounds", "combat_sounds", "Swords, arrows and falling soldiers on screen.")
+	_check(g, "Work sounds", "work_sounds", "Chopping, mining and hammering on screen.")
+
+
+func _page_controls(g: GridContainer) -> void:
+	_slider(g, "Camera scroll speed", "scroll_speed", 0.4, 2.5, 0.1, "%.1fx")
+	_check(g, "Scroll at screen edge", "edge_scroll")
+	_slider(g, "Zoom speed", "zoom_speed", 0.5, 2.0, 0.1, "%.1fx")
+	_check(g, "Invert mouse wheel zoom", "invert_zoom")
+	_slider(g, "Starting zoom", "default_zoom", 1.0, 4.0, 0.25, "%.2fx")
+	var h := UITheme.title("KEYS", 14)
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	g.add_child(h)
+	var hint := _muted("Click, then press the new key.")
+	g.add_child(hint)
+	for a in Settings.KEY_ACTIONS:
+		var l := Label.new()
+		l.text = Settings.KEY_ACTIONS[a][0]
+		g.add_child(l)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(200, 0)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func(): _start_capture(a))
+		g.add_child(b)
+		_key_buttons[a] = b
+	_refresh_keys()
+	for fixed in [["Select / command", "Left-drag / right-click"], ["Place several buildings", "Shift + click"],
+			["Menu / cancel", "Esc"], ["Scroll (always)", "Arrow keys"]]:
+		var l := Label.new()
+		l.text = fixed[0]
+		g.add_child(l)
+		g.add_child(_muted(fixed[1]))
+
+
+func _page_gameplay(g: GridContainer) -> void:
+	var nl := Label.new()
+	nl.text = "Player name"
+	g.add_child(nl)
+	var ne := LineEdit.new()
+	ne.text = Settings.player_name
+	ne.max_length = 20
+	ne.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ne.text_changed.connect(func(t): Settings.player_name = t; Settings.save_settings(); Settings.changed.emit())
+	g.add_child(ne)
+	_check(g, "Always show health bars", "always_show_health", "Otherwise only damaged or selected things show one.")
+	_check(g, "Show construction and training bars", "show_progress_bars")
+	_check(g, "Show tips for new players", "show_hints")
+	_check(g, "Warn me when I'm attacked", "attack_alerts", "A horn and a message. Press the alert key to jump there.")
+	_check(g, "Tell me when a villager goes idle", "idle_alerts")
+	_choice(g, "Messages stay for", "message_time", [4.0, 6.0, 10.0, 15.0], ["4 seconds", "6 seconds", "10 seconds", "15 seconds"])
+	_choice(g, "Game speed (single player)", "game_speed", [0.5, 1.0, 1.5, 2.0], ["Slow", "Normal", "Fast", "Very fast"],
+		"Online games always run at normal speed.")
+	_check(g, "Pause while the menu is open (single player)", "pause_in_menu")
+	_check(g, "Ask before resigning", "confirm_resign")
+
+
+# ------------------------------------------------------------------ widgets
+func _label(g: GridContainer, text: String, tip := "") -> void:
+	var l := Label.new()
+	l.text = text
+	l.tooltip_text = tip
+	l.mouse_filter = Control.MOUSE_FILTER_STOP if tip != "" else Control.MOUSE_FILTER_IGNORE
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.add_child(l)
+
+
+func _muted(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", UITheme.MUTED)
+	l.add_theme_font_size_override("font_size", 14)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(240, 0)
+	return l
+
+
+func _check(g: GridContainer, text: String, key: String, tip := "") -> void:
+	_label(g, text, tip)
+	var c := CheckButton.new()
+	c.button_pressed = bool(Settings.get_v(key))
+	c.tooltip_text = tip
+	c.toggled.connect(func(on): Settings.set_v(key, on))
+	g.add_child(c)
+
+
+func _option(g: GridContainer, text: String, key: String, labels: Array, tip := "") -> void:
+	_label(g, text, tip)
+	var o := OptionButton.new()
+	for l in labels:
+		o.add_item(l)
+	o.select(clampi(int(Settings.get_v(key)), 0, labels.size() - 1))
+	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	o.item_selected.connect(func(i): Settings.set_v(key, i))
+	g.add_child(o)
+
+
+## Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+func _choice(g: GridContainer, text: String, key: String, vals: Array, labels: Array, tip := "") -> void:
+	_label(g, text, tip)
+	var o := OptionButton.new()
+	for l in labels:
+		o.add_item(l)
+	var cur := float(Settings.get_v(key))
+	var best := 0
+	for i in vals.size():
+		if absf(float(vals[i]) - cur) < absf(float(vals[best]) - cur):
+			best = i
+	o.select(best)
+	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	o.item_selected.connect(func(i): Settings.set_v(key, vals[i]))
+	g.add_child(o)
+
+
+func _slider(g: GridContainer, text: String, key: String, lo: float, hi: float, step: float, fmt: String,
+		show_mul := 1.0, preview := "", live := true) -> HBoxContainer:
+	_label(g, text)
+	var h := HBoxContainer.new()
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = float(Settings.get_v(key))
+	s.custom_minimum_size = Vector2(200, 0)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(s)
+	var l := Label.new()
+	l.custom_minimum_size = Vector2(56, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var show := func(x: float) -> String:
+		return fmt % (int(round(x * show_mul)) if fmt.contains("%d") else x)
+	l.text = show.call(s.value)
+	h.add_child(l)
+	if live:
+		s.value_changed.connect(func(x):
+			l.text = show.call(x)
+			Settings.set_v(key, x))
+	else:
+		# resizing the whole UI under the mouse while dragging is jumpy: apply when released
+		s.value_changed.connect(func(x): l.text = show.call(x))
+		s.drag_ended.connect(func(_c): Settings.set_v(key, s.value))
+		s.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and not ev.pressed and absf(s.value - float(Settings.get_v(key))) > 0.001:
+				Settings.set_v(key, s.value))
+	if preview != "":
+		s.drag_ended.connect(func(_c): Sfx.play(preview))
+	g.add_child(h)
+	return h
+
+
+# ------------------------------------------------------------------ key binding
+func _refresh_keys() -> void:
+	for a in _key_buttons:
+		_key_buttons[a].text = "Press a key..." if a == _capturing else Settings.key_name(a)
+
+
+func _start_capture(action: String) -> void:
+	_capturing = action
+	_refresh_keys()
+
+
+func _input(ev: InputEvent) -> void:
+	if _capturing == "" or not visible:
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		var k: int = (ev as InputEventKey).keycode
+		get_viewport().set_input_as_handled()
+		var action := _capturing
+		_capturing = ""
+		if k != KEY_ESCAPE and not (k in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]) and k != KEY_NONE:
+			Settings.bind_key(action, k)
+			Sfx.play("ui_select")
+		_refresh_keys()
+	elif ev is InputEventMouseButton and ev.pressed:
+		_capturing = ""
+		_refresh_keys()
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if visible and ev.is_pressed() and (ev as InputEventKey).keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()

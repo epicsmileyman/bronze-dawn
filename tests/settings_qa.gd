@@ -1,0 +1,200 @@
+extends Node
+## Checks every settings tab and that the options really change the game.
+## xvfb-run godot --path . res://tests/settings_qa.tscn
+
+var fails := 0
+var passes := 0
+
+
+func ok(cond: bool, what: String) -> void:
+	if cond:
+		passes += 1
+	else:
+		fails += 1
+		print("FAIL: ", what)
+
+
+func _snap(name: String) -> void:
+	for i in 8:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/home/claude/art/" + name + ".png")
+
+
+func _ready() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.load_settings()
+	Settings.apply_keys()
+	Settings.player_name = "Matt"
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().create_timer(1.5).timeout
+	main.show_settings(true)
+	var sp: SettingsPanel = main.settings_panel
+	for t in SettingsPanel.TABS:
+		sp.show_tab(t)
+		await _snap("settings_" + t.to_lower())
+		ok(sp.pages[t].visible, "tab %s visible" % t)
+		ok(sp.size.x <= 1280 and sp.size.y <= 720, "panel fits the screen on %s (%s)" % [t, sp.size])
+
+	# audio buses and sounds
+	ok(AudioServer.get_bus_index("Music") > 0 and AudioServer.get_bus_index("Effects") > 0, "audio buses exist")
+	ok(Sfx.streams.size() >= 21, "sounds loaded (%d)" % Sfx.streams.size())
+	Settings.set_v("vol_music", 0.25)
+	ok(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) - linear_to_db(0.25)) < 0.01, "music volume applies")
+	Settings.set_v("vol_effects", 0.0)
+	ok(AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")), "effects mute at 0")
+	Settings.set_v("vol_effects", 0.8)
+	ok(Sfx.music.playing, "music plays on the menu")
+
+	# graphics
+	Settings.set_v("fps_cap", 5)
+	ok(Engine.max_fps == 0, "fps unlimited")
+	Settings.set_v("fps_cap", 1)
+	ok(Engine.max_fps == 60, "fps 60")
+	await get_tree().process_frame
+	ok(absf(get_tree().root.content_scale_factor - 1.0) < 0.01, "auto ui scale is 100% at 720p")
+	Settings.set_v("ui_auto", false)
+	Settings.set_v("ui_scale", 1.15)
+	await get_tree().process_frame
+	ok(absf(get_tree().root.content_scale_factor - 1.15) < 0.01, "manual ui scale applies")
+	Settings.set_v("ui_scale", 2.0)
+	await get_tree().process_frame
+	ok(absf(get_tree().root.content_scale_factor - 1.2) < 0.01, "ui scale is capped so menus fit (%s)" % get_tree().root.content_scale_factor)
+	Settings.set_v("ui_scale", 1.0)
+	Settings.set_v("ui_auto", true)
+
+	# key rebinding, including swapping a key that's already used
+	Settings.bind_key("open_upgrades", KEY_U)
+	ok(Settings.key_for("open_upgrades") == KEY_U, "rebind upgrades to U")
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_U
+	ok(ev.is_action("open_upgrades"), "U triggers the upgrades action")
+	Settings.bind_key("open_upgrades", KEY_H)
+	ok(Settings.key_for("select_capital") == KEY_U, "the key that was taken swaps over")
+	Settings.reset_section(SettingsPanel.TAB_KEYS["Controls"])
+	ok(Settings.key_for("open_upgrades") == KEY_T and Settings.key_for("select_capital") == KEY_H, "reset restores keys")
+	ev.keycode = KEY_W
+	ok(ev.is_action("cam_up"), "W scrolls up")
+	ev.keycode = KEY_UP
+	ok(ev.is_action("cam_up"), "arrow up still scrolls")
+
+	# settings survive a restart
+	Settings.set_v("brightness", 1.2)
+	Settings.set_v("game_speed", 2.0)
+	Settings.values = {}
+	Settings.load_settings()
+	ok(absf(float(Settings.get_v("brightness")) - 1.2) < 0.001 and float(Settings.get_v("game_speed")) == 2.0, "saved and loaded")
+
+	# capture a key through the actual panel
+	sp.show_tab("Controls")
+	sp._start_capture("jump_alert")
+	var kev := InputEventKey.new()
+	kev.keycode = KEY_J
+	kev.pressed = true
+	Input.parse_input_event(kev)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok(Settings.key_for("jump_alert") == KEY_J, "panel captures a new key")
+	Settings.reset_section(SettingsPanel.TAB_KEYS["Controls"])
+	main.show_settings(false)
+
+	# in a single-player game
+	Net.single_player("Matt")
+	Net.add_ai()
+	Net.start_game()
+	await get_tree().create_timer(1.0).timeout
+	var g = main.game
+	ok(g != null, "game started")
+	ok(absf(g.brightness.color.r - 1.2) < 0.001, "brightness applied in game")
+	var t0: int = g.sim.tick
+	await get_tree().create_timer(2.0).timeout
+	var fast: int = g.sim.tick - t0
+	ok(fast >= 30, "game speed 2x runs ~20 ticks/s (%d in 2s)" % fast)
+	Settings.set_v("game_speed", 1.0)
+	g.hud.toggle_menu()
+	t0 = g.sim.tick
+	await get_tree().create_timer(1.0).timeout
+	ok(g.sim.tick == t0, "paused while menu open")
+	await _snap("ingame_menu_sp")
+	g.hud.menu_panel.visible = false
+	g.hud.settings_panel.visible = true
+	g.hud.settings_panel.show_tab("Gameplay")
+	await _snap("ingame_settings")
+	ok(g.is_paused(), "paused while settings open")
+	g.hud.settings_panel.close()
+	ok(g.hud.menu_panel.visible, "closing settings returns to the menu")
+	g.hud.toggle_menu()
+	g.paused = true
+	t0 = g.sim.tick
+	await get_tree().create_timer(0.6).timeout
+	ok(g.sim.tick == t0, "pause key pauses")
+	await _snap("ingame_paused")
+	g.paused = false
+	# resign needs two clicks
+	g.hud.toggle_menu()
+	g.hud._on_resign()
+	ok(g.hud.menu_panel.visible and g.hud.resign_btn.text.begins_with("Click again"), "resign asks first")
+	g.hud.toggle_menu()
+	Settings.set_v("show_fps", true)
+	await get_tree().create_timer(0.5).timeout
+	ok(g.hud.fps_label.visible and g.hud.fps_label.text.ends_with("FPS"), "fps counter")
+	Settings.set_v("show_fps", false)
+
+	# attack alert: hurt one of my buildings while looking away
+	Settings.set_v("brightness", 1.0)
+	await get_tree().create_timer(3.0).timeout
+	var mine := -1
+	for id in g.sim.order:
+		var e: Dictionary = g.sim.ents[id]
+		if e.owner == g.my_slot and e.k == "u":
+			mine = id
+			break
+	g.cam.position = g.iso(g.sim.N, g.sim.N)
+	g._last_alert_ms = -100000
+	g.sim.ents[mine].hp -= 1
+	await get_tree().create_timer(0.4).timeout
+	var saw := false
+	for m in g.messages:
+		if str(m[0]).begins_with("You are under attack"):
+			saw = true
+	ok(saw, "under-attack alert shows")
+	ok(g.last_alert_pos != null, "alert remembers where")
+
+	# sounds in a real game: send villagers to work on screen
+	var vills := []
+	for id in g.sim.order:
+		var e: Dictionary = g.sim.ents[id]
+		if e.owner == g.my_slot and e.k == "u" and g.sim.udef(e).get("can_build", false):
+			vills.append(id)
+	var tree_id := -1
+	var bestd := 1 << 30
+	var v0: Dictionary = g.sim.ents[vills[0]]
+	for id in g.sim.order:
+		var r: Dictionary = g.sim.ents[id]
+		if r.k == "r" and str(r.type) in ["tree", "wood", "palm"]:
+			var d: int = absi(r.tx * 1000 - v0.x) + absi(r.ty * 1000 - v0.y)
+			if d < bestd:
+				bestd = d
+				tree_id = id
+	if tree_id < 0:
+		for id in g.sim.order:
+			if g.sim.ents[id].k == "r":
+				tree_id = id
+				break
+	g.send({"t": "gather", "ids": vills, "tgt": tree_id})
+	g.cam.position = g.unit_screen(v0)
+	for i in 12:
+		await get_tree().create_timer(1.0).timeout
+		g.cam.position = g.unit_screen(g.sim.ents[vills[0]])
+	print("sound counts: ", Sfx.counts)
+	g.hud.settings_panel.tab_buttons["Audio"].pressed.emit()
+	ok(Sfx.counts.get("ui_click", 0) > 0, "buttons click")
+	ok(Sfx.counts.get("alert", 0) > 0, "alert horn played")
+	var work := 0
+	for k in ["chop", "mine", "farm", "hammer"]:
+		work += int(Sfx.counts.get(k, 0))
+	ok(work > 0, "work sounds play on screen")
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	print("===== SETTINGS QA: %d passed, %d failed =====" % [passes, fails])
+	get_tree().quit()

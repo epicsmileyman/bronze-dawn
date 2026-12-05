@@ -1,0 +1,101 @@
+{
+  "wanderers": {
+    "name": "Wanderers",
+    "selectable": false,
+    "icon": "sprites/icons/civ_wanderers.png",
+    "description": "A nomad tribe with no civilization yet. Research upgrades to earn points, then found a civilization at your Town Center.",
+    "effects": []
+  },
+  "hittites": {
+    "name": "Hittites",
+    "description": "Masters of metal: villagers gather metal 30% faster, infantry +10 HP.",
+    "effects": [
+      {
+        "target": "tag:villager",
+        "stat": "gather_metal",
+        "mul": 1.3
+      },
+      {
+        "target": "tag:infantry",
+        "stat": "hp",
+        "add": 10
+      }
+    ],
+    "icon": "sprites/icons/civ_hittites.png",
+    "techs": [
+      "iron_smelting",
+      "hattusa_walls",
+      "royal_guard",
+      "hittite_law"
+    ]
+  },
+  "egyptians": {
+    "name": "Egyptians",
+    "description": "Nile farmers: farms produce 5% faster, archers +1 range.",
+    "effects": [
+      {
+        "target": "building:farm",
+        "stat": "farm_rate",
+        "mul": 1.05
+      },
+      {
+        "target": "tag:archer",
+        "stat": "range",
+        "add": 1
+      }
+    ],
+    "icon": "sprites/icons/civ_egyptians.png",
+    "techs": [
+      "composite_bows",
+      "nile_granaries",
+      "pyramid_builders",
+      "medjay"
+    ]
+  },
+  "assyrians": {
+    "name": "Assyrians",
+    "description": "Relentless army: infantry +1 attack, units train 15% faster.",
+    "effects": [
+      {
+        "target": "tag:infantry",
+        "stat": "attack",
+        "add": 1
+      },
+      {
+        "target": "unit:*",
+        "stat": "train_time",
+        "mul": 0.85
+      }
+    ],
+    "icon": "sprites/icons/civ_assyrians.png",
+    "techs": [
+      "iron_weapons",
+      "standing_army",
+      "siege_craft",
+      "royal_roads"
+    ]
+  },
+  "babylonians": {
+    "name": "Babylonians",
+    "description": "Great builders: buildings +20% HP, villagers build 25% faster.",
+    "effects": [
+      {
+        "target": "building:*",
+        "stat": "hp",
+        "mul": 1.2
+      },
+      {
+        "target": "tag:villager",
+        "stat": "build_rate",
+        "mul": 1.25
+      }
+    ],
+    "icon": "sprites/icons/civ_babylonians.png",
+    "techs": [
+      "code_of_laws",
+      "ziggurat_builders",
+      "hanging_gardens",
+      "babylonian_math"
+    ]
+  }
+}

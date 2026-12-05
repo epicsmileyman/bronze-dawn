@@ -1,0 +1,234 @@
+extends Node
+## Player settings, saved to user://settings.cfg.
+## Every option has a default in DEFAULTS; the settings screen and the game read them from here.
+
+signal changed
+signal ui_scale_changed
+
+const BASE_HEIGHT := 720.0   # the interface is laid out for a 1280x720 window
+const MIN_HEIGHT := 600.0    # never scale so far that the menus stop fitting
+
+const PATH := "user://settings.cfg"
+
+const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const FPS_CAPS := [30, 60, 120, 144, 240, 0]   # 0 = unlimited
+
+## Rebindable keys: action -> [label, default key]. The arrow keys always scroll as well.
+const KEY_ACTIONS := {
+	"cam_up": ["Scroll up", KEY_W],
+	"cam_down": ["Scroll down", KEY_S],
+	"cam_left": ["Scroll left", KEY_A],
+	"cam_right": ["Scroll right", KEY_D],
+	"open_upgrades": ["Open upgrades", KEY_T],
+	"select_capital": ["Go to Village Center / Leader", KEY_H],
+	"idle_villager": ["Next idle villager", KEY_PERIOD],
+	"call_to_arms": ["Call villagers to arms", KEY_B],
+	"toggle_map": ["Full map", KEY_M],
+	"jump_alert": ["Go to last alert", KEY_SPACE],
+	"delete_selected": ["Delete selected", KEY_DELETE],
+	"toggle_pause": ["Pause (single player)", KEY_P],
+	"rotate_building": ["Rotate building (while placing)", KEY_R],
+}
+
+const DEFAULTS := {
+	# graphics
+	"window_mode": 0,          # 0 windowed, 1 fullscreen, 2 borderless fullscreen
+	"resolution": 0,           # index into RESOLUTIONS (windowed only)
+	"vsync": true,
+	"fps_cap": 1,              # index into FPS_CAPS
+	"ui_scale": 1.0,
+	"ui_auto": true,           # scale the interface with the window size
+	"brightness": 1.0,
+	"show_fps": false,
+	"unit_animations": true,
+	"blood": true,             # blood in famines (bodies, bloodied villagers)
+	# audio
+	"vol_master": 0.8,
+	"vol_music": 0.45,
+	"vol_effects": 0.8,
+	"vol_ui": 0.55,
+	"mute_unfocused": true,
+	"combat_sounds": true,
+	"work_sounds": true,
+	# controls
+	"scroll_speed": 1.0,
+	"edge_scroll": true,
+	"zoom_speed": 1.0,
+	"invert_zoom": false,
+	"default_zoom": 2.0,
+	"keys": {},                # action -> keycode, only for keys the player changed
+	# gameplay
+	"always_show_health": false,
+	"show_progress_bars": true,
+	"show_hints": true,
+	"attack_alerts": true,
+	"idle_alerts": false,
+	"message_time": 6.0,
+	"game_speed": 1.0,         # single player only
+	"pause_in_menu": true,     # single player only
+	"confirm_resign": true,
+}
+
+var values: Dictionary = {}
+var player_name := ""
+var last_code := ""
+
+# Old code reads these as plain properties; keep them working.
+var fullscreen: bool:
+	get: return int(get_v("window_mode")) != 0
+var ui_scale: float:
+	get: return effective_ui_scale()
+var _applied_scale := -1.0
+var scroll_speed: float:
+	get: return float(get_v("scroll_speed"))
+	set(v): values["scroll_speed"] = v
+var edge_scroll: bool:
+	get: return bool(get_v("edge_scroll"))
+	set(v): values["edge_scroll"] = v
+var default_zoom: float:
+	get: return float(get_v("default_zoom"))
+	set(v): values["default_zoom"] = v
+var always_show_health: bool:
+	get: return bool(get_v("always_show_health"))
+	set(v): values["always_show_health"] = v
+
+
+func _ready() -> void:
+	load_settings()
+	apply_keys()
+	apply()
+	get_tree().root.size_changed.connect(apply_ui_scale)
+
+
+func get_v(key: String):
+	return values.get(key, DEFAULTS[key])
+
+
+## Change one option, apply it right away and save.
+func set_v(key: String, v) -> void:
+	values[key] = v
+	if key in ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto"]:
+		apply()
+	save_settings()
+	changed.emit()
+
+
+func load_settings() -> void:
+	values = DEFAULTS.duplicate(true)
+	var c := ConfigFile.new()
+	if c.load(PATH) != OK:
+		return
+	player_name = c.get_value("player", "name", player_name)
+	last_code = c.get_value("player", "last_code", last_code)
+	for k in DEFAULTS:
+		var v = c.get_value("options", k, DEFAULTS[k])
+		if typeof(v) == typeof(DEFAULTS[k]) or (typeof(DEFAULTS[k]) == TYPE_FLOAT and typeof(v) == TYPE_INT):
+			values[k] = v
+	# settings files from before the tabs existed
+	if c.has_section_key("video", "fullscreen") and not c.has_section_key("options", "window_mode"):
+		values.window_mode = 1 if c.get_value("video", "fullscreen") else 0
+		values.ui_scale = float(c.get_value("video", "ui_scale", 1.0))
+		values.scroll_speed = float(c.get_value("controls", "scroll_speed", 1.0))
+		values.edge_scroll = bool(c.get_value("controls", "edge_scroll", true))
+		values.default_zoom = float(c.get_value("controls", "default_zoom", 2.0))
+		values.always_show_health = bool(c.get_value("game", "always_show_health", false))
+
+
+func save_settings() -> void:
+	var c := ConfigFile.new()
+	c.set_value("player", "name", player_name)
+	c.set_value("player", "last_code", last_code)
+	for k in values:
+		c.set_value("options", k, values[k])
+	c.save(PATH)
+
+
+func reset_section(keys: Array) -> void:
+	for k in keys:
+		values[k] = DEFAULTS[k] if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
+	apply_keys()
+	apply()
+	save_settings()
+	changed.emit()
+
+
+## How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+func effective_ui_scale() -> float:
+	var h := BASE_HEIGHT
+	if DisplayServer.get_name() != "headless":
+		h = float(DisplayServer.window_get_size().y)
+	var s: float = h / BASE_HEIGHT if get_v("ui_auto") else float(get_v("ui_scale"))
+	s = minf(s, h / MIN_HEIGHT)
+	return maxf(0.5, snappedf(s, 0.05))
+
+
+func apply_ui_scale() -> void:
+	var s := effective_ui_scale()
+	if absf(s - _applied_scale) < 0.001:
+		return
+	_applied_scale = s
+	get_tree().root.content_scale_factor = s
+	ui_scale_changed.emit()
+
+
+func apply() -> void:
+	apply_ui_scale.call_deferred()
+	var cap: int = FPS_CAPS[clampi(int(get_v("fps_cap")), 0, FPS_CAPS.size() - 1)]
+	Engine.max_fps = cap
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if get_v("vsync") else DisplayServer.VSYNC_DISABLED)
+	match int(get_v("window_mode")):
+		1:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		2:
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		_:
+			if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			var res: Vector2i = RESOLUTIONS[clampi(int(get_v("resolution")), 0, RESOLUTIONS.size() - 1)]
+			var screen := DisplayServer.screen_get_usable_rect()
+			res = Vector2i(mini(res.x, screen.size.x), mini(res.y, screen.size.y))
+			if DisplayServer.window_get_size() != res:
+				DisplayServer.window_set_size(res)
+				DisplayServer.window_set_position(screen.position + (screen.size - res) / 2)
+
+
+# ------------------------------------------------------------------ key bindings
+func key_for(action: String) -> int:
+	var k: Dictionary = get_v("keys")
+	return int(k.get(action, KEY_ACTIONS[action][1]))
+
+
+func bind_key(action: String, keycode: int) -> void:
+	var k: Dictionary = (get_v("keys") as Dictionary).duplicate()
+	# a key can only do one thing: whoever had it before gets its old key back
+	for other in KEY_ACTIONS:
+		if other != action and key_for(other) == keycode:
+			k[other] = key_for(action)
+	k[action] = keycode
+	values["keys"] = k
+	apply_keys()
+	save_settings()
+	changed.emit()
+
+
+func apply_keys() -> void:
+	for a in KEY_ACTIONS:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+		InputMap.action_erase_events(a)
+		var ev := InputEventKey.new()
+		ev.keycode = key_for(a)
+		InputMap.action_add_event(a, ev)
+	var arrows := {"cam_up": KEY_UP, "cam_down": KEY_DOWN, "cam_left": KEY_LEFT, "cam_right": KEY_RIGHT}
+	for a in arrows:
+		var ev := InputEventKey.new()
+		ev.keycode = arrows[a]
+		InputMap.action_add_event(a, ev)
+
+
+func key_name(action: String) -> String:
+	return OS.get_keycode_string(key_for(action))

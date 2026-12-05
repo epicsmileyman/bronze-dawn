@@ -1,0 +1,237 @@
+{
+  "villager": {
+    "name": "Villager",
+    "sprite": "sprites/units/villager.png",
+    "icon": "sprites/icons/unit_villager.png",
+    "tags": [
+      "villager",
+      "civilian"
+    ],
+    "hp": 25,
+    "attack": 2,
+    "armor": 0,
+    "range": 1.0,
+    "speed": 1.2,
+    "attack_cooldown": 1.5,
+    "cost": {
+      "food": 50
+    },
+    "train_time": 8,
+    "pop": 1,
+    "can_build": true,
+    "gather_rate": 1.0,
+    "carry": 10,
+    "description": "Gathers food, wood, clay and metal and builds everything.",
+    "rows": 9,
+    "anim_frames": 4,
+    "anim_rows": {
+      "farm": 1,
+      "chop": 2,
+      "mine": 3,
+      "dig": 4,
+      "build": 5,
+      "pick": 6,
+      "hunt": 7,
+      "butcher": 8
+    },
+    "carry_sprite": "sprites/units/carry.png",
+    "upkeep": 3,
+    "sight": 6
+  },
+  "spearman": {
+    "name": "Spearman",
+    "sprite": "sprites/units/spearman.png",
+    "icon": "sprites/icons/unit_spearman.png",
+    "tags": [
+      "infantry",
+      "melee"
+    ],
+    "hp": 60,
+    "attack": 6,
+    "armor": 1,
+    "range": 1.2,
+    "speed": 1.1,
+    "attack_cooldown": 1.5,
+    "cost": {
+      "food": 40,
+      "wood": 20
+    },
+    "train_time": 10,
+    "pop": 1,
+    "description": "Cheap, sturdy front-line infantry. Bonus damage against heavy infantry like Axemen.",
+    "bonus": {
+      "heavy": 10
+    },
+    "upkeep": 4,
+    "sight": 7
+  },
+  "axeman": {
+    "name": "Bronze Axeman",
+    "sprite": "sprites/units/axeman.png",
+    "icon": "sprites/icons/unit_axeman.png",
+    "tags": [
+      "infantry",
+      "melee",
+      "heavy"
+    ],
+    "hp": 80,
+    "attack": 10,
+    "armor": 2,
+    "range": 1.2,
+    "speed": 1.0,
+    "attack_cooldown": 1.6,
+    "cost": {
+      "food": 60,
+      "metal": 40
+    },
+    "train_time": 14,
+    "pop": 1,
+    "requires": [
+      "bronze_age"
+    ],
+    "bonus": {
+      "building": 6
+    },
+    "description": "Heavy infantry with bronze axes. Smashes buildings and light troops, but spearmen counter it.",
+    "upkeep": 5,
+    "sight": 7
+  },
+  "archer": {
+    "name": "Archer",
+    "sprite": "sprites/units/archer.png",
+    "icon": "sprites/icons/unit_archer.png",
+    "tags": [
+      "ranged",
+      "archer"
+    ],
+    "hp": 35,
+    "attack": 5,
+    "armor": 0,
+    "range": 5.0,
+    "speed": 1.15,
+    "attack_cooldown": 1.8,
+    "cost": {
+      "food": 30,
+      "wood": 30,
+      "leather": 10
+    },
+    "train_time": 11,
+    "pop": 1,
+    "description": "Fires from a distance. Strong against spearmen and other infantry; weak against fast slingers and charging axemen.",
+    "bonus": {
+      "infantry": 3
+    },
+    "upkeep": 4,
+    "sight": 8
+  },
+  "slinger": {
+    "name": "Slinger",
+    "sprite": "sprites/units/slinger.png",
+    "icon": "sprites/icons/unit_slinger.png",
+    "tags": [
+      "ranged"
+    ],
+    "hp": 30,
+    "attack": 4,
+    "armor": 0,
+    "range": 4.0,
+    "speed": 1.3,
+    "attack_cooldown": 1.4,
+    "cost": {
+      "food": 35,
+      "leather": 10
+    },
+    "train_time": 9,
+    "pop": 1,
+    "bonus": {
+      "archer": 5,
+      "infantry": 1
+    },
+    "description": "Fast, cheap skirmisher. Hunts down archers.",
+    "upkeep": 4,
+    "sight": 8
+  },
+  "champion": {
+    "name": "Champion",
+    "sprite": "sprites/units/hero.png",
+    "icon": "sprites/icons/unit_hero.png",
+    "tags": [
+      "infantry",
+      "melee",
+      "hero"
+    ],
+    "hp": 320,
+    "attack": 16,
+    "armor": 3,
+    "range": 1.3,
+    "speed": 1.2,
+    "attack_cooldown": 1.3,
+    "cost": {
+      "food": 150,
+      "metal": 100,
+      "leather": 20
+    },
+    "train_time": 30,
+    "pop": 2,
+    "max": 1,
+    "requires": [
+      "bronze_age"
+    ],
+    "heal_per_second": 1.0,
+    "description": "One per player. A legendary warrior who slowly heals.",
+    "upkeep": 8,
+    "sight": 8
+  },
+  "leader": {
+    "name": "Leader",
+    "sprite": "sprites/units/leader.png",
+    "icon": "sprites/icons/unit_leader.png",
+    "tags": [
+      "leader"
+    ],
+    "hp": 150,
+    "attack": 7,
+    "armor": 2,
+    "range": 1.2,
+    "speed": 1.15,
+    "attack_cooldown": 1.4,
+    "cost": {
+      "food": 200,
+      "metal": 100
+    },
+    "train_time": 40,
+    "pop": 1,
+    "max": 1,
+    "heal_per_second": 1.0,
+    "can_build": true,
+    "builds": [
+      "town_center"
+    ],
+    "description": "Your tribe's leader. Founds Village Centers (your first one is free). Lose your Leader and every Village Center and you are out.",
+    "upkeep": 2,
+    "sight": 8
+  },
+  "scout": {
+    "name": "Scout",
+    "sprite": "sprites/units/scout.png",
+    "icon": "sprites/icons/unit_scout.png",
+    "tags": [
+      "scout",
+      "light"
+    ],
+    "hp": 45,
+    "attack": 3,
+    "armor": 0,
+    "range": 1.2,
+    "speed": 1.9,
+    "attack_cooldown": 1.5,
+    "cost": {
+      "food": 60
+    },
+    "train_time": 12,
+    "pop": 1,
+    "upkeep": 2,
+    "sight": 14,
+    "description": "A fast runner who sees far. Sends back word of what's out there: explores the map (watch the minimap fill in). Weak in a fight."
+  }
+}

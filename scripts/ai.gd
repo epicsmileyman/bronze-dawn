@@ -1,0 +1,552 @@
+class_name SimpleAI
+extends RefCounted
+## A basic computer opponent. It runs on every player's machine from the
+## same game state, so it stays in sync in multiplayer without sending anything.
+## It only reads the sim and returns commands, like a human would give.
+
+var slot: int
+var peer: int
+var attack_wave := 0
+var difficulty := "normal"
+# how the difficulty changes behaviour (no cheating, it just plays better)
+var every := 10          # ticks between decisions
+var max_villagers := 22
+var first_attack := 2400 # earliest tick for an attack
+var wave_base := 8
+var wave_growth := 3
+var army_buildings := 2  # how many barracks it builds
+var attack_ratio := 1.3  # only attacks when its army is this much bigger than the enemy's
+var max_army := 60
+var _no_room: Dictionary = {}   # building type -> tick until which we don't search again
+var upgrades := true
+
+
+func _init(s: int, p: int, diff: String = "normal") -> void:
+	slot = s
+	peer = p
+	difficulty = diff
+	match diff:
+		"easy":
+			every = 30; max_villagers = 14; first_attack = 6000; wave_base = 5; wave_growth = 2; army_buildings = 1; attack_ratio = 1.6; max_army = 14; upgrades = false
+		"hard":
+			every = 8; max_villagers = 34; first_attack = 1800; wave_base = 10; wave_growth = 4; army_buildings = 3; attack_ratio = 1.15
+
+
+var _scaled := false
+var _open_fields: Array = []
+
+
+func think(sim: Sim) -> Array:
+	# a higher population limit (lobby option): grow a bigger town and army to match
+	if not _scaled:
+		_scaled = true
+		var f := clampf(float(sim.max_pop) / 150.0, 1.0, 5.0)
+		max_villagers = int(round(max_villagers * f))
+		max_army = int(round(max_army * f))
+		army_buildings = int(round(army_buildings * sqrt(f)))
+	var cmds := []
+	var me: Dictionary = sim.players[slot]
+	if not me.alive:
+		return cmds
+	var villagers := []
+	var army := []
+	var bld := {}          # type -> Array of buildings
+	var unfinished := []
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.owner != slot:
+			continue
+		if e.k == "u":
+			if sim.udef(e).get("can_build", false):
+				villagers.append(e)
+			else:
+				army.append(e)
+		elif e.k == "b":
+			if not bld.has(e.type):
+				bld[e.type] = []
+			bld[e.type].append(e)
+			if not e.done:
+				unfinished.append(e)
+	var tc: Dictionary = {}
+	for t in bld:
+		for b in bld[t]:
+			if sim.bdef(b).get("is_capital", false) and b.done:
+				tc = b
+	if tc.is_empty():
+		return _found_village(sim, cmds, villagers + army, unfinished)
+	var res: Dictionary = me.res
+
+	# our farms with room for another farmer, for _nearest_resource (one pass, not one per villager)
+	_open_fields = []
+	for f in bld.get("farm", []):
+		if f.done and sim.has_food_left(f) and sim.claims.get(f.id, []).size() < int(sim.bdef(f).get("max_workers", 99)):
+			_open_fields.append(f)
+	# ---- idle villagers: help build, otherwise gather what we're short of
+	var counts := {"food": 0, "wood": 0, "clay": 0, "metal": 0}
+	for v in villagers:
+		if v.st in ["gather", "return"]:
+			var t := sim.ent(v.tgt)
+			if not t.is_empty():
+				var rt: String = sim._rtype(t)
+				counts[rt] = counts.get(rt, 0) + 1
+	var want := {"food": 0.40, "wood": 0.37, "clay": 0.13, "metal": 0.10}
+	if me.techs.has("bronze_age") or villagers.size() > 14:
+		want = {"food": 0.36, "wood": 0.32, "clay": 0.08, "metal": 0.24}
+	# everyone eats: put enough extra hands on food to feed the whole population
+	# (one farmer brings in roughly 35 food a minute)
+	if villagers.size() > 0:
+		want.food += clampf(float(me.get("upkeep_rate", 0.0)) / 35.0 / villagers.size(), 0.0, 0.3)
+	if me.get("starving", false):
+		want.food += 0.15
+	# lean away from what we're hoarding, toward what we're short of
+	for r in want:
+		var have: int = res.get(r, 0)
+		if have > 700:
+			want[r] *= 0.15
+		elif have > 400:
+			want[r] *= 0.45
+		elif have < 60:
+			want[r] *= 1.5
+	# farms and houses are wood: keep wood coming while there are fields to lay out
+	var farm_count: int = sim.buildings_of(slot).filter(func(id): return sim.ents[id].type == "farm").size()
+	if res.get("wood", 0) < 150 and farm_count * int(sim.D.buildings.get("farm", {}).get("max_workers", 99)) < want.food * villagers.size():
+		want.wood *= 1.6
+	# every ~20 s, move a few workers from the most over-staffed job to the most needed one
+	if sim.tick % 200 < every and villagers.size() >= 8:
+		var over := ""
+		var under := ""
+		var worst_over := 0.0
+		var worst_under := 0.0
+		for r in want:
+			var gap: float = counts[r] - want[r] * villagers.size()
+			if gap > worst_over:
+				worst_over = gap
+				over = r
+			if -gap > worst_under:
+				worst_under = -gap
+				under = r
+		if over != "" and under != "" and worst_over >= 2 and worst_under >= 2:
+			var move := mini(int(worst_over / 2), 4)
+			for v in villagers:
+				if move <= 0:
+					break
+				if v.st == "gather" and v.carry_n == 0:
+					var t := sim.ent(v.tgt)
+					if not t.is_empty() and sim._rtype(t) == over:
+						var target := _nearest_resource(sim, v, under)
+						if not target.is_empty():
+							cmds.append({"t": "gather", "ids": [v.id], "tgt": target.id})
+							counts[over] -= 1
+							counts[under] += 1
+							move -= 1
+	var sent := 0
+	for v in villagers:
+		if v.st != "idle":
+			continue
+		# a dozen a turn is plenty (the rest get their turn next time; searching for work isn't free)
+		sent += 1
+		if sent > 12:
+			break
+		if unfinished.size() > 0:
+			cmds.append({"t": "work", "ids": [v.id], "tgt": unfinished[0].id})
+			continue
+		var best_t := "food"
+		var best_gap := -999.0
+		for r in want:
+			var gap: float = want[r] * maxi(villagers.size(), 1) - counts[r]
+			if gap > best_gap:
+				best_gap = gap
+				best_t = r
+		var target := _nearest_resource(sim, v, best_t)
+		if target.is_empty():
+			target = _nearest_resource(sim, v, "wood")
+		if not target.is_empty():
+			cmds.append({"t": "gather", "ids": [v.id], "tgt": target.id})
+			counts[best_t] += 1
+
+	# ---- economy
+	var queued_vills := 0
+	for q in tc.queue:
+		if q.k == "u":
+			queued_vills += 1
+	if villagers.size() + queued_vills < max_villagers and tc.queue.size() < 2 and _afford(sim, sim.unit_cost(slot, "villager")):
+		cmds.append({"t": "train", "b": tc.id, "u": "villager"})
+	var building_house := unfinished.any(func(b): return b.type == "house")
+	if me.pop_cap - me.pop <= 4 and me.pop_cap < sim.max_pop and not building_house:
+		_build(sim, cmds, villagers, tc, "house")
+	if villagers.size() >= 8 and not bld.has("storehouse"):
+		_build(sim, cmds, villagers, tc, "storehouse", 6)
+	var farms: int = bld.get("farm", []).size()
+	var wild_food := sim.nearest_resource(sim.center_milli(tc), "food", 14)
+	# enough farm spots for the villagers we want on food (each farm only takes max_workers)
+	var per_farm := maxi(1, int(sim.D.buildings.get("farm", {}).get("max_workers", 99)))
+	var food_hands := ceili(want.food * villagers.size())
+	var need_farms := mini(20, ceili(float(food_hands) / per_farm) if per_farm < 99 else villagers.size() / 3)
+	var food_short: bool = res.get("food", 0) < 200
+	# only lay out another field when every farm we have (or are building) is spoken for
+	var free_farms := 0
+	for fb in bld.get("farm", []):
+		if not fb.done or sim.claims.get(fb.id, []).size() < per_farm:
+			free_farms += 1
+	if villagers.size() >= 7 and farms < need_farms and free_farms == 0 and (farms < 2 or wild_food.is_empty() or food_short):
+		_build_farm(sim, cmds, villagers, tc, bld)
+	if villagers.size() >= mini(10, max_villagers - 2) and bld.get("barracks", []).size() < army_buildings:
+		_build(sim, cmds, villagers, tc, "barracks", 5)
+	if villagers.size() >= 14 and bld.has("barracks") and not bld.has("archery_range"):
+		_build(sim, cmds, villagers, tc, "archery_range", 5)
+	# later on: a Palace, for the Research the advanced upgrades need
+	if upgrades and me.techs.has("bronze_age") and villagers.size() >= 18:
+		if not me.techs.has("palaces") and not sim._tech_queued(slot, "palaces") and tc.queue.is_empty() and _afford(sim, sim.D.techs.get("palaces", {}).get("cost", {})):
+			cmds.append({"t": "research", "b": tc.id, "tech": "palaces"})
+		elif me.techs.has("palaces") and not bld.has("palace"):
+			_build(sim, cmds, villagers, tc, "palace", 6)
+	# scholars: villagers into the Palace to write research faster (3 of them, 5 in a big village)
+	for pb in bld.get("palace", []):
+		var want_s := 5 if villagers.size() >= 26 else (3 if villagers.size() >= 16 else 0)
+		if pb.done and pb.get("garrison", []).size() < want_s and (sim.tick / 10 + slot) % 6 == 0:
+			for v in villagers:
+				if v.st in ["gather", "idle"] and v.carry_n == 0:
+					cmds.append({"t": "garrison", "ids": [v.id], "tgt": pb.id})
+					break
+	# claim ruins near home with an Outpost (one going up at a time)
+	if villagers.size() >= 10 and (sim.tick / 10 + slot) % 15 == 0 and not unfinished.any(func(b): return b.type == "outpost"):
+		_claim_ruin(sim, cmds, villagers, tc)
+	# a kiln to fire bricks (smithy, temple and watchtower need them)
+	if villagers.size() >= 13 and not bld.has("kiln"):
+		_build(sim, cmds, villagers, tc, "kiln", 5)
+	for k in bld.get("kiln", []):
+		var brick_goal := 260 if me.techs.has("palaces") and not bld.has("palace") else 160
+		if k.done and k.queue.is_empty() and res.get("bricks", 0) < brick_goal and res.get("clay", 0) >= 60:
+			cmds.append({"t": "produce", "b": k.id, "what": "bricks"})
+	if villagers.size() >= 16 and not bld.has("smithy"):
+		_build(sim, cmds, villagers, tc, "smithy", 5)
+	# later on: Bartering, a market, and swapping big surpluses for what's short
+	if upgrades and me.techs.has("tools") and villagers.size() >= 20:
+		if not me.techs.has("bartering") and not sim._tech_queued(slot, "bartering") and tc.queue.is_empty() and _afford(sim, sim.D.techs.get("bartering", {}).get("cost", {})):
+			cmds.append({"t": "research", "b": tc.id, "tech": "bartering"})
+		elif me.techs.has("bartering") and not bld.has("market"):
+			_build(sim, cmds, villagers, tc, "market", 6)
+	if sim.has_market(slot) and sim.tick % 50 == 0:
+		var rich := ""
+		var poor := ""
+		for r in ["food", "wood", "clay", "metal"]:
+			if res.get(r, 0) > 900 and (rich == "" or res[r] > res[rich]):
+				rich = r
+			if res.get(r, 0) < 150 and (poor == "" or res[r] < res[poor]):
+				poor = r
+		if rich != "" and poor != "" and sim.trade_quote(rich, poor, 100) >= 40:
+			cmds.append({"t": "trade", "give": rich, "get": poor, "n": 100})
+	if villagers.size() >= mini(12, max_villagers - 2) and not me.techs.has("bronze_age") and tc.queue.is_empty():
+		cmds.append({"t": "research", "b": tc.id, "tech": "bronze_age"})
+	if me.techs.has("bronze_age") and tc.queue.is_empty() and not me.techs.has("tools"):
+		cmds.append({"t": "research", "b": tc.id, "tech": "tools"})
+	elif me.techs.has("tools") and tc.queue.is_empty() and upgrades:
+		for t in ["pottery", "irrigation", "plough", "town_watch"]:
+			if not me.techs.has(t) and sim.has_reqs(slot, sim.D.techs.get(t, {}).get("requires", [])) and _afford(sim, sim.D.techs.get(t, {}).get("cost", {})):
+				cmds.append({"t": "research", "b": tc.id, "tech": t})
+				break
+	for sh in bld.get("storehouse", []) if upgrades else []:
+		if sh.done and sh.queue.is_empty():
+			for t in ["bronze_axes", "shaft_mining"]:
+				if not me.techs.has(t) and sim.has_reqs(slot, sim.D.techs.get(t, {}).get("requires", [])):
+					cmds.append({"t": "research", "b": sh.id, "tech": t})
+					break
+	for s in bld.get("smithy", []) if upgrades else []:
+		if s.done and s.queue.is_empty():
+			for t in ["bronze_weapons", "fletching", "bronze_armor"]:
+				if not me.techs.has(t):
+					cmds.append({"t": "research", "b": s.id, "tech": t})
+					break
+	# ---- found a civilization, then research its own upgrades
+	if sim.can_choose_civ(slot):
+		var opts := []
+		for c in sim.D.civs:
+			if sim.D.civs[c].get("selectable", true):
+				opts.append(c)
+		if opts.size() > 0:
+			cmds.append({"t": "choose_civ", "civ": opts[(slot * 3 + 1) % opts.size()]})
+	elif not sim.is_wanderer(slot):
+		for t in sim.D.civs[me.civ].get("techs", []):
+			if me.techs.has(t) or sim._tech_queued(slot, t) or not sim.has_reqs(slot, sim.D.techs.get(t, {}).get("requires", [])):
+				continue
+			for bt in bld:
+				var placed := false
+				for b in bld[bt]:
+					if b.done and b.queue.is_empty() and t in sim.bdef(b).get("researches", []):
+						cmds.append({"t": "research", "b": b.id, "tech": t})
+						placed = true
+						break
+				if placed:
+					break
+
+	# ---- army (paused while saving up for the Bronze Age)
+	var saving: bool = villagers.size() >= mini(12, max_villagers - 2) and sim.is_wanderer(slot) and sim.tick < 6000
+	var army_full: bool = army.size() >= max_army or (difficulty == "easy" and sim.tick % 600 >= 300)
+	for b in [] if saving or army_full else bld.get("barracks", []) + bld.get("archery_range", []):
+		if b.done and b.queue.size() < 2 and villagers.size() >= mini(12, max_villagers - 2):
+			var opts: Array = sim.bdef(b).get("trains", [])
+			var pick: String = opts[(sim.tick / 100 + b.id) % opts.size()]
+			if sim.has_reqs(slot, sim.D.units[pick].get("requires", [])) and _afford(sim, sim.unit_cost(slot, pick)):
+				cmds.append({"t": "train", "b": b.id, "u": pick})
+			elif _afford(sim, sim.unit_cost(slot, opts[0])):
+				cmds.append({"t": "train", "b": b.id, "u": opts[0]})
+	var idle_army := army.filter(func(u): return u.st == "idle")
+	# defend: enemies close to the town center get attacked by everyone free
+	var tcc := sim.center_milli(tc)
+	var intruder := {}
+	var enemy_army := 0
+	for p in sim.players:
+		if sim.is_enemy(slot, p.slot):
+			enemy_army += int(sim.mil_count.get(p.slot, 0))
+	# the first enemy (lowest id) within 14 tiles of the town center, looked up in the grid
+	for id in sim.units_near(tcc, 14 * Sim.M):
+		var e: Dictionary = sim.ents[id]
+		if sim.is_enemy(slot, e.owner) and (intruder.is_empty() or e.id < intruder.id):
+			intruder = e
+	if not intruder.is_empty():
+		var defenders := army.filter(func(u): return u.st != "attack")
+		if defenders.size() > 0:
+			cmds.append({"t": "attack", "ids": defenders.map(func(u): return u.id), "tgt": intruder.id})
+		return cmds
+	var wave_size := wave_base + attack_wave * wave_growth
+	if idle_army.size() >= wave_size and sim.tick > first_attack and army.size() >= enemy_army * attack_ratio:
+		var target := _enemy_target(sim, tc)
+		if not target.is_empty():
+			cmds.append({"t": "attack", "ids": idle_army.map(func(u): return u.id), "tgt": target.id})
+			attack_wave += 1
+	elif idle_army.size() > 0 and sim.tick % 100 == 0:
+		# gather the army in front of the town center (only those not already there)
+		var rally := Vector2i(tc.tx + 4, tc.ty + 4)
+		var far := idle_army.filter(func(u): return maxi(absi(sim.tile_of(u).x - rally.x), absi(sim.tile_of(u).y - rally.y)) > 8)
+		if far.size() > 0:
+			cmds.append({"t": "move", "ids": far.map(func(u): return u.id), "x": rally.x, "y": rally.y})
+	return cmds
+
+
+func _nearest_resource(sim: Sim, from: Dictionary, rtype: String) -> Dictionary:
+	var c := sim.center_milli(from)
+	var best := sim.nearest_resource(c, rtype, 18)
+	var best_d := 1 << 60
+	if not best.is_empty():
+		var bc := sim.center_milli(best)
+		best_d = (bc.x - c.x) * (bc.x - c.x) + (bc.y - c.y) * (bc.y - c.y)
+	# our own farms with a free spot count as food sources too (listed once per turn, in think)
+	for t in (_open_fields if rtype == "food" else []):
+		if sim.claims.get(t.id, []).size() < int(sim.bdef(t).get("max_workers", 99)):
+			var tc := sim.center_milli(t)
+			var d: int = (tc.x - c.x) * (tc.x - c.x) + (tc.y - c.y) * (tc.y - c.y)
+			if d < best_d:
+				best_d = d
+				best = t
+	if best_d > (18 * Sim.M) * (18 * Sim.M):
+		return {}
+	return best
+
+
+func _enemy_target(sim: Sim, tc: Dictionary) -> Dictionary:
+	var best := {}
+	var best_d := 1 << 60
+	var c := sim.center_milli(tc)
+	for id in sim.active:
+		var t: Dictionary = sim.ents[id]
+		if sim.is_enemy(slot, t.owner) and t.k == "b":
+			var p := sim.center_milli(t)
+			var d: int = (p.x - c.x) * (p.x - c.x) + (p.y - c.y) * (p.y - c.y)
+			if d < best_d:
+				best_d = d
+				best = t
+	return best
+
+
+func _claim_ruin(sim: Sim, cmds: Array, villagers: Array, tc: Dictionary) -> void:
+	if not sim.D.buildings.has("outpost") or not sim.can_afford(slot, sim.build_cost(slot, "outpost")):
+		return
+	var best := {}
+	var bd := 30 * Sim.M
+	for id in sim.ruins:
+		var r: Dictionary = sim.ents.get(id, {})
+		if r.is_empty() or not sim.ent(int(r.get("site", 0))).is_empty():
+			continue
+		var a := sim.center_milli(tc)
+		var b := sim.center_milli(r)
+		var d := maxi(absi(a.x - b.x), absi(a.y - b.y))
+		if d < bd:
+			bd = d
+			best = r
+	if best.is_empty():
+		return
+	for y in range(best.ty - 1, best.ty + 3):
+		for x in range(best.tx - 1, best.tx + 3):
+			if sim.can_place(slot, "outpost", x, y) and sim.ruin_for_outpost(x, y).get("id", 0) == best.id:
+				var builder: Dictionary = villagers[(sim.tick / 10) % villagers.size()]
+				cmds.append({"t": "build", "ids": [builder.id], "b": "outpost", "x": x, "y": y})
+				return
+
+
+func _build(sim: Sim, cmds: Array, villagers: Array, tc: Dictionary, type: String, min_r := 3) -> void:
+	if not sim.D.buildings.has(type) or not sim.can_afford(slot, sim.build_cost(slot, type)):
+		return
+	if villagers.is_empty() or sim.tick < int(_no_room.get(type, 0)):
+		return
+	var n := int(sim.D.buildings[type].get("size", 1))
+	var cx: int = tc.tx + 1
+	var cy: int = tc.ty + 1
+	# a big town spreads out further from its center
+	var reach := 14 + int(sim.buildings_of(slot).size() / 6)
+	for r in range(min_r, mini(reach, 40)):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var x := cx + dx
+				var y := cy + dy
+				# leave a one-tile gap around buildings so paths stay open
+				if sim.area_free(x - 1, y - 1, n + 2) and sim.can_place(slot, type, x, y):
+					var builder: Dictionary = villagers[(sim.tick / 10) % villagers.size()]
+					cmds.append({"t": "build", "ids": [builder.id], "b": type, "x": x, "y": y})
+					return
+	_no_room[type] = sim.tick + 300   # nowhere to put it: try again in 30 s
+
+
+## Farms go right next to a drop-off (Village Center or storehouse) so the farmer's trips are short.
+## When those spots are all used, put up a storehouse further out and farm around that.
+func _build_farm(sim: Sim, cmds: Array, villagers: Array, tc: Dictionary, bld: Dictionary) -> void:
+	if not sim.can_afford(slot, sim.build_cost(slot, "farm")) or sim.tick < int(_no_room.get("farm", 0)):
+		return
+	var drops: Array = [tc]
+	drops.append_array(bld.get("storehouse", []))
+	var n := int(sim.D.buildings.farm.get("size", 2))
+	var best := Vector2i(-1, -1)
+	var best_score := -9999
+	for d in drops:
+		var ds := sim.size_of(d)
+		for r in range(1, 5):
+			for dy in range(-r - n, ds + r + 1):
+				for dx in range(-r - n, ds + r + 1):
+					var x: int = d.tx + dx
+					var y: int = d.ty + dy
+					# only the ring at distance r, keeping a one-tile lane around each field
+					if maxi(maxi(-dx - n, dx - ds + 1), maxi(-dy - n, dy - ds + 1)) != r:
+						continue
+					if sim.area_free(x - 1, y - 1, n + 2) and sim.can_place(slot, "farm", x, y):
+						# closer is better, but good soil is worth a short walk
+						var score := sim.soil_of_area(x, y, n) - r * 12
+						if score > best_score:
+							best_score = score
+							best = Vector2i(x, y)
+	if best.x >= 0:
+		var builder: Dictionary = villagers[(sim.tick / 10) % villagers.size()]
+		cmds.append({"t": "build", "ids": [builder.id], "b": "farm", "x": best.x, "y": best.y})
+		return
+	# no room near any drop-off: a new storehouse further out (fields will follow around it)
+	var building_store: bool = bld.get("storehouse", []).any(func(b): return not b.done)
+	if not building_store:
+		_build(sim, cmds, villagers, tc, "storehouse", 7)
+	_no_room["farm"] = sim.tick + 100
+
+
+## No finished Village Center yet: the Leader founds one near the start, everyone helps.
+func _found_village(sim: Sim, cmds: Array, units: Array, unfinished: Array) -> Array:
+	var leader := {}
+	for u in units:
+		if "leader" in sim.udef(u).get("tags", []):
+			leader = u
+	var site := {}
+	for b in unfinished:
+		if sim.bdef(b).get("is_capital", false):
+			site = b
+	if site.is_empty():
+		if leader.is_empty():
+			return cmds
+		var bt := ""
+		for t in sim.D.buildings:
+			if sim.D.buildings[t].get("is_capital", false) and sim.can_unit_build(leader, t):
+				bt = t
+		if bt == "" or not sim.can_afford(slot, sim.build_cost(slot, bt)):
+			return cmds
+		var n := int(sim.D.buildings[bt].get("size", 3))
+		var st: Vector2i = sim.start_tiles[slot] if slot < sim.start_tiles.size() else sim.tile_of(leader)
+		# a little toward the middle of the map, with room around it
+		var cx: int = st.x + signi(sim.N / 2 - st.x) * 2
+		var cy: int = st.y + signi(sim.N / 2 - st.y) * 2
+		for r in range(0, 10):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if maxi(absi(dx), absi(dy)) != r:
+						continue
+					var x := cx + dx - n / 2
+					var y := cy + dy - n / 2
+					if sim.area_free(x - 1, y - 1, n + 2) and sim.can_place(slot, bt, x, y):
+						cmds.append({"t": "build", "ids": [leader.id], "b": bt, "x": x, "y": y})
+						return cmds
+		return cmds
+	var helpers := units.filter(func(u): return u.st == "idle" and sim.udef(u).get("can_build", false))
+	if helpers.size() > 0:
+		cmds.append({"t": "work", "ids": helpers.map(func(u): return u.id), "tgt": site.id})
+	return cmds
+
+
+## Runs every second for every difficulty: if enemies are near the village, send the
+## army at them. Normal/Hard also arm nearby villagers when the army is outnumbered.
+func defend(sim: Sim) -> Array:
+	var cmds := []
+	if not sim.players[slot].alive:
+		return cmds
+	var tc := {}
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.owner == slot and e.k == "b" and sim.bdef(e).get("is_capital", false):
+			tc = e
+			break
+	if tc.is_empty():
+		return cmds
+	var c := sim.center_milli(tc)
+	var R := 14 * Sim.M
+	# quick look: any enemy soldier near the village at all?
+	var cell := Sim.CELL * Sim.M
+	var any := false
+	for gy in range((c.y - R) / cell, (c.y + R) / cell + 1):
+		for gx in range((c.x - R) / cell, (c.x + R) / cell + 1):
+			for id in sim._grid.get(Vector2i(gx, gy), []):
+				var u: Dictionary = sim.ents.get(id, {})
+				if not u.is_empty() and sim.is_enemy(slot, u.owner) and sim.is_military(u):
+					any = true
+	if not any:
+		return cmds
+	var intruders := []
+	var army := []
+	var vills := []
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.k != "u" or e.owner < 0:
+			continue
+		var p := sim.center_milli(e)
+		var near: bool = absi(p.x - c.x) < R and absi(p.y - c.y) < R
+		if e.owner != slot:
+			if near and sim.is_military(e) and sim.is_enemy(slot, e.owner):
+				intruders.append(e)
+		elif sim.is_military(e):
+			army.append(e)
+		elif near and sim.udef(e).get("can_build", false):
+			vills.append(e)
+	if intruders.is_empty():
+		return cmds
+	var tgt: Dictionary = intruders[0]
+	var free := army.filter(func(u): return u.st != "attack" or sim.ent(u.tgt).get("k", "") == "b")
+	if free.size() > 0:
+		cmds.append({"t": "attack", "ids": free.map(func(u): return u.id), "tgt": tgt.id})
+	if difficulty != "easy" and army.size() < intruders.size():
+		var n := mini(vills.size(), int(intruders.size() * 1.5) - army.size())
+		var militia := vills.slice(0, maxi(0, n)).filter(func(u): return u.st != "attack")
+		if militia.size() > 0:
+			cmds.append({"t": "attack", "ids": militia.map(func(u): return u.id), "tgt": tgt.id})
+	return cmds
+
+
+## Like can_afford, but keeps about half a minute of food so the people don't go hungry.
+func _afford(sim: Sim, cost: Dictionary) -> bool:
+	if not sim.can_afford(slot, cost):
+		return false
+	var me: Dictionary = sim.players[slot]
+	var reserve := int(float(me.get("upkeep_rate", 0.0)) * 0.5)
+	return int(me.res.get("food", 0)) - int(cost.get("food", 0)) >= reserve

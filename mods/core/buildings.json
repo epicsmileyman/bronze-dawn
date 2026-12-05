@@ -1,0 +1,712 @@
+{
+  "town_center": {
+    "name": "Village Center",
+    "sprites": [
+      "sprites/buildings/tc_0.png",
+      "sprites/buildings/tc_1.png",
+      "sprites/buildings/tc_2.png"
+    ],
+    "icon": "sprites/icons/bld_tc.png",
+    "size": 3,
+    "hp": 1500,
+    "armor": 3,
+    "cost": {
+      "wood": 250,
+      "clay": 200
+    },
+    "build_time": 60,
+    "pop_provided": 5,
+    "dropoff": [
+      "food",
+      "wood",
+      "clay",
+      "metal"
+    ],
+    "trains": [
+      "villager",
+      "scout",
+      "leader"
+    ],
+    "researches": [
+      "bronze_age",
+      "tools",
+      "irrigation",
+      "bartering",
+      "palaces",
+      "wheel",
+      "hattusa_walls",
+      "nile_granaries",
+      "standing_army",
+      "code_of_laws",
+      "pottery",
+      "plough",
+      "town_watch",
+      "hittite_law",
+      "pyramid_builders",
+      "royal_roads",
+      "hanging_gardens",
+      "babylonian_math"
+    ],
+    "attack": 4,
+    "range": 6,
+    "attack_cooldown": 2.0,
+    "is_capital": true,
+    "description": "Heart of a settlement: drop-off point, trains villagers and your Leader. Only a Leader can found one. Your first is free.",
+    "built_by": [
+      "leader"
+    ],
+    "first_free": true,
+    "research_per_min": 1,
+    "warm": true,
+    "sight": 10,
+    "firewood_per_min": 4
+  },
+  "house": {
+    "name": "House",
+    "sprites": [
+      "sprites/buildings/house_0.png",
+      "sprites/buildings/house_1.png",
+      "sprites/buildings/house_2.png"
+    ],
+    "icon": "sprites/icons/bld_house.png",
+    "size": 2,
+    "hp": 300,
+    "armor": 1,
+    "cost": {
+      "wood": 30,
+      "clay": 20
+    },
+    "build_time": 14,
+    "pop_provided": 5,
+    "description": "+5 population.",
+    "warm": true,
+    "firewood_per_min": 2
+  },
+  "storehouse": {
+    "name": "Storehouse",
+    "sprites": [
+      "sprites/buildings/storehouse_0.png",
+      "sprites/buildings/storehouse_1.png",
+      "sprites/buildings/storehouse_2.png"
+    ],
+    "icon": "sprites/icons/bld_storehouse.png",
+    "size": 2,
+    "hp": 400,
+    "armor": 1,
+    "cost": {
+      "wood": 50
+    },
+    "build_time": 16,
+    "dropoff": [
+      "food",
+      "wood",
+      "clay",
+      "metal"
+    ],
+    "description": "Villagers drop off resources here. Build it near trees, clay and metal.",
+    "researches": [
+      "bronze_axes",
+      "shaft_mining"
+    ]
+  },
+  "farm": {
+    "name": "Farm",
+    "sprites": [
+      "sprites/buildings/farm_0.png",
+      "sprites/buildings/farm_1.png",
+      "sprites/buildings/farm_2.png"
+    ],
+    "icon": "sprites/icons/bld_farm.png",
+    "size": 2,
+    "hp": 150,
+    "armor": 0,
+    "cost": {
+      "wood": 60
+    },
+    "build_time": 10,
+    "resource": {
+      "type": "food",
+      "infinite": true
+    },
+    "description": "A field that never runs out. One villager farms it. Good soil (dark earth, near water) grows food faster; poor sandy soil is slower.",
+    "gather_action": "farm",
+    "max_workers": 1,
+    "soil_sprites": [
+      "sprites/buildings/farm_soil0.png",
+      "sprites/buildings/farm_soil1.png",
+      "sprites/buildings/farm_soil2.png",
+      "sprites/buildings/farm_soil3.png",
+      "sprites/buildings/farm_soil4.png"
+    ],
+    "soil_sprites_building": [
+      "sprites/buildings/farm_soil0_1.png",
+      "sprites/buildings/farm_soil1_1.png",
+      "sprites/buildings/farm_soil2_1.png",
+      "sprites/buildings/farm_soil3_1.png",
+      "sprites/buildings/farm_soil4_1.png"
+    ]
+  },
+  "barracks": {
+    "name": "Barracks",
+    "sprites": [
+      "sprites/buildings/barracks_0.png",
+      "sprites/buildings/barracks_1.png",
+      "sprites/buildings/barracks_2.png"
+    ],
+    "icon": "sprites/icons/bld_barracks.png",
+    "size": 3,
+    "hp": 900,
+    "armor": 2,
+    "cost": {
+      "wood": 120,
+      "clay": 60
+    },
+    "build_time": 30,
+    "trains": [
+      "spearman",
+      "axeman"
+    ],
+    "description": "Trains infantry.",
+    "researches": [
+      "military_drill",
+      "siege_craft"
+    ]
+  },
+  "archery_range": {
+    "name": "Archery Range",
+    "sprites": [
+      "sprites/buildings/range_0.png",
+      "sprites/buildings/range_1.png",
+      "sprites/buildings/range_2.png"
+    ],
+    "icon": "sprites/icons/bld_range.png",
+    "size": 3,
+    "hp": 800,
+    "armor": 1,
+    "cost": {
+      "wood": 140
+    },
+    "build_time": 28,
+    "trains": [
+      "archer",
+      "slinger"
+    ],
+    "description": "Trains archers and slingers.",
+    "researches": [
+      "recurve_practice",
+      "medjay"
+    ]
+  },
+  "smithy": {
+    "name": "Smithy",
+    "sprites": [
+      "sprites/buildings/smithy_0.png",
+      "sprites/buildings/smithy_1.png",
+      "sprites/buildings/smithy_2.png"
+    ],
+    "icon": "sprites/icons/bld_smithy.png",
+    "size": 2,
+    "hp": 600,
+    "armor": 2,
+    "cost": {
+      "wood": 100,
+      "bricks": 40
+    },
+    "build_time": 25,
+    "researches": [
+      "bronze_weapons",
+      "bronze_armor",
+      "fletching",
+      "masonry",
+      "iron_smelting",
+      "composite_bows",
+      "iron_weapons"
+    ],
+    "description": "Weapon and armour upgrades."
+  },
+  "temple": {
+    "name": "Temple",
+    "sprites": [
+      "sprites/buildings/temple_0.png",
+      "sprites/buildings/temple_1.png",
+      "sprites/buildings/temple_2.png"
+    ],
+    "icon": "sprites/icons/bld_temple.png",
+    "size": 3,
+    "hp": 1200,
+    "armor": 3,
+    "cost": {
+      "bricks": 150,
+      "metal": 60
+    },
+    "build_time": 45,
+    "requires": [
+      "bronze_age"
+    ],
+    "trains": [
+      "champion"
+    ],
+    "description": "Bronze Age. Trains your Champion.",
+    "researches": [
+      "ziggurat_builders",
+      "medicine",
+      "royal_guard"
+    ]
+  },
+  "palisade": {
+    "name": "Palisade Wall",
+    "icon": "sprites/icons/bld_palisade.png",
+    "connect_sprites": [
+      "sprites/buildings/walls/palisade_0_%d.png",
+      "sprites/buildings/walls/palisade_1_%d.png",
+      "sprites/buildings/walls/palisade_2_%d.png"
+    ],
+    "sprites": [
+      "sprites/buildings/walls/palisade_0_0.png",
+      "sprites/buildings/walls/palisade_1_0.png",
+      "sprites/buildings/walls/palisade_2_0.png"
+    ],
+    "size": 1,
+    "hp": 250,
+    "armor": 1,
+    "cost": {
+      "wood": 4
+    },
+    "build_time": 3,
+    "group": "defense",
+    "wall": true,
+    "line": true,
+    "upgrade": {
+      "to": "brick_wall",
+      "cost": {
+        "bricks": 6
+      },
+      "time": 6
+    },
+    "description": "A fence of sharpened stakes. Click two points to build a whole line. Upgrade to brick later."
+  },
+  "brick_wall": {
+    "name": "Brick Wall",
+    "icon": "sprites/icons/bld_brick_wall.png",
+    "connect_sprites": [
+      "sprites/buildings/walls/brick_wall_0_%d.png",
+      "sprites/buildings/walls/brick_wall_1_%d.png",
+      "sprites/buildings/walls/brick_wall_2_%d.png"
+    ],
+    "sprites": [
+      "sprites/buildings/walls/brick_wall_0_0.png",
+      "sprites/buildings/walls/brick_wall_1_0.png",
+      "sprites/buildings/walls/brick_wall_2_0.png"
+    ],
+    "size": 1,
+    "hp": 900,
+    "armor": 4,
+    "cost": {
+      "bricks": 8
+    },
+    "build_time": 6,
+    "group": "defense",
+    "wall": true,
+    "line": true,
+    "description": "A thick mud-brick wall. Click two points to build a whole line."
+  },
+  "wood_gate": {
+    "name": "Wooden Gate",
+    "icon": "sprites/icons/bld_wood_gate.png",
+    "connect_sprites": [
+      "sprites/buildings/walls/wood_gate_0_%d.png",
+      "sprites/buildings/walls/wood_gate_1_%d.png",
+      "sprites/buildings/walls/wood_gate_2_%d.png"
+    ],
+    "sprites": [
+      "sprites/buildings/walls/wood_gate_0_0.png",
+      "sprites/buildings/walls/wood_gate_1_0.png",
+      "sprites/buildings/walls/wood_gate_2_0.png"
+    ],
+    "size": 1,
+    "hp": 400,
+    "armor": 1,
+    "cost": {
+      "wood": 25
+    },
+    "build_time": 10,
+    "group": "defense",
+    "wall": true,
+    "gate": true,
+    "on_wall": true,
+    "upgrade": {
+      "to": "brick_gate",
+      "cost": {
+        "bricks": 25
+      },
+      "time": 10
+    },
+    "description": "Your units and your allies' walk through; enemies have to break it down. Can be built into an existing wall.",
+    "span": 2,
+    "wide_sprites": [
+      "sprites/buildings/walls/wood_gate_wide_0_%d.png",
+      "sprites/buildings/walls/wood_gate_wide_1_%d.png",
+      "sprites/buildings/walls/wood_gate_wide_2_%d.png"
+    ]
+  },
+  "brick_gate": {
+    "name": "Brick Gate",
+    "icon": "sprites/icons/bld_brick_gate.png",
+    "connect_sprites": [
+      "sprites/buildings/walls/brick_gate_0_%d.png",
+      "sprites/buildings/walls/brick_gate_1_%d.png",
+      "sprites/buildings/walls/brick_gate_2_%d.png"
+    ],
+    "sprites": [
+      "sprites/buildings/walls/brick_gate_0_0.png",
+      "sprites/buildings/walls/brick_gate_1_0.png",
+      "sprites/buildings/walls/brick_gate_2_0.png"
+    ],
+    "size": 1,
+    "hp": 1200,
+    "armor": 4,
+    "cost": {
+      "bricks": 35
+    },
+    "build_time": 14,
+    "group": "defense",
+    "wall": true,
+    "gate": true,
+    "on_wall": true,
+    "description": "A strong gatehouse. Your units and your allies' walk through; enemies have to break it down. Can be built into an existing wall.",
+    "span": 2,
+    "wide_sprites": [
+      "sprites/buildings/walls/brick_gate_wide_0_%d.png",
+      "sprites/buildings/walls/brick_gate_wide_1_%d.png",
+      "sprites/buildings/walls/brick_gate_wide_2_%d.png"
+    ]
+  },
+  "wood_tower": {
+    "name": "Wooden Watchtower",
+    "icon": "sprites/icons/bld_wood_tower.png",
+    "sprites": [
+      "sprites/buildings/wood_tower_0.png",
+      "sprites/buildings/wood_tower_1.png",
+      "sprites/buildings/wood_tower_2.png"
+    ],
+    "size": 1,
+    "hp": 300,
+    "armor": 1,
+    "cost": {
+      "wood": 70
+    },
+    "build_time": 15,
+    "group": "defense",
+    "wall": true,
+    "on_wall": true,
+    "tags": [
+      "tower"
+    ],
+    "attack": 5,
+    "range": 6,
+    "attack_cooldown": 1.8,
+    "upgrade": {
+      "to": "watchtower",
+      "cost": {
+        "bricks": 50
+      },
+      "time": 15
+    },
+    "description": "Shoots at enemies in range. Up to 4 archers or slingers can go inside to shoot from it too. Can be built on top of a wall.",
+    "garrison": 4,
+    "garrison_tag": "ranged",
+    "lookout": {
+      "side_row": 114,
+      "half_w": 34,
+      "sink": 18,
+      "eave_row": 90,
+      "eave_half_w": 42
+    },
+    "sight": 12
+  },
+  "watchtower": {
+    "name": "Brick Watchtower",
+    "sprites": [
+      "sprites/buildings/tower_0.png",
+      "sprites/buildings/tower_1.png",
+      "sprites/buildings/tower_2.png"
+    ],
+    "icon": "sprites/icons/bld_tower.png",
+    "size": 1,
+    "hp": 700,
+    "armor": 3,
+    "cost": {
+      "wood": 20,
+      "bricks": 60
+    },
+    "build_time": 22,
+    "attack": 7,
+    "range": 7,
+    "attack_cooldown": 1.6,
+    "description": "A tall brick tower that shoots at enemies in range. Up to 4 archers or slingers can go inside to shoot from it too. Can be built on top of a wall.",
+    "group": "defense",
+    "wall": true,
+    "on_wall": true,
+    "tags": [
+      "tower"
+    ],
+    "garrison": 4,
+    "garrison_tag": "ranged",
+    "sight": 13
+  },
+  "kiln": {
+    "name": "Brick Kiln",
+    "icon": "sprites/icons/bld_kiln.png",
+    "sprites": [
+      "sprites/buildings/kiln_0.png",
+      "sprites/buildings/kiln_1.png",
+      "sprites/buildings/kiln_2.png"
+    ],
+    "size": 2,
+    "hp": 500,
+    "build_time": 25,
+    "cost": {
+      "wood": 60,
+      "clay": 30
+    },
+    "produces": {
+      "bricks": {
+        "cost": {
+          "clay": 20,
+          "wood": 5
+        },
+        "amount": 10,
+        "time": 6
+      }
+    },
+    "description": "Fires clay into bricks: 20 clay + 5 wood makes 10 bricks."
+  },
+  "market": {
+    "name": "Market",
+    "icon": "sprites/icons/bld_market.png",
+    "sprites": [
+      "sprites/buildings/market_0.png",
+      "sprites/buildings/market_1.png",
+      "sprites/buildings/market_2.png"
+    ],
+    "size": 3,
+    "hp": 1200,
+    "build_time": 40,
+    "cost": {
+      "wood": 150,
+      "bricks": 50
+    },
+    "requires": [
+      "bartering"
+    ],
+    "market": true,
+    "description": "Swap one material for another, and send materials to other players. Prices move as people trade."
+  },
+  "palace": {
+    "name": "Palace",
+    "icon": "sprites/icons/bld_palace.png",
+    "sprites": [
+      "sprites/buildings/palace_0.png",
+      "sprites/buildings/palace_1.png",
+      "sprites/buildings/palace_2.png"
+    ],
+    "size": 4,
+    "hp": 3000,
+    "armor": 4,
+    "cost": {
+      "wood": 300,
+      "bricks": 200,
+      "metal": 100
+    },
+    "build_time": 90,
+    "requires": [
+      "palaces"
+    ],
+    "limit": 1,
+    "pop_provided": 5,
+    "description": "Your civilization's great landmark. Writes 4 Research a minute, and up to 5 villagers can work inside as scholars: each adds 3 more a minute. One per player.",
+    "research_per_min": 2,
+    "research_per_worker": 1,
+    "garrison": 5,
+    "garrison_tag": "villager",
+    "garrison_label": "Scholars",
+    "warm": true,
+    "sight": 9,
+    "firewood_per_min": 4
+  },
+  "ruin_granary": {
+    "name": "Old Granary",
+    "icon": "sprites/icons/ruin_granary.png",
+    "sprites": [
+      "sprites/buildings/ruins/ruin_granary.png",
+      "sprites/buildings/ruins/ruin_granary.png",
+      "sprites/buildings/ruins/ruin_granary.png"
+    ],
+    "size": 2,
+    "hp": 1,
+    "cost": {},
+    "build_time": 1,
+    "hidden": true,
+    "ruin": {
+      "bonus": "Farming +5%",
+      "effects": [
+        {
+          "target": "building:farm",
+          "stat": "farm_rate",
+          "mul": 1.05
+        }
+      ]
+    },
+    "description": "A grain store abandoned long ago, its dome fallen in."
+  },
+  "ruin_lodge": {
+    "name": "Woodcutters' Lodge",
+    "icon": "sprites/icons/ruin_lodge.png",
+    "sprites": [
+      "sprites/buildings/ruins/ruin_lodge.png",
+      "sprites/buildings/ruins/ruin_lodge.png",
+      "sprites/buildings/ruins/ruin_lodge.png"
+    ],
+    "size": 2,
+    "hp": 1,
+    "cost": {},
+    "build_time": 1,
+    "hidden": true,
+    "ruin": {
+      "bonus": "Wood gathering +5%",
+      "effects": [
+        {
+          "target": "tag:villager",
+          "stat": "gather_wood",
+          "mul": 1.05
+        }
+      ]
+    },
+    "description": "A collapsed timber hall, logs still stacked by the door."
+  },
+  "ruin_pottery": {
+    "name": "Potter's Yard",
+    "icon": "sprites/icons/ruin_pottery.png",
+    "sprites": [
+      "sprites/buildings/ruins/ruin_pottery.png",
+      "sprites/buildings/ruins/ruin_pottery.png",
+      "sprites/buildings/ruins/ruin_pottery.png"
+    ],
+    "size": 2,
+    "hp": 1,
+    "cost": {},
+    "build_time": 1,
+    "hidden": true,
+    "ruin": {
+      "bonus": "Clay digging +5%",
+      "effects": [
+        {
+          "target": "tag:villager",
+          "stat": "gather_clay",
+          "mul": 1.05
+        }
+      ]
+    },
+    "description": "A broken kiln among heaps of shards and cracked jars."
+  },
+  "ruin_mine": {
+    "name": "Abandoned Mine",
+    "icon": "sprites/icons/ruin_mine.png",
+    "sprites": [
+      "sprites/buildings/ruins/ruin_mine.png",
+      "sprites/buildings/ruins/ruin_mine.png",
+      "sprites/buildings/ruins/ruin_mine.png"
+    ],
+    "size": 2,
+    "hp": 1,
+    "cost": {},
+    "build_time": 1,
+    "hidden": true,
+    "ruin": {
+      "bonus": "Metal mining +5%",
+      "effects": [
+        {
+          "target": "tag:villager",
+          "stat": "gather_metal",
+          "mul": 1.05
+        }
+      ]
+    },
+    "description": "A timbered shaft into the hillside, an ore cart on its side."
+  },
+  "ruin_fort": {
+    "name": "Fallen Fort",
+    "icon": "sprites/icons/ruin_fort.png",
+    "sprites": [
+      "sprites/buildings/ruins/ruin_fort.png",
+      "sprites/buildings/ruins/ruin_fort.png",
+      "sprites/buildings/ruins/ruin_fort.png"
+    ],
+    "size": 2,
+    "hp": 1,
+    "cost": {},
+    "build_time": 1,
+    "hidden": true,
+    "ruin": {
+      "bonus": "Soldiers' attack +5%",
+      "effects": [
+        {
+          "target": "tag:infantry",
+          "stat": "attack",
+          "mul": 1.05
+        },
+        {
+          "target": "tag:ranged",
+          "stat": "attack",
+          "mul": 1.05
+        }
+      ]
+    },
+    "description": "Broken walls and a toppled tower; old weapons in the dust."
+  },
+  "ruin_shrine": {
+    "name": "Broken Shrine",
+    "icon": "sprites/icons/ruin_shrine.png",
+    "sprites": [
+      "sprites/buildings/ruins/ruin_shrine.png",
+      "sprites/buildings/ruins/ruin_shrine.png",
+      "sprites/buildings/ruins/ruin_shrine.png"
+    ],
+    "size": 2,
+    "hp": 1,
+    "cost": {},
+    "build_time": 1,
+    "hidden": true,
+    "ruin": {
+      "bonus": "Building speed +5%",
+      "effects": [
+        {
+          "target": "tag:villager",
+          "stat": "build_rate",
+          "mul": 1.05
+        }
+      ]
+    },
+    "description": "Snapped columns and a fallen statue on a stone platform."
+  },
+  "outpost": {
+    "name": "Outpost",
+    "icon": "sprites/icons/bld_outpost.png",
+    "sprites": [
+      "sprites/buildings/outpost_0.png",
+      "sprites/buildings/outpost_1.png",
+      "sprites/buildings/outpost_2.png"
+    ],
+    "size": 1,
+    "hp": 350,
+    "armor": 1,
+    "cost": {
+      "wood": 60,
+      "clay": 20
+    },
+    "build_time": 15,
+    "needs_ruin": true,
+    "description": "Build right beside an abandoned building (a ruin) to claim it: each kind of ruin gives a different +5% bonus while your outpost stands.",
+    "sight": 9
+  }
+}

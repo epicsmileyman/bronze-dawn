@@ -1,0 +1,14 @@
+{
+  "stable": {
+    "name": "Chariot Yard",
+    "sprites": ["res://mods/core/sprites/buildings/barracks_0.png", "res://mods/core/sprites/buildings/barracks_1.png", "res://mods/core/sprites/buildings/barracks_2.png"],
+    "icon": "res://mods/core/sprites/icons/bld_barracks.png",
+    "size": 3, "hp": 900, "armor": 2,
+    "cost": {"wood": 150, "metal": 40},
+    "build_time": 30,
+    "requires": ["bronze_age"],
+    "trains": ["chariot_archer"],
+    "researches": ["the_wheel_of_war"],
+    "description": "Builds war chariots."
+  }
+}

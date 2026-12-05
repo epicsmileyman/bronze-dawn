@@ -1,0 +1,160 @@
+extends Control
+## The map: the small one in the corner and the full-screen one share this code.
+## Diamond-shaped: terrain, resources, everyone's units and buildings, the camera view, and grey
+## over ground you haven't explored yet (see vision.gd). Enemy units only show while in sight.
+##
+## Small map: click to open the full map; right-click to send selected units there.
+## Full map: click to move the camera there (and close it); right-click to send selected units.
+
+var game  # game.gd
+var big := false
+var _accum := 0.0
+var _dragging := false
+
+signal want_big
+signal want_close
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	tooltip_text = "" if big else "Click: open the full map (%s)\nRight-click: send the selected units there" % Settings.key_name("toggle_map")
+
+
+## Map tile (x, y) -> point on this control (the diamond fits the control, centred).
+func _frame() -> Rect2:
+	# keep the map's 2:1 shape however the control is sized
+	var w := size.x
+	var h := size.y
+	if w > h * 2.0:
+		w = h * 2.0
+	else:
+		h = w / 2.0
+	return Rect2((size - Vector2(w, h)) / 2.0, Vector2(w, h))
+
+
+func tile_to_local(x: float, y: float) -> Vector2:
+	var n: float = game.sim.N
+	var f := _frame()
+	return f.position + Vector2((x - y + n) / (2.0 * n) * f.size.x, (x + y) / (2.0 * n) * f.size.y)
+
+
+func local_to_tile(p: Vector2) -> Vector2:
+	var n: float = game.sim.N
+	var f := _frame()
+	var q := p - f.position
+	var a := q.x / f.size.x * 2.0 * n - n   # x - y
+	var b := q.y / f.size.y * 2.0 * n       # x + y
+	return Vector2((a + b) / 2.0, (b - a) / 2.0)
+
+
+func _process(delta: float) -> void:
+	if game == null or game.sim == null or not is_visible_in_tree():
+		return
+	_accum += delta
+	if _accum > (0.12 if big else 0.3):
+		_accum = 0.0
+		queue_redraw()
+
+
+func _draw() -> void:
+	if game == null or game.sim == null or game.vision == null:
+		return
+	var _t0 := Time.get_ticks_usec()
+	_draw_inner()
+	if not big:
+		game._perf("minimap", _t0)
+
+
+func _draw_inner() -> void:
+	var sim: Sim = game.sim
+	var v: Vision = game.vision
+	var f := _frame()
+	if big:
+		draw_rect(Rect2(Vector2.ZERO, size), Color8(22, 16, 12))
+	draw_texture_rect(v.base_tex, f, false)
+	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
+	# ruins: a stone-grey diamond, ringed in the colour of whoever holds it (once explored)
+	for id in sim.ruins:
+		var r: Dictionary = sim.ents.get(id, {})
+		if r.is_empty() or not v.is_explored(r.tx, r.ty):
+			continue
+		var c := tile_to_local(r.tx + 1.0, r.ty + 1.0)
+		var k := 4.0 if not big else 7.0
+		var pts := PackedVector2Array([c + Vector2(0, -k * 0.75), c + Vector2(k, 0), c + Vector2(0, k * 0.75), c + Vector2(-k, 0)])
+		draw_colored_polygon(pts, Color8(220, 212, 190))
+		var cl := int(r.get("claim", -1))
+		pts.append(pts[0])
+		draw_polyline(pts, Mods.team_color(cl) if cl >= 0 else Color8(60, 50, 40), 1.0)
+	# units: one dot per spot on the map (thousands of soldiers in a crowd would be thousands of
+	# overlapping dots otherwise)
+	var dots := {}
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.owner < 0:
+			continue
+		var friend: bool = v.is_friend(e.owner)
+		var col := Mods.team_color(e.owner)
+		if e.k == "b":
+			# enemy buildings: once you've seen where they stand
+			if not friend and not v.is_explored(e.tx, e.ty):
+				continue
+			var n := sim.size_of(e)
+			var c := tile_to_local(e.tx + n / 2.0, e.ty + n / 2.0)
+			var s := f.size.x / sim.N * n * 0.5 + 1.0
+			draw_rect(Rect2(c - Vector2(s + 1, s / 2.0 + 1), Vector2(s * 2 + 2, s + 2)), Color8(30, 20, 14))
+			draw_rect(Rect2(c - Vector2(s, s / 2.0), Vector2(s * 2, s)), col)
+		else:
+			var t := sim.tile_of(e)
+			# enemy units: only while something of yours can see them
+			if not friend and not v.in_sight(t.x, t.y):
+				continue
+			var c := tile_to_local(e.x / float(Sim.M), e.y / float(Sim.M))
+			var key := Vector2i(int(c.x / unit_px), int(c.y / unit_px))
+			if not dots.has(key):
+				dots[key] = col
+	for key in dots:
+		var c := Vector2(key.x * unit_px, key.y * unit_px)
+		draw_rect(Rect2(c, Vector2(unit_px, unit_px)), (dots[key] as Color).lightened(0.2))
+	# grey over what you haven't explored
+	if not v.reveal_all:
+		draw_texture_rect(v.fog_tex, f, false)
+	# camera view
+	var cam: Camera2D = game.cam
+	var vp: Vector2 = game.get_viewport_rect().size / cam.zoom
+	var corners := [cam.position - vp / 2, cam.position + Vector2(vp.x, -vp.y) / 2, cam.position + vp / 2, cam.position + Vector2(-vp.x, vp.y) / 2]
+	var pts2 := PackedVector2Array()
+	for c in corners:
+		var t: Vector2 = game.world_to_tile(c)
+		pts2.append(tile_to_local(t.x, t.y))
+	pts2.append(pts2[0])
+	draw_polyline(pts2, Color8(250, 230, 170), 1.0 if not big else 2.0)
+	if big:
+		var fnt := UITheme.font()
+		var txt := "Explored: %d%%     Click: go there     Right-click: send selected units     %s / Esc: close" % [
+			int(round(v.explored_fraction() * 100)), Settings.key_name("toggle_map")]
+		draw_string(fnt, Vector2(16, size.y - 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color8(240, 224, 190))
+
+
+func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+		if big:
+			_jump(ev.position)
+			want_close.emit()
+		else:
+			want_big.emit()
+		accept_event()
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
+		# right-click sends selected units there
+		var t := local_to_tile(ev.position)
+		var ids: Array = game._my_selected_units()
+		if ids.size() > 0 and game.sim.inb(floori(t.x), floori(t.y)):
+			game.send({"t": "move", "ids": ids, "x": floori(t.x), "y": floori(t.y)})
+			Sfx.play("ui_command")
+		accept_event()
+
+
+func _jump(p: Vector2) -> void:
+	var t := local_to_tile(p)
+	t.x = clampf(t.x, 0, game.sim.N)
+	t.y = clampf(t.y, 0, game.sim.N)
+	game.cam.position = game.iso(t.x, t.y)

@@ -1,0 +1,72 @@
+extends Node
+## Real network test with two processes on one machine:
+##   ROLE=host   godot --headless --path . res://tests/nettest.tscn
+##   ROLE=client godot --headless --path . res://tests/nettest.tscn
+
+func _ready() -> void:
+	var role := OS.get_environment("ROLE")
+	for ip in ["1.2.3.4", "255.255.255.255", "127.0.0.1", "73.15.200.9"]:
+		var c := Net.encode_code(ip, 7777)
+		var d := Net.decode_code(c.to_lower())
+		assert(d.ip == ip and d.port == 7777)
+	print(role, ": code roundtrip ok, 127.0.0.1 -> ", Net.encode_code("127.0.0.1", 7777))
+	print(role, ": typo rejected: ", Net.decode_code("K7QM-3XPA-9TRE").is_empty())
+	Engine.time_scale = 8.0
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if role == "host":
+		Net.host("Host")
+		var t := 0
+		while Net.players.size() < 2 and t < 600:
+			await get_tree().process_frame
+			t += 1
+		print("host: lobby players ", Net.players.size(), " lan code ", Net.lan_code, " upnp: ", Net.upnp_state)
+		Net.set_civ("egyptians")
+		Net.add_ai()
+		await get_tree().create_timer(1.0).timeout
+		Net.start_game()
+	else:
+		await get_tree().create_timer(1.0).timeout
+		Net.join(Net.encode_code("127.0.0.1", 7777), "Client")
+		var t := 0
+		while not Net.in_game and t < 2000:
+			await get_tree().process_frame
+			t += 1
+		print("client: in game ", Net.in_game, " players ", Net.players.size())
+	var g = null
+	var t2 := 0
+	while g == null and t2 < 200:
+		await get_tree().process_frame
+		g = main.game
+		t2 += 1
+	if g == null:
+		print(role, ": NO GAME")
+		get_tree().quit()
+		return
+	var sent := false
+	while g.sim.tick < 1000:
+		await get_tree().process_frame
+		if not sent and g.sim.tick > 20:
+			sent = true
+			# each human sends their villagers to the nearest bush
+			var vs := []
+			for id in g.sim.order:
+				var e: Dictionary = g.sim.ents[id]
+				if e.k == "u" and e.owner == g.my_slot:
+					vs.append(id)
+			var best := {}
+			var bd := 1 << 60
+			for id in g.sim.order:
+				var e: Dictionary = g.sim.ents[id]
+				if e.k == "r" and e.rtype == "food":
+					var c: Vector2i = g.sim.center_milli(e)
+					var d: int = (c.x - g.sim.ents[vs[0]].x) ** 2 + (c.y - g.sim.ents[vs[0]].y) ** 2
+					if d < bd:
+						bd = d
+						best = e
+			g.send({"t": "gather", "ids": vs, "tgt": best.id})
+	await get_tree().create_timer(2.0).timeout
+	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync)
+	get_tree().quit()
