@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command to check the game after a change.
-#   tools/check.sh            syntax check + quick suite (qa, determinism, bugfix, replay)
+#   tools/check.sh            syntax check + quick suite (qa, determinism, bugfix, match recording)
 #   tools/check.sh all        syntax + every QA/feature test + two-machine network sync
 #   tools/check.sh wall_qa combat ...   syntax + just these tests
 #   tools/check.sh syntax     syntax check only
@@ -14,8 +14,8 @@ JOBS=${JOBS:-$(nproc)}
 mkdir -p "$LOGS"
 cd "$ROOT"
 
-QUICK="qa test bugfix_qa replay_qa"
-ALL="qa test bugfix_qa replay_qa kit_example invariants_qa elite_qa regen_qa order_qa wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
+QUICK="qa test bugfix_qa recording_qa"
+ALL="qa test bugfix_qa recording_qa replay_qa kit_example invariants_qa elite_qa regen_qa order_qa art_qa view_qa wall_qa team_qa arms_qa gather_qa hunger_qa food_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa tooltip_qa spawn_qa fog_qa defeat_qa siege_qa animals_qa bridge_qa plunder_qa leader_qa awol_qa disaster_qa seed_qa rot_ground rotate_shot settings_sweep combat techcheck mapgen modcheck"
 
 mode=${1:-quick}
 case "$mode" in
@@ -25,12 +25,13 @@ case "$mode" in
   *) tests="$*" ;;
 esac
 
+python3 tools/sim_stubs.py . >/dev/null || { python3 tools/sim_stubs.py .; exit 1; }   # stubs for the sim file chain
 python3 tools/codemap.py . >/dev/null   # keep CODEMAP.md current
 
 # --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
 echo "== syntax"
 bad=0
-for f in scripts/*.gd tests/*.gd; do
+for f in scripts/*.gd scripts/sim/*.gd tests/*.gd; do
   out=$(timeout 60 "$G" --headless --path . --check-only --script "$f" 2>&1)
   rc=$?
   # autoload names (Net, Mods, Settings, Sfx...) are unknown to --check-only: that's normal
@@ -49,7 +50,7 @@ done
 run_one() {
   local t=$1 start rc verdict summary
   start=$(date +%s)
-  timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
+  timeout ${TEST_TIMEOUT:-400} xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
   rc=$?
   verdict=PASS
   if [ $rc -eq 124 ]; then verdict="FAIL(timeout)"
@@ -76,12 +77,17 @@ cat "$LOGS/_summary.txt"
 fail=$(grep -c "^  FAIL" "$LOGS/_summary.txt")
 
 # --- 3. real network sync (host + client) for "all"
+# the host stays a few seconds after the client leaves: wait for its last line (at most 40 s)
+wait_host() {
+  for _ in $(seq 1 40); do grep -q "^host: checksum@" "$1" 2>/dev/null && return; sleep 1; done
+}
+
 if [ "$mode" = all ]; then
   echo "== network sync (host + client)"
   (ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_host.log" 2>&1 &)
   sleep 4
   ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_client.log" 2>&1
-  sleep 3
+  wait_host "$LOGS/nettest_host.log"
   h=$(grep -h checksum "$LOGS/nettest_host.log" | tail -1); c=$(grep -h checksum "$LOGS/nettest_client.log" | tail -1)
   echo "  host:   $h"; echo "  client: $c"
   hs=$(echo "$h" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$"); cs=$(echo "$c" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$")
@@ -90,7 +96,7 @@ if [ "$mode" = all ]; then
   (BREAK=1 ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_host.log" 2>&1 &)
   sleep 4
   BREAK=1 ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_client.log" 2>&1
-  sleep 3
+  wait_host "$LOGS/desync_host.log"
   bid=$(grep -oE "client: broke #[0-9]+" "$LOGS/desync_client.log" | grep -oE "[0-9]+$")
   ok=1
   for r in host client; do

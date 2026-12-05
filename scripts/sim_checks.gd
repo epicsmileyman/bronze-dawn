@@ -10,7 +10,7 @@ extends RefCounted
 ##     which F9 bug reports include
 ## Add a rule here when a bug is found that a rule would have caught.
 
-const STATES := ["idle", "move", "attack", "gather", "return", "build", "garrison", "inside", "cannibal", "feast"]
+const STATES := ["idle", "move", "attack", "gather", "return", "build", "garrison", "inside", "cannibal", "feast", "retire"]
 const MAX_REPORT := 20
 
 

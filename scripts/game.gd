@@ -2018,9 +2018,9 @@ func _draw() -> void:
 		var ppath: String = d.sprites[2]
 		var gt: Array = []
 		if int(d.get("span", 1)) > 1:
-			gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, place_rot)
+			gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, place_rot & 1)
 			if gt.size() < 2:
-				gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, 1 - place_rot)
+				gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, 1 - (place_rot & 1))
 		if gt.size() == 2:
 			var gtex := Mods.team_tex(civ_art(my_slot, str(d.wide_sprites[2]) % (0 if gt[1].x != gt[0].x else 1)), Mods.team_color(my_slot))
 			if gtex:
@@ -2033,10 +2033,16 @@ func _draw() -> void:
 		if farm and d.has("soil_sprites"):
 			var ss: Array = d.soil_sprites
 			ppath = ss[clampi(here * ss.size() / 101, 0, ss.size() - 1)]
-		var tex := Mods.team_tex(civ_art(my_slot, ppath), Mods.team_color(my_slot))
+		var pflip := false
+		ppath = civ_art(my_slot, ppath)
+		if not d.has("connect_sprites") and not farm and not d.get("flat", false) and not d.get("bridge", false):
+			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) + _vq)
+			ppath = pv[0]
+			pflip = pv[1]
+		var tex := Mods.team_tex(ppath, Mods.team_color(my_slot))
 		if tex and gt.size() < 2:
 			var gcol := Color(1, 1, 1, 0.6) if ok else Color(1, 0.3, 0.3, 0.6)
-			var flip := (place_rot == 1 and can_rotate(placing)) != (_vq % 2 == 1)
+			var flip := pflip
 			var spin := clampf((Time.get_ticks_msec() / 1000.0 - _rot_t) / 0.22, 0.0, 1.0)
 			if spin < 1.0:
 				# just turned: the ghost swings round (narrows to an edge, then opens out the other way)
@@ -2044,7 +2050,7 @@ func _draw() -> void:
 				var sp := sprite_pos(pt.x, pt.y, n, tex)
 				var mid := sp + Vector2(tex.get_width() / 2.0, 0)
 				draw_set_transform(mid, 0, Vector2(maxf(sx, 0.05), 1))
-				_draw_tex(tex, Vector2(-tex.get_width() / 2.0, 0), flip if spin >= 0.5 else not flip, gcol)
+				_draw_tex(tex, Vector2(-tex.get_width() / 2.0, 0), flip, gcol)
 				draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 			else:
 				_draw_tex(tex, sprite_pos(pt.x, pt.y, n, tex), flip, gcol)
@@ -2763,6 +2769,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 	if not view.grow(120).has_point(anchor):
 		return
 	var tex: Texture2D
+	_draw_vflip = -1
 	if e.k == "b":
 		var d: Dictionary = sim.bdef(e)
 		var stage := 2
@@ -2801,7 +2808,13 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			var ss: Array = d.get("soil_sprites" if stage == 2 else "soil_sprites_building", [])
 			if ss.size() > 0:
 				spath = ss[clampi(int(e.soil) * ss.size() / 101, 0, ss.size() - 1)]
-		tex = Mods.team_tex_slot(civ_art(e.owner, spath), e.owner)
+		var bpath := civ_art(e.owner, spath)
+		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
+			# each building has a picture from all four sides (_v1-_v3.png): the one facing the camera
+			var vv := view_art(bpath, int(e.get("rot", 0)) + _vq)
+			bpath = vv[0]
+			_draw_vflip = 1 if vv[1] else 0
+		tex = Mods.team_tex_slot(bpath, e.owner)
 	else:
 		var rd: Dictionary = Mods.data.resources[e.type]
 		if rd.has("sheet"):
@@ -2875,7 +2888,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 		tex = Mods.tex(sp[e.get("var", 0) % sp.size()])
 	if tex:
 		var at := sprite_pos(e.tx, e.ty, n, tex) if e.k == "b" else anchor - Vector2(n * HALF_W, tex.get_height() - n * 2 * HALF_H)
-		var flip := _flip_of(e)
+		var flip := _flip_of(e) if _draw_vflip < 0 else _draw_vflip == 1
 		if shadow_only:
 			# things lying flat on the ground (fields, clay pits: "flat" in the data) cast no shadow:
 			# one made them look like they float
@@ -2909,6 +2922,31 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				_draw_smoke(e)
 		if e.k == "b" and e.get("garrison", []).size() > 0 and "tower" in sim.bdef(e).get("tags", []):
 			_draw_garrison(e, tex, at)
+
+
+## Which picture of a building to draw: v = which side faces the camera (its own turn + the view's
+## quarter turn, 0-3). The other three sides are <name>_v1/_v2/_v3.png next to the normal picture,
+## made by tools/gen_buildings_all.py. Returns [path, mirror?]: art without the other sides (mods)
+## shows the normal picture, mirrored for the odd sides. Checked once per path.
+var _view_cache: Dictionary = {}
+var _draw_vflip := -1        # set while drawing a building: its side's picture is mirrored (1) or not (0)
+
+
+func view_art(path: String, v: int) -> Array:
+	v = posmod(v, 4)
+	if v == 0:
+		return [path, false]
+	var key := path + "|" + str(v)
+	if not _view_cache.has(key):
+		var vp := path.get_basename() + "_v%d.png" % v
+		var ok := ResourceLoader.exists(vp) if vp.begins_with("res://") else FileAccess.file_exists(ProjectSettings.globalize_path(vp))
+		_view_cache[key] = [vp, false] if ok else [path, v % 2 == 1]
+	return _view_cache[key]
+
+
+## How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+func rot_steps(type: String) -> int:
+	return 2 if int(Mods.data.buildings.get(type, {}).get("span", 1)) > 1 else 4
 
 
 ## Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
@@ -3983,7 +4021,7 @@ func _draw_building_health(ci: CanvasItem) -> void:
 func _turn_placing() -> void:
 	if placing == "" or not can_rotate(placing):
 		return
-	place_rot = 1 - place_rot
+	place_rot = (place_rot + 1) % rot_steps(placing)
 	_rot_t = Time.get_ticks_msec() / 1000.0
 	Sfx.play("ui_click")
 
@@ -3996,20 +4034,22 @@ func _draw_rotate_hint(ci: CanvasItem) -> void:
 	var f := UITheme.font()
 	var d: Dictionary = Mods.data.buildings.get(placing, {})
 	var sprites: Array = d.get("sprites", [])
-	var tex: Texture2D = null
+	var path := ""
 	if sprites.size() > 0 and int(d.get("span", 1)) <= 1:
-		tex = Mods.team_tex(civ_art(my_slot, sprites[sprites.size() - 1]), Mods.team_color(my_slot))
+		path = civ_art(my_slot, sprites[sprites.size() - 1])
 	var m := get_viewport().get_mouse_position() + Vector2(22, 26)
 	var txt := "%s or Shift+wheel: turn" % Settings.key_name("rotate_building")
+	var tex: Texture2D = Mods.team_tex(path, Mods.team_color(my_slot)) if path != "" else null
 	if tex == null:
 		ci.draw_string_outline(f, m + Vector2(0, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color8(30, 20, 14))
 		ci.draw_string(f, m + Vector2(0, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(250, 236, 200))
 		return
-	# the card: two thumbnails side by side, then the hint
-	var tw := 96.0
+	# the card: a thumbnail for each way it can face (as it will look from here), then the hint
+	var steps := rot_steps(placing)
+	var tw := 96.0 if steps == 2 else 72.0
 	var th := tw * tex.get_height() / tex.get_width()
-	th = clampf(th, 56.0, 96.0)
-	var box := Rect2(m, Vector2(tw * 2 + 30, th + 44))
+	th = clampf(th, 48.0, 96.0)
+	var box := Rect2(m, Vector2(maxf(tw * steps + 10 * (steps + 1), 230.0), th + 44))
 	var vp := get_viewport_rect().size
 	if box.end.x > vp.x - 6:
 		box.position.x = vp.x - 6 - box.size.x
@@ -4017,10 +4057,15 @@ func _draw_rotate_hint(ci: CanvasItem) -> void:
 		box.position.y = get_viewport().get_mouse_position().y - box.size.y - 12
 	ci.draw_rect(box, Color8(236, 222, 190, 240))          # light, so dark buildings show up
 	ci.draw_rect(box, Color8(150, 104, 40), false, 2.0)
-	for k in 2:
+	for k in steps:
 		var cell := Rect2(box.position + Vector2(10 + k * (tw + 10), 8), Vector2(tw, th))
-		var t2: Texture2D = tex if k == 0 else _flipped(tex)
-		var cur := (k == 1) == (place_rot == 1)
+		var pv := view_art(path, k + _vq)
+		var t2: Texture2D = Mods.team_tex(pv[0], Mods.team_color(my_slot))
+		if t2 == null:
+			continue
+		if pv[1]:
+			t2 = _flipped(t2)
+		var cur := k == place_rot
 		ci.draw_rect(cell.grow(2), Color8(214, 196, 158) if cur else Color8(224, 210, 180))
 		var sc := minf(tw / t2.get_width(), th / t2.get_height())
 		var sz := Vector2(t2.get_width(), t2.get_height()) * sc

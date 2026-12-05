@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Redraws every building (base art + each civilization) in the more 3D style (tools/light3d.py),
+for all three construction stages, from all FOUR sides (tools/views3d.py): <name>.png is side 0 and
+<name>_v1/_v2/_v3.png the others, used when the view is turned (Q/E) or the building was turned (R).
+Also walls and gates (one view: their joins turn instead), the wooden watchtower and outposts.
+
+Every image keeps its exact size, so buildings sit where they did.
+Usage: python3 tools/gen_buildings_all.py [style ...]     styles: base wanderers egyptians babylonians
+                                                              assyrians hittites romans  (default: all)
+The ground pad under each building is left out (the game's natural ground draws dirt round it).
+"""
+import os
+import random
+import sys
+import time
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_art as A
+import civ_buildings as CB
+import gen_civs as GC
+import gen_walls as GW
+import gen_ruins as GR
+import light3d as L
+import views3d as V
+
+SPR = A.ROOT
+
+
+def save_same(img, rel):
+    """Save, insisting the picture is the same size as the one it replaces (if there is one)."""
+    p = os.path.join(SPR, rel)
+    if os.path.exists(p):
+        old = Image.open(p).size
+        assert old == img.size, f"{rel}: size {img.size} != {old}"
+    A.save(img, rel)
+
+
+def render(fn, turned, seed, worn=True):
+    L.begin(turned, seed, worn)
+    A.rng = random.Random(seed)
+    img = fn()
+    if img is None:
+        return None
+    L.finish(img)
+    if turned:
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+    return img
+
+
+# ------------------------------------------------------------------ props on the ground in front
+def _px(d, x, y, col, w=2, h=2):
+    x, y = int(round(x)) // 2 * 2, int(round(y)) // 2 * 2       # on the 2x2 art-pixel grid
+    d.rectangle([x, y, x + w - 1, y + h - 1], fill=tuple(col) + (255,))
+
+
+def p_pot(d, x, y, col=A.CLAY):
+    _px(d, x - 2, y - 6, A.OUT, 6, 6)
+    _px(d, x - 2, y - 6, col, 4, 4)
+    _px(d, x - 2, y - 6, tuple(min(255, int(c * 1.25)) for c in col))
+    _px(d, x - 2, y - 8, tuple(int(c * 0.75) for c in col), 4, 2)
+
+
+def p_sack(d, x, y):
+    _px(d, x - 4, y - 6, A.OUT, 8, 6)
+    _px(d, x - 4, y - 6, (214, 190, 140), 6, 4)
+    _px(d, x - 2, y - 8, (180, 156, 110), 2, 2)
+
+
+def p_brazier(d, x, y):
+    _px(d, x, y - 8, A.WOOD_D, 2, 8)
+    _px(d, x - 2, y - 12, A.BRONZE_D, 6, 4)
+    _px(d, x, y - 14, (255, 200, 80))
+    _px(d, x - 2, y - 14, (236, 120, 40))
+
+
+def p_dummy(d, x, y):
+    _px(d, x, y - 22, A.WOOD_D, 2, 22)
+    _px(d, x - 6, y - 18, A.WOOD, 14, 2)
+    _px(d, x - 4, y - 18, A.OUT, 10, 12)
+    _px(d, x - 2, y - 18, (214, 184, 96), 6, 10)
+    _px(d, x - 2, y - 24, (196, 166, 84), 6, 4)
+
+
+def p_target(d, x, y):
+    _px(d, x - 2, y - 6, A.WOOD_D, 2, 6)
+    _px(d, x + 2, y - 6, A.WOOD_D, 2, 6)
+    _px(d, x - 6, y - 18, A.OUT, 12, 12)
+    _px(d, x - 4, y - 16, (214, 184, 96), 8, 8)
+    _px(d, x - 2, y - 14, A.MAG, 4, 4)
+
+
+def p_anvil(d, x, y):
+    _px(d, x - 2, y - 4, A.STONE_D, 4, 4)
+    _px(d, x - 6, y - 8, A.OUT, 12, 4)
+    _px(d, x - 4, y - 8, A.STONE, 8, 2)
+    _px(d, x + 8, y - 4, (236, 120, 40), 4, 2)
+    _px(d, x + 8, y - 6, (255, 200, 80), 2, 2)
+
+
+PROPS = {
+    "house": [(0.82, p_pot), (0.9, p_pot)],
+    "tc": [(0.3, p_brazier), (0.62, p_brazier)],
+    "temple": [(0.22, p_brazier), (0.78, p_brazier)],
+    "barracks": [(0.2, p_dummy), (0.8, p_dummy)],
+    "range": [(0.2, p_target), (0.75, p_target)],
+    "storehouse": [(0.12, p_sack), (0.2, p_sack), (0.85, p_pot)],
+    "smithy": [(0.8, p_anvil)],
+}
+
+
+def add_props(img, kind, n):
+    """A few things standing on the ground in front of the left wall (on the pad's front edge)."""
+    if kind not in PROPS:
+        return
+    d = ImageDraw.Draw(img)
+    iso = A.Iso(n, img.size[1] - n * A.TH)
+    for s, fn in PROPS[kind]:
+        x, y = iso.p(n * s, n - 0.05)
+        fn(d, x, y)
+
+
+def set_style(civ):
+    for k, v in GC.DEFAULTS.items():
+        setattr(A, k, v)
+    A.STYLE = {}
+    if civ:
+        cfg = GC.CIVS[civ]
+        for k, v in cfg["pal"].items():
+            setattr(A, k, v)
+        A.STYLE = cfg["style"]
+
+
+MODULES = None
+
+
+def four_views(make, rel_base, post=None):
+    """Record a generator once, render it from all four sides, save <base>.png and <base>_v1..3.png."""
+    mods = [A, CB, GW, GR, sys.modules[__name__]]
+    A.rng = random.Random(sum(map(ord, rel_base)))
+    rec, img = V.record(make, mods)
+    if rec is None or img is None:
+        return 0
+    iso = rec.iso
+    L.CLEAR_PAD = True
+    for k in range(4):
+        im = V.render(rec, img.size, iso.n, iso.h, k)
+        if post:
+            im = post(im)
+        save_same(A.pixelate(im), f"{rel_base}{'' if k == 0 else '_v%d' % k}.png")
+    L.CLEAR_PAD = False
+    return 4
+
+
+def buildings(civ):
+    root = f"civs/{civ}/" if civ else ""
+    kinds = list(A.BUILDINGS.items()) + [("market", (3, 44)), ("kiln", (2, 50))]
+    count = 0
+    for kind, (n, h) in kinds:
+        if kind == "farm":
+            continue                       # fields: flat, their colour shows the soil
+        for st in range(3):
+            def make():
+                im = (CB.build(civ, kind, n, h, st) if civ else None) or A.building(kind, n, h, st)
+                if st == 2 and im is not None and civ != "wanderers":
+                    add_props(im, kind, n)
+                return im
+            count += four_views(make, f"{root}buildings/{kind}_{st}", A.tower_big if kind == "tower" else None)
+    return count
+
+
+def walls(civ):
+    root = f"civs/{civ}/" if civ else ""
+    kinds = GW.BRICK_KINDS if civ else GW.KINDS
+    count = 0
+    for kind in kinds:
+        for st in range(3):
+            for m in range(16):
+                img = render(lambda: GW.wall_piece(kind, m, st), False, 5 + m, worn=False)
+                save_same(A.pixelate(img), f"{root}buildings/walls/{kind}_{st}_{m}.png")
+                count += 1
+        if "gate" in kind:
+            for st in range(3):
+                for ax in range(2):
+                    img = render(lambda: GW.gate_wide(kind, ax, st), False, 7 + ax, worn=False)
+                    save_same(A.pixelate(img), f"{root}buildings/walls/{kind}_wide_{st}_{ax}.png")
+                    count += 1
+    if not civ:
+        def tower_post(im):
+            GW._outline(im)
+            return A.tower_big(im)
+        for st in range(3):
+            L.ST["worn_ok"] = False
+            count += four_views(lambda: GW.wood_tower(st), f"buildings/wood_tower_{st}", tower_post)
+            count += four_views(lambda: GR.outpost(st), f"buildings/outpost_{st}")
+    return count
+
+
+def hand_drawn(civ):
+    table = H.CIV_KINDS.get(civ) if civ else H.KINDS
+    if not table:
+        return 0
+    folder = f"civs/{civ}/buildings" if civ else "buildings"
+    for k, fn in table.items():
+        save_same(fn(False), f"{folder}/{k}_2.png")
+        save_same(fn(True), f"{folder}/{k}_2_turned.png")
+    return 2 * len(table)
+
+
+def main():
+    styles = sys.argv[1:] or ["base"] + list(GC.CIVS)
+    L.install()
+    for s in styles:
+        civ = "" if s == "base" else s
+        t0 = time.time()
+        set_style(civ)
+        n = buildings(civ) + walls(civ)
+        set_style("")
+        print(f"{s}: {n} images in {time.time() - t0:.0f} s", flush=True)
+    L.uninstall()
+    set_style("")
+
+
+if __name__ == "__main__":
+    main()

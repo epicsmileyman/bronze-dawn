@@ -1,71 +1,71 @@
-extends Node
-## Screenshots of one map type (run once per type):  MAP=river|desert|plains|lakes
-## env_<map>_home.png (the start area), env_<map>_water.png (the nearest water), env_<map>_wide.png (zoomed out)
-
+extends "res://tests/kit.gd"
+## A lived-in screenshot of one environment: computer players build for a while, then the camera
+## looks at one of their towns. MAP=<river|desert|plains|lakes> OUT=<png> TICKS=<n>
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var mp := OS.get_environment("MAP") if OS.get_environment("MAP") != "" else "river"
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.set_setting("map", mp)
-	Net.set_setting("seed", 4242)
-	Net.start_game()
-	await get_tree().create_timer(1.5).timeout
-	var g = main.game
-	var s: Sim = g.sim
-	print("map type: ", s.map_type)
+	checks = false
+	var map := OS.get_environment("MAP")
+	await start({"seed": 17, "map": map, "size": "small"}, 2)
+	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 6000
+	run(ticks)
 	g.vision.reveal_all = true
-	g.hud.visible = false
-	var st: Vector2i = s.start_tiles[g.my_slot]
-	# the nearest open water (a few tiles in from its edge)
-	var wt := st
-	var found := false
-	var mid := Vector2i(s.N / 2, s.N / 2)
-	for r in range(0, 120):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if found or maxi(absi(dx), absi(dy)) != r:
+	# the AI town with the most buildings
+	var best := 1
+	var most := -1
+	for p in s.players:
+		if p.slot == me:
+			continue
+		var nb: int = s.buildings_of(p.slot).size()
+		if nb > most:
+			most = nb
+			best = p.slot
+	var vc := {}
+	for id in s.buildings_of(best):
+		if s.ents[id].type == "town_center":
+			vc = s.ents[id]
+	var c: Vector2 = Vector2(vc.tx + 1.5, vc.ty + 2.5) if not vc.is_empty() else Vector2(s.start_tiles[best])
+	if OS.get_environment("NEAR_WATER") == "1":
+		# the town nearest a stretch of water, framed with it
+		var pick := c
+		var pickd := 1e9
+		var pickw := c
+		for p in s.players:
+			if p.slot == me:
+				continue
+			for id in s.buildings_of(p.slot):
+				if s.ents[id].type != "town_center":
 					continue
-				var x := mid.x + dx
-				var y := mid.y + dy
-				if s.inb(x, y) and s.terrain[s.idx(x, y)] == 3:
-					wt = Vector2i(x, y)
-					found = true
-	if mp == "mountains":
-		var best := 0
-		for id in s.order:
-			var e: Dictionary = s.ents[id]
-			if e.k == "r" and e.type == "mountain_3":
-				var cnt := 0
-				for id2 in s.order:
-					var f: Dictionary = s.ents[id2]
-					if f.k == "r" and str(f.type).begins_with("mountain") and absi(f.tx - e.tx) < 8 and absi(f.ty - e.ty) < 8:
-						cnt += 1
-				if cnt > best:
-					best = cnt
-					wt = Vector2i(e.tx, e.ty)
-	var shots := [["home", st + Vector2i(3, 3), 1.3], ["water", wt + Vector2i(2, 2), 1.1], ["wide", Vector2i(s.N / 2, s.N / 2), 0.32]]
-	for sh in shots:
-		g.zoom_level = sh[2]
-		g._apply_zoom()
-		g.cam.position = g.iso(sh[1].x, sh[1].y)
-		await get_tree().create_timer(1.2).timeout
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/env_%s_%s.png" % [mp, sh[0]])
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+				var tcc := Vector2(s.ents[id].tx + 1.5, s.ents[id].ty + 1.5)
+				var w := _near_water(tcc)
+				if tcc.distance_to(w) < pickd:
+					pickd = tcc.distance_to(w)
+					pick = tcc
+					pickw = w
+		c = pick.lerp(pickw, 0.8)
+	g.selected = []
+	g.zoom_level = float(OS.get_environment("ZOOM")) if OS.get_environment("ZOOM") != "" else 1.6
+	g._apply_zoom()
+	g.cam.position = g.iso(c.x, c.y)
+	for i in 30:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT"))
+	print("SHOT %s: %s, %d buildings, %d:%02d" % [map, s.players[best].get("civ", ""), most, s.tick / 600, (s.tick / 10) % 60])
+	finish("env_shot")
 
 
-## Water that's the main river or a lake (not a pond): plenty of water around it.
-func _deep(s: Sim, x: int, y: int) -> bool:
-	if not s.inb(x, y) or s.terrain[s.idx(x, y)] != 3:
-		return false
-	var n := 0
-	for dy in range(-4, 5):
-		for dx in range(-4, 5):
-			if s.inb(x + dx, y + dy) and s.terrain[s.idx(x + dx, y + dy)] == 3:
-				n += 1
-	return n >= 26
+func _near_water(c: Vector2) -> Vector2:
+	var bestd := 1e9
+	var wt := c
+	for y in range(maxi(0, int(c.y) - 40), mini(s.N, int(c.y) + 40)):
+		for x in range(maxi(0, int(c.x) - 40), mini(s.N, int(c.x) + 40)):
+			if s.terrain[s.idx(x, y)] != 3:
+				continue
+			var wet := 0
+			for dy in range(-6, 7, 2):
+				for dx in range(-6, 7, 2):
+					if s.inb(x + dx, y + dy) and s.terrain[s.idx(x + dx, y + dy)] == 3:
+						wet += 1
+			var dd := Vector2(x, y).distance_to(c)
+			if wet >= 20 and dd < bestd:   # a river, not the town pond
+				bestd = dd
+				wt = Vector2(x, y)
+	return wt

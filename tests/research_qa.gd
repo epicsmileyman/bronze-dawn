@@ -28,7 +28,9 @@ func _ready() -> void:
 	ok(Mods.data.units.values().all(func(u): return not u.get("cost", {}).has("research")), "units don't cost research")
 	ok(not "research" in s.tradeable(), "the market doesn't deal in research")
 	# upgrades cost research points only, and happen at once
-	ok(Mods.data.techs.values().all(func(t): return t.get("cost", {}).keys() == ["research"]), "every upgrade costs research points only (no materials)")
+	# (the tier-2 Elite upgrades are the exception: they also cost metal, as asked for)
+	ok(Mods.data.techs.values().all(func(t): return t.has("upgrades_unit") or t.get("cost", {}).keys() == ["research"]), "every upgrade costs research points only (no materials), except Elite troops")
+	ok(Mods.data.techs.values().all(func(t): return not t.has("upgrades_unit") or int(t.get("cost", {}).get("metal", 0)) > 0), "Elite troop upgrades cost metal")
 	ok(Mods.data.techs.values().all(func(t): return not t.has("time")), "no upgrade has a research time")
 	ok(int(Mods.data.game.civ_unlock_points) == 10, "founding a civilization takes 10 research points spent on upgrades")
 	for r in ["food", "wood", "clay", "metal", "bricks", "leather"]:

@@ -741,7 +741,6 @@
       "metal": 150,
       "research": 3
     },
-    "time": 30,
     "upgrades_unit": {
       "from": "spearman",
       "to": "elite_spearman"
@@ -757,7 +756,6 @@
       "metal": 200,
       "research": 4
     },
-    "time": 30,
     "upgrades_unit": {
       "from": "axeman",
       "to": "elite_axeman"
@@ -773,7 +771,6 @@
       "metal": 150,
       "research": 3
     },
-    "time": 30,
     "upgrades_unit": {
       "from": "archer",
       "to": "elite_archer"
@@ -789,7 +786,6 @@
       "metal": 120,
       "research": 3
     },
-    "time": 30,
     "upgrades_unit": {
       "from": "slinger",
       "to": "elite_slinger"

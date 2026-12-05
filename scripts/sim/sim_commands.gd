@@ -87,9 +87,9 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				b = _spawn_gate(slot, bt, gt, false)
 			else:
 				b = spawn_building(slot, bt, int(c.x), int(c.y), false)
-			# which way it faces (0 or 1: the picture mirrored), chosen with R while placing
-			if int(c.get("r", 0)) & 1 and not D.buildings[bt].get("line", false) and not D.buildings[bt].has("connect_sprites"):
-				b.rot = 1
+			# which way it faces (0-3, a quarter turn each), chosen with R while placing; only the picture
+			if int(c.get("r", 0)) & 3 and gt.size() < 2 and not D.buildings[bt].get("line", false) and not D.buildings[bt].has("connect_sprites"):
+				b.rot = int(c.get("r", 0)) & 3
 			for u in builders:
 				# shift-placed while already building: add it to the list, build it next
 				if c.get("q", false) and u.st == "build" and _is_site(u, ent(u.tgt)):
