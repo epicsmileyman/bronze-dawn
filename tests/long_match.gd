@@ -9,6 +9,7 @@ func _ready() -> void:
 	for i in n:
 		plist.append({"peer": -(i + 1), "name": "AI%d" % i, "civ": ""})
 	var s := Sim.new(Mods.data, plist, 4242, {"map": "river", "size": "huge", "resources": "normal", "pop_limit": pop})
+	var rec: Replay = Replay.start(4242, plist, [], {}, {}, 0) if OS.get_environment("REC") == "1" else null   # REC=1: measure recording cost
 	var ais := []
 	for i in n:
 		ais.append(SimpleAI.new(i, -(i + 1), "hard"))
@@ -26,17 +27,28 @@ func _ready() -> void:
 			var a0 := Time.get_ticks_usec()
 			if (t + ai.slot) % ai.every == 5 % ai.every:
 				for c in ai.think(s):
+					if rec: rec.add(t, ai.peer, c)
 					s.apply_cmd(ai.peer, c)
 			var a1 := Time.get_ticks_usec()
 			if (t + ai.slot) % 10 == 7:
 				for c in ai.defend(s):
+					if rec: rec.add(t, ai.peer, c)
 					s.apply_cmd(ai.peer, c)
 			if s.profiling:
 				t_think += a1 - a0
 				t_def += Time.get_ticks_usec() - a1
 		s.step()
 		worst = maxi(worst, Time.get_ticks_usec() - ta)
+		if rec and s.tick % 50 == 0:
+			rec.sum(s.tick, s.checksum())
 		if s.tick % 3000 == 0:
+			if rec:
+				var r0 := Time.get_ticks_usec()
+				rec.save()
+				var n_cmds := 0
+				for tk in rec.data.cmds:
+					n_cmds += rec.data.cmds[tk].size()
+				print("   recording: %d commands, file %d KB, save took %d ms" % [n_cmds, FileAccess.get_file_as_bytes(rec.path).size() / 1024, (Time.get_ticks_usec() - r0) / 1000])
 			var units := 0
 			var blds := 0
 			for id in s.active:

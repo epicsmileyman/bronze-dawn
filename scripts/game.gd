@@ -34,6 +34,9 @@ var my_sums: Dictionary = {}
 var their_sums: Dictionary = {}
 var prev_pos: Dictionary = {}
 var ais: Array = []
+var rec: Replay = null          # this match being recorded (live games)
+var replay: Dictionary = {}     # playing back a recorded match (watch only), else empty
+var replay_mismatch := -1       # first tick whose checksum differs from the recording
 
 var selected: Array = []     # entity ids
 var vision: Vision          # what this player has explored / sees (the maps' fog)
@@ -87,24 +90,39 @@ var ground            # the natural ground (scripts/ground.gd)
 var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural ground draws water while the view is turned
 
 
-func setup(seed_value: int) -> void:
+## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
+func setup(seed_value: int, playback: Dictionary = {}) -> void:
+	replay = playback
 	my_peer = Net.my_id()
-	var peers: Array = Net.players.keys()
-	peers.sort_custom(Net.play_order)
+	var peers: Array = []
 	var plist := []
-	for p in peers:
-		plist.append({"peer": p, "name": Net.players[p].name, "civ": Net.players[p].civ, "team": int(Net.players[p].get("team", 0))})
-	# everyone's lobby colour, by slot
 	var cols := []
-	for p in peers:
-		cols.append(Net.color_of(p))
+	var settings: Dictionary = Net.settings
+	if replay.is_empty():
+		peers = Net.players.keys()
+		peers.sort_custom(Net.play_order)
+		for p in peers:
+			plist.append({"peer": p, "name": Net.players[p].name, "civ": Net.players[p].civ, "team": int(Net.players[p].get("team", 0))})
+		# everyone's lobby colour, by slot
+		for p in peers:
+			cols.append(Net.color_of(p))
+	else:
+		# commands (AIs' included) come from the recording; nobody to wait for, no AIs to run
+		plist = replay.plist
+		cols = replay.colors
+		settings = replay.settings
+		seed_value = int(replay.seed)
+		my_peer = int(replay.my_peer)
 	Mods.set_slot_colors(cols)
 	expected = peers.filter(func(p): return p > 0)
-	Net.delay_wants.clear()
-	sim = Sim.new(Mods.data, plist, seed_value, Net.settings)
+	if replay.is_empty():
+		Net.delay_wants.clear()
+	sim = Sim.new(Mods.data, plist, seed_value, settings)
+	if replay.is_empty():
+		rec = Replay.start(seed_value, plist, cols, settings, Net.players, my_peer)
 	my_slot = sim.peer_slot.get(my_peer, 0)
 	vision = Vision.new(sim, my_slot, grass_tint)
-	vision.keep_units = str(Net.settings.get("fog", "explored")) != "sight"
+	vision.keep_units = str(settings.get("fog", "explored")) != "sight"
 	for p in peers:
 		if p < 0:
 			ais.append(SimpleAI.new(sim.peer_slot[p], p, str(Net.players[p].get("difficulty", "normal"))))
@@ -112,9 +130,10 @@ func setup(seed_value: int) -> void:
 		buffer[t] = {}
 		for p in expected:
 			buffer[t][p] = []
-	Net.cmds_received.connect(_on_cmds)
-	Net.checksum_received.connect(_on_checksum)
-	Net.peer_left.connect(_on_peer_left)
+	if replay.is_empty():
+		Net.cmds_received.connect(_on_cmds)
+		Net.checksum_received.connect(_on_checksum)
+		Net.peer_left.connect(_on_peer_left)
 
 	for kind in Mods.data.game.get("tiles", {}):
 		var arr := []
@@ -543,38 +562,19 @@ func _process_inner(delta: float) -> void:
 	# frames instead of doing 5 ticks' work at once (a big hitch on a slow PC)
 	while acc >= dt and steps < 2:
 		var t := sim.tick + 1
-		if not _have_all(t):
-			waiting = true
-			acc = minf(acc, dt * 1.5)
+		if replay.is_empty():
+			if not _have_all(t):
+				waiting = true
+				acc = minf(acc, dt * 1.5)
+				break
+			_send_for_tick(t)
+		elif t > int(replay.end_tick):
+			acc = 0.0           # end of the recording: stop there
 			break
-		_send_for_tick(t)
-		var row: Dictionary = buffer[t]
-		var peers: Array = row.keys()
-		peers.sort()
 		_snapshot_positions()
-		for p in peers:
-			for c in row[p]:
-				if typeof(c) == TYPE_DICTIONARY:
-					sim.apply_cmd(p, c)
-		buffer.erase(t)
-		for ai in ais:
-			if (t + ai.slot) % ai.every == 5 % ai.every:
-				for c in ai.think(sim):
-					sim.apply_cmd(ai.peer, c)
-			if (t + ai.slot) % 10 == 7:
-				for c in ai.defend(sim):
-					sim.apply_cmd(ai.peer, c)
-		sim.step()
-		_after_tick()
+		_tick_once(t)
 		steps += 1
 		acc -= dt
-		if sim.tick % 50 == 0:
-			var cs := sim.checksum()
-			my_sums[sim.tick] = cs
-			Net.send_checksum(sim.tick, cs)
-			for k in their_sums:
-				if k[1] == sim.tick and their_sums[k] != cs:
-					desync = true
 	acc = minf(acc, dt * 6)      # (a PC that can't keep up plays slower rather than piling up a backlog)
 	if steps == 0 and not waiting and was_waiting:
 		waiting = true          # (no tick was due this frame: still waiting)
@@ -586,6 +586,8 @@ func _process_inner(delta: float) -> void:
 	sim.events.clear()
 	if sim.winner != -2 and not _end_played:
 		_end_played = true
+		if rec:
+			rec.save()
 		Sfx.play("victory" if sim.is_winner(my_slot) else "defeat")
 	selected = selected.filter(func(id): return sim.ents.has(id))
 	_camera_input(delta)
@@ -654,6 +656,100 @@ func _net_adapt(delta: float, steps: int) -> void:
 		if p in expected:
 			d = maxi(d, int(Net.delay_wants[p]))
 	delay = clampi(d, DELAY, MAX_DELAY)
+
+
+## One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
+## recording when watching a replay), then the sim step.
+func _tick_once(t: int) -> void:
+	if replay.is_empty():
+		var row: Dictionary = buffer.get(t, {})
+		var peers: Array = row.keys()
+		peers.sort()
+		for p in peers:
+			for c in row[p]:
+				if typeof(c) == TYPE_DICTIONARY:
+					if rec: rec.add(t, p, c)
+					sim.apply_cmd(p, c)
+		buffer.erase(t)
+		for ai in ais:
+			if (t + ai.slot) % ai.every == 5 % ai.every:
+				for c in ai.think(sim):
+					if rec: rec.add(t, ai.peer, c)
+					sim.apply_cmd(ai.peer, c)
+			if (t + ai.slot) % 10 == 7:
+				for c in ai.defend(sim):
+					if rec: rec.add(t, ai.peer, c)
+					sim.apply_cmd(ai.peer, c)
+	else:
+		for pc in replay.cmds.get(t, []):
+			sim.apply_cmd(int(pc[0]), pc[1])
+	sim.step()
+	_after_tick()
+	if rec:
+		rec.set_end(sim.tick)
+	if sim.tick % 50 == 0:
+		var cs := sim.checksum()
+		if replay.is_empty():
+			my_sums[sim.tick] = cs
+			Net.send_checksum(sim.tick, cs)
+			for k in their_sums:
+				if k[1] == sim.tick and their_sums[k] != cs:
+					desync = true
+			if rec:
+				rec.sum(sim.tick, cs)
+				if sim.tick % 3000 == 0:      # every 5 minutes of game time
+					rec.save()
+		elif replay_mismatch < 0 and replay.sums.has(sim.tick) and int(replay.sums[sim.tick]) != cs:
+			replay_mismatch = sim.tick
+
+
+## Replays only: run the recording forward to tick `to` as fast as possible.
+func fast_forward(to: int) -> void:
+	to = mini(to, int(replay.get("end_tick", 0)))
+	while sim.tick < to:
+		_tick_once(sim.tick + 1)
+	sim.events.clear()
+	prev_pos.clear()
+
+
+## F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+func save_bug_report() -> String:
+	var dir := "user://bug_reports/" + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	DirAccess.make_dir_recursive_absolute(dir)
+	if rec:
+		rec.save()
+		rec.save(dir + "/replay.bdreplay")
+	var img := get_viewport().get_texture().get_image()
+	if img:
+		img.save_png(dir + "/screenshot.png")
+	var f := FileAccess.open(dir + "/info.txt", FileAccess.WRITE)
+	if f:
+		f.store_string(bug_info())
+		f.close()
+	var abs_dir := ProjectSettings.globalize_path(dir)
+	if DisplayServer.get_name() != "headless" and OS.get_environment("BD_TEST") == "":
+		OS.shell_open(abs_dir)
+	messages.append(["Bug report saved (F9): " + abs_dir, Time.get_ticks_msec()])
+	return dir
+
+
+## What was on screen when F9 was pressed: time, camera, selection (full entity data).
+func bug_info() -> String:
+	var ct := world_to_tile(cam.position)
+	var lines := [
+		"Bronze Dawn %s  mods %s" % [Net.VERSION, Mods.content_hash],
+		"tick %d (%d:%02d game time)  me: slot %d peer %d  online %s" % [sim.tick, sim.tick / 600, (sim.tick / 10) % 60, my_slot, my_peer, Net.online],
+		"camera at tile %d,%d  zoom %.2f" % [int(ct.x), int(ct.y), zoom_level],
+		"selected: %d" % selected.size()]
+	for p in sim.players:
+		lines.append("player %s: alive %s res %s" % [p.get("name", "?"), p.alive, p.res])
+	for id in selected.slice(0, 20):
+		if sim.ents.has(id):
+			lines.append("  " + str(sim.ents[id]))
+	lines.append("recent messages:")
+	for m in messages.slice(maxi(0, messages.size() - 10)):
+		lines.append("  " + str(m[0]))
+	return "\n".join(lines) + "\n"
 
 
 func _snapshot_positions() -> void:
@@ -807,6 +903,8 @@ func _input(ev: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if rec and sim and sim.tick > 0:
+		rec.save()
 	Cursors.set_cursor("arrow")
 	Mods.set_slot_colors([])
 
@@ -910,6 +1008,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif ev.is_action("toggle_pause"):
 			if not Net.online:
 				paused = not paused
+		elif ev.is_action("bug_report"):
+			save_bug_report()
 
 
 ## Villagers fight: the selected ones, or every villager if none are selected.

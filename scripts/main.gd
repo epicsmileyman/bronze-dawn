@@ -674,6 +674,20 @@ func _on_game_started(seed_value: int) -> void:
 	game.quit_requested.connect(_back_to_menu)
 
 
+## Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+func start_replay(rep: Dictionary) -> void:
+	Net.settings = rep.settings.duplicate(true)
+	Net.players = rep.players.duplicate(true)
+	if menu:
+		menu.queue_free()
+		menu = null
+	lobby_box = null
+	game = preload("res://scripts/game.gd").new()
+	add_child(game)
+	game.setup(0, rep)
+	game.quit_requested.connect(_back_to_menu)
+
+
 func _back_to_menu() -> void:
 	Net.leave()
 	if game:

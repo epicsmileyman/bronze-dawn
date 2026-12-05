@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# One command to check the game after a change.
+#   tools/check.sh            syntax check + quick suite (qa, determinism, bugfix, replay)
+#   tools/check.sh all        syntax + every QA/feature test + two-machine network sync
+#   tools/check.sh wall_qa combat ...   syntax + just these tests
+#   tools/check.sh syntax     syntax check only
+# Runs tests in parallel, prints one line per test, puts full logs in /tmp/bd_logs/<test>.log.
+# Exit code 0 only if everything passed.
+set -u
+G=${G:-/home/claude/godot/Godot_v4.3-stable_linux.x86_64}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+LOGS=/tmp/bd_logs
+JOBS=${JOBS:-$(nproc)}
+mkdir -p "$LOGS"
+cd "$ROOT"
+
+QUICK="qa test bugfix_qa replay_qa"
+ALL="qa test bugfix_qa replay_qa kit_example wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
+
+mode=${1:-quick}
+case "$mode" in
+  quick) tests=$QUICK ;;
+  all) tests=$ALL ;;
+  syntax) tests="" ;;
+  *) tests="$*" ;;
+esac
+
+python3 tools/codemap.py . >/dev/null   # keep CODEMAP.md current
+
+# --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
+echo "== syntax"
+bad=0
+for f in scripts/*.gd tests/*.gd; do
+  out=$(timeout 60 "$G" --headless --path . --check-only --script "$f" 2>&1)
+  rc=$?
+  # autoload names (Net, Mods, Settings, Sfx...) are unknown to --check-only: that's normal
+  errs=$(echo "$out" | grep -E "Parse Error|SCRIPT ERROR" | grep -vE "Identifier not found: (Net|Mods|Settings|Sfx|Cursors|UITheme)$" | grep -vE "Compile Error: (Identifier not found|$)")
+  if [ $rc -eq 124 ]; then
+    echo "  HANG  $f (check-only timed out: probably a parse error Godot choked on)"; bad=1
+  elif [ -n "$errs" ]; then
+    echo "  ERROR $f"; echo "$errs" | head -5 | sed 's/^/        /'; bad=1
+  fi
+done
+[ $bad -eq 0 ] && echo "  all scripts parse"
+[ $bad -ne 0 ] && { echo "SYNTAX FAILED - fix before running tests"; exit 1; }
+[ -z "$tests" ] && exit 0
+
+# --- 2. tests, in parallel
+run_one() {
+  local t=$1 start rc verdict summary
+  start=$(date +%s)
+  timeout 600 xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
+  rc=$?
+  verdict=PASS
+  if [ $rc -eq 124 ]; then verdict="FAIL(timeout)"
+  elif [ $rc -ne 0 ]; then verdict="FAIL(exit $rc)"
+  elif grep -qE "FAIL|SCRIPT ERROR|Parse Error|DESYNC|[1-9][0-9]* failed" "$LOGS/$t.log"; then verdict=FAIL
+  elif [ "$t" = test ] && ! grep -q "DETERMINISM OK" "$LOGS/$t.log"; then verdict="FAIL(no DETERMINISM OK)"
+  fi
+  summary=$(grep -E "passed|DETERMINISM|OK|checksum" "$LOGS/$t.log" | tail -1 | tr -s ' =' ' ' | cut -c1-70)
+  printf "  %-5s %-12s %4ss  %s\n" "${verdict%%(*}" "$t" "$(( $(date +%s) - start ))" "$summary"
+  if [ "$verdict" != PASS ]; then
+    [ "$verdict" != FAIL ] && echo "        $verdict"
+    grep -E -A1 "FAIL|SCRIPT ERROR|Parse Error|DESYNC" "$LOGS/$t.log" | head -10 | sed 's/^/        /'
+    echo "        log: $LOGS/$t.log"
+    return 1
+  fi
+}
+export -f run_one
+export G LOGS
+
+echo "== tests ($JOBS at a time, logs in $LOGS)"
+t0=$(date +%s)
+printf "%s\n" $tests | xargs -P "$JOBS" -I{} bash -c 'run_one {}' > "$LOGS/_summary.txt"
+cat "$LOGS/_summary.txt"
+fail=$(grep -c "^  FAIL" "$LOGS/_summary.txt")
+
+# --- 3. real network sync (host + client) for "all"
+if [ "$mode" = all ]; then
+  echo "== network sync (host + client)"
+  (ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_host.log" 2>&1 &)
+  sleep 4
+  ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_client.log" 2>&1
+  sleep 3
+  h=$(grep -h checksum "$LOGS/nettest_host.log" | tail -1); c=$(grep -h checksum "$LOGS/nettest_client.log" | tail -1)
+  echo "  host:   $h"; echo "  client: $c"
+  hs=$(echo "$h" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$"); cs=$(echo "$c" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$")
+  if [ -n "$hs" ] && [ "$hs" = "$cs" ] && ! echo "$h$c" | grep -qi "desync true"; then echo "  PASS  nettest"; else echo "  FAIL  nettest"; fail=$((fail+1)); fi
+fi
+
+echo "== $( [ $fail -eq 0 ] && echo ALL PASSED || echo "$fail FAILED" ) in $(( $(date +%s) - t0 ))s"
+[ $fail -eq 0 ]
