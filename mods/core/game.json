@@ -389,5 +389,9 @@
   },
   "plunder": {
     "share": 1.0
+  },
+  "regen": {
+    "percent_per_minute": 25,
+    "after_hit_seconds": 10
   }
 }

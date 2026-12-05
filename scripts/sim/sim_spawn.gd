@@ -193,12 +193,12 @@ func kill(e: Dictionary) -> void:
 	if not ents.has(e.id):
 		return
 	ents.erase(e.id)
-	# half a gate can't stand on its own
+	# half a gate can't stand on its own: the other half goes too, once this one is fully removed
+	# (killing it in the middle of this left a half-removed gate behind: in `active` but not `ents`)
 	var mate = ents.get(int(e.get("pair", 0)))
 	if mate != null:
 		mate.erase("pair")
 		e.erase("pair")
-		kill(mate)
 	order.erase(e.id)
 	if e.k != "r":
 		active.erase(e.id)
@@ -219,6 +219,8 @@ func kill(e: Dictionary) -> void:
 			emit_event(e.owner, "Your Outpost fell: you lost the %s (%s)." % [bdef(rn).get("name", ""), bdef(rn).ruin.get("bonus", "")])
 	if e.k == "b" and e.done and e.owner >= 0:
 		_update_pop()
+	if mate != null:
+		kill(mate)
 
 
 ## Both halves of a gate: g0 on the first tile, g1 on the second. They're built, upgraded and

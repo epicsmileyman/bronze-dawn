@@ -217,6 +217,13 @@ stain that fades over 2 minutes, and blood on the villager's mouth, chest and ha
 (Settings > Graphics > Show blood turns all the blood off; the attack and the crouching stay). While your people are starving, each one shows a food icon and a hunger bar that fills as the famine
 goes on. Settings in game.json under `"hunger"`.
 
+**Healing when fed:** while you have food, every unit (villagers and soldiers, for every player) slowly
+gets its health back: a quarter of its full health per minute, so a starved villager is back to full
+in about four minutes once there's food again. Starving units don't heal, and a unit that was hit in
+the last 10 seconds waits before healing, so fights aren't affected. The selection panel says "Fed:
+recovering health" or "Starving: can't recover health". Mods can change it in `game.json` →
+`"regen": {"percent_per_minute": 25, "after_hit_seconds": 10}` (0 turns it off).
+
 **Cold villagers:** in winter, a villager more than 7 tiles from one of your Village Centers, houses or the Palace
 gets cold: tinted blue, breath puffing, working 25% slower and walking 15% slower until they're back near shelter.
 Stock up on food in autumn, and put a house near distant fields and mines. Seasons follow game time, so on a

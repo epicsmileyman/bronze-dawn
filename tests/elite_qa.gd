@@ -3,6 +3,7 @@ extends "res://tests/kit.gd"
 ## Archer and Slinger into its Elite version (existing ones too), and the building trains Elites after.
 func _ready() -> void:
 	await start({"seed": 77}, 0)
+	Mods.data.game.regen.percent_per_minute = 0    # healing would blur the "stays just as hurt" checks
 	var D: Dictionary = Mods.data
 	for u in ["spearman", "axeman", "archer", "slinger"]:
 		var e: String = "elite_" + u
@@ -88,16 +89,14 @@ func _ready() -> void:
 	# garrisoned archers get upgraded inside towers too
 	var tw := building("wood_tower")
 	var ar := unit("archer", 3, 6)
-	cmd({"t": "garrison", "ids": [ar.id], "b": tw.id})
+	cmd({"t": "garrison", "ids": [ar.id], "tgt": tw.id})
 	run(150)
 	var inside: bool = tw.get("garrison", []).any(func(g): return g.id == ar.id)
 	cmd({"t": "research", "b": rng.id, "tech": "elite_archers"})
 	run(320)
 	check(s.players[me].techs.has("elite_archers"), "Elite Archers researched")
-	if inside:
-		check(tw.garrison.any(func(g): return g.id == ar.id and g.type == "elite_archer"), "an archer inside a tower became Elite")
-	else:
-		check(ar.type == "elite_archer", "the archer became Elite")
+	check(inside, "the archer went into the tower")
+	check(tw.get("garrison", []).any(func(g): return g.id == ar.id and g.type == "elite_archer"), "an archer inside a tower became Elite")
 	finish("elite_qa")
 
 

@@ -182,6 +182,31 @@ func _heal(e: Dictionary) -> void:
 			e.hp = mini(e.hp + 1, max_hp(e))
 
 
+## Fed units heal: while their player has food (not starving), every unit slowly gets its health back
+## (game.json "regen": % of max HP per minute), except right after being hit. Called once a second.
+func _regen(e: Dictionary) -> void:
+	if not regen_active(e):
+		e.erase("regen_acc")
+		return
+	var mx := max_hp(e)
+	# per second: mx * pct / 60 HP, kept in 1/6000ths of an HP so small units heal smoothly
+	var acc: int = int(e.get("regen_acc", 0)) + mx * int(D.game.get("regen", {}).get("percent_per_minute", 0))
+	var gain := acc / 6000
+	e.regen_acc = acc - gain * 6000
+	if gain > 0:
+		e.hp = mini(int(e.hp) + gain, mx)
+
+
+## Is this unit healing from being fed right now? (also used by the selection panel)
+func regen_active(e: Dictionary) -> bool:
+	var rg: Dictionary = D.game.get("regen", {})
+	if int(rg.get("percent_per_minute", 0)) <= 0 or e.owner < 0 or e.k != "u":
+		return false
+	if int(e.hp) >= max_hp(e) or players[e.owner].get("starving", false):
+		return false
+	return tick - int(e.get("hurt", -100000)) >= int(rg.get("after_hit_seconds", 10)) * TPS
+
+
 func _update_unit(e: Dictionary) -> void:
 	if e.cd > 0:
 		e.cd -= 1
@@ -190,6 +215,7 @@ func _update_unit(e: Dictionary) -> void:
 	# healing (Medicine): checked once a second rather than every tick
 	if (tick + e.id) % TPS == 0:
 		_heal(e)
+		_regen(e)
 	match e.st:
 		"idle":
 			# soldiers standing about look around for enemies once a second

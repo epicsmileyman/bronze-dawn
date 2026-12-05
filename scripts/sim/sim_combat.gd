@@ -243,8 +243,9 @@ func eject(b: Dictionary, who := 0) -> void:
 		u.tgt = 0
 		u.path = []
 		ents[u.id] = u
-		order.append(u.id)
-		active.append(u.id)
+		# back in creation order (everything that loops over units relies on it, ties go by id)
+		order.insert(order.bsearch(u.id), u.id)
+		active.insert(active.bsearch(u.id), u.id)
 
 
 ## The nearest enemy wall, gate or tower right next to this unit.

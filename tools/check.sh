@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa replay_qa"
-ALL="qa test bugfix_qa replay_qa kit_example invariants_qa elite_qa wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
+ALL="qa test bugfix_qa replay_qa kit_example invariants_qa elite_qa regen_qa order_qa wall_qa team_qa arms_qa gather_qa hunger_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa combat techcheck mapgen modcheck"
 
 mode=${1:-quick}
 case "$mode" in
@@ -49,7 +49,7 @@ done
 run_one() {
   local t=$1 start rc verdict summary
   start=$(date +%s)
-  timeout 600 xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
+  timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
   rc=$?
   verdict=PASS
   if [ $rc -eq 124 ]; then verdict="FAIL(timeout)"

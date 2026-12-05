@@ -1337,6 +1337,10 @@ func _refresh_selection() -> void:
 			info_detail.text += "\nEating..."
 		if first.get("cold", false):
 			info_detail.text += "\nCold! Working and walking slower - bring them near a house or Village Center"
+		if sim.regen_active(first):
+			info_detail.text += "\nFed: recovering health"
+		elif first.hp < sim.max_hp(first) and sim.players[first.owner].get("starving", false):
+			info_detail.text += "\nStarving: can't recover health until there's food"
 		if first.carry_n > 0 and sel.size() == 1:
 			var w: Dictionary = Mods.data.game.get("carry_weights", {})
 			var load: float = first.carry_n * float(w.get(first.carry_t, 1)) + int(first.get("hides", 0)) * float(w.get("hide", 0))

@@ -20,6 +20,7 @@ func _update_building(b: Dictionary) -> void:
 	if (tick + b.id) % TPS == 0 and not b.get("garrison", []).is_empty():
 		for u in b.garrison:
 			_heal(u)
+			_regen(u)
 	var flags := _bflag(b.type)
 	if flags == 0:
 		if not b.queue.is_empty():

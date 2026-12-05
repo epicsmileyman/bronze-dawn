@@ -491,6 +491,8 @@ func _go_awol(slot: int) -> void:   # -> sim.gd
 	pass
 func _heal(e: Dictionary) -> void:   # -> sim.gd
 	pass
+func _regen(e: Dictionary) -> void:   # -> sim.gd
+	pass
 func is_enemy(a: int, b: int) -> bool:   # -> sim.gd
 	return false
 func side_of(slot: int):   # -> sim.gd
