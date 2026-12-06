@@ -83,7 +83,8 @@ var view_target := 0.0
 var _vcos := 1.0
 var _vsin := 0.0
 var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
-var _va := 0                 # nearest sixteenth of a turn (0-15): which picture of each building is drawn
+var _va := 0                 # nearest 64th of a turn (0-63): which picture of each building is drawn
+const VIEW_ANGLES := 64      # building pictures per full turn (<name>_a1 .. _a63.png)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _spin_drag := false      # middle mouse held: spinning freely
 var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
@@ -98,7 +99,43 @@ var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural
 
 
 ## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
+## Buildings are drawn in their owner's colour on the graphics card: their pictures are drawn as they
+## are, with the team colour passed in the draw colour (alpha TEAM_ALPHA marks it), and this shader
+## paints the magenta pixels that colour, keeping their shade. So turning the view (a new picture for
+## every building, 64 per turn) never has to recolour pictures on the CPU (that made turning stutter).
+const TEAM_ALPHA := 254.0 / 255.0
+const TEAM_SHADER := """
+shader_type canvas_item;
+varying vec4 vcol;
+void vertex() {
+	vcol = COLOR;
+}
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	if (vcol.a > 0.993 && vcol.a < 0.9985) {
+		bool mag = t.r > 0.298 && t.g < 0.251 && abs(t.r - t.b) < 0.153;
+		COLOR = mag ? vec4(vcol.rgb * t.r, t.a) : t;
+	} else {
+		COLOR = t * vcol;
+	}
+}
+"""
+var _draw_team := Color.WHITE   # set while drawing a building: its team colour (alpha TEAM_ALPHA)
+var _draw_like := ""            # set while drawing a building: its base picture (for borrowed shadows)
+
+
+func team_mod(slot: int) -> Color:
+	var c := Mods.team_color(slot)
+	return Color(c.r, c.g, c.b, TEAM_ALPHA)
+
+
 func setup(seed_value: int, playback: Dictionary = {}) -> void:
+	if material == null:
+		var sh := Shader.new()
+		sh.code = TEAM_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		material = mat
 	replay = playback
 	my_peer = Net.my_id()
 	var peers: Array = []
@@ -980,7 +1017,7 @@ func set_view_angle(a: float) -> void:
 		_vcos = 1.0
 		_vsin = 0.0
 	_vq = posmod(int(round(view_angle / (PI / 2.0))), 4)
-	_va = posmod(int(round(view_angle / (PI / 8.0))), 16)
+	_va = posmod(int(round(view_angle / (TAU / VIEW_ANGLES))), VIEW_ANGLES)
 	var east := iso(sim.N * 0.5 + 1.0, sim.N * 0.5 - 1.0) - iso(sim.N * 0.5, sim.N * 0.5)
 	_face_mul = -1 if east.x < -0.5 else 1
 	if cam != null:
@@ -2038,7 +2075,7 @@ func _draw() -> void:
 		var pflip := false
 		ppath = civ_art(my_slot, ppath)
 		if not d.has("connect_sprites") and not farm and not d.get("flat", false) and not d.get("bridge", false):
-			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) * 4 + _va)
+			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) * (VIEW_ANGLES / 4) + _va)
 			ppath = pv[0]
 			pflip = pv[1]
 		var tex := Mods.team_tex(ppath, Mods.team_color(my_slot))
@@ -2216,7 +2253,7 @@ func _draw_garrison(e: Dictionary, tower_tex: Texture2D, img_pos: Vector2) -> vo
 	# eave, their legs behind the parapet): one picture cut from the tower once, then a single draw
 	var front_tex := _tower_front(tower_tex, sim.bdef(e), front, cx, hw, sink)
 	if front_tex:
-		draw_texture(front_tex, img_pos)
+		draw_texture(front_tex, img_pos, team_mod(e.owner))
 
 
 ## The parts of a tower picture that go in front of the archers on its roof, cut out once per picture
@@ -2772,6 +2809,8 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 		return
 	var tex: Texture2D
 	_draw_vflip = -1
+	_draw_team = Color.WHITE
+	_draw_like = ""
 	if e.k == "b":
 		var d: Dictionary = sim.bdef(e)
 		var stage := 2
@@ -2812,11 +2851,15 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				spath = ss[clampi(int(e.soil) * ss.size() / 101, 0, ss.size() - 1)]
 		var bpath := civ_art(e.owner, spath)
 		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
-			# each building has a picture from 16 angles (_a1-_a15.png): the one for the way it faces on screen
-			var vv := view_art(bpath, int(e.get("rot", 0)) * 4 + _va)
+			# each building has a picture from 64 angles (_a1-_a63.png): the one for the way it faces on screen
+			_draw_like = bpath
+			var vv := view_art(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4) + _va)
 			bpath = vv[0]
 			_draw_vflip = 1 if vv[1] else 0
-		tex = Mods.team_tex_slot(bpath, e.owner)
+			tex = Mods.tex(bpath)
+			_draw_team = team_mod(e.owner)
+		else:
+			tex = Mods.team_tex_slot(bpath, e.owner)
 	else:
 		var rd: Dictionary = Mods.data.resources[e.type]
 		if rd.has("sheet"):
@@ -2895,7 +2938,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			# things lying flat on the ground (fields, clay pits: "flat" in the data) cast no shadow:
 			# one made them look like they float
 			if not (bdef_or_res(e).get("flat", false)):
-				_draw_cast_shadow(tex if not flip else _flipped(tex), at, n)
+				_draw_cast_shadow(tex if not flip else _flipped(tex), at, n, _draw_like)
 			return
 		# a building being hit: puffs of dust and grit
 		if e.k == "b" and _fx >= 2 and e.owner >= 0:
@@ -2913,7 +2956,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			draw_texture(tex, at)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		else:
-			_draw_tex(tex, at, flip)
+			_draw_tex(tex, at, flip, _draw_team)
 		if e.k == "b" and e.done and sim.bdef(e).has("gate_sprites"):
 			_draw_bridge_gates(e, at, flip)
 		if e.k == "b" and int(e.get("claim", -1)) >= 0:
@@ -2926,9 +2969,9 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_draw_garrison(e, tex, at)
 
 
-## Which picture of a building to draw: v = the angle it's seen from, in sixteenths of a turn (its own
-## turn x 4 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
-## pictures are <name>.png (angle 0) and <name>_a1 .. _a15.png next to it (tools/gen_buildings_all.py).
+## Which picture of a building to draw: v = the angle it's seen from, in 64ths of a turn (its own
+## turn x 16 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
+## pictures are <name>.png (angle 0) and <name>_a1 .. _a63.png next to it (tools/gen_buildings_all.py).
 ## Art with only quarter turns (<name>_v1-_v3.png, older mods) uses the nearest of those; art with one
 ## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
 var _view_cache: Dictionary = {}
@@ -2936,7 +2979,7 @@ var _draw_vflip := -1        # set while drawing a building: its side's picture 
 
 
 func view_art(path: String, v: int) -> Array:
-	v = posmod(v, 16)
+	v = posmod(v, VIEW_ANGLES)
 	if v == 0:
 		return [path, false]
 	var key := path + "|" + str(v)
@@ -2946,7 +2989,7 @@ func view_art(path: String, v: int) -> Array:
 		if _art_exists(ap):
 			res = [ap, false]
 		else:
-			var q := posmod(int(round(v / 4.0)), 4)
+			var q := posmod(int(round(v * 4.0 / VIEW_ANGLES)), 4)
 			var vp := path.get_basename() + "_v%d.png" % q
 			if q == 0:
 				res = [path, false]
@@ -3575,16 +3618,24 @@ func _draw_sparks() -> void:
 ## The shadow a building or tree throws (low sun from the front left): its outline laid down on the
 ## ground behind it, leaning to the right. Made once per picture at half size (shadows are soft anyway) and
 ## drawn twice as big; High quality blurs it.
-func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1) -> void:
+## like: another picture of the same thing (a building's base picture): while turning the view, a
+## picture whose shadow isn't made yet borrows the last one made for that building (nearly the same).
+var _cast_like: Dictionary = {}
+
+
+func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
 	var sh = _cast.get(tex)
 	if sh == null:
-		if _cast.has(tex) and _cast[tex] == null and _bakes_left <= 0:
-			return
 		if _bakes_left <= 0:
-			return
-		_bakes_left -= 1
-		sh = _bake_shadow(tex, _f_shadows >= 3, n)
-		_cast[tex] = sh
+			sh = _cast_like.get(like) if like != "" else null
+			if sh == null:
+				return
+		else:
+			_bakes_left -= 1
+			sh = _bake_shadow(tex, _f_shadows >= 3, n)
+			_cast[tex] = sh
+			if like != "" and sh is Texture2D:
+				_cast_like[like] = sh
 	if sh is Texture2D:
 		draw_texture_rect(sh, Rect2(at, Vector2(sh.get_width() * 2, sh.get_height() * 2)), false)
 
@@ -4077,7 +4128,7 @@ func _draw_rotate_hint(ci: CanvasItem) -> void:
 	ci.draw_rect(box, Color8(150, 104, 40), false, 2.0)
 	for k in steps:
 		var cell := Rect2(box.position + Vector2(10 + k * (tw + 10), 8), Vector2(tw, th))
-		var pv := view_art(path, k * 4 + _va)
+		var pv := view_art(path, k * (VIEW_ANGLES / 4) + _va)
 		var t2: Texture2D = Mods.team_tex(pv[0], Mods.team_color(my_slot))
 		if t2 == null:
 			continue

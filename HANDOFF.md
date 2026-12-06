@@ -19,11 +19,14 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   disasters; plunder; bridges and gated bridges; AWOL after losing the Village Center; Romans; fog-of-war lobby
   option; no-villagers defeat rule; adaptive command delay; big bug audit and performance pass.
 - **Dec 5, after the merge:** Matt didn't like buildings sliding off their tiles and snapping every 90
-  degrees while the view spins, so every building is now drawn from 16 angles (`tools/views16.py`: a real
+  degrees while the view spins, so every building is now drawn from 64 angles (first 16; Matt found that still jerky) (`tools/views16.py`: a real
   3D draw of views3d's recording: textured walls in their own coordinates, features as rectangles on their
-  walls, 3D shapes shaded by facing). Files `<name>_a1.._a15.png`; the game picks
-  `view_art(path, rot * 4 + _va)` (`_va` = nearest sixteenth of the view angle). The old `_v1-_v3` files
-  are gone (mods may still use them; view_art falls back). Walls and 2-tile gates still only turn in
+  walls, 3D shapes shaded by facing). Files `<name>_a1.._a63.png` (`views16.ANGLES`, game.gd `VIEW_ANGLES`); the game picks
+  `view_art(path, rot * 16 + _va)` (`_va` = nearest 64th of the view angle). The old `_v1-_v3` files
+  are gone (mods may still use them; view_art falls back). Buildings with these pictures are drawn
+  untinted with the team colour in the draw colour (alpha `TEAM_ALPHA`), and `TEAM_SHADER` on the game
+  node paints the magenta: the CPU recolour (`Mods.team_tex`) per new picture made turning stutter.
+  Shadows not baked yet borrow the building's last one (`_cast_like`). Walls and 2-tile gates still only turn in
   quarters (they join per screen direction); ruins are still mirrored.
 - **Branch B (Dec 5, this session's base)**: dev tooling (match recording + F9 bug reports, F10 debug view,
   replay viewer, rule checks, desync reports with entity fingerprints, `tools/check.sh`, `CODEMAP.md`, test kit,
@@ -52,7 +55,7 @@ scripts/
   game.gd       camera, input, drawing, view turning (view_angle/_vq), recording hooks, F9/F10, desync reports
   ground.gd     the natural ground shader (also draws water while the view is turned)
   fog_layer.gd, post_fx.gd, hud.gd, techtree.gd, vision.gd, minimap.gd, net.gd, mods.gd, settings*.gd, ai.gd ...
-mods/core/      JSON data + sprites (buildings: <name>.png + _a1 .. _a15.png angles)
+mods/core/      JSON data + sprites (buildings: <name>.png + _a1 .. _a63.png angles)
 tools/          art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py, views16.py) redraws all buildings;
                 gen_elite.py; check.sh; codemap.py; sim_stubs.py
 tests/          ~100 scenes; tests/kit.gd is the base for new ones

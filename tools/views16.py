@@ -12,7 +12,7 @@ whatever way the walls face.
     way they face now
   * props drawn flat (pots, braziers) move with the 3D point they stand on
 
-Sixteenth 0, 4, 8, 12 match views3d's sides 0-3 closely (same geometry, a little different texture).
+Angles 0, 16, 32, 48 match views3d's sides 0-3 closely (same geometry, a little different texture).
 """
 import math
 import random
@@ -25,6 +25,7 @@ import light3d as L
 import views3d as V
 
 VIEW = V.VIEW
+ANGLES = 64          # pictures per full turn (the game picks the nearest)
 
 
 class View:
@@ -366,11 +367,11 @@ def _pairs():
     return out
 
 
-def render(rec, size, n, h, a16):
-    """Draw recording `rec` seen from sixteenth a16 (0-15). Returns a new image of the same size."""
+def render(rec, size, n, h, a, steps=ANGLES):
+    """Draw recording `rec` seen from angle a (0 .. steps-1, of a full turn). Returns a new image of the same size."""
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    vw = View(n, h, size, a16 * math.pi / 8.0)
+    vw = View(n, h, size, a * 2.0 * math.pi / steps)
     iso0 = A.Iso(n, h)
     items, boxes = V.build_items(rec, n)
     L.begin(False, 1)

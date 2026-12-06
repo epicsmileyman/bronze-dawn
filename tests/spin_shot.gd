@@ -45,6 +45,22 @@ func _ready() -> void:
 	Settings.set_v("view_rotation", 2)
 	g.zoom_level = float(OS.get_environment("ZOOM")) if OS.get_environment("ZOOM") != "" else 1.6
 	g._apply_zoom()
+	if OS.get_environment("PERF") == "1":
+		# turn a full circle in 4 seconds of frames, timing every frame
+		var times := []
+		var t0 := Time.get_ticks_usec()
+		for f in 240:
+			g.set_view_angle(TAU * f / 240.0)
+			g.view_target = g.view_angle
+			g.cam.position = g.iso(c.x, c.y)
+			await get_tree().process_frame
+			var t1 := Time.get_ticks_usec()
+			times.append((t1 - t0) / 1000.0)
+			t0 = t1
+		times.sort()
+		print("PERF frame ms: median %.1f, 95%% %.1f, worst %.1f" % [times[120], times[228], times[239]])
+		finish("spin_shot")
+		return
 	var out := OS.get_environment("OUT")
 	var frames := int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 144
 	for f in frames:
