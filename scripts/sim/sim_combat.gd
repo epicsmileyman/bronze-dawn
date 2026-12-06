@@ -42,10 +42,13 @@ func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false)
 						var d := isqrt((tc.x - c.x) * (tc.x - c.x) + (tc.y - c.y) * (tc.y - c.y))
 						# ties go to the lower id so every machine picks the same target
 						if t.k == "u":
+							# (only ranks them: an enemy in reach is never passed over for being busy)
+							if d > radius:
+								continue
 							if spread:
 								var on := int(attackers.get(t.id, 0)) - (1 if int(e.get("tgt", 0)) == t.id and e.st == "attack" else 0)
 								d += maxi(0, on) * SPREAD
-							if d < best_d or (d == best_d and not best.is_empty() and t.id < best.id):
+							if best.is_empty() or d < best_d or (d == best_d and t.id < best.id):
 								best_d = d
 								best = t
 						elif d < best_bd or (d == best_bd and not best_b.is_empty() and t.id < best_b.id):
@@ -149,6 +152,10 @@ func _do_attack(e: Dictionary) -> void:
 		rng = full
 	# ...and they finish walking to their own spot first, so a crowd spreads out around it
 	var walking: bool = t.k == "b" and full <= 2 * M and not (e.path.is_empty() or e.pi >= e.path.size())
+	# stepping back: carry on to the new spot before shooting again
+	if int(e.get("kiting", 0)) > tick and not (e.path.is_empty() or e.pi >= e.path.size()):
+		step_move(e)
+		return
 	# archers (and other shooters) step back from a soldier who comes at them hand to hand while
 	# they reload, as long as they can still reach their target from there (CMB-2)
 	if full > 2 * M and t.k == "u" and e.cd > 0 and tick >= int(e.get("kite_at", 0)):
@@ -256,6 +263,7 @@ func _step_back(e: Dictionary, t: Dictionary, full: int) -> bool:
 		if isqrt(dx * dx + dy * dy) > full:
 			continue
 		e.kite_at = tick + 3 * TPS
+		e.kiting = tick + 2 * TPS
 		set_path(e, to)
 		step_move(e)
 		return true

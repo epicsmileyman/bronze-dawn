@@ -6,7 +6,7 @@ var foe := 1
 
 
 func _ready() -> void:
-	await start({}, 1)
+	await start({"map": OS.get_environment("MAP") if OS.get_environment("MAP") != "" else "plains", "size": "medium"}, 1)
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
 			peer = p
@@ -124,6 +124,7 @@ func cmb2() -> void:
 		theirs.append(s.spawn_unit(foe, "archer", c.x + 6, c.y - 4 + i * 2))
 	var all_u := mine + theirs
 	var idle_bad := 0
+	var idle_since := {}
 	var max_on_one := 0
 	var stepped := 0
 	var t0 := s.tick
@@ -141,10 +142,14 @@ func cmb2() -> void:
 				continue
 			if int(u.get("kite_at", 0)) > s.tick - 5 and int(u.get("kite_at", 0)) > 0:
 				stepped += 1
-			if u.st == "idle" and (s.tick % Sim.TPS) > (u.id % Sim.TPS) + 2:
+			if u.st == "idle":
+				if not idle_since.has(u.id):
+					idle_since[u.id] = s.tick
 				var en: Dictionary = s._find_enemy(u, int(s.stat(u, "range", 1) * Sim.M) + 4 * Sim.M, true)
-				if not en.is_empty() and en.k == "u":
+				if not en.is_empty() and en.k == "u" and s.tick - int(idle_since[u.id]) > Sim.TPS * 3 / 2:
 					idle_bad += 1
+			else:
+				idle_since.erase(u.id)
 		for k in s.attackers:
 			max_on_one = maxi(max_on_one, int(s.attackers[k]))
 	var left_m: int = mine.filter(func(u): return s.ents.has(u.id)).size()

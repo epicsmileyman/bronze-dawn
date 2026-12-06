@@ -35,7 +35,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			if not st in ["", "guard", "aggressive"]:
 				return
 			for u in us:
-				if not is_military(u):
+				if not is_military(u) or udef(u).get("can_build", false):
 					continue
 				u.stance = st
 				if st == "guard":

@@ -1818,7 +1818,7 @@ func _wall_panel(sim: Sim, sel: Array, mine: bool) -> void:
 ## Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
 func _stance_buttons(sim: Sim, sel: Array) -> void:
 	var ids := sel.filter(func(id): return sim.ents.has(id) and sim.ents[id].k == "u" and sim.ents[id].owner == game.my_slot \
-		and sim.is_military(sim.ents[id]))
+		and sim.is_military(sim.ents[id]) and not sim.udef(sim.ents[id]).get("can_build", false))     # (not the Leader)
 	if ids.is_empty():
 		return
 	var stances := {}
