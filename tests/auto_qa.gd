@@ -41,6 +41,29 @@ func _ready() -> void:
 	check(s.players[me].pop > pop1, "a new house: it carries on (%d -> %d)" % [pop1, s.players[me].pop])
 	s.apply_cmd(peer, {"t": "auto_train", "b": tc.id, "u": ""})
 	check(str(tc.get("auto", "")) == "", "and can be switched off")
+	# AUTO-2: barracks and archery range
+	for i in 6:
+		building("house", true)
+	s._update_pop()
+	var bk := building("barracks", true)
+	var ar := building("archery_range", true)
+	var bu := str(s.bdef(bk).trains[0])
+	var au := str(s.bdef(ar).trains[0])
+	s.apply_cmd(peer, {"t": "auto_train", "b": bk.id, "u": bu})
+	s.apply_cmd(peer, {"t": "auto_train", "b": ar.id, "u": au})
+	var nb0 := _count(bu)
+	var na0 := _count(au)
+	run(Sim.TPS * 90)
+	check(_count(bu) - nb0 >= 2, "the barracks keeps training %s (%d)" % [bu, _count(bu) - nb0])
+	check(_count(au) - na0 >= 2, "the archery range keeps training %s (%d)" % [au, _count(au) - na0])
+	# out of a material: it waits for it
+	var cost: Dictionary = s.unit_cost(me, s.unit_for(me, bu))
+	var short: String = cost.keys()[0]
+	s.players[me].res[short] = 0
+	run(Sim.TPS * 30)
+	check(str(bk.get("auto_wait", "")) == short or str(bk.get("auto_wait", "")) == "housing", "short of %s: it waits (%s)" % [short, bk.get("auto_wait", "")])
+	check(s.players[me].res[short] >= 0, "and never goes into debt")
+	await _panel(bk, "auto_barracks")
 	finish("auto_qa")
 
 
