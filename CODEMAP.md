@@ -2,7 +2,7 @@
 
 Sections (`# ===== name`) and functions with line numbers. `sim.gd` = gameplay, `game.gd` = this computer's view/input, `hud.gd` = interface.
 
-## game.gd (4371 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys.
+## game.gd (4383 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys.
   - `team_mod(slot, alpha)` 141
   - `blend_pair(path, base)` 150 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 160 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -130,52 +130,54 @@ Sections (`# ===== name`) and functions with line numbers. `sim.gd` = gameplay, 
   - `_graze_frame(id, frames)` 2880 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
   - `_draw_static(e, view, shadow_only)` 2890
   - `view_art(path, v)` 3103
-  - `_art_exists(p)` 3126
-  - `rot_steps(type)` 3131 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
-  - `_flip_of(e)` 3137 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
-  - `_span_dir(e)` 3152 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
-  - `_draw_bridge_gates(e, at, flip)` 3164 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
-  - `_draw_tex(tex, at, flip, mod)` 3198 - A picture at a spot, mirrored (a building turned the other way) if asked.
-  - `can_rotate(type)` 3206
-  - `sprite_pos(tx, ty, n, tex)` 3216 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `draw_overlay(ci)` 3222 - Called by the screen overlay: progress bars above buildings.
-  - `_draw_weather(ci)` 3230 - Snow falling in winter, a few leaves drifting down in autumn (screen space, purely for looks).
-  - `disaster_strength()` 3261 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
-  - `_draw_flood()` 3273
-  - `_draw_scorch(view)` 3316
-  - `_ellipse_fill(c, rx, ry, col)` 3329
-  - `_draw_disaster_world(view)` 3337
-  - `_draw_flooded_fields(view)` 3351 - Flooded fields: the water over the rows, a few green tips poking out.
-  - `_shadow_tex()` 3382 - A soft round shadow for under a unit's feet (made once).
-  - `_build_decor()` 3404
-  - `_draw_decor(view)` 3474
-  - `_draw_life(view)` 3525
-  - `_draw_fire(view)` 3607 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
-  - `_draw_locusts(view)` 3646 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
-  - `_draw_blizzard(ci)` 3676 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
-  - `bdef_or_res(e)` 3712
-  - `_spawn_sparks(at, n, col)` 3722
-  - `_draw_sparks()` 3730
-  - `_draw_cast_shadow(tex, at, n, like)` 3764
-  - `_bake_shadow(tex, soft, n)` 3783
-  - `civ_art(slot, path)` 3857
-  - `soil_color(s, alpha)` 3874 - Red (poor) through yellow (average) to green (rich).
-  - `_draw_outpost_label(ci)` 3883 - Placing a farm: show the soil under it and what that means for output.
-  - `_draw_wall_label(ci)` 3903
-  - `_draw_soil_label(ci)` 3927
-  - `_draw_loot(ci)` 3947 - Plunder from a fallen storehouse or Village Center: the haul rises off the ruins for a few
-  - `_draw_hover_card(ci)` 3973 - What's under the mouse, explained: after resting on a unit, building, animal or resource for half a
-  - `_draw_overlay_inner(ci)` 4062
-  - `_draw_debug(ci)` 4127 - F10 debug view: "#id state" over everything on screen (what the game thinks each thing is doing),
-  - `_debug_line(e)` 4165
-  - `_draw_building_health(ci)` 4185 - Health bars over buildings that are under attack (hit in the last 15 seconds), and over every
-  - `_turn_placing()` 4228
-  - `_draw_rotate_hint(ci)` 4238 - While placing a building that can turn: a little card by the cursor with both ways it can face,
-  - `to_screen(world)` 4287
-  - `_building_top(e)` 4292 - World point just above the top of a building's sprite.
-  - `_opaque_top(t)` 4315 - First non-transparent row of a sprite (so bars sit right on the roof, not on empty space).
-  - `_progress_bar(ci, center, w, frac, fill, text, icon)` 4327 - A bronze-framed bar with optional text and a small icon on its left.
-  - `_hp_bar(e)` 4356
+  - `_has_turns(p)` 3129 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
+  - `_img_of(t)` 3134 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
+  - `_art_exists(p)` 3138
+  - `rot_steps(type)` 3143 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+  - `_flip_of(e)` 3149 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+  - `_span_dir(e)` 3164 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+  - `_draw_bridge_gates(e, at, flip)` 3176 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+  - `_draw_tex(tex, at, flip, mod)` 3210 - A picture at a spot, mirrored (a building turned the other way) if asked.
+  - `can_rotate(type)` 3218
+  - `sprite_pos(tx, ty, n, tex)` 3228 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `draw_overlay(ci)` 3234 - Called by the screen overlay: progress bars above buildings.
+  - `_draw_weather(ci)` 3242 - Snow falling in winter, a few leaves drifting down in autumn (screen space, purely for looks).
+  - `disaster_strength()` 3273 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
+  - `_draw_flood()` 3285
+  - `_draw_scorch(view)` 3328
+  - `_ellipse_fill(c, rx, ry, col)` 3341
+  - `_draw_disaster_world(view)` 3349
+  - `_draw_flooded_fields(view)` 3363 - Flooded fields: the water over the rows, a few green tips poking out.
+  - `_shadow_tex()` 3394 - A soft round shadow for under a unit's feet (made once).
+  - `_build_decor()` 3416
+  - `_draw_decor(view)` 3486
+  - `_draw_life(view)` 3537
+  - `_draw_fire(view)` 3619 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
+  - `_draw_locusts(view)` 3658 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
+  - `_draw_blizzard(ci)` 3688 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
+  - `bdef_or_res(e)` 3724
+  - `_spawn_sparks(at, n, col)` 3734
+  - `_draw_sparks()` 3742
+  - `_draw_cast_shadow(tex, at, n, like)` 3776
+  - `_bake_shadow(tex, soft, n)` 3795
+  - `civ_art(slot, path)` 3869
+  - `soil_color(s, alpha)` 3886 - Red (poor) through yellow (average) to green (rich).
+  - `_draw_outpost_label(ci)` 3895 - Placing a farm: show the soil under it and what that means for output.
+  - `_draw_wall_label(ci)` 3915
+  - `_draw_soil_label(ci)` 3939
+  - `_draw_loot(ci)` 3959 - Plunder from a fallen storehouse or Village Center: the haul rises off the ruins for a few
+  - `_draw_hover_card(ci)` 3985 - What's under the mouse, explained: after resting on a unit, building, animal or resource for half a
+  - `_draw_overlay_inner(ci)` 4074
+  - `_draw_debug(ci)` 4139 - F10 debug view: "#id state" over everything on screen (what the game thinks each thing is doing),
+  - `_debug_line(e)` 4177
+  - `_draw_building_health(ci)` 4197 - Health bars over buildings that are under attack (hit in the last 15 seconds), and over every
+  - `_turn_placing()` 4240
+  - `_draw_rotate_hint(ci)` 4250 - While placing a building that can turn: a little card by the cursor with both ways it can face,
+  - `to_screen(world)` 4299
+  - `_building_top(e)` 4304 - World point just above the top of a building's sprite.
+  - `_opaque_top(t)` 4327 - First non-transparent row of a sprite (so bars sit right on the roof, not on empty space).
+  - `_progress_bar(ci, center, w, frac, fill, text, icon)` 4339 - A bronze-framed bar with optional text and a small icon on its left.
+  - `_hp_bar(e)` 4368
 
 ## hud.gd (1898 lines) - Resource bar, selection panel with build/train/research buttons, messages.
   - `_ready()` 61
@@ -442,27 +444,27 @@ Sections (`# ===== name`) and functions with line numbers. `sim.gd` = gameplay, 
   - `band()` 205
   - `apply_cursor()` 215
 
-## ground.gd (227 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
-  - `setup(g)` 148
-  - `update_view()` 186 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
-  - `update_worn(force)` 195 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
-
-## mods.gd (275 lines) - Loads every mod folder and merges their JSON into one data set.
+## mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
   - `load_all()` 30
   - `_read_json(path)` 101
   - `_resolve_paths(v, base)` 113 - Turns every "something.png" string into a full path inside its mod folder.
   - `_strip_paths(v)` 133
   - `_hash_data()` 151
-  - `tex(path)` 157
-  - `team_tex(path, color)` 176 - Same sprite with its magenta pixels repainted in a team colour.
-  - `team_tex_slot(path, slot)` 214 - Team-coloured sprite for a player slot (fast path used while drawing).
-  - `civ_sprite(path, civ)` 230
-  - `set_slot_colors(cols)` 251
-  - `team_color(slot)` 256
-  - `palette_color(i)` 263 - Colour number i of the palette players choose from (team_colors in game.json).
-  - `palette_size()` 268
-  - `palette_name(i)` 272
+  - `tex(path)` 163
+  - `team_tex(path, color)` 193 - Same sprite with its magenta pixels repainted in a team colour.
+  - `team_tex_slot(path, slot)` 231 - Team-coloured sprite for a player slot (fast path used while drawing).
+  - `civ_sprite(path, civ)` 247
+  - `set_slot_colors(cols)` 268
+  - `team_color(slot)` 273
+  - `palette_color(i)` 280 - Colour number i of the palette players choose from (team_colors in game.json).
+  - `palette_size()` 285
+  - `palette_name(i)` 289
+
+## ground.gd (227 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
+  - `setup(g)` 148
+  - `update_view()` 186 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
+  - `update_worn(force)` 195 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
 
 ## market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
   - `_init(g)` 28
@@ -531,6 +533,17 @@ Sections (`# ===== name`) and functions with line numbers. `sim.gd` = gameplay, 
 ## post_fx.gd (101 lines) - Post-processing over the world (not the menus), by the "Post-processing" quality:
   - `_ready()` 74
   - `_apply()` 88
+
+## scaled_frame.gd (61 lines) - One picture out of a sheet of small (native pixel size) pictures, drawn twice as big: the art is
+  - `_init(s, r)` 14
+  - `_get_width()` 19
+  - `_get_height()` 23
+  - `_has_alpha()` 27
+  - `_is_pixel_opaque(x, y)` 31
+  - `_draw(ci, pos, modulate, transpose)` 36
+  - `_draw_rect(ci, rect, _tile, modulate, transpose)` 40
+  - `_draw_rect_region(ci, rect, src, modulate, transpose, _clip_uv)` 44
+  - `full_image()` 50 - The picture at full size, as an image (made once).
 
 ## cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
   - `_art(name)` 14

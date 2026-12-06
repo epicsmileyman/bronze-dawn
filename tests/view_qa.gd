@@ -29,7 +29,7 @@ func _ready() -> void:
 		# the barracks (turned once itself) shows angle (1 + r) quarters = 32 + 32r 128ths
 		var want := posmod(32 + 32 * r, 128)
 		var vv: Array = g.view_art(path, int(bar.rot) * 32 + g._va)
-		check(vv[0] == (path if want == 0 else path.get_basename() + "_a%d.png" % want) and not vv[1],
+		check(vv[0] == (path if want == 0 else path.get_basename() + "_turn.png#%d" % want) and not vv[1],
 			"view %d: the barracks shows side %d (%s)" % [r, want, str(vv[0]).get_file()])
 		check(Mods.tex(vv[0]) != null, "view %d: that picture exists" % r)
 		check(g.pick(g.iso(tc.tx + 1.5, tc.ty + 1.5)).get("id", -1) == tc.id, "view %d: clicking the Village Center picks it" % r)

@@ -38,17 +38,17 @@ func _ready() -> void:
 		for st in 3:
 			for part in ["post", "arm"]:
 				var p := "res://mods/core/sprites/buildings/walls/%s_%d_%s.png" % [k, st, part]
-				check(ResourceLoader.exists(p) and ResourceLoader.exists(p.get_basename() + "_a127.png"), "%s has 128 angles" % p.get_file())
+				check(ResourceLoader.exists(p) and ResourceLoader.exists(p.get_basename() + "_turn.png"), "%s has 128 angles" % p.get_file())
 	for k in ["wood_gate", "brick_gate"]:
 		for st in 3:
 			var p := "res://mods/core/sprites/buildings/walls/%s_wide_%d_c.png" % [k, st]
-			check(ResourceLoader.exists(p) and ResourceLoader.exists(p.get_basename() + "_a127.png"), "%s has 128 angles" % p.get_file())
+			check(ResourceLoader.exists(p) and ResourceLoader.exists(p.get_basename() + "_turn.png"), "%s has 128 angles" % p.get_file())
 	for b in ["bridge", "gate_bridge"]:
 		for st in 3:
 			var p := "res://mods/core/sprites/buildings/bridges/%s_%d.png" % [b, st]
-			check(ResourceLoader.exists(p.get_basename() + "_a127.png"), "%s has 128 angles" % p.get_file())
+			check(ResourceLoader.exists(p.get_basename() + "_turn.png"), "%s has 128 angles" % p.get_file())
 	for k in ["granary", "lodge", "pottery", "mine", "fort", "shrine"]:
-		check(ResourceLoader.exists("res://mods/core/sprites/buildings/ruins/ruin_%s_a127.png" % k), "ruin %s has 128 angles" % k)
+		check(ResourceLoader.exists("res://mods/core/sprites/buildings/ruins/ruin_%s_turn.png" % k), "ruin %s has 128 angles" % k)
 	# bridges over the river: a plank one and a gated one
 	var cr := _crossing()
 	check(not cr.is_empty(), "found a stretch of river")

@@ -154,12 +154,29 @@ func _hash_data() -> String:
 
 
 # ------------------------------------------------------------------ textures
+## Sheets of a building's turned pictures (<name>_turn.png, tools/gen_buildings_all.py): 128 pictures,
+## SHEET_COLS across and SHEET_ROWS down, each at half size.
+const SHEET_COLS := 16
+const SHEET_ROWS := 8
+
+
 func tex(path: String) -> Texture2D:
 	if path == "":
 		return null
 	if _tex_cache.has(path):
 		return _tex_cache[path]
 	var t: Texture2D = null
+	var hash_at := path.rfind("#")
+	if hash_at > 0:
+		# one picture of a sheet (".../x_turn.png#37"): SHEET_COLS across, native pixel size, drawn 2x
+		var sh := tex(path.left(hash_at))
+		if sh:
+			var k := int(path.substr(hash_at + 1))
+			var fw := sh.get_width() / SHEET_COLS
+			var fh := sh.get_height() / SHEET_ROWS
+			t = ScaledFrame.new(sh, Rect2((k % SHEET_COLS) * fw, (k / SHEET_COLS) * fh, fw, fh))
+		_tex_cache[path] = t
+		return t
 	if path.begins_with("res://") and ResourceLoader.exists(path):
 		t = load(path)
 	else:

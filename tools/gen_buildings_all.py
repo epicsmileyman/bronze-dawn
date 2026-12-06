@@ -138,27 +138,44 @@ def set_style(civ):
 MODULES = None
 
 
+SHEET_COLS = 16      # the game's Mods.SHEET_COLS / SHEET_ROWS
+
+
 def four_views(make, rel_base, post=None):
     """Record a generator once and render it from 128 angles (a 128th of a turn apart), so it turns
-    smoothly with the view: <base>.png (angle 0) and <base>_a1.png .. _a127.png. Old files (_v1-_v3,
-    quarter turns) are removed."""
+    smoothly with the view: <base>.png (angle 0, full size) and <base>_turn.png, a sheet of all 128
+    angles (16 across, 8 down) at half size: the art is made of 2x2 pixel blocks, so each block is kept
+    once and the game draws the sheet twice as big. Old loose angle files (_a1.., _v1-_v3) are removed."""
     mods = [A, CB, GW, GR, GB, sys.modules[__name__]]
     A.rng = random.Random(sum(map(ord, rel_base)))
     rec, img = V.record(make, mods)
     if rec is None or img is None:
         return 0
     iso = rec.iso
+    frames = []
     for a in range(V16.ANGLES):
         im = V16.render(rec, img.size, iso.n, iso.h, a)
         if post:
             im = post(im)
-        save_same(A.pixelate(im), f"{rel_base}{'' if a == 0 else '_a%d' % a}.png")
-    for k in (1, 2, 3):
-        for ext in ("", ".import"):
-            old = os.path.join(SPR, f"{rel_base}_v{k}.png{ext}")
-            if os.path.exists(old):
-                os.remove(old)
-    return V16.ANGLES
+        full = A.pixelate(im)
+        if a == 0:
+            save_same(full, f"{rel_base}.png")
+        w, h = full.size
+        frames.append(full.resize(((w + 1) // 2, (h + 1) // 2), Image.NEAREST))
+    fw, fh = frames[0].size
+    rows = (len(frames) + SHEET_COLS - 1) // SHEET_COLS
+    sheet = Image.new("RGBA", (fw * SHEET_COLS, fh * rows), (0, 0, 0, 0))
+    for i, f in enumerate(frames):
+        sheet.paste(f, ((i % SHEET_COLS) * fw, (i // SHEET_COLS) * fh))
+    A.save(sheet, f"{rel_base}_turn.png")
+    folder = os.path.dirname(os.path.join(SPR, rel_base))
+    stem = os.path.basename(rel_base)
+    for fn in os.listdir(folder):
+        if fn.startswith(stem + "_a") or fn.startswith(stem + "_v"):
+            rest = fn[len(stem) + 2:].split(".")[0]
+            if rest.isdigit():
+                os.remove(os.path.join(folder, fn))
+    return 1
 
 
 def buildings(civ):

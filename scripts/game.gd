@@ -118,9 +118,9 @@ void fragment() {
 	vec4 t = texture(TEXTURE, UV);
 	if (vcol.r > 1.5) {
 		if (vcol.a < 0.999) {
-			// faded in over another angle's picture: a dot pattern on the art's own pixels (2x2 screen
-			// pixels at zoom 1) instead of see-through, so it stays sharp
-			ivec2 ap = ivec2(floor(UV / TEXTURE_PIXEL_SIZE * 0.5));
+			// faded in over another angle's picture: a dot pattern on the art's own pixels (one texel of
+			// the half-size sheets) instead of see-through, so it stays sharp
+			ivec2 ap = ivec2(floor(UV / TEXTURE_PIXEL_SIZE));
 			if (vcol.a <= (BAYER[(ap.x & 3) + (ap.y & 3) * 4] + 0.5) / 16.0) {
 				discard;
 			}
@@ -2284,7 +2284,7 @@ func _roof_of(t: Texture2D, d: Dictionary) -> Array:
 	if _roof_cache.has(t):
 		return _roof_cache[t]
 	var out := [30.0, 18.0, 12.0]
-	var img := t.get_image()
+	var img := _img_of(t)
 	if img:
 		var w := img.get_width()
 		var cx := w / 2
@@ -2352,7 +2352,7 @@ func _tower_front(tower_tex: Texture2D, bd: Dictionary, front: Callable, cx: flo
 	var key := tower_tex.get_instance_id()
 	if _front_cache.has(key):
 		return _front_cache[key]
-	var src := tower_tex.get_image()
+	var src := _img_of(tower_tex)
 	if src == null:
 		_front_cache[key] = null
 		return null
@@ -2593,7 +2593,7 @@ var _flip_cache := {}
 func _flipped(tex: Texture2D) -> Texture2D:
 	var t = _flip_cache.get(tex)
 	if t == null:
-		var img := tex.get_image()
+		var img := _img_of(tex)
 		if img == null:
 			return tex
 		img = img.duplicate()
@@ -2956,7 +2956,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			if ss.size() > 0:
 				spath = ss[clampi(int(e.soil) * ss.size() / 101, 0, ss.size() - 1)]
 		var bpath := civ_art(e.owner, spath)
-		if d.get("bridge", false) and _art_exists(bpath.get_basename() + "_a1.png"):
+		if d.get("bridge", false) and _has_turns(bpath):
 			# bridge pieces: drawn running along x, turned a quarter for pieces along y, plus the view
 			var bb := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
 			var bv: Array = bb[0]
@@ -3108,7 +3108,9 @@ func view_art(path: String, v: int) -> Array:
 	if not _view_cache.has(key):
 		var res: Array = [path, false]
 		var ap := path.get_basename() + "_a%d.png" % v
-		if _art_exists(ap):
+		if _art_exists(path.get_basename() + "_turn.png"):
+			res = [path.get_basename() + "_turn.png#%d" % v, false]      # (a frame of the sheet: Mods.tex)
+		elif _art_exists(ap):
 			res = [ap, false]
 		else:
 			var q := posmod(int(round(v * 4.0 / VIEW_ANGLES)), 4)
@@ -3121,6 +3123,16 @@ func view_art(path: String, v: int) -> Array:
 				res = [path, q % 2 == 1]
 		_view_cache[key] = res
 	return _view_cache[key]
+
+
+## Has this picture its turned versions (a sheet, or loose _a1.. files)?
+func _has_turns(p: String) -> bool:
+	return _art_exists(p.get_basename() + "_turn.png") or _art_exists(p.get_basename() + "_a1.png")
+
+
+## A texture's pixels at its drawn size (sheet frames can't use get_image()).
+func _img_of(t: Texture2D) -> Image:
+	return t.full_image().duplicate() if t is ScaledFrame else t.get_image()
 
 
 func _art_exists(p: String) -> bool:
@@ -3163,7 +3175,7 @@ func _span_dir(e: Dictionary) -> Array:
 ## doors open or shut.
 func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 	var gs: Dictionary = sim.bdef(e).gate_sprites
-	if _art_exists(str(gs.get("a_open", "")).get_basename() + "_a1.png"):
+	if _has_turns(str(gs.get("a_open", ""))):
 		# pictures from 128 angles: "a" is the gatehouse at the -x end of a piece running along x (-y
 		# for one along y), "b" the +x end; turned like the deck
 		var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
@@ -3781,7 +3793,7 @@ func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
 var _cast_soft := -1
 
 func _bake_shadow(tex: Texture2D, soft: bool, n := 1):
-	var img := tex.get_image()
+	var img := _img_of(tex)
 	if img == null:
 		return false
 	if img.is_compressed():
@@ -4316,7 +4328,7 @@ func _opaque_top(t: Texture2D) -> int:
 	if _top_cache.has(t):
 		return _top_cache[t]
 	var v := 0
-	var img := t.get_image()
+	var img := _img_of(t)
 	if img:
 		v = img.get_used_rect().position.y
 	_top_cache[t] = v
