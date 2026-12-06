@@ -1,0 +1,761 @@
+extends Node2D
+## The match on this computer, part 1 of 7: every variable and constant, the shaders, setup, and static helpers.
+## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
+
+
+## One match: runs the lockstep loop, draws the world and handles mouse/keys.
+
+signal quit_requested
+
+const DELAY := 2             # commands apply this many ticks after they're given (at the start; online it adapts)
+const MAX_DELAY := 8         # never more than 0.8 s
+var delay := DELAY           # this computer's current command delay (each player has their own; see _send_for_tick)
+var _last_sent := DELAY      # the last tick we've sent our commands for (ticks 1..DELAY start out empty)
+var _stall_t := 0.0          # how long we've been waiting for someone's commands, right now
+var _stall_recent := 0.0     # waiting time in the last few seconds (decays), to grow the delay
+var _calm_t := 0.0           # time since the last real wait, to shrink the delay again
+var _adapt_t := 0.0
+var _bump := 0               # extra delay from hiccups on the line
+var _my_want := 0            # the delay this computer's link needs (shared with the others)
+var _share_t := 0.0
+var show_waiting := false    # the "Waiting for other players" banner (only for real waits, never a flicker)
+var _banner_hold := 0.0
+var _fixed_delay := OS.get_environment("NET_FIXED_DELAY") != ""     # (testing: the old fixed 0.2 s delay)
+const HALF_W := 32.0
+const HALF_H := 16.0
+const UNIT_H := 32.0   # rough on-screen height of a unit sprite, for clicking and health bars
+
+var sim: Sim
+var my_peer := 1
+var my_slot := 0
+var expected: Array = []     # peers whose commands we wait for
+var buffer: Dictionary = {}  # tick -> {peer: cmds}
+var pending: Array = []
+var acc := 0.0
+var waiting := false
+var desync := false
+var my_sums: Dictionary = {}
+var their_sums: Dictionary = {}
+var prev_pos: Dictionary = {}
+var ais: Array = []
+var rec: Replay = null          # this match being recorded (live games)
+var replay: Dictionary = {}     # playing back a recorded match (watch only), else empty
+var replay_mismatch := -1
+var desync_dir := ""           # the desync report folder, once one is saved
+var _hash_hist: Dictionary = {}  # checksum tick -> sim.entity_hashes() (last few, for desync reports)
+var _hashes_sent: Dictionary = {}  # peers we've sent our fingerprints to
+var _hashes_owed: Dictionary = {}  # peers to send fingerprints to at the next fingerprint tick
+var _rule_seen: Dictionary = {}    # SimChecks rules already written to the log this match
+var debug_view := false        # F10: id + state over every unit and building (for bug screenshots)       # first tick whose checksum differs from the recording
+
+var selected: Array = []     # entity ids
+var vision: Vision          # what this player has explored / sees (the maps' fog)
+var placing := ""            # building type being placed
+var rally_ids: Array = []    # placing a spawn point (flag cursor) for these buildings
+var place_rot := 0           # which way it will face (R while placing turns it; remembered for the next one)
+var _rot_t := -10.0         # when it was last turned (the ghost swings round for a moment)
+var _view_t := 1.0           # time since the in-sight fog over the screen was last worked out
+var _view_last := Rect2i()
+var wall_anchor := Vector2i(-1, -1)   # walls: where the first click went (x < 0: not clicked yet)
+var _dbl := false
+var cold_tint := Color(0.72, 0.86, 1.25)   # villagers shivering in the winter cold
+var shift_down := false      # Shift held (from key events, so it also works when the window isn't focused)            # the current left click is a double-click
+var dragging := false
+var drag_start := Vector2.ZERO
+var click_marks: Array = []  # [world_pos, time]
+var messages: Array = []     # [text, time]
+
+var cam: Camera2D
+var zoom_level := 2.0        # how big the world looks; kept apart from the UI scale
+var hud
+var paused := false          # single player only
+var brightness: CanvasModulate
+var last_alert_pos = null    # world position of the last "under attack" alert
+var _last_alert_ms := -100000
+var _last_idle_ms := -100000
+var _my_hp: Dictionary = {}  # my entity id -> hp last tick (to notice attacks)
+var _my_st: Dictionary = {}  # my villager id -> state last tick (to notice idling)
+var _seen_id := 0            # highest entity id already known (to notice new units)
+var _on_screen: Dictionary = {}  # unit id -> true, units visible last tick (to hear them fall)
+var _end_played := false
+var _over_world := false     # is the mouse over the map (not over a menu or the HUD)?
+var hover_id := 0            # what's under the mouse
+
+# turning the view (Settings > Gameplay > View rotation): the map turns about its middle; everything
+# standing on it (people, trees, buildings) stays upright. view_angle in radians, eased toward view_target.
+var view_angle := 0.0
+var view_target := 0.0
+var _vcos := 1.0
+var _vsin := 0.0
+var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
+var _va := 0                 # nearest 128th of a turn (0-127): which picture of each building is drawn
+const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a127.png)
+const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a sharp dot-pattern mix: see TEAM_SHADER)
+var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
+var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
+var _spin_drag := false      # middle mouse held: spinning freely
+var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
+var _hover_since := {"id": 0, "ms": 0}    # how long the mouse has rested on it (for the info card)
+var _cursor_t := 0.0
+var _slot_full: Texture2D    # villager figure for the worker slots shown over farms / building sites
+var _slot_empty: Texture2D
+var _tile_tex: Dictionary = {}
+var terrain_layer: TileMapLayer
+var ground            # the natural ground (scripts/ground.gd)
+var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural ground draws water while the view is turned
+
+
+## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
+## Buildings are drawn in their owner's colour on the graphics card: their pictures are drawn as they
+## are, with the team colour passed in the draw colour (raised by 2.0, which marks it: no other draw
+## colour goes above 1), and this shader paints the magenta pixels that colour, keeping their shade.
+## So turning the view (a new picture for every building, 128 per turn) never has to recolour pictures
+## on the CPU (that made turning stutter). The draw colour's alpha still fades the picture (blending
+## two angles: see _blend_draw).
+const TEAM_SHADER := """
+shader_type canvas_item;
+varying vec4 vcol;
+const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+void vertex() {
+	vcol = COLOR;
+}
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	if (vcol.r > 1.5) {
+		if (vcol.a < 0.999) {
+			// faded in over another angle's picture: a dot pattern on the art's own pixels (one texel of
+			// the half-size sheets) instead of see-through, so it stays sharp
+			ivec2 ap = ivec2(floor(UV / TEXTURE_PIXEL_SIZE));
+			if (vcol.a <= (BAYER[(ap.x & 3) + (ap.y & 3) * 4] + 0.5) / 16.0) {
+				discard;
+			}
+		}
+		bool mag = t.r > 0.298 && t.g < 0.251 && abs(t.r - t.b) < 0.153;
+		COLOR = mag ? vec4((vcol.rgb - 2.0) * t.r, t.a) : t;
+	} else {
+		COLOR = t * vcol;
+	}
+}
+"""
+var _draw_team := Color.WHITE   # set while drawing a building: its team colour (see TEAM_SHADER)
+var _draw_over: Texture2D = null   # and the next angle's picture, blended in by _draw_over_t (0-1)
+var _draw_over_t := 0.0
+var _draw_like := ""            # set while drawing a building: its base picture (for borrowed shadows)
+
+
+
+
+func team_mod(slot: int, alpha := 1.0) -> Color:
+	var c := Mods.team_color(slot)
+	return Color(c.r + 2.0, c.g + 2.0, c.b + 2.0, alpha)
+
+
+
+
+## Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
+## blended by how far it is between them (the nearer one in full, the other faded over it, so the
+## building never goes see-through). base = the building's own turn in 64ths. Returns [lower angle's
+## [path, mirror?], higher angle's, 0-1 how far toward the higher].
+func blend_pair(path: String, base: int) -> Array:
+	if not blend_angles:
+		var near := view_art(path, base + _va)
+		return [near, near, 0.0]
+	var f := float(base) + view_angle / (TAU / VIEW_ANGLES)
+	var lo := floori(f)
+	return [view_art(path, lo), view_art(path, lo + 1), f - lo]
+
+
+
+
+## Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
+func _blend_draw(tex: Texture2D, over: Texture2D, t: float, at: Vector2, flip: bool, mod: Color) -> void:
+	if over == null or t <= 0.01 or t >= 0.99 or over == tex:
+		_draw_tex(over if (over != null and t >= 0.99) else tex, at, flip, mod)
+		return
+	# only the middle half of the step is mixed: one clean picture the rest of the time
+	t = clampf((t - 0.25) / 0.5, 0.0, 1.0)
+	if t <= 0.0 or t >= 1.0:
+		_draw_tex(over if t >= 1.0 else tex, at, flip, mod)
+		return
+	var a := tex if t < 0.5 else over
+	var b := over if t < 0.5 else tex
+	var fade := t if t < 0.5 else 1.0 - t
+	_draw_tex(a, at, flip, mod)
+	var m2 := mod
+	m2.a *= fade
+	_draw_tex(b, at, flip, m2)
+
+
+
+
+func setup(seed_value: int, playback: Dictionary = {}) -> void:
+	if material == null:
+		var sh := Shader.new()
+		sh.code = TEAM_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		material = mat
+	replay = playback
+	my_peer = Net.my_id()
+	var peers: Array = []
+	var plist := []
+	var cols := []
+	var settings: Dictionary = Net.settings
+	if replay.is_empty():
+		peers = Net.players.keys()
+		peers.sort_custom(Net.play_order)
+		for p in peers:
+			plist.append({"peer": p, "name": Net.players[p].name, "civ": Net.players[p].civ, "team": int(Net.players[p].get("team", 0))})
+		# everyone's lobby colour, by slot
+		for p in peers:
+			cols.append(Net.color_of(p))
+	else:
+		# commands (AIs' included) come from the recording; nobody to wait for, no AIs to run
+		plist = replay.plist
+		cols = replay.colors
+		settings = replay.settings
+		seed_value = int(replay.seed)
+		my_peer = int(replay.my_peer)
+	Mods.set_slot_colors(cols)
+	expected = peers.filter(func(p): return p > 0)
+	if replay.is_empty():
+		Net.delay_wants.clear()
+	sim = Sim.new(Mods.data, plist, seed_value, settings)
+	if replay.is_empty():
+		rec = Replay.start(seed_value, plist, cols, settings, Net.players, my_peer)
+	my_slot = sim.peer_slot.get(my_peer, 0)
+	vision = Vision.new(sim, my_slot, grass_tint)
+	vision.keep_units = str(settings.get("fog", "explored")) != "sight"
+	for p in peers:
+		if p < 0:
+			ais.append(SimpleAI.new(sim.peer_slot[p], p, str(Net.players[p].get("difficulty", "normal"))))
+	for t in range(1, DELAY + 1):
+		buffer[t] = {}
+		for p in expected:
+			buffer[t][p] = []
+	if replay.is_empty():
+		Net.cmds_received.connect(_on_cmds)
+		Net.checksum_received.connect(_on_checksum)
+		Net.hashes_received.connect(_on_hashes)
+		Net.peer_left.connect(_on_peer_left)
+
+	for kind in Mods.data.game.get("tiles", {}):
+		var arr := []
+		for p in Mods.data.game.tiles[kind]:
+			arr.append(Mods.tex(p))
+		_tile_tex[kind] = arr
+	# the natural ground (a shader), under the tile map; Settings > Graphics > Ground picks which shows
+	ground = preload("res://scripts/ground.gd").new()
+	add_child(ground)
+	ground.setup(self)
+	_build_terrain_layer()
+	_build_decor()
+
+	cam = Camera2D.new()
+	add_child(cam)
+	zoom_level = Settings.default_zoom
+	_apply_zoom()
+	Settings.ui_scale_changed.connect(_apply_zoom)
+	var st: Vector2i = sim.start_tiles[my_slot]
+	cam.position = iso(st.x + 0.5, st.y + 0.5)
+	cam.make_current()
+	brightness = CanvasModulate.new()
+	add_child(brightness)
+	_apply_brightness()
+	Settings.changed.connect(_apply_brightness)
+	for id in sim.order:
+		_seen_id = maxi(_seen_id, id)
+	_make_slot_icons()
+
+	var fl := preload("res://scripts/fog_layer.gd").new()
+	fl.game = self
+	add_child(fl)
+	add_child(preload("res://scripts/post_fx.gd").new())     # contrast / saturation / vignette over the world
+	var ol := CanvasLayer.new()
+	add_child(ol)
+	var ov := preload("res://scripts/overlay.gd").new()
+	ov.game = self
+	ol.add_child(ov)
+	hud = preload("res://scripts/hud.gd").new()
+	hud.game = self
+	add_child(hud)
+	_snapshot_positions()
+
+
+
+
+## The ground never changes during a match, so it goes into a TileMapLayer once:
+## Godot then draws only the visible part, in big batches on the graphics card.
+func _build_terrain_layer() -> void:
+	var ts := TileSet.new()
+	ts.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
+	ts.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN
+	ts.tile_size = Vector2i(int(HALF_W * 2), int(HALF_H * 2))
+	var src_ids := {}   # kind -> [source ids]
+	for kind in _tile_tex:
+		var ids := []
+		for tx in _tile_tex[kind]:
+			if tx == null:
+				continue
+			var src := TileSetAtlasSource.new()
+			src.texture = tx
+			src.texture_region_size = Vector2i(tx.get_width(), tx.get_height())
+			src.create_tile(Vector2i.ZERO)
+			if kind == "grass":
+				# tinted copies: lush green on fertile ground, pale and dry far from water
+				for lv in range(1, GRASS_LEVELS):
+					var alt := src.create_alternative_tile(Vector2i.ZERO)
+					src.get_tile_data(Vector2i.ZERO, alt).modulate = grass_tint(lv * 100.0 / (GRASS_LEVELS - 1))
+				src.get_tile_data(Vector2i.ZERO, 0).modulate = grass_tint(0)
+			ids.append(ts.add_source(src))
+		src_ids[kind] = ids
+	terrain_layer = TileMapLayer.new()
+	terrain_layer.tile_set = ts
+	terrain_layer.show_behind_parent = true
+	terrain_layer.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE    # sharp or smoothed: Pixel look option
+	var kinds := ["grass", "sand", "dirt", "water"]
+	var shore := _shore_tiles(ts)
+	for y in sim.N:
+		for x in sim.N:
+			var i := sim.idx(x, y)
+			var kind: String = kinds[sim.terrain[i]]
+			# with rounded shores, water is drawn on its own layer over a sandy bed
+			# (except on the map's edge, where rivers run off the map)
+			var edge := x == 0 or y == 0 or x == sim.N - 1 or y == sim.N - 1
+			if kind == "water" and not shore.is_empty() and not edge:
+				kind = "sand"
+			var ids: Array = src_ids.get(kind, [])
+			if ids.size() > 0:
+				var alt := 0
+				if kind == "grass":
+					alt = clampi(int(round(sim.soil[i] * (GRASS_LEVELS - 1) / 100.0)), 0, GRASS_LEVELS - 1)
+				terrain_layer.set_cell(Vector2i(x, y), ids[sim.tvar[i] % ids.size()], Vector2i.ZERO, alt)
+	add_child(terrain_layer)
+	# line the tile map up with our own iso() coordinates
+	terrain_layer.position = iso(0.5, 0.5) - terrain_layer.map_to_local(Vector2i.ZERO)
+	if not shore.is_empty():
+		_build_water_layer(ts, shore)
+
+
+
+
+const GRASS_LEVELS := 10
+
+
+
+
+## Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
+static func grass_tint(s: float) -> Color:
+	var t := clampf(s / 100.0, 0.0, 1.0)
+	return Color(1.12, 1.07, 0.93).lerp(Color(0.66, 0.97, 0.58), t)
+
+
+
+
+## Shoreline tiles from tools/gen_shore.py: mask (which of the 4 corners are water) -> tile source ids.
+func _shore_tiles(ts: TileSet) -> Dictionary:
+	var out := {}
+	for mask in range(1, 16):
+		var ids := []
+		for v in 6:
+			var path := "res://mods/core/sprites/tiles/shore/shore_%d_%d.png" % [mask, v]
+			if not ResourceLoader.exists(path):
+				break
+			var src := TileSetAtlasSource.new()
+			src.texture = load(path)
+			src.texture_region_size = Vector2i(64, 32)
+			src.create_tile(Vector2i.ZERO)
+			ids.append(ts.add_source(src))
+		if ids.is_empty():
+			return {}
+		out[mask] = ids
+	return out
+
+
+
+
+## Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
+## The corner pattern picks a tile with a rounded shoreline for that shape.
+func _build_water_layer(ts: TileSet, shore: Dictionary) -> void:
+	var water := TileMapLayer.new()
+	water.tile_set = ts
+	water.show_behind_parent = true
+	water.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	var wet := func(x: int, y: int) -> bool:
+		x = clampi(x, 0, sim.N - 1)
+		y = clampi(y, 0, sim.N - 1)
+		return sim.terrain[sim.idx(x, y)] == 3
+	for j in range(1, sim.N):
+		for i in range(1, sim.N):
+			var mask := (1 if wet.call(i - 1, j - 1) else 0) | (2 if wet.call(i, j - 1) else 0) \
+				| (4 if wet.call(i, j) else 0) | (8 if wet.call(i - 1, j) else 0)
+			if mask == 0:
+				continue
+			var ids: Array = shore[mask]
+			water.set_cell(Vector2i(i, j), ids[posmod(i * 7 + j * 13, ids.size())], Vector2i.ZERO)
+	add_child(water)
+	water_layer = water
+	# cell (i, j) sits centred on the corner shared by map tiles (i-1, j-1) .. (i, j)
+	water.position = iso(0, 0) - water.map_to_local(Vector2i.ZERO)
+
+
+
+
+## Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
+static func diff_hashes(mine: PackedInt64Array, theirs: PackedInt64Array, s: Sim) -> Array:
+	var a := {}
+	var b := {}
+	for i in range(0, mine.size(), 2):
+		a[mine[i]] = mine[i + 1]
+	for i in range(0, theirs.size(), 2):
+		b[theirs[i]] = theirs[i + 1]
+	var ids := {}
+	for k in a:
+		ids[k] = true
+	for k in b:
+		ids[k] = true
+	var keys := ids.keys()
+	keys.sort()
+	var out := []
+	var n := 0
+	for k in keys:
+		var what := ""
+		if not a.has(k):
+			what = "only on THEIR machine"
+		elif not b.has(k):
+			what = "only on MY machine"
+		elif a[k] != b[k]:
+			what = "different"
+		if what == "":
+			continue
+		n += 1
+		if n <= 40:
+			var desc := "player slot %d" % (-k - 1) if k < 0 else ("#%d" % k)
+			var e = s.players[-k - 1] if k < 0 and -k - 1 < s.players.size() else s.ents.get(k, null)
+			out.append("  %s: %s   now here: %s" % [desc, what, str(e).left(400) if e != null else "(gone)"])
+	out.insert(0, "%d entities/players differ" % n)
+	return out
+
+
+
+
+## The season on the ground: snow drifts in winter, fallen leaves in autumn, flowers in spring,
+## dry grass in summer. Picked per tile from a fixed pattern, so they stay put; they fade in as the season comes.
+var _detail_tex := {}
+
+
+## The seasonal specks (snow, leaves, flowers, dry grass) baked into chunks of the map, made once a
+## season: Godot only draws the chunks on screen, and nothing here loops over tiles each frame.
+var _detail_layer: Node2D
+
+
+
+
+## One chunk of the baked seasonal specks: draws its list once (Godot keeps the drawing until it changes).
+class DetailChunk extends Node2D:
+	var items: Array = []
+
+	func _draw() -> void:
+		for it in items:
+			draw_texture(it[0], it[1])
+
+
+
+
+var _detail_chunks: Array = []
+var _detail_key := ""
+const DETAIL_CHUNK := 24
+
+
+
+
+static func _log_noise(l: String) -> bool:
+	for n in ["leaked", "audio", "ALSA", "V-Sync", "vsync", "pulseaudio", "WASAPI"]:
+		if l.containsn(n):
+			return true
+	return false
+
+
+
+
+# ================================================================ cursor and worker slots
+const TOOL_CURSORS := {"chop": "axe", "mine": "pickaxe", "dig": "shovel", "pick": "sickle", "farm": "sickle",
+	"hunt": "spear", "butcher": "spear"}
+
+
+
+
+## Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
+## diagonally), so the wall has no gaps units could slip through.
+static func line_tiles(a: Vector2i, b: Vector2i, max_len := 150) -> Array:
+	var out := [a]
+	var dx := absi(b.x - a.x)
+	var dy := absi(b.y - a.y)
+	var sx := signi(b.x - a.x)
+	var sy := signi(b.y - a.y)
+	var ix := 0
+	var iy := 0
+	var x := a.x
+	var y := a.y
+	while (ix < dx or iy < dy) and out.size() < max_len:
+		var step_x: bool
+		if dy == 0 or iy >= dy:
+			step_x = true
+		elif dx == 0 or ix >= dx:
+			step_x = false
+		else:
+			step_x = (0.5 + ix) / dx < (0.5 + iy) / dy
+		if step_x:
+			x += sx
+			ix += 1
+		else:
+			y += sy
+			iy += 1
+		out.append(Vector2i(x, y))
+	return out
+
+
+
+
+## A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
+## and an arm toward each neighbouring wall, each a picture from 128 angles (<kind>_<stage>_post.png,
+## _arm.png and their _a1 .. _a127; the arm picture runs toward +x). Arms behind the post first.
+## False if the art has no parts (older mods): then the 16 joined pieces are used.
+const _WALL_DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
+
+
+## A placed wall piece's joins, remembered: they only change when a building goes up or comes down
+## (or the view turns), so they aren't looked up from the 4 neighbours for every piece every frame.
+var _wmask := {}
+var _wmask_key := -1
+
+
+# ================================================================ drawing
+var perf_us: Dictionary = {}
+
+
+var _f_ground := true
+var _ground_min_zoom := 0.8
+
+
+## The archers inside a tower, drawn with their own sprites standing on the roof. The front
+## battlements are drawn again over their legs, so they look out from behind the parapet.
+## They turn towards what they shoot at and draw their bows when they fire.
+var _roof_cache: Dictionary = {}
+
+
+## The parts of a tower picture that go in front of the archers on its roof, cut out once per picture
+## (the rest see-through). Drawing them a pixel column at a time cost 40-60 draws per tower per frame.
+var _front_cache := {}
+
+
+var _flip_cache := {}
+
+
+var _f_anim := true
+var _lod := false
+var _f_blood := true
+var _mhp_cache := {}
+var _sel_set := {}
+
+
+## Hunger above a starving unit's head: a bread icon and a bar that fills as the famine drags on
+## (full = desperate). Those driven mad by it show it in red, pulsing.
+var _food_icon: Texture2D
+
+
+## Pixelated blood: a ragged pool of dark-red squares, the same shape every frame for the same seed.
+const BLOOD := [Color8(120, 14, 16), Color8(150, 22, 24), Color8(96, 10, 12), Color8(176, 34, 32)]
+
+
+var _pool_cache := {}
+
+
+# ---------------------------------------------------------------- famine: cannibal attack and feast effects
+var _beast_px := {}        # wild animal id -> where it's drawn while out of its spot (smoothed)
+var _bite_seen := {}      # hunter id -> the tick of the last blow we showed
+var _feast_seen := {}     # hunter id -> true once the kill burst was shown
+var _gore_t := {}         # hunter id -> next time (ms) to fling blood while eating
+var _drops: Array = []    # [world pos, time ms] blood dripped on the ground during the attack
+
+
+## Which picture of a building to draw: v = the angle it's seen from, in 128ths of a turn (its own
+## turn x 32 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
+## pictures are <name>.png (angle 0) and <name>_a1 .. _a127.png next to it (tools/gen_buildings_all.py).
+## Art with only quarter turns (<name>_v1-_v3.png, older mods) uses the nearest of those; art with one
+## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
+var _view_cache: Dictionary = {}
+var _draw_vflip := -1        # set while drawing a building: its side's picture is mirrored (1) or not (0)
+
+
+var _flood_tex: ImageTexture
+var _flood_for := -1
+
+
+var _f_shadows := 2          # shadow quality: 0 off, 1 units, 2 + buildings and trees, 3 + soft
+var _fx := 2                 # effects quality: 0 off .. 3 high
+var _fxm := 1.0              # how many particles, relative to Medium
+var _bakes_left := 3
+var _shadow: Texture2D
+
+
+# ---------------------------------------------------------------- scenery and life
+## Scenery (tools/gen_decor.py): picked once per tile from the terrain, the soil and the neighbours,
+## the same on every computer (from the map seed) though it's only for looks.
+var _decor_tex: Texture2D
+var _decor_rects: Dictionary = {}     # name -> [Rect2 per frame]
+var _decor_names: Array = []
+var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
+var _decor_tall := {}                 # names drawn bigger / anchored lower
+
+
+## Birds, butterflies and fish: little things moving about. How many depends on the Effects quality.
+var _flocks: Array = []        # [start world pos, velocity, birds, start time]
+var _next_flock := 0.0
+var _rings: Array = []         # [world pos, start time]
+var _next_ring := 0.0
+
+var _swarm_draw := Vector2.INF
+
+
+var _last_hp := {}         # unit/building id -> HP last frame (to notice hits)
+var _hit_until := {}       # unit id -> time its hit flash ends
+var _sparks: Array = []    # [world position, start ms, colour, seed]
+var _cast := {}            # texture -> its cast shadow (or null while waiting to be made)
+
+
+## The shadow a building or tree throws (low sun from the front left): its outline laid down on the
+## ground behind it, leaning to the right. Made once per picture at half size (shadows are soft anyway) and
+## drawn twice as big; High quality blurs it.
+## like: another picture of the same thing (a building's base picture): while turning the view, a
+## picture whose shadow isn't made yet borrows the last one made for that building (nearly the same).
+var _cast_like: Dictionary = {}
+
+
+var _cast_soft := -1
+
+
+
+## The sprite in this player's civilization style (Egyptian, Babylonian...), once they've founded one.
+var _art_cache: Dictionary = {}   # slot -> [civ, {path -> civ path}] (called for every unit, every frame)
+
+
+
+
+## Red (poor) through yellow (average) to green (rich).
+static func soil_color(s: int, alpha: float) -> Color:
+	var t := clampf(s / 100.0, 0.0, 1.0)
+	var c := Color(0.86, 0.32, 0.2).lerp(Color(0.95, 0.82, 0.3), t * 2.0) if t < 0.5 \
+		else Color(0.95, 0.82, 0.3).lerp(Color(0.3, 0.82, 0.3), (t - 0.5) * 2.0)
+	c.a = alpha
+	return c
+
+
+
+
+var _top_cache: Dictionary = {}
+
+
+# ---- generated stubs (tools/sim_stubs.py) - real versions are further down the chain ----
+func _apply_brightness() -> void:   # -> game_net.gd
+	pass
+func _apply_zoom() -> void:   # -> game_net.gd
+	pass
+func _on_checksum(peer: int, t: int, v: int) -> void:   # -> game_net.gd
+	pass
+func _on_cmds(peer: int, t: int, cmds: Array) -> void:   # -> game_net.gd
+	pass
+func _on_hashes(peer: int, t: int, theirs: PackedInt64Array) -> void:   # -> game_net.gd
+	pass
+func _on_peer_left(peer: int) -> void:   # -> game_net.gd
+	pass
+func _snapshot_positions() -> void:   # -> game_net.gd
+	pass
+func _camera_input(delta: float) -> void:   # -> game_view.gd
+	pass
+func _update_view_turn(delta: float) -> void:   # -> game_view.gd
+	pass
+func iso(x: float, y: float) -> Vector2:   # -> game_view.gd
+	return Vector2()
+func world_to_tile(p: Vector2) -> Vector2:   # -> game_view.gd
+	return Vector2()
+func _after_tick() -> void:   # -> game_input.gd
+	pass
+func _event_sound(ev: Dictionary) -> void:   # -> game_input.gd
+	pass
+func _make_slot_icons() -> void:   # -> game_input.gd
+	pass
+func _update_cursor() -> void:   # -> game_input.gd
+	pass
+func _view_rect() -> Rect2:   # -> game_input.gd
+	return Rect2()
+func _view_tiles() -> Rect2i:   # -> game_input.gd
+	return Rect2i()
+func _draw() -> void:   # -> game_draw.gd
+	pass
+func _perf(key: String, t0: int) -> void:   # -> game_draw.gd
+	pass
+func _art_exists(p: String) -> bool:   # -> game_fx.gd
+	return false
+func _build_decor() -> void:   # -> game_fx.gd
+	pass
+func _building_top(e: Dictionary) -> Vector2:   # -> game_fx.gd
+	return Vector2()
+func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:   # -> game_fx.gd
+	pass
+func _draw_bloodied(e: Dictionary, p: Vector2, fh: float, foot: float) -> void:   # -> game_fx.gd
+	pass
+func _draw_body(b: Dictionary, owner: int) -> void:   # -> game_fx.gd
+	pass
+func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_fx.gd
+	pass
+func _draw_decor(view: Rect2) -> void:   # -> game_fx.gd
+	pass
+func _draw_disaster_world(view: Rect2) -> void:   # -> game_fx.gd
+	pass
+func _draw_drops() -> void:   # -> game_fx.gd
+	pass
+func _draw_fishing_line(e: Dictionary, p: Vector2, fh: float) -> void:   # -> game_fx.gd
+	pass
+func _draw_flood() -> void:   # -> game_fx.gd
+	pass
+func _draw_life(view: Rect2) -> void:   # -> game_fx.gd
+	pass
+func _draw_scorch(view: Rect2) -> void:   # -> game_fx.gd
+	pass
+func _draw_sparks() -> void:   # -> game_fx.gd
+	pass
+func _draw_stains(view: Rect2) -> void:   # -> game_fx.gd
+	pass
+func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:   # -> game_fx.gd
+	pass
+func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_fx.gd
+	pass
+func _feast_progress(e: Dictionary) -> float:   # -> game_fx.gd
+	return 0.0
+func _hp_bar(e: Dictionary) -> void:   # -> game_fx.gd
+	pass
+func _img_of(t: Texture2D) -> Image:   # -> game_fx.gd
+	return null
+func _shadow_tex() -> Texture2D:   # -> game_fx.gd
+	return null
+func _span_dir(e: Dictionary) -> Array:   # -> game_fx.gd
+	return []
+func _spawn_sparks(at: Vector2, n: int, col: Color) -> void:   # -> game_fx.gd
+	pass
+func _turn_placing() -> void:   # -> game_fx.gd
+	pass
+func _work_action(e: Dictionary) -> String:   # -> game_fx.gd
+	return ""
+func can_rotate(type: String) -> bool:   # -> game_fx.gd
+	return false
+func civ_art(slot: int, path: String) -> String:   # -> game_fx.gd
+	return ""
+func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:   # -> game_fx.gd
+	return Vector2()
+func to_screen(world: Vector2) -> Vector2:   # -> game_fx.gd
+	return Vector2()
+func view_art(path: String, v: int) -> Array:   # -> game_fx.gd
+	return []
+# ---- end of generated stubs ----

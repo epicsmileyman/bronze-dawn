@@ -1,0 +1,628 @@
+extends "res://scripts/game/game_base.gd"
+## Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
+
+
+
+# ================================================================ lockstep
+func _on_cmds(peer: int, t: int, cmds: Array) -> void:
+	if not buffer.has(t):
+		buffer[t] = {}
+	buffer[t][peer] = cmds
+
+
+
+
+func _on_checksum(peer: int, t: int, v: int) -> void:
+	their_sums[[peer, t]] = v
+	if my_sums.has(t) and my_sums[t] != v:
+		_on_desync(peer, t, my_sums[t], v)
+
+
+
+
+## Our copy of the game and `peer`'s disagree at tick t. Save a desync report (once), and swap
+## per-entity fingerprints with them so the report can name the units that differ.
+func _on_desync(peer: int, t: int, mine: int, theirs: int) -> void:
+	desync = true
+	if desync_dir == "":
+		var msg := "OUT OF SYNC with %s at tick %d (%d:%02d): my checksum %d, theirs %d" % [
+			str(Net.players.get(peer, {}).get("name", peer)), t, t / 600, (t / 10) % 60, mine, theirs]
+		print(msg)
+		desync_dir = save_bug_report("desync_%s_" % str(my_peer % 10000), false, msg + "\n")
+		_save_hashes()
+		messages.append(["Out of sync! A report was saved to bug_reports (desync_...): please send it", Time.get_ticks_msec()])
+	if not _hashes_sent.has(peer):
+		_hashes_sent[peer] = true
+		# fingerprints are taken every 100 ticks on every machine: send the one for this tick if we
+		# have it, else the next one (the other machine sends the same tick's)
+		if _hash_hist.has(t):
+			Net.send_hashes(peer, t, _hash_hist[t])
+		else:
+			_hashes_owed[peer] = true
+
+
+
+
+func _save_hashes() -> void:
+	var f := FileAccess.open(desync_dir + "/hashes.var", FileAccess.WRITE)
+	if f:
+		f.store_var({"peer": my_peer, "hashes": _hash_hist, "sums": my_sums})
+		f.close()
+
+
+
+
+## The other machine's fingerprints for tick t: which entities differ? Written to diff.txt in the report.
+func _on_hashes(peer: int, t: int, theirs: PackedInt64Array) -> void:
+	if desync_dir == "":
+		_on_desync(peer, t, my_sums.get(t, 0), their_sums.get([peer, t], 0))
+	var lines := ["fingerprints from %s for tick %d" % [str(Net.players.get(peer, {}).get("name", peer)), t]]
+	if not _hash_hist.has(t) and t > sim.tick:
+		await _wait_tick(t)        # they're ahead of us: compare when we get there
+	if not _hash_hist.has(t):
+		lines.append("(too old here to compare)")
+	else:
+		lines.append_array(diff_hashes(_hash_hist[t], theirs, sim))
+	_save_hashes()     # now including the tick that was compared, for tests/desync_compare
+	var f := FileAccess.open(desync_dir + "/diff_%s.txt" % str(peer).replace("-", "m"), FileAccess.WRITE)
+	if f:
+		f.store_string("\n".join(lines) + "\n")
+		f.close()
+	print("\n".join(lines.slice(0, 12)))
+	if lines.size() > 2:
+		messages.append(["Out of sync: " + lines[2].strip_edges(), Time.get_ticks_msec()])
+
+
+
+
+func _wait_tick(t: int) -> void:
+	while sim != null and sim.tick < t:
+		await get_tree().process_frame
+
+
+
+
+func _on_peer_left(peer: int) -> void:
+	expected.erase(peer)
+	if sim:
+		sim.remove_peer(peer)
+
+
+
+
+func _have_all(t: int) -> bool:
+	if not buffer.has(t):
+		return false
+	for p in expected:
+		if not buffer[t].has(p):
+			return false
+	return true
+
+
+
+
+## The UI scale enlarges everything drawn, so the camera undoes it for the map:
+## changing the UI scale never changes how big the world looks.
+func _apply_zoom() -> void:
+	if cam:
+		var z := zoom_level / get_tree().root.content_scale_factor
+		cam.zoom = Vector2(z, z)
+
+
+
+
+func _apply_brightness() -> void:
+	if brightness:
+		var b := float(Settings.get_v("brightness"))
+		var t := season_tint()
+		brightness.color = Color(b * t.r, b * t.g, b * t.b)
+
+
+
+
+func _ground_detail() -> Array:
+	# [kind, how much (0-1), how many tiles out of 100, grass only?]
+	if sim == null or sim.season_ticks <= 0:
+		return []
+	var sn := sim.season()
+	var into := float(sim.tick % sim.season_ticks)
+	var ramp := clampf(into / (60.0 * Sim.TPS), 0.0, 1.0)
+	match sn:
+		"winter":
+			return ["snow", snow_amount(), 70, false]
+		"autumn":
+			return ["leaves", ramp, 32, true]
+		"spring":
+			return ["flowers", ramp, 18, true]
+		"summer":
+			return ["dry", ramp, 16, false]
+	return []
+
+
+
+
+func _draw_ground_details() -> void:
+	# (normally the baked layer below shows them; only while the view is turning are they drawn here)
+	var gd := _ground_detail() if _f_ground and zoom_level >= _ground_min_zoom else []
+	if gd.is_empty() or float(gd[1]) <= 0.0 or view_target == view_angle:
+		return
+	var kind: String = gd[0]
+	if _detail_tex.has(kind):
+		_draw_details_now(_detail_tex[kind], int(int(gd[2]) * minf(1.3, maxf(_fxm, 0.5))), gd[3], float(gd[1]))
+
+
+
+
+## Keeps the baked seasonal layer up to date (called from _process, never while drawing).
+func _update_details() -> void:
+	var gd := _ground_detail() if Settings.get_v("ground_details") and zoom_level >= _ground_min_zoom else []
+	var turning := view_target != view_angle
+	if gd.is_empty() or float(gd[1]) <= 0.0 or turning:
+		if _detail_layer != null:
+			_detail_layer.visible = false
+		if not gd.is_empty() and not _detail_tex.has(gd[0]):
+			_load_details(gd[0])
+		return
+	var kind: String = gd[0]
+	_load_details(kind)
+	var dens := int(int(gd[2]) * minf(1.3, maxf(_fxm, 0.5)))
+	var key := "%s|%d|%d|%.4f" % [kind, dens, int(gd[3]), view_angle]
+	if key != _detail_key:
+		_detail_key = key
+		_bake_details(_detail_tex[kind], dens, gd[3])
+	_detail_layer.visible = true
+	_detail_layer.modulate = Color(1, 1, 1, float(gd[1]))
+
+
+
+
+func _load_details(kind: String) -> void:
+	if not _detail_tex.has(kind):
+		var arr := []
+		for v in 4:
+			arr.append(load("res://mods/core/sprites/tiles/season/%s_%d.png" % [kind, v]))
+		_detail_tex[kind] = arr
+
+
+
+
+func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
+	if _detail_layer == null:
+		_detail_layer = Node2D.new()
+		_detail_layer.show_behind_parent = true
+		add_child(_detail_layer)
+		if water_layer != null:
+			move_child(_detail_layer, water_layer.get_index() + 1)
+	for c in _detail_chunks:
+		c.queue_free()
+	_detail_chunks.clear()
+	var n := sim.N
+	for cy in range(0, n, DETAIL_CHUNK):
+		for cx in range(0, n, DETAIL_CHUNK):
+			var chunk := DetailChunk.new()
+			var items := []
+			for ty in range(cy, mini(n, cy + DETAIL_CHUNK)):
+				var row: int = ty * n
+				for tx in range(cx, mini(n, cx + DETAIL_CHUNK)):
+					var tr: int = sim.terrain[row + tx]
+					if tr == 3 or (grass_only and tr != 0):
+						continue
+					var h := ((tx * 73856093) ^ (ty * 19349663)) & 0xffff
+					if h % 100 >= dens:
+						continue
+					items.append([texs[(h >> 7) % 4], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H)])
+			if items.is_empty():
+				chunk.free()
+				continue
+			chunk.items = items
+			_detail_layer.add_child(chunk)
+			_detail_chunks.append(chunk)
+
+
+
+
+func _draw_details_now(texs: Array, dens: int, grass_only: bool, amount: float) -> void:
+	var box := visible_tiles(_view_rect().grow(64))
+	if (box[1] - box[0]) * (box[3] - box[2]) > 9000:
+		dens = dens / 2
+	var mod := Color(1, 1, 1, amount)
+	for ty in range(box[2], box[3] + 1):
+		var row: int = ty * sim.N
+		for tx in range(box[0], box[1] + 1):
+			var tr: int = sim.terrain[row + tx]
+			if tr == 3 or (grass_only and tr != 0):
+				continue
+			var h := ((tx * 73856093) ^ (ty * 19349663)) & 0xffff
+			if h % 100 >= dens:
+				continue
+			draw_texture(texs[(h >> 7) % 4], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H), mod)
+
+
+
+
+## The tile range covering a rectangle of the world (clamped to the map).
+func visible_tiles(r: Rect2) -> Array:
+	var c0: Vector2 = world_to_tile(r.position)
+	var c1: Vector2 = world_to_tile(r.position + Vector2(r.size.x, 0))
+	var c2: Vector2 = world_to_tile(r.end)
+	var c3: Vector2 = world_to_tile(r.position + Vector2(0, r.size.y))
+	return [clampi(floori(minf(minf(c0.x, c1.x), minf(c2.x, c3.x))) - 1, 0, sim.N - 1),
+		clampi(ceili(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x))) + 1, 0, sim.N - 1),
+		clampi(floori(minf(minf(c0.y, c1.y), minf(c2.y, c3.y))) - 1, 0, sim.N - 1),
+		clampi(ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))) + 1, 0, sim.N - 1)]
+
+
+
+
+## 1 in winter, 0 otherwise, fading over the last 30 s before and first 30 s after.
+func snow_amount() -> float:
+	if sim == null or sim.season_ticks <= 0:
+		return 0.0
+	var blend := 30.0 * Sim.TPS
+	var into := float(sim.tick % sim.season_ticks)
+	var left := float(sim.season_left())
+	var sn := sim.season()
+	if sn == "winter":
+		return clampf(into / blend, 0.0, 1.0) if into < blend else 1.0
+	if sn == "autumn" and left < blend:
+		return 1.0 - left / blend
+	return 0.0
+
+
+
+
+## The world's colour for the season, easing from one season's into the next over the last 30 s.
+func season_tint() -> Color:
+	if sim == null or sim.season_ticks <= 0 or not Settings.get_v("season_colors"):
+		return Color.WHITE
+	var sd: Dictionary = sim.season_def()
+	var tn: Array = sd.get("tint", [1, 1, 1])
+	var c := Color(tn[0], tn[1], tn[2])
+	var left := sim.season_left()
+	var blend := 30 * Sim.TPS
+	if left < blend:
+		var order_s: Array = Mods.data.game.seasons.order
+		var nxt: String = order_s[(order_s.find(sim.season()) + 1) % order_s.size()]
+		var tn2: Array = Mods.data.game.seasons.list[nxt].get("tint", [1, 1, 1])
+		c = c.lerp(Color(tn2[0], tn2[1], tn2[2]), 1.0 - float(left) / blend)
+	return c
+
+
+
+
+## Single player can pause and change speed; online games always run in real time.
+func is_paused() -> bool:
+	if Net.online:
+		return false
+	return paused or (hud != null and hud.menu_open() and Settings.get_v("pause_in_menu"))
+
+
+
+
+func send(cmd: Dictionary) -> void:
+	pending.append(cmd)
+
+
+
+
+func _process(delta: float) -> void:
+	if sim == null:
+		return
+	var _tp := Time.get_ticks_usec()
+	_process_inner(delta)
+	_cursor_t += delta
+	if _cursor_t > 0.05:
+		_cursor_t = 0.0
+		var _tc := Time.get_ticks_usec()
+		_update_cursor()
+		_perf("cursor", _tc)
+	_perf("process(sim)", _tp)
+
+
+
+
+func _process_inner(delta: float) -> void:
+	_update_view_turn(delta)
+	_update_details()
+	if vision:
+		var _tv := Time.get_ticks_usec()
+		vision.update(delta)
+		# what's in sight on screen, tile by tile (more often while the camera is moving)
+		_view_t += delta
+		var vt := _view_tiles()
+		if not vision.reveal_all and (_view_t > 0.2 or not _view_last.encloses(vt)):
+			_view_t = 0.0
+			_view_last = vt.grow(4)
+			vision.update_view(_view_last.position.x, _view_last.position.y, _view_last.end.x, _view_last.end.y)
+		if sim.winner != -2 or not sim.players[my_slot].alive:
+			vision.reveal_all = true     # game over (or out of it): show the whole map
+		_perf("vision", _tv)
+	if sim and sim.season_ticks > 0 and Engine.get_process_frames() % 15 == 0:
+		_apply_brightness()       # the season's colour, easing between seasons
+	if is_paused():
+		var _tc := Time.get_ticks_usec()
+		_camera_input(delta)
+		_perf("camera", _tc)
+		queue_redraw()
+		return
+	acc += delta * (1.0 if Net.online else float(Settings.get_v("game_speed")))
+	var dt := 1.0 / Sim.TPS
+	var steps := 0
+	var was_waiting := waiting
+	waiting = false
+	# at most 2 game ticks in one frame: after a slow frame the game catches up over the next few
+	# frames instead of doing 5 ticks' work at once (a big hitch on a slow PC)
+	while acc >= dt and steps < 2:
+		var t := sim.tick + 1
+		if replay.is_empty():
+			if not _have_all(t):
+				waiting = true
+				acc = minf(acc, dt * 1.5)
+				break
+			_send_for_tick(t)
+		elif t > int(replay.end_tick):
+			acc = 0.0           # end of the recording: stop there
+			break
+		_snapshot_positions()
+		_tick_once(t)
+		steps += 1
+		acc -= dt
+	acc = minf(acc, dt * 6)      # (a PC that can't keep up plays slower rather than piling up a backlog)
+	if steps == 0 and not waiting and was_waiting:
+		waiting = true          # (no tick was due this frame: still waiting)
+	_net_adapt(delta, steps)
+	for ev in sim.events:
+		if ev.slot == -1 or ev.slot == my_slot:
+			messages.append([ev.msg, Time.get_ticks_msec()])
+			_event_sound(ev)
+	sim.events.clear()
+	if sim.winner != -2 and not _end_played:
+		_end_played = true
+		if rec:
+			rec.save()
+		Sfx.play("victory" if sim.is_winner(my_slot) else "defeat")
+	selected = selected.filter(func(id): return sim.ents.has(id))
+	_camera_input(delta)
+	queue_redraw()
+
+
+
+
+## Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
+## gaps, whatever their delay: when the delay grows we fill the skipped ticks with empty batches, when it
+## shrinks we hold our commands until the next tick that hasn't been sent yet. Everyone applies the same
+## batches on the same ticks, so the game stays in sync.
+func _send_for_tick(t: int) -> void:
+	var target := t + delay
+	if target <= _last_sent:
+		return                   # delay just shrank: keep these commands for the next free tick
+	for k in range(_last_sent + 1, target):
+		Net.send_cmds(k, [])
+	Net.send_cmds(target, pending)
+	pending = []
+	_last_sent = target
+
+
+
+
+## Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
+## the line has hiccups, so play runs smoothly instead of stopping every few moments. Shrinks back
+## slowly once things are calm. And the banner only for a real wait, held steady (no flicker).
+func _net_adapt(delta: float, steps: int) -> void:
+	if waiting:
+		_stall_t += delta
+		_stall_recent += delta
+		_calm_t = 0.0
+	else:
+		if steps > 0:
+			_stall_t = 0.0
+		_calm_t += delta
+	_stall_recent = maxf(0.0, _stall_recent - delta * 0.1)
+	# the banner: after half a second of real waiting, and it stays up a moment once shown
+	if _stall_t > 0.5:
+		_banner_hold = 1.0
+	else:
+		_banner_hold = maxf(0.0, _banner_hold - delta)
+	show_waiting = _stall_t > 0.5 or _banner_hold > 0.0
+	if not Net.online or _fixed_delay:
+		return
+	_adapt_t += delta
+	if _adapt_t < 0.5:
+		return
+	_adapt_t = 0.0
+	if _stall_recent > 0.15 and _bump < 6:
+		_bump += 1                # hiccups: give the line more room
+		_stall_recent = 0.0
+	elif _calm_t > 30.0 and _bump > 0:
+		_bump -= 1                # calm for a while: tighten up again
+		_calm_t = 0.0
+	var worst := 0
+	for p in Net.pings:
+		worst = maxi(worst, int(Net.pings[p]))
+	# one tick is 100 ms; commands go there and (for other players) on through the host
+	var want := clampi(2 + ceili(worst * 0.75 / 100.0) + _bump, DELAY, MAX_DELAY)
+	if want != _my_want or _share_t > 3.0:
+		_my_want = want
+		_share_t = 0.0
+		Net.share_delay(want)
+	_share_t += 0.5
+	# play with the largest delay anyone needs (theirs come in through Net.delay_wants)
+	var d := want
+	for p in Net.delay_wants:
+		if p in expected:
+			d = maxi(d, int(Net.delay_wants[p]))
+	delay = clampi(d, DELAY, MAX_DELAY)
+
+
+
+
+## One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
+## recording when watching a replay), then the sim step.
+func _tick_once(t: int) -> void:
+	if replay.is_empty():
+		var row: Dictionary = buffer.get(t, {})
+		var peers: Array = row.keys()
+		peers.sort()
+		for p in peers:
+			for c in row[p]:
+				if typeof(c) == TYPE_DICTIONARY:
+					if rec: rec.add(t, p, c)
+					sim.apply_cmd(p, c)
+		buffer.erase(t)
+		for ai in ais:
+			if (t + ai.slot) % ai.every == 5 % ai.every:
+				for c in ai.think(sim):
+					if rec: rec.add(t, ai.peer, c)
+					sim.apply_cmd(ai.peer, c)
+			if (t + ai.slot) % 10 == 7:
+				for c in ai.defend(sim):
+					if rec: rec.add(t, ai.peer, c)
+					sim.apply_cmd(ai.peer, c)
+	else:
+		for pc in replay.cmds.get(t, []):
+			sim.apply_cmd(int(pc[0]), pc[1])
+	sim.step()
+	_after_tick()
+	if rec:
+		rec.set_end(sim.tick)
+	if sim.tick % 50 == 0:
+		var cs := sim.checksum()
+		if replay.is_empty():
+			my_sums[sim.tick] = cs
+			if rec:
+				rec.sum(sim.tick, cs)     # before the desync check below, so a desync report includes it
+			if Net.online and sim.tick % 100 == 0:
+				_hash_hist[sim.tick] = sim.entity_hashes()
+				_hash_hist.erase(sim.tick - 1000)
+				for p in _hashes_owed:
+					Net.send_hashes(p, sim.tick, _hash_hist[sim.tick])
+				_hashes_owed.clear()
+			Net.send_checksum(sim.tick, cs)
+			for k in their_sums:
+				if k[1] == sim.tick and their_sums[k] != cs:
+					_on_desync(k[0], sim.tick, cs, their_sums[k])
+			# the rule checks (scripts/sim_checks.gd), spread out: a tenth of the units every 50 ticks, so
+			# everything is checked every ~50 s; the whole-map scan every 5 min. First break of each -> log.
+			_run_checks(sim.tick % 3000 == 0, (sim.tick / 50) % 10, 10)
+			if rec:
+				if sim.tick % 3000 == 0:      # every 5 minutes of game time
+					rec.save()
+		elif replay_mismatch < 0 and replay.sums.has(sim.tick) and int(replay.sums[sim.tick]) != cs:
+			replay_mismatch = sim.tick
+
+
+
+
+## Replays only: run the recording forward to tick `to` as fast as possible.
+func fast_forward(to: int) -> void:
+	to = mini(to, int(replay.get("end_tick", 0)))
+	while sim.tick < to:
+		_tick_once(sim.tick + 1)
+	sim.events.clear()
+	prev_pos.clear()
+
+
+
+
+## Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+## and in F9 reports). Never changes the game.
+func _run_checks(deep: bool, part := 0, parts := 1) -> void:
+	for v in SimChecks.run(sim, deep, part, parts):
+		var kind := RegEx.create_from_string("[0-9]+").sub(str(v).split(":")[0], "#", true)
+		if not _rule_seen.has(kind):
+			_rule_seen[kind] = true
+			push_warning("RULE BROKEN at tick %d (%d:%02d): %s" % [sim.tick, sim.tick / 600, (sim.tick / 10) % 60, v])
+
+
+
+
+## F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+## Also used for desync reports (prefix "desync_", not opened mid-game).
+func save_bug_report(prefix := "", open_folder := true, note := "") -> String:
+	var dir := "user://bug_reports/" + prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	DirAccess.make_dir_recursive_absolute(dir)
+	if rec:
+		rec.save()
+		rec.save(dir + "/replay.bdreplay", true)
+	var img := get_viewport().get_texture().get_image()
+	if img:
+		img.save_png(dir + "/screenshot.png")
+	var log_text := _session_log()
+	var lf := FileAccess.open(dir + "/log.txt", FileAccess.WRITE)
+	if lf:
+		lf.store_string(log_text)
+		lf.close()
+	var f := FileAccess.open(dir + "/info.txt", FileAccess.WRITE)
+	if f:
+		f.store_string(note + bug_info() + _error_summary(log_text))
+		f.close()
+	var abs_dir := ProjectSettings.globalize_path(dir)
+	if open_folder and DisplayServer.get_name() != "headless" and OS.get_environment("BD_TEST") == "":
+		OS.shell_open(abs_dir)
+	if open_folder:
+		messages.append(["Bug report saved (F9): " + abs_dir, Time.get_ticks_msec()])
+	return dir
+
+
+
+
+## This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+## even though they don't crash the game. Only the last 3000 lines.
+func _session_log() -> String:
+	var path := "user://logs/godot.log"
+	if not FileAccess.file_exists(path):
+		return "(no log file: file logging is off)\n"
+	var lines := FileAccess.get_file_as_string(path).split("\n")
+	if lines.size() > 3000:
+		lines = lines.slice(lines.size() - 3000)
+	return "\n".join(lines)
+
+
+
+
+## Error lines from the log, for the top of info.txt (harmless engine noise left out).
+func _error_summary(log_text: String) -> String:
+	var errs := []
+	var ls := log_text.split("\n")
+	for i in ls.size():
+		var l: String = ls[i]
+		if (l.begins_with("SCRIPT ERROR") or l.begins_with("ERROR:") or l.contains("RULE BROKEN") or l.begins_with("OUT OF SYNC")) and not _log_noise(l):
+			var at := ls[i + 1].strip_edges() if i + 1 < ls.size() and ls[i + 1].strip_edges().begins_with("at:") else ""
+			errs.append(l + ("  " + at if at != "" else ""))
+	var out := "errors in log this session: %d\n" % errs.size()
+	for e in errs.slice(maxi(0, errs.size() - 25)):
+		out += "  " + e + "\n"
+	return out
+
+
+
+
+## What was on screen when F9 was pressed: time, camera, selection (full entity data).
+func bug_info() -> String:
+	var ct := world_to_tile(cam.position)
+	var lines := [
+		"Bronze Dawn %s  mods %s" % [Net.VERSION, Mods.content_hash],
+		"tick %d (%d:%02d game time)  me: slot %d peer %d  online %s" % [sim.tick, sim.tick / 600, (sim.tick / 10) % 60, my_slot, my_peer, Net.online],
+		"camera at tile %d,%d  zoom %.2f" % [int(ct.x), int(ct.y), zoom_level],
+		"selected: %d" % selected.size()]
+	for p in sim.players:
+		lines.append("player %s: alive %s res %s" % [p.get("name", "?"), p.alive, p.res])
+	for id in selected.slice(0, 20):
+		if sim.ents.has(id):
+			lines.append("  " + str(sim.ents[id]))
+	lines.append("recent messages:")
+	for m in messages.slice(maxi(0, messages.size() - 10)):
+		lines.append("  " + str(m[0]))
+	return "\n".join(lines) + "\n"
+
+
+
+
+func _snapshot_positions() -> void:
+	prev_pos.clear()
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.k == "u":
+			prev_pos[id] = Vector2(e.x, e.y)

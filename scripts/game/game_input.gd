@@ -1,0 +1,829 @@
+extends "res://scripts/game/game_view.gd"
+## Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
+## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
+
+
+
+# ================================================================ input
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and (ev.keycode == KEY_SHIFT or ev.physical_keycode == KEY_SHIFT):
+		shift_down = ev.pressed
+	# menus get the mouse first; if it reaches _unhandled_input it's over the map
+	if ev is InputEventMouseMotion:
+		_over_world = false
+
+
+
+
+func _exit_tree() -> void:
+	if rec and sim and sim.tick > 0:
+		rec.save("", true)
+	Cursors.set_cursor("arrow")
+	Mods.set_slot_colors([])
+
+
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if sim == null:
+		return
+	if ev is InputEventMouseMotion:
+		_over_world = true
+		# free view turning: hold the middle mouse button and drag sideways
+		if _spin_drag and int(Settings.get_v("view_rotation")) == 2:
+			var a := view_angle + (ev as InputEventMouseMotion).relative.x * 0.006
+			view_target = a
+			set_view_angle(a)
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE:
+		_spin_drag = (ev as InputEventMouseButton).pressed and int(Settings.get_v("view_rotation")) == 2
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		# Shift + mouse wheel while placing turns the building (instead of zooming)
+		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and mb.pressed and mb.shift_pressed \
+				and placing != "" and can_rotate(placing):
+			_turn_placing()
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and mb.pressed:
+			var zin := mb.button_index == MOUSE_BUTTON_WHEEL_UP
+			if Settings.get_v("invert_zoom"):
+				zin = not zin
+			var f := 1.0 + 0.12 * float(Settings.get_v("zoom_speed"))
+			zoom_level = clampf(zoom_level * (f if zin else 1.0 / f), 0.6, 4.0)
+			_apply_zoom()
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and not rally_ids.is_empty():
+				_place_rally(mb.shift_pressed)
+			elif mb.pressed:
+				if placing != "":
+					if Mods.data.buildings.get(placing, {}).get("line", false):
+						_place_wall(mb.shift_pressed)
+					else:
+						_place_building(mb.shift_pressed)
+				else:
+					dragging = true
+					_dbl = mb.double_click
+					drag_start = mouse_world()
+			elif dragging:
+				dragging = false
+				_finish_select(mb.shift_pressed)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			if not rally_ids.is_empty():
+				rally_ids = []
+			elif placing != "" and wall_anchor.x >= 0:
+				wall_anchor = Vector2i(-1, -1)
+			elif placing != "":
+				placing = ""
+			else:
+				_context_command()
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		if ev.keycode == KEY_ESCAPE:
+			if hud.settings_open():
+				return
+			if hud.score_panel.visible:
+				hud.score_panel.visible = false
+			elif hud.big_map.visible:
+				hud.close_big_map()
+			elif hud.market.visible:
+				hud.market.visible = false
+			elif hud.tree.visible:
+				hud.tree.visible = false
+			elif not rally_ids.is_empty():
+				rally_ids = []
+			elif placing != "" and wall_anchor.x >= 0:
+				wall_anchor = Vector2i(-1, -1)
+			elif placing != "":
+				placing = ""
+			else:
+				hud.toggle_menu()
+		elif ev.is_action("rotate_building") and placing != "":
+			_turn_placing()
+		elif ev.is_action("view_left"):
+			turn_view(-1)
+		elif ev.is_action("view_right"):
+			turn_view(1)
+		elif ev.is_action("open_upgrades"):
+			hud.toggle_tree()
+		elif ev.is_action("delete_selected"):
+			var mine := selected.filter(func(id): return sim.ents.has(id) and sim.ents[id].owner == my_slot)
+			if mine.size() > 0:
+				send({"t": "delete", "ids": mine})
+		elif ev.is_action("select_capital"):
+			_go_capital()
+		elif ev.is_action("toggle_map"):
+			hud.toggle_big_map()
+		elif ev.is_action("call_to_arms"):
+			call_to_arms()
+		elif ev.is_action("idle_villager"):
+			if next_idle_villager():
+				Sfx.play("ui_select")
+		elif ev.is_action("jump_alert"):
+			if last_alert_pos != null:
+				cam.position = last_alert_pos
+		elif ev.is_action("toggle_pause"):
+			if not Net.online:
+				paused = not paused
+		elif ev.is_action("bug_report"):
+			save_bug_report()
+		elif ev.is_action("debug_view"):
+			debug_view = not debug_view
+
+
+
+
+## Villagers fight: the selected ones, or every villager if none are selected.
+func call_to_arms() -> void:
+	var vils := _my_selected_units().filter(func(id): return "civilian" in sim.udef(sim.ents[id]).get("tags", []))
+	if vils.is_empty():
+		send({"t": "to_arms", "all": true})
+	else:
+		send({"t": "to_arms", "ids": vils})
+	Sfx.play("ui_command")
+
+
+
+
+func back_to_work(all := false) -> void:
+	if all:
+		send({"t": "back_to_work", "all": true})
+	else:
+		send({"t": "back_to_work", "ids": _my_selected_units()})
+	Sfx.play("ui_command")
+
+
+
+
+## Select the next villager with nothing to do (cycling through them) and look at them.
+func next_idle_villager() -> bool:
+	var idle := []
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.k == "u" and e.owner == my_slot and e.st == "idle" and int(sim.udef(e).get("carry", 0)) > 0:
+			idle.append(id)
+	if idle.is_empty():
+		return false
+	var at := -1
+	if selected.size() == 1:
+		at = idle.find(selected[0])
+	var id: int = idle[(at + 1) % idle.size()]
+	selected = [id]
+	cam.position = unit_screen(sim.ents[id])
+	return true
+
+
+
+
+func _go_capital() -> void:
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.k == "b" and e.owner == my_slot and sim.bdef(e).get("is_capital", false):
+			selected = [id]
+			cam.position = iso(e.tx + 1.5, e.ty + 1.5)
+			return
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.k == "u" and e.owner == my_slot and "leader" in sim.udef(e).get("tags", []):
+			selected = [id]
+			cam.position = unit_screen(e)
+			return
+
+
+
+
+# ================================================================ sounds and alerts
+func _event_sound(ev: Dictionary) -> void:
+	var m: String = ev.msg
+	if ev.slot != my_slot and not m.contains("founded"):
+		return
+	if m.ends_with(" finished."):
+		Sfx.play("build_done")
+	elif m.begins_with("Researched") or m.contains("founded"):
+		Sfx.play("research_done")
+	elif m.contains("was destroyed"):
+		Sfx.play("destroyed")
+	elif m.begins_with("Your people are starving"):
+		Sfx.play("alert")
+
+
+
+func _update_cursor() -> void:
+	var want := "arrow"
+	hover_id = 0
+	if not rally_ids.is_empty() and _over_world and not hud.menu_open():
+		Cursors.set_cursor("flag")
+		return
+	if _over_world and placing == "" and not dragging and not hud.menu_open() and not hud.tree.visible:
+		var tg := pick(mouse_world())
+		if not tg.is_empty():
+			hover_id = tg.id
+			var units := _my_selected_units()
+			if units.size() > 0:
+				want = cursor_for(units, tg)
+	Cursors.set_cursor(want)
+
+
+
+
+## Which tool cursor to show for these units over this target.
+func cursor_for(units: Array, tg: Dictionary) -> String:
+	var ud := units.map(func(id): return sim.udef(sim.ents[id]))
+	if tg.owner >= 0 and sim.is_enemy(my_slot, tg.owner):
+		return "sword" if ud.any(func(d): return float(d.get("attack", 0)) > 0) else "arrow"
+	var can_gather: bool = ud.any(func(d): return int(d.get("carry", 0)) > 0)
+	var can_build: bool = ud.any(func(d): return d.get("can_build", false))
+	if tg.k == "r" and can_gather:
+		var rd: Dictionary = Mods.data.resources.get(tg.type, {})
+		if rd.get("huntable", false):
+			return "spear"
+		return TOOL_CURSORS.get(str(rd.get("action", "pick")), "sickle")
+	if tg.k == "b" and tg.owner == my_slot:
+		var bd: Dictionary = sim.bdef(tg)
+		if not tg.done and can_build:
+			return "hammer"
+		if tg.done and bd.has("resource") and can_gather:
+			return TOOL_CURSORS.get(str(bd.get("gather_action", "farm")), "sickle")
+	return "arrow"
+
+
+
+
+## Two little villager figures made from the villager sprite: one filled in, one just an outline.
+func _make_slot_icons() -> void:
+	var d: Dictionary = Mods.data.units.get("villager", {})
+	var tex := Mods.tex(d.get("sprite", ""))
+	if tex == null:
+		return
+	var src := tex.get_image()
+	src.convert(Image.FORMAT_RGBA8)
+	var fw := src.get_width() / maxi(1, int(d.get("frames", 5)))
+	var fh := src.get_height() / maxi(1, int(d.get("rows", 1)))
+	var frame := src.get_region(Rect2i(0, 0, fw, fh))
+	var used := frame.get_used_rect()
+	frame = frame.get_region(used.grow(2).intersection(Rect2i(0, 0, fw, fh)))
+	var w := frame.get_width()
+	var h := frame.get_height()
+	var full := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var empty := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var solid := func(x: int, y: int) -> bool:
+		return x >= 0 and y >= 0 and x < w and y < h and frame.get_pixel(x, y).a > 0.5
+	for y in h:
+		for x in w:
+			if solid.call(x, y):
+				full.set_pixel(x, y, Color8(246, 206, 112))
+				empty.set_pixel(x, y, Color(0.55, 0.53, 0.5, 0.22))
+			elif solid.call(x + 1, y) or solid.call(x - 1, y) or solid.call(x, y + 1) or solid.call(x, y - 1):
+				full.set_pixel(x, y, Color8(46, 28, 16))
+				empty.set_pixel(x, y, Color8(168, 164, 156))
+	_slot_full = ImageTexture.create_from_image(full)
+	_slot_empty = ImageTexture.create_from_image(empty)
+
+
+
+
+## How many villager spots to show over a building: a farm's worker limit, or for a
+## building site a sensible crew size (more builders can still help; they show as extra figures).
+func worker_slots(b: Dictionary) -> Array:
+	var bd: Dictionary = sim.bdef(b)
+	if b.done:
+		var mw := int(bd.get("max_workers", 0))
+		if mw <= 0 or not bd.has("resource"):
+			return []
+		return [mw, sim.workers_at(b).size(), "Farmers"]
+	var n := sim.workers_at(b).size()
+	return [maxi(n, clampi(sim.size_of(b) * 2, 2, 6)), n, "Builders"]
+
+
+
+
+func _draw_worker_slots(ci: CanvasItem) -> void:
+	var b: Dictionary = sim.ents.get(hover_id, {})
+	if b.is_empty() or b.k != "b" or b.owner != my_slot or _slot_full == null:
+		return
+	var info := worker_slots(b)
+	if info.is_empty():
+		return
+	var slots: int = info[0]
+	var filled: int = info[1]
+	var top := to_screen(_building_top(b)) + Vector2(0, -44 if not b.done or b.queue.size() > 0 else -14)
+	var iw := float(_slot_full.get_width())
+	var ih := float(_slot_full.get_height())
+	var gap := 2.0
+	var total := slots * iw + (slots - 1) * gap
+	var x0 := top.x - total / 2.0
+	var y0 := top.y - ih
+	var f := UITheme.font()
+	var label := "%s %d / %d" % [info[2], filled, slots] if b.done else "%s: %d" % [info[2], filled]
+	if b.has("soil"):
+		label += "   Soil %d%%" % int(b.soil)
+	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var pw := maxf(total, tw) + 14
+	var plate := Rect2(top.x - pw / 2.0, y0 - 4, pw, ih + 22)
+	ci.draw_rect(plate, Color(0.12, 0.08, 0.05, 0.82))
+	ci.draw_rect(plate, Color8(150, 104, 52), false, 1.0)
+	for i in slots:
+		ci.draw_texture(_slot_full if i < filled else _slot_empty, Vector2(x0 + i * (iw + gap), y0))
+	ci.draw_string(f, Vector2(top.x - tw / 2.0, y0 + ih + 14), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
+		UITheme.GOLD if filled > 0 else UITheme.MUTED)
+
+
+
+
+## Selected villagers with several buildings to put up: a dotted path through the sites, numbered in order.
+func _draw_build_lists(ci: CanvasItem) -> void:
+	var done := {}
+	var f := UITheme.font()
+	for id in selected:
+		var u: Dictionary = sim.ents.get(id, {})
+		if u.is_empty() or u.k != "u" or u.owner != my_slot or u.st != "build":
+			continue
+		var chain := [u.tgt]
+		chain.append_array(u.get("bq", []))
+		if chain.size() < 2:
+			continue
+		var key := str(chain)
+		if done.has(key):
+			continue
+		done[key] = true
+		var prev := to_screen(unit_screen(u))
+		var n := 0
+		for bid in chain:
+			var b: Dictionary = sim.ents.get(bid, {})
+			if b.is_empty() or b.done:
+				continue
+			n += 1
+			var s := sim.size_of(b)
+			var c := to_screen(iso(b.tx + s / 2.0, b.ty + s / 2.0))
+			ci.draw_dashed_line(prev, c, Color(1, 0.86, 0.45, 0.85), 2.0, 8.0)
+			ci.draw_circle(c, 11, Color8(46, 28, 16))
+			ci.draw_circle(c, 9, Color8(240, 196, 100))
+			var txt := str(n)
+			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			ci.draw_string(f, c + Vector2(-tw / 2.0, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color8(40, 24, 14))
+			prev = c
+
+
+
+
+## The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
+func _view_tiles() -> Rect2i:
+	var v := _view_rect().grow(80)
+	var cs := [world_to_tile(v.position), world_to_tile(Vector2(v.end.x, v.position.y)), world_to_tile(v.end), world_to_tile(Vector2(v.position.x, v.end.y))]
+	var x0 := floori(minf(minf(cs[0].x, cs[1].x), minf(cs[2].x, cs[3].x)))
+	var x1 := ceili(maxf(maxf(cs[0].x, cs[1].x), maxf(cs[2].x, cs[3].x)))
+	var y0 := floori(minf(minf(cs[0].y, cs[1].y), minf(cs[2].y, cs[3].y)))
+	var y1 := ceili(maxf(maxf(cs[0].y, cs[1].y), maxf(cs[2].y, cs[3].y)))
+	return Rect2i(x0, y0, x1 - x0, y1 - y0)
+
+
+
+
+func _view_rect() -> Rect2:
+	var vp := get_viewport_rect().size / cam.zoom
+	return Rect2(cam.position - vp / 2, vp)
+
+
+
+
+## Runs once per simulation tick, only on this computer: sounds, attack and idle warnings.
+## It only reads the simulation, so it can't cause a desync.
+func _after_tick() -> void:
+	var view := _view_rect().grow(40)
+	var now := Time.get_ticks_msec()
+	var combat: bool = Settings.get_v("combat_sounds")
+	var work: bool = Settings.get_v("work_sounds")
+	# units that were on screen and are gone have fallen
+	if combat:
+		for id in _on_screen:
+			if not sim.ents.has(id) and not sim.quiet_gone.has(id):
+				Sfx.play("death", -4.0, 0.1)
+				break
+	_on_screen.clear()
+	var attacked_at = null
+	var went_idle := false
+	var new_units := 0
+	for id in sim.active:      # (not sim.order: that has every tree and rock too)
+		var e: Dictionary = sim.ents[id]
+		if e.k == "r":
+			continue
+		if id > _seen_id:
+			_seen_id = id
+			if e.k == "u" and e.owner == my_slot and sim.tick > 5:
+				new_units += 1
+		if e.owner == my_slot:
+			var old: int = _my_hp.get(id, e.hp)
+			# (only blows from someone: hunger, fire and floods have their own messages)
+			if e.hp < old and attacked_at == null and int(e.get("hurt", -100)) >= sim.tick - 2:
+				attacked_at = unit_screen(e) if e.k == "u" else iso(e.tx + 1, e.ty + 1)
+			_my_hp[id] = e.hp
+			if e.k == "u" and sim.udef(e).get("can_build", false):
+				var was: String = _my_st.get(id, e.st)
+				if e.st == "idle" and was in ["gather", "build", "return"]:
+					went_idle = true
+				_my_st[id] = e.st
+		if e.k != "u":
+			continue
+		var p := unit_screen(e)
+		if not view.has_point(p):
+			continue
+		_on_screen[id] = true
+		if e.act_tick != sim.tick:
+			continue
+		if e.st == "attack" and combat:
+			if sim.stat(e, "range", 1) > 2.0:
+				Sfx.play("arrow", -6.0, 0.15)
+			else:
+				Sfx.play("melee" if (id + sim.tick) % 2 == 0 else "melee2", -5.0, 0.15)
+		elif work and e.st in ["gather", "build"]:
+			match _work_action(e):
+				"chop", "butcher": Sfx.play("chop", -12.0, 0.15)
+				"mine", "dig": Sfx.play("mine", -13.0, 0.15)
+				"build": Sfx.play("hammer", -11.0, 0.15)
+				"farm", "pick": Sfx.play("farm", -14.0, 0.15)
+	if new_units > 0:
+		Sfx.play("trained", -4.0)
+	if attacked_at != null and Settings.get_v("attack_alerts"):
+		if not _view_rect().has_point(attacked_at) and now - _last_alert_ms > 20000:
+			_last_alert_ms = now
+			last_alert_pos = attacked_at
+			messages.append(["You are under attack! (%s to look)" % Settings.key_name("jump_alert"), now])
+			Sfx.play("alert")
+	if went_idle and Settings.get_v("idle_alerts") and now - _last_idle_ms > 10000:
+		_last_idle_ms = now
+		messages.append(["A villager is idle. (%s to find)" % Settings.key_name("idle_villager"), now])
+	# forget entities that are gone
+	if sim.tick % 50 == 0:
+		for id in _my_hp.keys():
+			if not sim.ents.has(id):
+				_my_hp.erase(id)
+				_my_st.erase(id)
+
+
+
+
+func pick(world: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := UNIT_H * 0.45
+	var fog := vision != null and not vision.reveal_all
+	# only the units near the mouse: the game's 8x8-tile buckets around it (not every unit on the map)
+	var t := world_to_tile(world)
+	var cl := float(Sim.CELL)
+	for gy in range(floori((t.y - 3) / cl), floori((t.y + 3) / cl) + 1):
+		for gx in range(floori((t.x - 3) / cl), floori((t.x + 3) / cl) + 1):
+			var ul = sim._grid.get(Vector2i(gx, gy))
+			if not ul:
+				continue
+			for id in ul:
+				var e: Dictionary = sim.ents.get(id, {})
+				if e.is_empty() or e.k != "u":
+					continue
+				if fog and not vision.can_see(e):
+					continue
+				var p := unit_screen(e) + Vector2(0, -UNIT_H * 0.4)
+				var d := p.distance_to(world)
+				if d < best_d or (d == best_d and not best.is_empty() and id < best.id):
+					best_d = d
+					best = e
+	if not best.is_empty():
+		return best
+	var ti := Vector2i(floori(t.x), floori(t.y))
+	if sim.inb(ti.x, ti.y):
+		var id: int = sim.occ[sim.idx(ti.x, ti.y)]
+		if id != 0 and sim.ents.has(id):
+			if fog and not vision.is_explored(ti.x, ti.y):
+				return {}
+			var pe: Dictionary = sim.ents[id]
+			if pe.k == "r" and Mods.data.resources.get(pe.type, {}).get("obstacle", false):
+				return {}         # mountains: nothing to select or work (a right-click there just walks)
+			return pe
+	return {}
+
+
+
+
+func _finish_select(add: bool) -> void:
+	var a := drag_start
+	var b := mouse_world()
+	var r := Rect2(a, b - a).abs()
+	var picked := []
+	if r.size.length() < 6:
+		var e := pick(b)
+		if not e.is_empty():
+			picked = [e.id]
+			if _dbl and e.k == "b" and e.owner == my_slot and sim.bdef(e).get("wall", false):
+				picked = connected_wall(e)
+			# double-click a unit: every one of that kind on screen
+			elif _dbl and e.k == "u" and e.owner == my_slot:
+				var view := _view_rect()
+				picked = []
+				for id in sim.active:
+					var u: Dictionary = sim.ents[id]
+					if u.k == "u" and u.owner == my_slot and u.type == e.type and view.has_point(unit_screen(u)):
+						picked.append(id)
+	else:
+		for id in sim.active:
+			var e: Dictionary = sim.ents[id]
+			if e.k == "u" and e.owner == my_slot and r.has_point(unit_screen(e) + Vector2(0, -UNIT_H * 0.3)):
+				picked.append(id)
+	if add:
+		for id in picked:
+			if not id in selected:
+				selected.append(id)
+	else:
+		selected = picked
+	if picked.size() > 0 and sim.ents[picked[0]].owner == my_slot:
+		Sfx.play("ui_select")
+
+
+
+
+## Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
+func connected_wall(start: Dictionary) -> Array:
+	var seen := {start.id: true}
+	var todo := [start]
+	var out := [start.id]
+	while todo.size() > 0 and out.size() < 800:
+		var e: Dictionary = todo.pop_back()
+		for o in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			var x: int = e.tx + o.x
+			var y: int = e.ty + o.y
+			if not sim.inb(x, y):
+				continue
+			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(x, y)], {})
+			if n.is_empty() or seen.has(n.id) or n.k != "b" or n.owner != start.owner or not sim.bdef(n).get("wall", false):
+				continue
+			seen[n.id] = true
+			out.append(n.id)
+			todo.append(n)
+	return out
+
+
+
+
+func _my_selected_units() -> Array:
+	return selected.filter(func(id): return sim.ents.has(id) and sim.ents[id].k == "u" and sim.ents[id].owner == my_slot)
+
+
+
+
+func _context_command() -> void:
+	var w := mouse_world()
+	var t := world_to_tile(w)
+	var ti := Vector2i(floori(t.x), floori(t.y))
+	var units := _my_selected_units()
+	if units.is_empty():
+		# a selected own building: set rally point
+		for id in selected:
+			var b: Dictionary = sim.ents.get(id, {})
+			if not b.is_empty() and b.k == "b" and b.owner == my_slot and sim.bdef(b).has("trains"):
+				send({"t": "rally", "b": id, "x": ti.x, "y": ti.y})
+				click_marks.append([w, Time.get_ticks_msec()])
+		return
+	var tg := pick(w)
+	click_marks.append([w, Time.get_ticks_msec()])
+	Sfx.play("ui_command")
+	if not tg.is_empty():
+		if tg.owner >= 0 and sim.is_enemy(my_slot, tg.owner):
+			send({"t": "attack", "ids": units, "tgt": tg.id})
+			return
+		var gatherers := units.filter(func(id): return sim.udef(sim.ents[id]).get("carry", 0) > 0)
+		var builders := units.filter(func(id): return sim.udef(sim.ents[id]).get("can_build", false))
+		var others := units.filter(func(id): return not id in gatherers)
+		if tg.k == "r" or (tg.k == "b" and tg.owner == my_slot and tg.done and sim.bdef(tg).has("resource")):
+			var mw := int(sim.bdef(tg).get("max_workers", 0)) if tg.k == "b" else 0
+			if mw > 0 and gatherers.size() > 0:
+				var there: Array = sim.claims.get(tg.id, [])
+				var room := mw - there.filter(func(id): return not id in gatherers).size()
+				if room <= 0:
+					messages.append(["This %s is full (%s)." % [sim.bdef(tg).get("name", "farm").to_lower(),
+						"one villager works it" if mw == 1 else "%d villagers max" % mw], Time.get_ticks_msec()])
+					Sfx.play("ui_error")
+					return      # don't pull anyone off what they were doing
+				elif gatherers.size() > room:
+					messages.append(["Only %d more can work this %s." % [room, sim.bdef(tg).get("name", "farm").to_lower()], Time.get_ticks_msec()])
+					# the ones who don't fit carry on with what they were doing
+					var nf: Array = gatherers.filter(func(id): return not id in there)
+					gatherers = gatherers.filter(func(id): return id in there) + nf.slice(0, room)
+					others = others.filter(func(id): return not id in nf.slice(room))
+			if gatherers.size() > 0:
+				send({"t": "gather", "ids": gatherers, "tgt": tg.id})
+			if others.size() > 0:
+				send({"t": "move", "ids": others, "x": ti.x, "y": ti.y})
+			return
+		# archers into a tower
+		if tg.k == "b" and tg.owner == my_slot and tg.done and int(sim.bdef(tg).get("garrison", 0)) > 0:
+			var fits := units.filter(func(id): return sim.unit_fits(tg, sim.ents[id]))
+			if fits.size() > 0:
+				var room: int = int(sim.bdef(tg).get("garrison", 0)) - tg.get("garrison", []).size()
+				if room <= 0:
+					messages.append(["This %s is full (%d inside)." % [str(sim.bdef(tg).get("name", "tower")).to_lower(), int(sim.bdef(tg).garrison)], Time.get_ticks_msec()])
+					Sfx.play("ui_error")
+					return
+				send({"t": "garrison", "ids": fits.slice(0, room), "tgt": tg.id})
+				if fits.size() > room:
+					messages.append(["Only %d more fit in this %s." % [room, str(sim.bdef(tg).get("name", "tower")).to_lower()], Time.get_ticks_msec()])
+				var rest := units.filter(func(id): return not id in fits.slice(0, room))
+				if rest.size() > 0:
+					send({"t": "move", "ids": rest, "x": ti.x, "y": ti.y})
+				return
+		if tg.k == "b" and tg.owner == my_slot and not tg.done and builders.size() > 0:
+			send({"t": "work", "ids": builders, "tgt": tg.id})
+			var rest := units.filter(func(id): return not id in builders)
+			if rest.size() > 0:
+				send({"t": "move", "ids": rest, "x": ti.x, "y": ti.y})
+			return
+	send({"t": "move", "ids": units, "x": ti.x, "y": ti.y})
+
+
+
+
+func start_placing(type: String) -> void:
+	placing = type
+	rally_ids = []
+	wall_anchor = Vector2i(-1, -1)
+
+
+
+
+## The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
+## from these buildings go. Clicking one of the buildings itself removes it. Right-click / Esc: cancel.
+func start_rally(ids: Array) -> void:
+	placing = ""
+	rally_ids = ids.filter(func(id): return sim.ents.has(id) and sim.ents[id].owner == my_slot)
+
+
+
+
+func _place_rally(keep: bool) -> void:
+	var w := mouse_world()
+	var t := world_to_tile(w)
+	var ti := Vector2i(floori(t.x), floori(t.y))
+	var on := pick(w)
+	var clear: bool = not on.is_empty() and on.id in rally_ids
+	for id in rally_ids:
+		if sim.ents.has(id):
+			if clear:
+				send({"t": "rally", "b": id, "x": -1, "y": -1})
+			else:
+				send({"t": "rally", "b": id, "x": ti.x, "y": ti.y})
+	click_marks.append([w, Time.get_ticks_msec()])
+	Sfx.play("ui_place")
+	if not keep:
+		rally_ids = []
+
+
+
+
+## Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
+## extra: tiles of a wall being previewed, counted as walls too.
+func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
+	var m := 0
+	var bit := 1
+	for o in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+		var t := Vector2i(x + o.x, y + o.y)
+		if extra.has(t):
+			m |= bit
+		elif sim.inb(t.x, t.y):
+			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
+			if not n.is_empty() and n.k == "b" and n.owner == slot and sim.bdef(n).get("wall", false):
+				m |= bit
+		bit <<= 1
+	# turned view: the pieces join up in the directions they now point on screen
+	if _vq != 0:
+		m = ((m << _vq) | (m >> (4 - _vq))) & 15
+	return m
+
+
+
+
+func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> bool:
+	if not pattern.contains("%d"):
+		return false
+	var post := civ_art(e.owner, pattern.replace("%d", "post"))
+	if not _art_exists(post):
+		return false
+	if shadow_only:
+		return true          # (thin walls: their parts' shadows made a row of dark teeth)
+	var arm := civ_art(e.owner, pattern.replace("%d", "arm"))
+	var m := _wall_mask_of(e)
+	if _vq != 0:
+		m = ((m >> _vq) | (m << (4 - _vq))) & 15      # (back to the map's own directions)
+	var parts := []
+	for k in 4:
+		if m & (1 << k):
+			var dv: Vector2 = _WALL_DIRS[k]
+			var depth := (dv.x * _vcos - dv.y * _vsin) + (dv.x * _vsin + dv.y * _vcos)
+			parts.append([depth, arm, (k - 1) * (VIEW_ANGLES / 4)])
+	parts.append([0.0, post, 0])
+	parts.sort_custom(func(a, b): return a[0] < b[0])
+	var col := team_mod(e.owner)
+	for pt in parts:
+		var vv := view_art(str(pt[1]), int(pt[2]) + _va)
+		var t := Mods.tex(vv[0])
+		if t == null:
+			continue
+		var at := sprite_pos(e.tx, e.ty, 1, t)
+		if shadow_only:
+			_draw_cast_shadow(t, at, 1, str(pt[1]) + str(pt[2]))
+		else:
+			_draw_tex(t, at, vv[1], col)
+	return true
+
+
+
+
+func _wall_mask_of(e: Dictionary) -> int:
+	var key: int = (sim.next_id * 1000003 + sim.ents.size()) * 4 + _vq
+	if key != _wmask_key:
+		_wmask_key = key
+		_wmask.clear()
+	var m = _wmask.get(e.id)
+	if m == null:
+		m = wall_mask(e.tx, e.ty, e.owner)
+		_wmask[e.id] = m
+	return m
+
+
+
+
+## The wall pieces a click right now would place: the line from the first click to the cursor,
+## minus tiles where it can't go. Returns [tiles in the line, tiles that can be built].
+func wall_plan() -> Array:
+	var pt := _placement_tile()
+	var a := wall_anchor if wall_anchor.x >= 0 else pt
+	if Mods.data.buildings.get(placing, {}).get("bridge", false):
+		# bridges run straight across: along x or along y, whichever way the mouse has gone further
+		if absi(pt.x - a.x) >= absi(pt.y - a.y):
+			pt.y = a.y
+		else:
+			pt.x = a.x
+	var tiles := line_tiles(a, pt)
+	var ok := tiles.filter(func(t): return sim.can_place(my_slot, placing, t.x, t.y))
+	return [tiles, ok]
+
+
+
+
+func _place_wall(keep: bool) -> void:
+	var pt := _placement_tile()
+	var builders := _my_selected_units().filter(func(id): return sim.can_unit_build(sim.ents[id], placing))
+	if builders.is_empty():
+		placing = ""
+		return
+	if wall_anchor.x < 0:
+		# first click: start of the wall
+		if not sim.inb(pt.x, pt.y):
+			return
+		wall_anchor = pt
+		Sfx.play("ui_place")
+		return
+	var plan := wall_plan()
+	var ok: Array = plan[1]
+	if ok.is_empty():
+		var is_br: bool = Mods.data.buildings.get(placing, {}).get("bridge", false)
+		messages.append(["Bridges go across water: click on one bank, then the other." if is_br else "Can't build a wall there.", Time.get_ticks_msec()])
+		Sfx.play("ui_error")
+		return
+	if not sim.can_afford(my_slot, sim.build_cost(my_slot, placing)):
+		messages.append(["Not enough resources.", Time.get_ticks_msec()])
+		Sfx.play("ui_error")
+		return
+	send({"t": "wall", "ids": builders, "b": placing, "pts": ok.map(func(t): return [t.x, t.y]), "q": keep})
+	Sfx.play("ui_place")
+	if keep:
+		wall_anchor = pt      # shift: carry on from here (for corners)
+	else:
+		placing = ""
+		wall_anchor = Vector2i(-1, -1)
+
+
+
+
+func _placement_tile() -> Vector2i:
+	var n := int(Mods.data.buildings[placing].get("size", 1))
+	var t := world_to_tile(mouse_world())
+	return Vector2i(floori(t.x - n / 2.0 + 0.5), floori(t.y - n / 2.0 + 0.5))
+
+
+
+
+func _place_building(keep: bool) -> void:
+	var pt := _placement_tile()
+	var builders := _my_selected_units().filter(func(id): return sim.can_unit_build(sim.ents[id], placing))
+	if builders.is_empty():
+		placing = ""
+		return
+	var cost: Dictionary = sim.build_cost(my_slot, placing)
+	if not sim.can_place(my_slot, placing, pt.x, pt.y):
+		messages.append(["Can't build there.", Time.get_ticks_msec()])
+		Sfx.play("ui_error")
+		return
+	if not sim.can_afford(my_slot, cost):
+		messages.append(["Not enough resources.", Time.get_ticks_msec()])
+		Sfx.play("ui_error")
+		return
+	# shift: queue it after what they're already building
+	send({"t": "build", "ids": builders, "b": placing, "x": pt.x, "y": pt.y, "q": keep, "r": place_rot if can_rotate(placing) else 0})
+	Sfx.play("ui_place")
+	if not keep:
+		placing = ""

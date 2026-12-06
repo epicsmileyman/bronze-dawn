@@ -29,6 +29,12 @@ python3 tools/sim_stubs.py . >/dev/null || { python3 tools/sim_stubs.py .; exit 
 python3 tools/codemap.py . >/dev/null   # keep CODEMAP.md current
 
 # --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
+# the buildings' turning pictures are made, not stored (git and the source zip leave them out)
+if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
+  echo "== building angle sheets missing: making them (python3 tools/gen_buildings_all.py, ~7 min)"
+  python3 tools/gen_buildings_all.py || exit 1
+  timeout 600 "$G" --headless --path . --import >/dev/null 2>&1
+fi
 echo "== syntax"
 bad=0
 for f in scripts/*.gd scripts/sim/*.gd tests/*.gd; do
