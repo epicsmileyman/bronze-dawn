@@ -6,6 +6,8 @@ extends "res://scripts/game/game_view.gd"
 
 
 # ================================================================ input
+
+
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and (ev.keycode == KEY_SHIFT or ev.physical_keycode == KEY_SHIFT):
 		shift_down = ev.pressed
@@ -14,15 +16,11 @@ func _input(ev: InputEvent) -> void:
 		_over_world = false
 
 
-
-
 func _exit_tree() -> void:
 	if rec and sim and sim.tick > 0:
 		rec.save("", true)
 	Cursors.set_cursor("arrow")
 	Mods.set_slot_colors([])
-
-
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -130,8 +128,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 			debug_view = not debug_view
 
 
-
-
 ## Villagers fight: the selected ones, or every villager if none are selected.
 func call_to_arms() -> void:
 	var vils := _my_selected_units().filter(func(id): return "civilian" in sim.udef(sim.ents[id]).get("tags", []))
@@ -142,16 +138,12 @@ func call_to_arms() -> void:
 	Sfx.play("ui_command")
 
 
-
-
 func back_to_work(all := false) -> void:
 	if all:
 		send({"t": "back_to_work", "all": true})
 	else:
 		send({"t": "back_to_work", "ids": _my_selected_units()})
 	Sfx.play("ui_command")
-
-
 
 
 ## Select the next villager with nothing to do (cycling through them) and look at them.
@@ -172,8 +164,6 @@ func next_idle_villager() -> bool:
 	return true
 
 
-
-
 func _go_capital() -> void:
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
@@ -187,8 +177,6 @@ func _go_capital() -> void:
 			selected = [id]
 			cam.position = unit_screen(e)
 			return
-
-
 
 
 # ================================================================ sounds and alerts
@@ -206,7 +194,6 @@ func _event_sound(ev: Dictionary) -> void:
 		Sfx.play("alert")
 
 
-
 func _update_cursor() -> void:
 	var want := "arrow"
 	hover_id = 0
@@ -221,8 +208,6 @@ func _update_cursor() -> void:
 			if units.size() > 0:
 				want = cursor_for(units, tg)
 	Cursors.set_cursor(want)
-
-
 
 
 ## Which tool cursor to show for these units over this target.
@@ -244,8 +229,6 @@ func cursor_for(units: Array, tg: Dictionary) -> String:
 		if tg.done and bd.has("resource") and can_gather:
 			return TOOL_CURSORS.get(str(bd.get("gather_action", "farm")), "sickle")
 	return "arrow"
-
-
 
 
 ## Two little villager figures made from the villager sprite: one filled in, one just an outline.
@@ -279,8 +262,6 @@ func _make_slot_icons() -> void:
 	_slot_empty = ImageTexture.create_from_image(empty)
 
 
-
-
 ## How many villager spots to show over a building: a farm's worker limit, or for a
 ## building site a sensible crew size (more builders can still help; they show as extra figures).
 func worker_slots(b: Dictionary) -> Array:
@@ -292,8 +273,6 @@ func worker_slots(b: Dictionary) -> Array:
 		return [mw, sim.workers_at(b).size(), "Farmers"]
 	var n := sim.workers_at(b).size()
 	return [maxi(n, clampi(sim.size_of(b) * 2, 2, 6)), n, "Builders"]
-
-
 
 
 func _draw_worker_slots(ci: CanvasItem) -> void:
@@ -325,8 +304,6 @@ func _draw_worker_slots(ci: CanvasItem) -> void:
 		ci.draw_texture(_slot_full if i < filled else _slot_empty, Vector2(x0 + i * (iw + gap), y0))
 	ci.draw_string(f, Vector2(top.x - tw / 2.0, y0 + ih + 14), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 		UITheme.GOLD if filled > 0 else UITheme.MUTED)
-
-
 
 
 ## Selected villagers with several buildings to put up: a dotted path through the sites, numbered in order.
@@ -363,8 +340,6 @@ func _draw_build_lists(ci: CanvasItem) -> void:
 			prev = c
 
 
-
-
 ## The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
 func _view_tiles() -> Rect2i:
 	var v := _view_rect().grow(80)
@@ -376,13 +351,9 @@ func _view_tiles() -> Rect2i:
 	return Rect2i(x0, y0, x1 - x0, y1 - y0)
 
 
-
-
 func _view_rect() -> Rect2:
 	var vp := get_viewport_rect().size / cam.zoom
 	return Rect2(cam.position - vp / 2, vp)
-
-
 
 
 ## Runs once per simulation tick, only on this computer: sounds, attack and idle warnings.
@@ -459,8 +430,6 @@ func _after_tick() -> void:
 				_my_st.erase(id)
 
 
-
-
 func pick(world: Vector2) -> Dictionary:
 	var best := {}
 	var best_d := UNIT_H * 0.45
@@ -499,8 +468,6 @@ func pick(world: Vector2) -> Dictionary:
 	return {}
 
 
-
-
 func _finish_select(add: bool) -> void:
 	var a := drag_start
 	var b := mouse_world()
@@ -535,8 +502,6 @@ func _finish_select(add: bool) -> void:
 		Sfx.play("ui_select")
 
 
-
-
 ## Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
 func connected_wall(start: Dictionary) -> Array:
 	var seen := {start.id: true}
@@ -558,12 +523,8 @@ func connected_wall(start: Dictionary) -> Array:
 	return out
 
 
-
-
 func _my_selected_units() -> Array:
 	return selected.filter(func(id): return sim.ents.has(id) and sim.ents[id].k == "u" and sim.ents[id].owner == my_slot)
-
-
 
 
 func _context_command() -> void:
@@ -635,14 +596,10 @@ func _context_command() -> void:
 	send({"t": "move", "ids": units, "x": ti.x, "y": ti.y})
 
 
-
-
 func start_placing(type: String) -> void:
 	placing = type
 	rally_ids = []
 	wall_anchor = Vector2i(-1, -1)
-
-
 
 
 ## The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
@@ -650,8 +607,6 @@ func start_placing(type: String) -> void:
 func start_rally(ids: Array) -> void:
 	placing = ""
 	rally_ids = ids.filter(func(id): return sim.ents.has(id) and sim.ents[id].owner == my_slot)
-
-
 
 
 func _place_rally(keep: bool) -> void:
@@ -672,8 +627,6 @@ func _place_rally(keep: bool) -> void:
 		rally_ids = []
 
 
-
-
 ## Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
 ## extra: tiles of a wall being previewed, counted as walls too.
 func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
@@ -692,8 +645,6 @@ func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
 	if _vq != 0:
 		m = ((m << _vq) | (m >> (4 - _vq))) & 15
 	return m
-
-
 
 
 func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> bool:
@@ -730,8 +681,6 @@ func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> boo
 	return true
 
 
-
-
 func _wall_mask_of(e: Dictionary) -> int:
 	var key: int = (sim.next_id * 1000003 + sim.ents.size()) * 4 + _vq
 	if key != _wmask_key:
@@ -742,8 +691,6 @@ func _wall_mask_of(e: Dictionary) -> int:
 		m = wall_mask(e.tx, e.ty, e.owner)
 		_wmask[e.id] = m
 	return m
-
-
 
 
 ## The wall pieces a click right now would place: the line from the first click to the cursor,
@@ -760,8 +707,6 @@ func wall_plan() -> Array:
 	var tiles := line_tiles(a, pt)
 	var ok := tiles.filter(func(t): return sim.can_place(my_slot, placing, t.x, t.y))
 	return [tiles, ok]
-
-
 
 
 func _place_wall(keep: bool) -> void:
@@ -797,14 +742,10 @@ func _place_wall(keep: bool) -> void:
 		wall_anchor = Vector2i(-1, -1)
 
 
-
-
 func _placement_tile() -> Vector2i:
 	var n := int(Mods.data.buildings[placing].get("size", 1))
 	var t := world_to_tile(mouse_world())
 	return Vector2i(floori(t.x - n / 2.0 + 0.5), floori(t.y - n / 2.0 + 0.5))
-
-
 
 
 func _place_building(keep: bool) -> void:
@@ -827,3 +768,23 @@ func _place_building(keep: bool) -> void:
 	Sfx.play("ui_place")
 	if not keep:
 		placing = ""
+
+
+## How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+func rot_steps(type: String) -> int:
+	return 2 if int(Mods.data.buildings.get(type, {}).get("span", 1)) > 1 else 4
+
+
+func can_rotate(type: String) -> bool:
+	var d: Dictionary = Mods.data.buildings.get(type, {})
+	if int(d.get("span", 1)) > 1:
+		return true      # a gate on open ground: across or along (on a wall it follows the wall)
+	return not d.is_empty() and not d.get("line", false) and not d.has("connect_sprites")
+
+
+func _turn_placing() -> void:
+	if placing == "" or not can_rotate(placing):
+		return
+	place_rot = (place_rot + 1) % rot_steps(placing)
+	_rot_t = Time.get_ticks_msec() / 1000.0
+	Sfx.play("ui_click")

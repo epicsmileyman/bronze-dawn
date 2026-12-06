@@ -6,6 +6,8 @@ extends "res://scripts/game/game_net.gd"
 
 
 # ================================================================ coordinates
+
+
 func iso(x: float, y: float) -> Vector2:
 	if _vsin != 0.0 or _vcos != 1.0:
 		var c := sim.N * 0.5
@@ -14,8 +16,6 @@ func iso(x: float, y: float) -> Vector2:
 		x = c + dx * _vcos - dy * _vsin
 		y = c + dx * _vsin + dy * _vcos
 	return Vector2((x - y) * HALF_W, (x + y) * HALF_H)
-
-
 
 
 func world_to_tile(p: Vector2) -> Vector2:
@@ -30,8 +30,6 @@ func world_to_tile(p: Vector2) -> Vector2:
 	return t
 
 
-
-
 ## How far "down the screen" a point on the map is (what's further down is drawn in front).
 func dsum(x: float, y: float) -> float:
 	if _vsin == 0.0 and _vcos == 1.0:
@@ -40,14 +38,10 @@ func dsum(x: float, y: float) -> float:
 	return 2.0 * c + (x - c) * (_vcos + _vsin) + (y - c) * (_vcos - _vsin)
 
 
-
-
 ## Map tiles -> world, as a transform (for things drawn in tile units: fog, floods).
 func tile_xform() -> Transform2D:
 	var o := iso(0, 0)
 	return Transform2D(iso(1, 0) - o, iso(0, 1) - o, o)
-
-
 
 
 ## Which way a unit (or animal) faces on screen: when the view is turned, by the way it was last
@@ -62,8 +56,6 @@ func _face(e: Dictionary) -> int:
 		if absf(dx) > 0.05:
 			_sface[e.id] = 1 if dx > 0 else -1
 	return int(_sface.get(e.id, f * _face_mul))
-
-
 
 
 ## Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
@@ -87,8 +79,6 @@ func set_view_angle(a: float) -> void:
 	queue_redraw()
 
 
-
-
 ## Q / E: a quarter turn either way (from the nearest quarter, in free mode).
 func turn_view(dir: int) -> void:
 	var mode := int(Settings.get_v("view_rotation"))
@@ -96,8 +86,6 @@ func turn_view(dir: int) -> void:
 		return
 	var q: float = round(view_target / (PI / 2.0))
 	view_target = (q + dir) * PI / 2.0
-
-
 
 
 ## Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
@@ -114,8 +102,6 @@ func _update_view_turn(delta: float) -> void:
 	set_view_angle(view_angle + step)
 
 
-
-
 func unit_screen(e: Dictionary) -> Vector2:
 	var cur := Vector2(e.x, e.y)
 	var pos: Vector2 = cur
@@ -124,12 +110,8 @@ func unit_screen(e: Dictionary) -> Vector2:
 	return iso(pos.x / Sim.M, pos.y / Sim.M)
 
 
-
-
 func mouse_world() -> Vector2:
 	return get_global_mouse_position()
-
-
 
 
 # ================================================================ camera

@@ -6,20 +6,18 @@ extends "res://scripts/game/game_base.gd"
 
 
 # ================================================================ lockstep
+
+
 func _on_cmds(peer: int, t: int, cmds: Array) -> void:
 	if not buffer.has(t):
 		buffer[t] = {}
 	buffer[t][peer] = cmds
 
 
-
-
 func _on_checksum(peer: int, t: int, v: int) -> void:
 	their_sums[[peer, t]] = v
 	if my_sums.has(t) and my_sums[t] != v:
 		_on_desync(peer, t, my_sums[t], v)
-
-
 
 
 ## Our copy of the game and `peer`'s disagree at tick t. Save a desync report (once), and swap
@@ -43,15 +41,11 @@ func _on_desync(peer: int, t: int, mine: int, theirs: int) -> void:
 			_hashes_owed[peer] = true
 
 
-
-
 func _save_hashes() -> void:
 	var f := FileAccess.open(desync_dir + "/hashes.var", FileAccess.WRITE)
 	if f:
 		f.store_var({"peer": my_peer, "hashes": _hash_hist, "sums": my_sums})
 		f.close()
-
-
 
 
 ## The other machine's fingerprints for tick t: which entities differ? Written to diff.txt in the report.
@@ -75,21 +69,15 @@ func _on_hashes(peer: int, t: int, theirs: PackedInt64Array) -> void:
 		messages.append(["Out of sync: " + lines[2].strip_edges(), Time.get_ticks_msec()])
 
 
-
-
 func _wait_tick(t: int) -> void:
 	while sim != null and sim.tick < t:
 		await get_tree().process_frame
-
-
 
 
 func _on_peer_left(peer: int) -> void:
 	expected.erase(peer)
 	if sim:
 		sim.remove_peer(peer)
-
-
 
 
 func _have_all(t: int) -> bool:
@@ -101,8 +89,6 @@ func _have_all(t: int) -> bool:
 	return true
 
 
-
-
 ## The UI scale enlarges everything drawn, so the camera undoes it for the map:
 ## changing the UI scale never changes how big the world looks.
 func _apply_zoom() -> void:
@@ -111,15 +97,11 @@ func _apply_zoom() -> void:
 		cam.zoom = Vector2(z, z)
 
 
-
-
 func _apply_brightness() -> void:
 	if brightness:
 		var b := float(Settings.get_v("brightness"))
 		var t := season_tint()
 		brightness.color = Color(b * t.r, b * t.g, b * t.b)
-
-
 
 
 func _ground_detail() -> Array:
@@ -141,8 +123,6 @@ func _ground_detail() -> Array:
 	return []
 
 
-
-
 func _draw_ground_details() -> void:
 	# (normally the baked layer below shows them; only while the view is turning are they drawn here)
 	var gd := _ground_detail() if _f_ground and zoom_level >= _ground_min_zoom else []
@@ -151,8 +131,6 @@ func _draw_ground_details() -> void:
 	var kind: String = gd[0]
 	if _detail_tex.has(kind):
 		_draw_details_now(_detail_tex[kind], int(int(gd[2]) * minf(1.3, maxf(_fxm, 0.5))), gd[3], float(gd[1]))
-
-
 
 
 ## Keeps the baked seasonal layer up to date (called from _process, never while drawing).
@@ -176,16 +154,12 @@ func _update_details() -> void:
 	_detail_layer.modulate = Color(1, 1, 1, float(gd[1]))
 
 
-
-
 func _load_details(kind: String) -> void:
 	if not _detail_tex.has(kind):
 		var arr := []
 		for v in 4:
 			arr.append(load("res://mods/core/sprites/tiles/season/%s_%d.png" % [kind, v]))
 		_detail_tex[kind] = arr
-
-
 
 
 func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
@@ -221,8 +195,6 @@ func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
 			_detail_chunks.append(chunk)
 
 
-
-
 func _draw_details_now(texs: Array, dens: int, grass_only: bool, amount: float) -> void:
 	var box := visible_tiles(_view_rect().grow(64))
 	if (box[1] - box[0]) * (box[3] - box[2]) > 9000:
@@ -240,8 +212,6 @@ func _draw_details_now(texs: Array, dens: int, grass_only: bool, amount: float) 
 			draw_texture(texs[(h >> 7) % 4], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H), mod)
 
 
-
-
 ## The tile range covering a rectangle of the world (clamped to the map).
 func visible_tiles(r: Rect2) -> Array:
 	var c0: Vector2 = world_to_tile(r.position)
@@ -252,8 +222,6 @@ func visible_tiles(r: Rect2) -> Array:
 		clampi(ceili(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x))) + 1, 0, sim.N - 1),
 		clampi(floori(minf(minf(c0.y, c1.y), minf(c2.y, c3.y))) - 1, 0, sim.N - 1),
 		clampi(ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))) + 1, 0, sim.N - 1)]
-
-
 
 
 ## 1 in winter, 0 otherwise, fading over the last 30 s before and first 30 s after.
@@ -269,8 +237,6 @@ func snow_amount() -> float:
 	if sn == "autumn" and left < blend:
 		return 1.0 - left / blend
 	return 0.0
-
-
 
 
 ## The world's colour for the season, easing from one season's into the next over the last 30 s.
@@ -290,8 +256,6 @@ func season_tint() -> Color:
 	return c
 
 
-
-
 ## Single player can pause and change speed; online games always run in real time.
 func is_paused() -> bool:
 	if Net.online:
@@ -299,12 +263,8 @@ func is_paused() -> bool:
 	return paused or (hud != null and hud.menu_open() and Settings.get_v("pause_in_menu"))
 
 
-
-
 func send(cmd: Dictionary) -> void:
 	pending.append(cmd)
-
-
 
 
 func _process(delta: float) -> void:
@@ -319,8 +279,6 @@ func _process(delta: float) -> void:
 		_update_cursor()
 		_perf("cursor", _tc)
 	_perf("process(sim)", _tp)
-
-
 
 
 func _process_inner(delta: float) -> void:
@@ -388,8 +346,6 @@ func _process_inner(delta: float) -> void:
 	queue_redraw()
 
 
-
-
 ## Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
 ## gaps, whatever their delay: when the delay grows we fill the skipped ticks with empty batches, when it
 ## shrinks we hold our commands until the next tick that hasn't been sent yet. Everyone applies the same
@@ -403,8 +359,6 @@ func _send_for_tick(t: int) -> void:
 	Net.send_cmds(target, pending)
 	pending = []
 	_last_sent = target
-
-
 
 
 ## Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
@@ -454,8 +408,6 @@ func _net_adapt(delta: float, steps: int) -> void:
 		if p in expected:
 			d = maxi(d, int(Net.delay_wants[p]))
 	delay = clampi(d, DELAY, MAX_DELAY)
-
-
 
 
 ## One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
@@ -513,8 +465,6 @@ func _tick_once(t: int) -> void:
 			replay_mismatch = sim.tick
 
 
-
-
 ## Replays only: run the recording forward to tick `to` as fast as possible.
 func fast_forward(to: int) -> void:
 	to = mini(to, int(replay.get("end_tick", 0)))
@@ -522,8 +472,6 @@ func fast_forward(to: int) -> void:
 		_tick_once(sim.tick + 1)
 	sim.events.clear()
 	prev_pos.clear()
-
-
 
 
 ## Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
@@ -534,8 +482,6 @@ func _run_checks(deep: bool, part := 0, parts := 1) -> void:
 		if not _rule_seen.has(kind):
 			_rule_seen[kind] = true
 			push_warning("RULE BROKEN at tick %d (%d:%02d): %s" % [sim.tick, sim.tick / 600, (sim.tick / 10) % 60, v])
-
-
 
 
 ## F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
@@ -566,8 +512,6 @@ func save_bug_report(prefix := "", open_folder := true, note := "") -> String:
 	return dir
 
 
-
-
 ## This session's Godot log (user://logs/godot.log, written automatically): script errors land here
 ## even though they don't crash the game. Only the last 3000 lines.
 func _session_log() -> String:
@@ -578,8 +522,6 @@ func _session_log() -> String:
 	if lines.size() > 3000:
 		lines = lines.slice(lines.size() - 3000)
 	return "\n".join(lines)
-
-
 
 
 ## Error lines from the log, for the top of info.txt (harmless engine noise left out).
@@ -595,8 +537,6 @@ func _error_summary(log_text: String) -> String:
 	for e in errs.slice(maxi(0, errs.size() - 25)):
 		out += "  " + e + "\n"
 	return out
-
-
 
 
 ## What was on screen when F9 was pressed: time, camera, selection (full entity data).
@@ -616,8 +556,6 @@ func bug_info() -> String:
 	for m in messages.slice(maxi(0, messages.size() - 10)):
 		lines.append("  " + str(m[0]))
 	return "\n".join(lines) + "\n"
-
-
 
 
 func _snapshot_positions() -> void:

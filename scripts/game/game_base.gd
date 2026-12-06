@@ -1,13 +1,13 @@
 extends Node2D
-## The match on this computer, part 1 of 7: every variable and constant, the shaders, setup, and static helpers.
+## The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
 ## One class split over files (each extends the one before; scripts/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
 
 
 ## One match: runs the lockstep loop, draws the world and handles mouse/keys.
 
-signal quit_requested
 
+signal quit_requested
 const DELAY := 2             # commands apply this many ticks after they're given (at the start; online it adapts)
 const MAX_DELAY := 8         # never more than 0.8 s
 var delay := DELAY           # this computer's current command delay (each player has their own; see _send_for_tick)
@@ -25,7 +25,6 @@ var _fixed_delay := OS.get_environment("NET_FIXED_DELAY") != ""     # (testing: 
 const HALF_W := 32.0
 const HALF_H := 16.0
 const UNIT_H := 32.0   # rough on-screen height of a unit sprite, for clicking and health bars
-
 var sim: Sim
 var my_peer := 1
 var my_slot := 0
@@ -48,7 +47,6 @@ var _hashes_sent: Dictionary = {}  # peers we've sent our fingerprints to
 var _hashes_owed: Dictionary = {}  # peers to send fingerprints to at the next fingerprint tick
 var _rule_seen: Dictionary = {}    # SimChecks rules already written to the log this match
 var debug_view := false        # F10: id + state over every unit and building (for bug screenshots)       # first tick whose checksum differs from the recording
-
 var selected: Array = []     # entity ids
 var vision: Vision          # what this player has explored / sees (the maps' fog)
 var placing := ""            # building type being placed
@@ -65,7 +63,6 @@ var dragging := false
 var drag_start := Vector2.ZERO
 var click_marks: Array = []  # [world_pos, time]
 var messages: Array = []     # [text, time]
-
 var cam: Camera2D
 var zoom_level := 2.0        # how big the world looks; kept apart from the UI scale
 var hud
@@ -105,7 +102,6 @@ var terrain_layer: TileMapLayer
 var ground            # the natural ground (scripts/ground.gd)
 var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural ground draws water while the view is turned
 
-
 ## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
 ## Buildings are drawn in their owner's colour on the graphics card: their pictures are drawn as they
 ## are, with the team colour passed in the draw colour (raised by 2.0, which marks it: no other draw
@@ -144,13 +140,9 @@ var _draw_over_t := 0.0
 var _draw_like := ""            # set while drawing a building: its base picture (for borrowed shadows)
 
 
-
-
 func team_mod(slot: int, alpha := 1.0) -> Color:
 	var c := Mods.team_color(slot)
 	return Color(c.r + 2.0, c.g + 2.0, c.b + 2.0, alpha)
-
-
 
 
 ## Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
@@ -164,8 +156,6 @@ func blend_pair(path: String, base: int) -> Array:
 	var f := float(base) + view_angle / (TAU / VIEW_ANGLES)
 	var lo := floori(f)
 	return [view_art(path, lo), view_art(path, lo + 1), f - lo]
-
-
 
 
 ## Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -185,8 +175,6 @@ func _blend_draw(tex: Texture2D, over: Texture2D, t: float, at: Vector2, flip: b
 	var m2 := mod
 	m2.a *= fade
 	_draw_tex(b, at, flip, m2)
-
-
 
 
 func setup(seed_value: int, playback: Dictionary = {}) -> void:
@@ -283,8 +271,6 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 	_snapshot_positions()
 
 
-
-
 ## The ground never changes during a match, so it goes into a TileMapLayer once:
 ## Godot then draws only the visible part, in big batches on the graphics card.
 func _build_terrain_layer() -> void:
@@ -338,19 +324,13 @@ func _build_terrain_layer() -> void:
 		_build_water_layer(ts, shore)
 
 
-
-
 const GRASS_LEVELS := 10
-
-
 
 
 ## Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
 static func grass_tint(s: float) -> Color:
 	var t := clampf(s / 100.0, 0.0, 1.0)
 	return Color(1.12, 1.07, 0.93).lerp(Color(0.66, 0.97, 0.58), t)
-
-
 
 
 ## Shoreline tiles from tools/gen_shore.py: mask (which of the 4 corners are water) -> tile source ids.
@@ -371,8 +351,6 @@ func _shore_tiles(ts: TileSet) -> Dictionary:
 			return {}
 		out[mask] = ids
 	return out
-
-
 
 
 ## Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
@@ -398,8 +376,6 @@ func _build_water_layer(ts: TileSet, shore: Dictionary) -> void:
 	water_layer = water
 	# cell (i, j) sits centred on the corner shared by map tiles (i-1, j-1) .. (i, j)
 	water.position = iso(0, 0) - water.map_to_local(Vector2i.ZERO)
-
-
 
 
 ## Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
@@ -438,18 +414,13 @@ static func diff_hashes(mine: PackedInt64Array, theirs: PackedInt64Array, s: Sim
 	return out
 
 
-
-
 ## The season on the ground: snow drifts in winter, fallen leaves in autumn, flowers in spring,
 ## dry grass in summer. Picked per tile from a fixed pattern, so they stay put; they fade in as the season comes.
 var _detail_tex := {}
 
-
 ## The seasonal specks (snow, leaves, flowers, dry grass) baked into chunks of the map, made once a
 ## season: Godot only draws the chunks on screen, and nothing here loops over tiles each frame.
 var _detail_layer: Node2D
-
-
 
 
 ## One chunk of the baked seasonal specks: draws its list once (Godot keeps the drawing until it changes).
@@ -459,15 +430,9 @@ class DetailChunk extends Node2D:
 	func _draw() -> void:
 		for it in items:
 			draw_texture(it[0], it[1])
-
-
-
-
 var _detail_chunks: Array = []
 var _detail_key := ""
 const DETAIL_CHUNK := 24
-
-
 
 
 static func _log_noise(l: String) -> bool:
@@ -477,13 +442,9 @@ static func _log_noise(l: String) -> bool:
 	return false
 
 
-
-
 # ================================================================ cursor and worker slots
 const TOOL_CURSORS := {"chop": "axe", "mine": "pickaxe", "dig": "shovel", "pick": "sickle", "farm": "sickle",
 	"hunt": "spear", "butcher": "spear"}
-
-
 
 
 ## Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
@@ -516,61 +477,44 @@ static func line_tiles(a: Vector2i, b: Vector2i, max_len := 150) -> Array:
 	return out
 
 
-
-
 ## A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
 ## and an arm toward each neighbouring wall, each a picture from 128 angles (<kind>_<stage>_post.png,
 ## _arm.png and their _a1 .. _a127; the arm picture runs toward +x). Arms behind the post first.
 ## False if the art has no parts (older mods): then the 16 joined pieces are used.
 const _WALL_DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 
-
 ## A placed wall piece's joins, remembered: they only change when a building goes up or comes down
 ## (or the view turns), so they aren't looked up from the 4 neighbours for every piece every frame.
 var _wmask := {}
 var _wmask_key := -1
 
-
 # ================================================================ drawing
 var perf_us: Dictionary = {}
-
-
 var _f_ground := true
 var _ground_min_zoom := 0.8
-
 
 ## The archers inside a tower, drawn with their own sprites standing on the roof. The front
 ## battlements are drawn again over their legs, so they look out from behind the parapet.
 ## They turn towards what they shoot at and draw their bows when they fire.
 var _roof_cache: Dictionary = {}
 
-
 ## The parts of a tower picture that go in front of the archers on its roof, cut out once per picture
 ## (the rest see-through). Drawing them a pixel column at a time cost 40-60 draws per tower per frame.
 var _front_cache := {}
-
-
 var _flip_cache := {}
-
-
 var _f_anim := true
 var _lod := false
 var _f_blood := true
 var _mhp_cache := {}
 var _sel_set := {}
 
-
 ## Hunger above a starving unit's head: a bread icon and a bar that fills as the famine drags on
 ## (full = desperate). Those driven mad by it show it in red, pulsing.
 var _food_icon: Texture2D
 
-
 ## Pixelated blood: a ragged pool of dark-red squares, the same shape every frame for the same seed.
 const BLOOD := [Color8(120, 14, 16), Color8(150, 22, 24), Color8(96, 10, 12), Color8(176, 34, 32)]
-
-
 var _pool_cache := {}
-
 
 # ---------------------------------------------------------------- famine: cannibal attack and feast effects
 var _beast_px := {}        # wild animal id -> where it's drawn while out of its spot (smoothed)
@@ -579,7 +523,6 @@ var _feast_seen := {}     # hunter id -> true once the kill burst was shown
 var _gore_t := {}         # hunter id -> next time (ms) to fling blood while eating
 var _drops: Array = []    # [world pos, time ms] blood dripped on the ground during the attack
 
-
 ## Which picture of a building to draw: v = the angle it's seen from, in 128ths of a turn (its own
 ## turn x 32 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
 ## pictures are <name>.png (angle 0) and <name>_a1 .. _a127.png next to it (tools/gen_buildings_all.py).
@@ -587,18 +530,13 @@ var _drops: Array = []    # [world pos, time ms] blood dripped on the ground dur
 ## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
 var _view_cache: Dictionary = {}
 var _draw_vflip := -1        # set while drawing a building: its side's picture is mirrored (1) or not (0)
-
-
 var _flood_tex: ImageTexture
 var _flood_for := -1
-
-
 var _f_shadows := 2          # shadow quality: 0 off, 1 units, 2 + buildings and trees, 3 + soft
 var _fx := 2                 # effects quality: 0 off .. 3 high
 var _fxm := 1.0              # how many particles, relative to Medium
 var _bakes_left := 3
 var _shadow: Texture2D
-
 
 # ---------------------------------------------------------------- scenery and life
 ## Scenery (tools/gen_decor.py): picked once per tile from the terrain, the soil and the neighbours,
@@ -609,21 +547,16 @@ var _decor_names: Array = []
 var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
 var _decor_tall := {}                 # names drawn bigger / anchored lower
 
-
 ## Birds, butterflies and fish: little things moving about. How many depends on the Effects quality.
 var _flocks: Array = []        # [start world pos, velocity, birds, start time]
 var _next_flock := 0.0
 var _rings: Array = []         # [world pos, start time]
 var _next_ring := 0.0
-
 var _swarm_draw := Vector2.INF
-
-
 var _last_hp := {}         # unit/building id -> HP last frame (to notice hits)
 var _hit_until := {}       # unit id -> time its hit flash ends
 var _sparks: Array = []    # [world position, start ms, colour, seed]
 var _cast := {}            # texture -> its cast shadow (or null while waiting to be made)
-
 
 ## The shadow a building or tree throws (low sun from the front left): its outline laid down on the
 ## ground behind it, leaning to the right. Made once per picture at half size (shadows are soft anyway) and
@@ -631,16 +564,10 @@ var _cast := {}            # texture -> its cast shadow (or null while waiting t
 ## like: another picture of the same thing (a building's base picture): while turning the view, a
 ## picture whose shadow isn't made yet borrows the last one made for that building (nearly the same).
 var _cast_like: Dictionary = {}
-
-
 var _cast_soft := -1
-
-
 
 ## The sprite in this player's civilization style (Egyptian, Babylonian...), once they've founded one.
 var _art_cache: Dictionary = {}   # slot -> [civ, {path -> civ path}] (called for every unit, every frame)
-
-
 
 
 ## Red (poor) through yellow (average) to green (rich).
@@ -650,8 +577,6 @@ static func soil_color(s: int, alpha: float) -> Color:
 		else Color(0.95, 0.82, 0.3).lerp(Color(0.3, 0.82, 0.3), (t - 0.5) * 2.0)
 	c.a = alpha
 	return c
-
-
 
 
 var _top_cache: Dictionary = {}
@@ -692,31 +617,37 @@ func _view_rect() -> Rect2:   # -> game_input.gd
 	return Rect2()
 func _view_tiles() -> Rect2i:   # -> game_input.gd
 	return Rect2i()
+func _art_exists(p: String) -> bool:   # -> game_draw.gd
+	return false
 func _draw() -> void:   # -> game_draw.gd
+	pass
+func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_draw.gd
+	pass
+func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_draw.gd
 	pass
 func _perf(key: String, t0: int) -> void:   # -> game_draw.gd
 	pass
-func _art_exists(p: String) -> bool:   # -> game_fx.gd
-	return false
+func _work_action(e: Dictionary) -> String:   # -> game_draw.gd
+	return ""
+func civ_art(slot: int, path: String) -> String:   # -> game_draw.gd
+	return ""
+func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:   # -> game_draw.gd
+	return Vector2()
+func view_art(path: String, v: int) -> Array:   # -> game_draw.gd
+	return []
 func _build_decor() -> void:   # -> game_fx.gd
 	pass
-func _building_top(e: Dictionary) -> Vector2:   # -> game_fx.gd
-	return Vector2()
 func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:   # -> game_fx.gd
 	pass
 func _draw_bloodied(e: Dictionary, p: Vector2, fh: float, foot: float) -> void:   # -> game_fx.gd
 	pass
 func _draw_body(b: Dictionary, owner: int) -> void:   # -> game_fx.gd
 	pass
-func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_fx.gd
-	pass
 func _draw_decor(view: Rect2) -> void:   # -> game_fx.gd
 	pass
 func _draw_disaster_world(view: Rect2) -> void:   # -> game_fx.gd
 	pass
 func _draw_drops() -> void:   # -> game_fx.gd
-	pass
-func _draw_fishing_line(e: Dictionary, p: Vector2, fh: float) -> void:   # -> game_fx.gd
 	pass
 func _draw_flood() -> void:   # -> game_fx.gd
 	pass
@@ -728,34 +659,18 @@ func _draw_sparks() -> void:   # -> game_fx.gd
 	pass
 func _draw_stains(view: Rect2) -> void:   # -> game_fx.gd
 	pass
-func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:   # -> game_fx.gd
-	pass
-func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_fx.gd
-	pass
 func _feast_progress(e: Dictionary) -> float:   # -> game_fx.gd
 	return 0.0
-func _hp_bar(e: Dictionary) -> void:   # -> game_fx.gd
-	pass
-func _img_of(t: Texture2D) -> Image:   # -> game_fx.gd
-	return null
 func _shadow_tex() -> Texture2D:   # -> game_fx.gd
 	return null
-func _span_dir(e: Dictionary) -> Array:   # -> game_fx.gd
-	return []
+func _spawn_blood(at: Vector2, n: int, spread := 1.0) -> void:   # -> game_fx.gd
+	pass
 func _spawn_sparks(at: Vector2, n: int, col: Color) -> void:   # -> game_fx.gd
 	pass
-func _turn_placing() -> void:   # -> game_fx.gd
+func _building_top(e: Dictionary) -> Vector2:   # -> game_overlay.gd
+	return Vector2()
+func _hp_bar(e: Dictionary) -> void:   # -> game_overlay.gd
 	pass
-func _work_action(e: Dictionary) -> String:   # -> game_fx.gd
-	return ""
-func can_rotate(type: String) -> bool:   # -> game_fx.gd
-	return false
-func civ_art(slot: int, path: String) -> String:   # -> game_fx.gd
-	return ""
-func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:   # -> game_fx.gd
+func to_screen(world: Vector2) -> Vector2:   # -> game_overlay.gd
 	return Vector2()
-func to_screen(world: Vector2) -> Vector2:   # -> game_fx.gd
-	return Vector2()
-func view_art(path: String, v: int) -> Array:   # -> game_fx.gd
-	return []
 # ---- end of generated stubs ----
