@@ -57,12 +57,14 @@ func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
 			var d: Dictionary = bdef(e)
 			if d.get("bridge", false):
 				if not e.done:
-					return true
+					return true          # (a bridge going up is still water underneath)
 				if not d.get("gate", false):
 					return false
 				if e.get("locked", false) or side == null:
 					return true
 				return side_of(e.owner) != side
+			if not e.done:
+				return terrain[idx(x, y)] == 3      # a site going up can be walked through (CON-2)
 			if d.get("gate", false) and side != null and e.owner >= 0 and side_of(e.owner) == side \
 					and not e.get("locked", false) and terrain[idx(x, y)] != 3:
 				return false

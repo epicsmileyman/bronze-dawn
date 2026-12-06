@@ -13,6 +13,8 @@ func _ready() -> void:
 	var part := OS.get_environment("PART")
 	if part == "" or part == "1":
 		await con1()
+	if part == "" or part == "2":
+		con2()
 	finish("construction_qa")
 
 
@@ -52,3 +54,50 @@ func con1() -> void:
 		await get_tree().process_frame
 	check(g.vision.is_explored(spot.x + 1, spot.y + 1) and g.vision.is_explored(spot.x + 4, spot.y + 1), "once finished, the house sees around it")
 	g.vision.reveal_all = true
+
+
+## CON-2: villagers walk straight through sites going up (walls too); finished, they block, and anyone
+## standing inside is moved out.
+func con2() -> void:
+	var st := start_tile()
+	# a row of half-built palisade right across a villager's way
+	var dy := 8 if st.y < s.N / 2 else -8
+	var y0 := st.y + dy
+	var x0 := st.x - 4
+	var v := s.spawn_unit(me, "villager", x0 + 4, y0 - 3 * signi(dy))
+	var builder := s.spawn_unit(me, "villager", st.x, st.y)
+	var pts := []
+	for x in range(x0 - 6, x0 + 15):
+		for k in [s.occ[s.idx(x, y0)]]:
+			if k != 0 and s.ents.has(k) and s.ents[k].k == "r":
+				s.kill(s.ents[k])
+		pts.append([x, y0])
+	s.apply_cmd(peer, {"t": "wall", "ids": [builder.id], "b": "palisade", "pts": pts})
+	builder.st = "idle"
+	builder.path = []
+	builder.bq = []
+	var piece := s.ent(s.occ[s.idx(x0 + 4, y0)])
+	check(piece.get("type", "") == "palisade" and not piece.done, "an unbuilt wall across the way")
+	check(s.walkable(Vector2i(x0 + 4, y0)), "an unbuilt wall piece can be walked through")
+	s.apply_cmd(peer, {"t": "move", "ids": [v.id], "x": x0 + 4, "y": y0 + 3 * signi(dy)})
+	var path_len: int = v.path.size()
+	check(path_len > 0 and path_len <= 8, "the villager walks straight across (path %d tiles)" % path_len)
+	run(Sim.TPS * 10)
+	var dest := Vector2i(x0 + 4, y0 + 3 * signi(dy))
+	check(Vector2(s.tile_of(v)).distance_to(Vector2(dest)) <= 1.0, "and gets there (%s, aimed at %s)" % [s.tile_of(v), dest])
+	# a house site: walkable; a villager standing in it when it's done is moved out
+	var h := building("house", false)
+	var inside := Vector2i(h.tx + 1, h.ty + 1)
+	check(s.walkable(inside), "a house site can be walked through")
+	var w := s.spawn_unit(me, "villager", inside.x, inside.y)
+	check(s.tile_of(w) == inside, "a villager stands inside the site")
+	s._on_complete(h)
+	check(not s.walkable(inside), "finished, the house blocks the way")
+	var wt := s.tile_of(w)
+	check(not (wt.x >= h.tx and wt.y >= h.ty and wt.x < h.tx + 2 and wt.y < h.ty + 2) and s.walkable(wt),
+		"the villager inside was moved out to free ground (%s)" % [wt])
+	# the wall finished: now it blocks
+	for e in s.ents.values():
+		if e.k == "b" and e.type == "palisade" and not e.done:
+			s._on_complete(e, false)
+	check(not s.walkable(Vector2i(x0 + 4, y0)), "a finished wall blocks the way")

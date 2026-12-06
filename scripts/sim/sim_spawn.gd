@@ -300,8 +300,12 @@ func _count_death(t: Dictionary) -> void:
 
 func _on_complete(b: Dictionary, announce := true) -> void:
 	b.done = true
-	if bdef(b).get("bridge", false):
-		_occupy(b.tx, b.ty, 1, b.id)      # a finished bridge piece can be walked on
+	# finished: now it blocks the way (a bridge piece: now it can be walked on). Anyone standing where
+	# it now stands is moved to the nearest free ground (CON-2).
+	var n := size_of(b)
+	_occupy(b.tx, b.ty, n, b.id)
+	if not bdef(b).get("bridge", false):
+		_push_out(b)
 	var mate = ents.get(int(b.get("pair", 0)))
 	if mate != null and not mate.done:
 		mate.prog = b.prog
@@ -335,6 +339,25 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 				u.st = "retire"
 				u.path = []
 				emit_event(b.owner, "Your Leader has settled into the %s." % d.get("name", b.type))
+
+
+## Units standing inside a building that has just been finished (it was walkable while going up)
+## step out to the nearest free tile.
+func _push_out(b: Dictionary) -> void:
+	var n := size_of(b)
+	for id in active:
+		var u: Dictionary = ents[id]
+		if u.k != "u" or u.get("garrisoned", false):
+			continue
+		var t := tile_of(u)
+		if t.x < b.tx or t.y < b.ty or t.x >= b.tx + n or t.y >= b.ty + n:
+			continue
+		var to := nearest_free(t, 12, u.owner)
+		if to == t:
+			continue
+		u.x = to.x * M + M / 2
+		u.y = to.y * M + M / 2
+		u.path = []
 
 
 func _update_pop() -> void:
