@@ -80,16 +80,20 @@ func set_view_angle(a: float) -> void:
 	queue_redraw()
 
 
+const FREE_TURN_SPEED := PI * 0.55       # radians a second while Q / E are held (free rotation)
+
+
 ## Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
 ## baked for a still view (the ground's seasonal details) wait until it stops.
 func is_turning() -> bool:
 	return view_target != view_angle or Time.get_ticks_msec() - _turned_ms < 350
 
 
-## Q / E: a quarter turn either way (from the nearest quarter, in free mode).
+## Q / E: a quarter turn either way. (In free mode holding them turns the view smoothly instead:
+## see _update_view_turn.)
 func turn_view(dir: int) -> void:
 	var mode := int(Settings.get_v("view_rotation"))
-	if mode == 0:
+	if mode == 0 or mode == 2:
 		return
 	var q: float = round(view_target / (PI / 2.0))
 	view_target = (q + dir) * PI / 2.0
@@ -100,6 +104,13 @@ func _update_view_turn(delta: float) -> void:
 	var mode := int(Settings.get_v("view_rotation"))
 	if mode == 0 and (view_target != 0.0 or view_angle != 0.0):
 		view_target = 0.0
+	# free: Q / E held turn the view steadily (about a quarter turn a second), to any angle
+	if mode == 2 and not (get_viewport().gui_get_focus_owner() is LineEdit):
+		var dir := (1.0 if Input.is_action_pressed("view_right") else 0.0) - (1.0 if Input.is_action_pressed("view_left") else 0.0)
+		if dir != 0.0:
+			view_target = fposmod(view_angle + dir * FREE_TURN_SPEED * delta, TAU)
+			set_view_angle(view_target)
+			return
 	var diff := wrapf(view_target - view_angle, -PI, PI)
 	if diff == 0.0:
 		return

@@ -370,7 +370,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bug_info()` 543 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
   - `_snapshot_positions()` 561
 
-## game/game_view.gd (149 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
+## game/game_view.gd (160 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
   - `iso(x, y)` 11
   - `world_to_tile(p)` 21
@@ -378,13 +378,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `tile_xform()` 42 - Map tiles -> world, as a transform (for things drawn in tile units: fog, floods).
   - `_face(e)` 49 - Which way a unit (or animal) faces on screen: when the view is turned, by the way it was last
   - `set_view_angle(a)` 62 - Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
-  - `is_turning()` 85 - Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
-  - `turn_view(dir)` 90 - Q / E: a quarter turn either way (from the nearest quarter, in free mode).
-  - `_update_view_turn(delta)` 99 - Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
-  - `unit_screen(e)` 112
-  - `mouse_world()` 120
-- **camera** (line 124)
-  - `_camera_input(delta)` 125
+  - `is_turning()` 88 - Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
+  - `turn_view(dir)` 94 - Q / E: a quarter turn either way. (In free mode holding them turns the view smoothly instead:
+  - `_update_view_turn(delta)` 103 - Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
+  - `unit_screen(e)` 123
+  - `mouse_world()` 131
+- **camera** (line 135)
+  - `_camera_input(delta)` 136
 
 ## game/game_input.gd (791 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
@@ -627,6 +627,33 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_points(cost)` 693
   - `_research_building(t)` 701 - Your finished building that can research this tech and has the shortest queue.
 
+## settings_panel.gd (576 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
+  - `_init(from_game)` 36
+  - `_ready()` 40
+  - `close()` 127 - Back / Esc. With changes not applied yet, asks first.
+  - `apply_changes()` 138
+  - `discard_changes()` 148
+  - `_show_leave(on)` 154
+  - `_refresh_apply()` 159
+  - `show_tab(name)` 170
+  - `_build_pages()` 181
+  - `_page_graphics(g)` 205
+  - `_page_audio(g)` 279
+  - `_page_controls(g)` 289
+  - `_page_gameplay(g)` 319
+  - `_page_updates(g)` 344
+  - `_bar()` 389
+  - `_refresh_updates()` 409
+  - `_label(g, text, tip)` 450
+  - `_muted(text)` 459
+  - `_check(g, text, key, tip)` 469
+  - `_option(g, text, key, labels, tip)` 478
+  - `_choice(g, text, key, vals, labels, tip)` 490 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+  - `_refresh_keys()` 545
+  - `_start_capture(action)` 550
+  - `_input(ev)` 555
+  - `_unhandled_key_input(ev)` 572
+
 ## net.gd (736 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
   - `play_order(a, b)` 68 - Players are ordered: humans by join order (host first), then computers.
@@ -690,46 +717,36 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 711 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 725 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## settings_panel.gd (503 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
-  - `_init(from_game)` 31
-  - `_ready()` 35
-  - `close()` 93
-  - `show_tab(name)` 99
-  - `_build_pages()` 110
-  - `_page_graphics(g)` 134
-  - `_page_audio(g)` 206
-  - `_page_controls(g)` 216
-  - `_page_gameplay(g)` 246
-  - `_page_updates(g)` 271
-  - `_bar()` 316
-  - `_refresh_updates()` 336
-  - `_label(g, text, tip)` 377
-  - `_muted(text)` 386
-  - `_check(g, text, key, tip)` 396
-  - `_option(g, text, key, labels, tip)` 405
-  - `_choice(g, text, key, vals, labels, tip)` 417 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
-  - `_refresh_keys()` 472
-  - `_start_capture(action)` 477
-  - `_input(ev)` 482
-  - `_unhandled_key_input(ev)` 499
-
-## settings.gd (318 lines) - Player settings, saved to user://settings.cfg.
+## settings.gd (430 lines) - Player settings, saved to user://settings.cfg.
   - `_ready()` 125
   - `set_quality(i)` 145 - Pick a preset: sets all its options at once.
   - `_notification(what)` 157
   - `_apply_fps()` 166
   - `get_v(key)` 173
   - `set_v(key, v)` 178 - Change one option, apply it right away and save.
-  - `load_settings()` 196
-  - `save_settings()` 217
-  - `reset_section(keys)` 226
-  - `effective_ui_scale()` 236 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 249
-  - `apply()` 258
-  - `key_for(action)` 283
-  - `bind_key(action, keycode)` 288
-  - `apply_keys()` 301
-  - `key_name(action)` 316
+  - `peek(key)` 205
+  - `has_pending()` 209
+  - `pending_count()` 214 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 224
+  - `stage_name(n)` 231
+  - `stage_quality(i)` 237 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 246 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 256
+  - `staged_key_name(action)` 260
+  - `stage_reset(keys)` 265 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 273
+  - `discard_pending()` 290
+  - `_quality_of(read)` 297 - Which preset these options match (3 = Custom).
+  - `load_settings()` 308
+  - `save_settings()` 329
+  - `reset_section(keys)` 338
+  - `effective_ui_scale()` 348 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 361
+  - `apply()` 370
+  - `key_for(action)` 395
+  - `bind_key(action, keycode)` 400
+  - `apply_keys()` 413
+  - `key_name(action)` 428
 
 ## vision.gd (347 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54

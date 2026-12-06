@@ -90,9 +90,15 @@ func _ready() -> void:
 		var sdx: float = (g.iso(u.x / 1000.0 + 1.0, u.y / 1000.0) - g.iso(u.x / 1000.0, u.y / 1000.0)).x
 		if absf(sdx) > 5.0 and u.path.size() > 0:
 			ok(g._face(u) == (1 if sdx > 0 else -1), "%d deg: a villager walking faces the way it goes on screen" % deg)
-	# Q / E: quarter turns, eased
+	# free mode: a tap of E doesn't jump a quarter (holding it turns smoothly: settings_qa)
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
+	g.turn_view(1)
+	for i in 10:
+		await get_tree().process_frame
+	ok(g.view_angle == 0.0, "free mode: E doesn't snap a quarter turn")
+	# Quarter turns: Q / E turn 90 degrees, eased
+	Settings.set_v("view_rotation", 1)
 	g.turn_view(1)
 	for i in 30:
 		await get_tree().process_frame

@@ -193,6 +193,118 @@ func set_v(key: String, v) -> void:
 	changed.emit()
 
 
+# ------------------------------------------------------------------ changes waiting for Apply
+# The settings window doesn't change anything straight away: what's picked there waits here until
+# Apply (apply_pending) or is thrown away (discard_pending). The game keeps reading get_v (what's in
+# effect); the window shows peek (what will be, once applied).
+signal pending_changed
+var pending: Dictionary = {}
+var pending_name = null          # a new player name, or null
+
+
+func peek(key: String):
+	return pending[key] if pending.has(key) else get_v(key)
+
+
+func has_pending() -> bool:
+	return pending_count() > 0
+
+
+## How many options would change on Apply (picking something and picking it back counts as none).
+func pending_count() -> int:
+	var n := 0
+	for k in pending:
+		if k != "quality" and str(pending[k]) != str(get_v(k)):
+			n += 1
+	if pending_name != null and str(pending_name) != player_name:
+		n += 1
+	return n
+
+
+func stage(key: String, v) -> void:
+	pending[key] = v
+	if key in QUALITY_KEYS:
+		pending["quality"] = _quality_of(func(k): return peek(k))
+	pending_changed.emit()
+
+
+func stage_name(n: String) -> void:
+	pending_name = n
+	pending_changed.emit()
+
+
+## A graphics preset: all its options at once.
+func stage_quality(i: int) -> void:
+	pending["quality"] = i
+	if i >= 0 and i < QUALITY_PRESETS.size():
+		for k in QUALITY_PRESETS[i]:
+			pending[k] = QUALITY_PRESETS[i][k]
+	pending_changed.emit()
+
+
+## A new key for an action; whoever had that key before gets the action's old key.
+func stage_key(action: String, keycode: int) -> void:
+	var k: Dictionary = (peek("keys") as Dictionary).duplicate()
+	for other in KEY_ACTIONS:
+		if other != action and staged_key_for(other) == keycode:
+			k[other] = staged_key_for(action)
+	k[action] = keycode
+	pending["keys"] = k
+	pending_changed.emit()
+
+
+func staged_key_for(action: String) -> int:
+	return int((peek("keys") as Dictionary).get(action, KEY_ACTIONS[action][1]))
+
+
+func staged_key_name(action: String) -> String:
+	return OS.get_keycode_string(staged_key_for(action))
+
+
+## "Reset this tab": the defaults, waiting for Apply like any other change.
+func stage_reset(keys: Array) -> void:
+	for k in keys:
+		pending[k] = DEFAULTS[k] if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
+	if "quality" in keys:
+		pending["quality"] = _quality_of(func(k): return peek(k))
+	pending_changed.emit()
+
+
+func apply_pending() -> void:
+	if pending.is_empty() and pending_name == null:
+		return
+	for k in pending:
+		values[k] = pending[k]
+	values["quality"] = _quality_of(func(k): return get_v(k))
+	if pending_name != null:
+		player_name = str(pending_name)
+	pending.clear()
+	pending_name = null
+	apply_keys()
+	apply()
+	save_settings()
+	changed.emit()
+	pending_changed.emit()
+
+
+func discard_pending() -> void:
+	pending.clear()
+	pending_name = null
+	pending_changed.emit()
+
+
+## Which preset these options match (3 = Custom).
+func _quality_of(read: Callable) -> int:
+	for i in QUALITY_PRESETS.size():
+		var same := true
+		for k in QUALITY_PRESETS[i]:
+			if read.call(k) != QUALITY_PRESETS[i][k]:
+				same = false
+		if same:
+			return i
+	return 3
+
+
 func load_settings() -> void:
 	values = DEFAULTS.duplicate(true)
 	var c := ConfigFile.new()

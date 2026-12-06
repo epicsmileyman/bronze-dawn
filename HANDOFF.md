@@ -10,6 +10,9 @@ Read this first, then `README.md` (the player and modder guide, kept up to date 
 - **Version number:** every build Matt gets has a new version (project.godot `application/config/version`,
   plus `export_presets.cfg` file/product_version): shown in the window title and on the main menu, and in
   the zip name (`BronzeDawn-Windows-v<version>.zip`). Raise the minor number per build (1.0, 1.1, ...).
+- **Settings window applies on Apply:** widgets call `Settings.stage()`/`peek()`; the game reads `get_v()` (in
+  effect). `Settings.apply_pending()` / `discard_pending()`; Back with changes asks. Code outside the window
+  (tests, game) can still `set_v()` directly.
 - **Updater (scripts/updater.gd, autoload `Updater`; Settings > Updates):** reads the latest GitHub release
   of `application/config/update_repo` (project.godot: epicsmileyman/bronze-dawn; players can override it
   in Settings). The release tag is the version (`v1.1`), and the Windows zip must be attached as an

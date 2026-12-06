@@ -48,7 +48,7 @@ static func current() -> String:
 
 
 func repo() -> String:
-	var r := str(Settings.get_v("update_repo")).strip_edges()
+	var r := str(Settings.peek("update_repo")).strip_edges()     # (as typed in Settings, even before Apply)
 	if r == "":
 		r = str(ProjectSettings.get_setting("application/config/update_repo", ""))
 	r = r.trim_prefix("https://").trim_prefix("http://").trim_prefix("github.com/").trim_suffix("/").trim_suffix(".git")

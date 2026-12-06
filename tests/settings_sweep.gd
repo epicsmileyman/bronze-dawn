@@ -61,6 +61,10 @@ func _ready() -> void:
 	# open the in-game settings window
 	var sp = g.hud.settings_panel
 	sp.visible = true
+	# (this sweep times each choice in effect: apply every change as soon as it's picked)
+	Settings.pending_changed.connect(func():
+		if Settings.has_pending() or not Settings.pending.is_empty():
+			Settings.apply_pending.call_deferred())
 	for tab in sp.TABS:
 		sp.show_tab(tab)
 		await frames(3)

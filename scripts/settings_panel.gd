@@ -1,7 +1,8 @@
 class_name SettingsPanel
 extends PanelContainer
 ## The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
-## Used on the main menu and from the in-game menu. Every change applies and saves immediately.
+## Used on the main menu and from the in-game menu. Changes wait until Apply (Settings.pending); leaving
+## with changes not applied asks whether to apply or discard them.
 
 signal closed
 
@@ -24,6 +25,10 @@ var current := "Graphics"
 var _capturing := ""            # action waiting for a key press
 var _key_buttons: Dictionary = {}
 var _page_box: Control
+var apply_btn: Button
+var _pending_label: Label
+var _bottom: HBoxContainer
+var _leave_row: HBoxContainer
 # the Updates tab's live parts (rebuilt with the pages; refreshed whenever the updater moves on)
 var _up := {}
 
@@ -66,21 +71,49 @@ func _ready() -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 8)
 	v.add_child(bottom)
+	_bottom = bottom
 	var reset := Button.new()
 	reset.text = "Reset this tab"
+	reset.tooltip_text = "Puts this tab back to how the game came (press Apply to keep it)."
 	reset.pressed.connect(func():
-		Settings.reset_section(TAB_KEYS[current])
+		Settings.stage_reset(TAB_KEYS[current])
 		_build_pages()
 		show_tab(current))
 	bottom.add_child(reset)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom.add_child(sp)
+	_pending_label = _muted("")
+	_pending_label.custom_minimum_size = Vector2(0, 0)
+	_pending_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pending_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bottom.add_child(_pending_label)
+	apply_btn = Button.new()
+	apply_btn.text = "Apply"
+	apply_btn.custom_minimum_size = Vector2(120, 0)
+	apply_btn.pressed.connect(apply_changes)
+	bottom.add_child(apply_btn)
 	var back := Button.new()
 	back.text = "Back"
-	back.custom_minimum_size = Vector2(140, 0)
+	back.custom_minimum_size = Vector2(120, 0)
 	back.pressed.connect(close)
 	bottom.add_child(back)
+	# leaving with changes not applied: apply them, throw them away, or stay
+	_leave_row = HBoxContainer.new()
+	_leave_row.add_theme_constant_override("separation", 8)
+	_leave_row.visible = false
+	v.add_child(_leave_row)
+	var q := Label.new()
+	q.text = "Apply your changes before leaving?"
+	q.add_theme_color_override("font_color", UITheme.GOLD)
+	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_leave_row.add_child(q)
+	for pair in [["Apply", func(): apply_changes(); close()], ["Discard", func(): discard_changes(); close()],
+			["Keep editing", func(): _show_leave(false)]]:
+		var b := Button.new()
+		b.text = pair[0]
+		b.custom_minimum_size = Vector2(110, 0)
+		b.pressed.connect(pair[1])
+		_leave_row.add_child(b)
+	Settings.pending_changed.connect(_refresh_apply)
+	_refresh_apply()
 	show_tab(current)
 	Updater.changed.connect(_refresh_updates)
 	# options can also change elsewhere (name box, pause key), so rebuild whenever the window opens
@@ -90,10 +123,48 @@ func _ready() -> void:
 			show_tab(current))
 
 
+## Back / Esc. With changes not applied yet, asks first.
 func close() -> void:
 	_capturing = ""
+	if Settings.has_pending() and not _leave_row.visible:
+		_show_leave(true)
+		return
+	Settings.discard_pending()        # (only picked-and-put-back ones can be left by now)
+	_show_leave(false)
 	visible = false
 	closed.emit()
+
+
+func apply_changes() -> void:
+	var count := Settings.pending_count()
+	Settings.apply_pending()
+	_build_pages()
+	show_tab(current)
+	if count > 0:
+		Sfx.play("ui_select")
+		_pending_label.text = "Applied."
+
+
+func discard_changes() -> void:
+	Settings.discard_pending()
+	_build_pages()
+	show_tab(current)
+
+
+func _show_leave(on: bool) -> void:
+	_leave_row.visible = on
+	_bottom.visible = not on
+
+
+func _refresh_apply() -> void:
+	if apply_btn == null:
+		return
+	var n := Settings.pending_count()
+	apply_btn.disabled = n == 0
+	apply_btn.text = "Apply (%d)" % n if n > 0 else "Apply"
+	_pending_label.text = ("%d change%s not applied yet" % [n, "" if n == 1 else "s"]) if n > 0 else ""
+	if n == 0 and _leave_row.visible:
+		_show_leave(false)
 
 
 func show_tab(name: String) -> void:
@@ -136,12 +207,12 @@ func _page_graphics(g: GridContainer) -> void:
 	var q := OptionButton.new()
 	for l in ["Low (fastest)", "Medium", "High", "Custom"]:
 		q.add_item(l)
-	q.select(clampi(int(Settings.get_v("quality")), 0, 3))
+	q.select(clampi(int(Settings.peek("quality")), 0, 3))
 	q.set_item_disabled(3, true)
 	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	q.tooltip_text = "Sets the options below in one go. Changing one of them yourself makes it Custom."
 	q.item_selected.connect(func(i):
-		Settings.set_quality(i)
+		Settings.stage_quality(i)
 		(func():
 			_build_pages()
 			show_tab(current)).call_deferred())
@@ -169,18 +240,20 @@ func _page_graphics(g: GridContainer) -> void:
 	var sync := func():
 		if not is_instance_valid(sl):
 			return
-		var auto: bool = Settings.get_v("ui_auto")
+		var auto: bool = Settings.peek("ui_auto")
 		sl.editable = not auto
 		sl.modulate = Color(1, 1, 1, 0.45) if auto else Color.WHITE
 		if auto:
 			sl.set_value_no_signal(Settings.effective_ui_scale())
-		lbl.text = "%d%%" % int(round(Settings.effective_ui_scale() * 100))
+		lbl.text = "%d%%" % int(round((Settings.effective_ui_scale() if auto else sl.value) * 100))
 	sync.call()
 	Settings.ui_scale_changed.connect(sync)
 	Settings.changed.connect(sync)
+	Settings.pending_changed.connect(sync)
 	row.tree_exiting.connect(func():
 		Settings.ui_scale_changed.disconnect(sync)
-		Settings.changed.disconnect(sync))
+		Settings.changed.disconnect(sync)
+		Settings.pending_changed.disconnect(sync))
 	_slider(g, "Brightness", "brightness", 0.6, 1.4, 0.05, "%d%%", 100.0)
 	_check(g, "Show FPS counter", "show_fps")
 	_check(g, "Villager work animations", "unit_animations", "Chopping, mining, building and farming animations.")
@@ -248,16 +321,16 @@ func _page_gameplay(g: GridContainer) -> void:
 	nl.text = "Player name"
 	g.add_child(nl)
 	var ne := LineEdit.new()
-	ne.text = Settings.player_name
+	ne.text = Settings.pending_name if Settings.pending_name != null else Settings.player_name
 	ne.max_length = 20
 	ne.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ne.text_changed.connect(func(t): Settings.player_name = t; Settings.save_settings(); Settings.changed.emit())
+	ne.text_changed.connect(func(t): Settings.stage_name(t))
 	g.add_child(ne)
 	_check(g, "Always show health bars", "always_show_health", "Otherwise only damaged or selected things show one.")
 	_check(g, "Show construction and training bars", "show_progress_bars")
 	_check(g, "Show tips for new players", "show_hints")
 	_option(g, "View rotation", "view_rotation", ["Off", "Quarter turns", "Free"],
-		"Turn the map to see it from another side. Quarter turns: %s / %s turn it 90 degrees. Free: the same keys, or hold the middle mouse button and drag sideways to turn it to any angle. Off: always the usual view." % [Settings.key_name("view_left"), Settings.key_name("view_right")])
+		"Turn the map to see it from another side. Quarter turns: tap %s / %s to turn it 90 degrees. Free: hold %s / %s to turn it smoothly to any angle, or hold the middle mouse button and drag sideways. Off: always the usual view." % [Settings.key_name("view_left"), Settings.key_name("view_right"), Settings.key_name("view_left"), Settings.key_name("view_right")])
 	_check(g, "Info card when hovering", "hover_info", "Rest the mouse on a unit, building, animal or resource in the world to see what it is and what it does.")
 	_check(g, "Warn me when I'm attacked", "attack_alerts", "A horn and a message. Press the alert key to jump there.")
 	_check(g, "Tell me when a villager goes idle", "idle_alerts")
@@ -277,11 +350,11 @@ func _page_updates(g: GridContainer) -> void:
 	g.add_child(ver)
 	_label(g, "GitHub repository", "Where new versions come from: the owner and name of the game's GitHub page, like matt/bronze-dawn. New versions are that page's Releases.")
 	var re := LineEdit.new()
-	re.text = str(Settings.get_v("update_repo"))
+	re.text = str(Settings.peek("update_repo"))
 	var built_in := str(ProjectSettings.get_setting("application/config/update_repo", ""))
 	re.placeholder_text = built_in if built_in != "" else "owner/name"
 	re.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	re.text_changed.connect(func(t): Settings.set_v("update_repo", t.strip_edges()))
+	re.text_changed.connect(func(t): Settings.stage("update_repo", t.strip_edges()))
 	g.add_child(re)
 	_check(g, "Check for updates when the game starts", "update_check")
 	var chk := Button.new()
@@ -396,9 +469,9 @@ func _muted(text: String) -> Label:
 func _check(g: GridContainer, text: String, key: String, tip := "") -> void:
 	_label(g, text, tip)
 	var c := CheckButton.new()
-	c.button_pressed = bool(Settings.get_v(key))
+	c.button_pressed = bool(Settings.peek(key))
 	c.tooltip_text = tip
-	c.toggled.connect(func(on): Settings.set_v(key, on))
+	c.toggled.connect(func(on): Settings.stage(key, on))
 	g.add_child(c)
 
 
@@ -407,9 +480,9 @@ func _option(g: GridContainer, text: String, key: String, labels: Array, tip := 
 	var o := OptionButton.new()
 	for l in labels:
 		o.add_item(l)
-	o.select(clampi(int(Settings.get_v(key)), 0, labels.size() - 1))
+	o.select(clampi(int(Settings.peek(key)), 0, labels.size() - 1))
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	o.item_selected.connect(func(i): Settings.set_v(key, i))
+	o.item_selected.connect(func(i): Settings.stage(key, i))
 	g.add_child(o)
 
 
@@ -419,14 +492,14 @@ func _choice(g: GridContainer, text: String, key: String, vals: Array, labels: A
 	var o := OptionButton.new()
 	for l in labels:
 		o.add_item(l)
-	var cur := float(Settings.get_v(key))
+	var cur := float(Settings.peek(key))
 	var best := 0
 	for i in vals.size():
 		if absf(float(vals[i]) - cur) < absf(float(vals[best]) - cur):
 			best = i
 	o.select(best)
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	o.item_selected.connect(func(i): Settings.set_v(key, vals[i]))
+	o.item_selected.connect(func(i): Settings.stage(key, vals[i]))
 	g.add_child(o)
 
 
@@ -439,7 +512,7 @@ func _slider(g: GridContainer, text: String, key: String, lo: float, hi: float, 
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
-	s.value = float(Settings.get_v(key))
+	s.value = float(Settings.peek(key))
 	s.custom_minimum_size = Vector2(200, 0)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -454,14 +527,14 @@ func _slider(g: GridContainer, text: String, key: String, lo: float, hi: float, 
 	if live:
 		s.value_changed.connect(func(x):
 			l.text = show.call(x)
-			Settings.set_v(key, x))
+			Settings.stage(key, x))
 	else:
 		# resizing the whole UI under the mouse while dragging is jumpy: apply when released
 		s.value_changed.connect(func(x): l.text = show.call(x))
-		s.drag_ended.connect(func(_c): Settings.set_v(key, s.value))
+		s.drag_ended.connect(func(_c): Settings.stage(key, s.value))
 		s.gui_input.connect(func(ev):
-			if ev is InputEventMouseButton and not ev.pressed and absf(s.value - float(Settings.get_v(key))) > 0.001:
-				Settings.set_v(key, s.value))
+			if ev is InputEventMouseButton and not ev.pressed and absf(s.value - float(Settings.peek(key))) > 0.001:
+				Settings.stage(key, s.value))
 	if preview != "":
 		s.drag_ended.connect(func(_c): Sfx.play(preview))
 	g.add_child(h)
@@ -471,7 +544,7 @@ func _slider(g: GridContainer, text: String, key: String, lo: float, hi: float, 
 # ------------------------------------------------------------------ key binding
 func _refresh_keys() -> void:
 	for a in _key_buttons:
-		_key_buttons[a].text = "Press a key..." if a == _capturing else Settings.key_name(a)
+		_key_buttons[a].text = "Press a key..." if a == _capturing else Settings.staged_key_name(a)
 
 
 func _start_capture(action: String) -> void:
@@ -488,7 +561,7 @@ func _input(ev: InputEvent) -> void:
 		var action := _capturing
 		_capturing = ""
 		if k != KEY_ESCAPE and not (k in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]) and k != KEY_NONE:
-			Settings.bind_key(action, k)
+			Settings.stage_key(action, k)
 			Sfx.play("ui_select")
 		_refresh_keys()
 	elif ev is InputEventMouseButton and ev.pressed:

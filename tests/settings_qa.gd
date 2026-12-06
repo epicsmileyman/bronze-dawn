@@ -118,7 +118,57 @@ func _ready() -> void:
 	Input.parse_input_event(kev)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	ok(Settings.key_for("jump_alert") == KEY_J, "panel captures a new key")
+	ok(Settings.staged_key_for("jump_alert") == KEY_J and Settings.key_for("jump_alert") != KEY_J, "panel captures a new key (waiting for Apply)")
+	ok(sp.apply_btn.text == "Apply (1)" and not sp.apply_btn.disabled, "the Apply button counts the change (%s)" % sp.apply_btn.text)
+	sp.apply_btn.pressed.emit()
+	ok(Settings.key_for("jump_alert") == KEY_J, "Apply puts the new key in effect")
+	ok(sp.apply_btn.disabled, "nothing left to apply")
+
+	# changes wait for Apply; leaving asks; Discard throws them away; Apply keeps them
+	sp.show_tab("Gameplay")
+	var rot_opt: OptionButton = null
+	for o in sp.pages["Gameplay"].find_children("*", "OptionButton", true, false):
+		if o.item_count == 3 and o.get_item_text(2) == "Free":
+			rot_opt = o
+	ok(rot_opt != null, "the View rotation option is there")
+	var before_rot = Settings.get_v("view_rotation")
+	rot_opt.select(2)
+	rot_opt.item_selected.emit(2)
+	ok(Settings.get_v("view_rotation") == before_rot, "picking Free doesn't change anything yet")
+	ok(Settings.peek("view_rotation") == 2 and sp._pending_label.text.begins_with("1 change"), "... it waits (%s)" % sp._pending_label.text)
+	sp.close()
+	ok(sp.visible and sp._leave_row.visible, "Back with a change not applied asks first")
+	await _snap("settings_apply_ask")
+	for b in sp._leave_row.get_children():
+		if b is Button and b.text == "Discard":
+			b.pressed.emit()
+	ok(not sp.visible and Settings.get_v("view_rotation") == before_rot and not Settings.has_pending(), "Discard leaves everything as it was")
+	main.show_settings(true)
+	sp.show_tab("Gameplay")
+	for o in sp.pages["Gameplay"].find_children("*", "OptionButton", true, false):
+		if o.item_count == 3 and o.get_item_text(2) == "Free":
+			rot_opt = o
+	ok(rot_opt.selected == int(before_rot), "the window shows the old choice again")
+	rot_opt.select(2)
+	rot_opt.item_selected.emit(2)
+	await _snap("settings_apply_pending")
+	sp.apply_btn.pressed.emit()
+	ok(Settings.get_v("view_rotation") == 2, "Apply puts Free rotation in effect")
+	sp.close()
+	ok(not sp.visible, "Back closes straight away when everything is applied")
+	main.show_settings(true)
+	# a preset and a reset wait for Apply too
+	sp.show_tab("Graphics")
+	var fx0 = Settings.get_v("fx_quality")
+	var pi_ := 0
+	for i in Settings.QUALITY_PRESETS.size():
+		if Settings.QUALITY_PRESETS[i].get("fx_quality", fx0) != fx0:
+			pi_ = i
+	var want_fx = Settings.QUALITY_PRESETS[pi_].get("fx_quality", fx0)
+	Settings.stage_quality(pi_)
+	ok(Settings.get_v("fx_quality") == fx0 and Settings.peek("fx_quality") == want_fx and want_fx != fx0, "a graphics preset waits for Apply (%s now, %s after)" % [fx0, want_fx])
+	sp.discard_changes()
+	ok(Settings.peek("fx_quality") == fx0, "... and is thrown away by Discard")
 	Settings.reset_section(SettingsPanel.TAB_KEYS["Controls"])
 	main.show_settings(false)
 
@@ -129,6 +179,23 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
 	ok(g != null, "game started")
+	# free rotation: holding the turn key turns the view smoothly, to angles between the quarters
+	Settings.set_v("view_rotation", 2)
+	var a0: float = g.view_angle
+	Input.action_press("view_right")
+	for i in 20:
+		await get_tree().process_frame
+	Input.action_release("view_right")
+	var turned: float = wrapf(g.view_angle - a0, -PI, PI)
+	var off_quarter: float = absf(fmod(g.view_angle, PI / 2.0))
+	ok(turned > 0.05 and off_quarter > 0.01 and absf(off_quarter - PI / 2.0) > 0.01, "free rotation: holding the key turns the view smoothly (%.2f rad, now %.2f)" % [turned, g.view_angle])
+	var held: float = g.view_angle
+	for i in 10:
+		await get_tree().process_frame
+	ok(absf(g.view_angle - held) < 0.0001, "and it stays where it was let go")
+	Settings.set_v("view_rotation", 1)
+	g.set_view_angle(0.0)
+	g.view_target = 0.0
 	ok(absf(g.brightness.color.r - 1.2) < 0.001, "brightness applied in game")
 	var t0: int = g.sim.tick
 	await get_tree().create_timer(2.0).timeout
