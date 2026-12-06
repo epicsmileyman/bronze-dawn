@@ -33,6 +33,9 @@ var mods_home: Node
 var mods_lobby: Node
 var settings_panel: SettingsPanel
 var update_btn: Button
+var version_notice: PanelContainer
+var version_text: Label
+var version_update: Button
 
 
 ## The game's version (project.godot application/config/version): raised with every build Matt gets,
@@ -49,6 +52,7 @@ func _ready() -> void:
 	Net.lobby_changed.connect(_refresh_lobby)
 	Net.status.connect(func(m): if status_label and is_instance_valid(status_label): status_label.text = m)
 	Net.codes_changed.connect(_refresh_codes)
+	Net.version_mismatch.connect(_on_version_mismatch)
 	Net.connection_lost.connect(func(reason):
 		if game:
 			_back_to_menu()
@@ -113,6 +117,7 @@ func _build_menu() -> void:
 	home_only = [orn, sub]
 	v.add_child(UITheme.band())
 
+	_build_version_notice(v)
 	home_box = VBoxContainer.new()
 	home_box.add_theme_constant_override("separation", 10)
 	v.add_child(home_box)
@@ -323,6 +328,57 @@ func _section(text: String) -> Label:
 	var l := UITheme.title(text.to_upper(), 16)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return l
+
+
+## The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+func _build_version_notice(v: Container) -> void:
+	version_notice = PanelContainer.new()
+	version_notice.visible = false
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color8(110, 28, 20, 235)
+	st.border_color = Color8(240, 196, 100)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(3)
+	st.set_content_margin_all(10)
+	version_notice.add_theme_stylebox_override("panel", st)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	version_notice.add_child(col)
+	var head := Label.new()
+	head.text = "Your game version doesn't match"
+	head.add_theme_color_override("font_color", UITheme.GOLD)
+	head.add_theme_font_size_override("font_size", 20)
+	col.add_child(head)
+	version_text = Label.new()
+	version_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	version_text.custom_minimum_size = Vector2(400, 0)
+	version_text.add_theme_color_override("font_color", UITheme.TEXT)
+	col.add_child(version_text)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	col.add_child(row)
+	version_update = Button.new()
+	version_update.text = "Update the game"
+	version_update.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	version_update.pressed.connect(func():
+		version_notice.visible = false
+		show_settings(true)
+		settings_panel.show_tab("Updates")
+		if not Updater.busy() and Updater.state != Updater.DOWNLOADED:
+			Updater.check())
+	row.add_child(version_update)
+	var ok := Button.new()
+	ok.text = "Dismiss"
+	ok.pressed.connect(func(): version_notice.visible = false)
+	row.add_child(ok)
+	v.add_child(version_notice)
+
+
+func _on_version_mismatch(mine: String, theirs: String, out_of_date: bool, other: String) -> void:
+	if not out_of_date or version_notice == null:
+		return
+	version_text.text = "You have v%s, but %s has v%s. Please update the game to play together." % [mine, other, theirs]
+	version_notice.visible = true
 
 
 func _on_updater() -> void:

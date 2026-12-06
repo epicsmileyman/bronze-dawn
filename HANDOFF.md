@@ -16,7 +16,9 @@ Read this first, then `README.md` (the player and modder guide, kept up to date 
   asset with "windows" in its name: exactly the `BronzeDawn-Windows-v<version>.zip` the build makes. The
   repo must be public. Install = unzip next to the exe, rename each replaced file to `.old`, move the new
   one in, restart; `.old` files are deleted on the next start. Online play needs the same version
-  (Net.VERSION is the project version). Test: `tools/check.sh updater_qa` (uses tools/fake_release_server.py).
+  (Net.VERSION is the project version). A mismatch shows the older game a red "doesn't match, please
+  update" notice with an Update button (main.gd `_on_version_mismatch`); the rejection text carries both versions
+  so even pre-1.1 games show something sensible. Tested both ways round by version_qa (in `check.sh all`). Test: `tools/check.sh updater_qa` (uses tools/fake_release_server.py).
 - **Windows zip:** one branch's notes say Matt asked to stop rebuilding `BronzeDawn-Windows.zip` after every
   change ("build it" = build). The merge (a big milestone) got one. Default: build only when asked.
 - **Gemini:** Matt likes routine work offloaded to his Gemini connector (only when the Claude desktop app is

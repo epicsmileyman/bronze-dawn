@@ -14,9 +14,13 @@ signal hashes_received(peer: int, tick: int, hashes: PackedInt64Array)   # desyn
 signal peer_left(peer: int)
 signal codes_changed
 signal connection_lost(reason: String)
+## Someone tried to join with a different game version. out_of_date: it's this player's game that's
+## older (they should update); other: who's on the other side ("the host" or the joining player's name).
+signal version_mismatch(mine: String, theirs: String, out_of_date: bool, other: String)
 
 const PORT := 7777
-var VERSION := str(ProjectSettings.get_setting("application/config/version", "0"))   # friends must match
+var VERSION := OS.get_environment("BD_FAKE_VERSION") if OS.get_environment("BD_FAKE_VERSION") != "" \
+		else str(ProjectSettings.get_setting("application/config/version", "0"))   # friends must match (fake: tests)
 const MAX_PLAYERS := 8
 
 var players: Dictionary = {}   # peer id -> {name, civ, ai?, difficulty?}
@@ -238,7 +242,13 @@ func hello(name: String, mod_hash: String, ver: String) -> void:
 	var sid := multiplayer.get_remote_sender_id()
 	var reason := ""
 	if ver != VERSION:
-		reason = "Game version differs (host v%s, you v%s). Update in Settings > Updates." % [VERSION, ver]
+		# (the wording carries both versions: the joining game reads them back out, and older games,
+		# which don't know to, still show it as it is)
+		reason = "Your game version doesn't match the host's (host v%s, you v%s). Please update the game." % [VERSION, ver]
+		if _newer(ver, VERSION):
+			version_mismatch.emit(VERSION, ver, true, name)
+		else:
+			status.emit("%s couldn't join: their game is out of date (v%s, you have v%s)." % [name, ver, VERSION])
 	elif mod_hash != Mods.content_hash:
 		reason = "Your mods don't match the host's. Install the same mods (host mod hash %s, yours %s)." % [Mods.content_hash, mod_hash]
 	elif in_game:
@@ -258,8 +268,31 @@ func hello(name: String, mod_hash: String, ver: String) -> void:
 
 @rpc("authority", "reliable")
 func rejected(reason: String) -> void:
+	# a version mismatch: work out whose game is older (games before 1.1 called themselves 0.1.0)
+	var re := RegEx.create_from_string("host v?([0-9][0-9.]*), you v?([0-9][0-9.]*)")
+	var m := re.search(reason)
+	if m != null:
+		var host_v := m.get_string(1)
+		var old := _newer(host_v, VERSION)
+		version_mismatch.emit(VERSION, host_v, old, "the host")
+		if old:
+			reason = "Your game version doesn't match the host's (you have v%s, the host has v%s). Please update the game." % [VERSION, host_v]
+		else:
+			reason = "The host's game is out of date (v%s, you have v%s). Ask them to update." % [host_v, VERSION]
 	status.emit(reason)
 	leave()
+
+
+## Is version a newer than b? (1.10 is newer than 1.9)
+static func _newer(a: String, b: String) -> bool:
+	var pa := a.trim_prefix("v").split(".")
+	var pb := b.trim_prefix("v").split(".")
+	for i in maxi(pa.size(), pb.size()):
+		var x := int(pa[i]) if i < pa.size() else 0
+		var y := int(pb[i]) if i < pb.size() else 0
+		if x != y:
+			return x > y
+	return false
 
 
 @rpc("authority", "reliable")

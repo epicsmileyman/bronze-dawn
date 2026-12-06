@@ -576,27 +576,29 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_spare(sim, cost, type)` 676 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 692
 
-## main.gd (725 lines) - Main menu and lobby. Starts a match when the host presses Start.
-  - `version()` 40 - The game's version (project.godot application/config/version): raised with every build Matt gets,
-  - `_ready()` 44
-  - `_build_menu()` 59
-  - `_apply_seed()` 312 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 322
-  - `_on_updater()` 328
-  - `_join()` 336
-  - `show_settings(on)` 342
-  - `_slot_color(slot)` 352 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 359 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 380 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 397
-  - `_open_colors(anchor, pid)` 446
-  - `_refresh_codes()` 466
-  - `_setting_row(grid, label, key, options)` 548
-  - `_refresh_lobby()` 563
-  - `_update_preview()` 652 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 692
-  - `start_replay(rep)` 706 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `_back_to_menu()` 719
+## main.gd (781 lines) - Main menu and lobby. Starts a match when the host presses Start.
+  - `version()` 43 - The game's version (project.godot application/config/version): raised with every build Matt gets,
+  - `_ready()` 47
+  - `_build_menu()` 63
+  - `_apply_seed()` 317 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 327
+  - `_build_version_notice(v)` 334 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 377
+  - `_on_updater()` 384
+  - `_join()` 392
+  - `show_settings(on)` 398
+  - `_slot_color(slot)` 408 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 415 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 436 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 453
+  - `_open_colors(anchor, pid)` 502
+  - `_refresh_codes()` 522
+  - `_setting_row(grid, label, key, options)` 604
+  - `_refresh_lobby()` 619
+  - `_update_preview()` 708 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 748
+  - `start_replay(rep)` 762 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+  - `_back_to_menu()` 775
 
 ## techtree.gd (710 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 32
@@ -620,67 +622,68 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_points(cost)` 693
   - `_research_building(t)` 701 - Your finished building that can research this tech and has the shortest queue.
 
-## net.gd (703 lines) - Lobby + lockstep message passing.
-  - `_ready()` 46
-  - `play_order(a, b)` 64 - Players are ordered: humans by join order (host first), then computers.
-  - `slot_order(a, b)` 74
-  - `_process(delta)` 80
-  - `recv_pings(table)` 106
-  - `ping_of(peer)` 114 - Ping to show for a player: ms, or -1 if unknown / not a human player.
-  - `my_id()` 120
-  - `is_host()` 124
-  - `single_player(name)` 128
-  - `host(name)` 138
-  - `join(code_or_ip, name)` 157
-  - `leave()` 190
-  - `_default_civ()` 209
-  - `_on_connected()` 214
-  - `_on_peer_connected(_id)` 218
-  - `_on_peer_disconnected(id)` 222
-  - `hello(name, mod_hash, ver)` 235
-  - `rejected(reason)` 260
-  - `sync_lobby(p, gs)` 266
-  - `set_civ(civ)` 273
-  - `req_civ(civ)` 284
-  - `add_ai()` 292
-  - `remove_ai(id)` 306
-  - `color_index(peer)` 322 - The palette colour this player picked (an index into team_colors).
-  - `color_of(peer)` 326
-  - `color_taken(i, except_peer)` 330
-  - `_free_color()` 337
-  - `set_color(peer, i)` 345 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
-  - `req_color(i)` 355
-  - `team_of(peer)` 366
-  - `set_team(peer, t)` 371 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
-  - `req_team(t)` 383
-  - `teams_problem()` 391 - A game needs at least two sides. Returns why it can't start, or "" if it can.
-  - `set_ai_difficulty(id, diff)` 401
-  - `_default_settings()` 407
-  - `set_setting(key, value)` 412
-  - `reroll_map()` 419
-  - `_broadcast()` 423
-  - `start_game()` 429
-  - `begin(p, gs)` 443
-  - `send_cmds(tick, cmds)` 451
-  - `share_delay(ticks)` 468
-  - `recv_delay(ticks)` 474
-  - `_flush_lagged()` 485
-  - `recv_cmds(tick, cmds)` 494
-  - `send_checksum(tick, value)` 498
-  - `recv_checksum(tick, value)` 504
-  - `send_hashes(peer, tick, hashes)` 510 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
-  - `recv_hashes(tick, hashes)` 516
-  - `encode_code(ip, port)` 521
-  - `decode_code(code)` 544
-  - `_make_local_codes()` 567
-  - `_start_upnp()` 589
-  - `_upnp_work(attempt)` 598
-  - `_upnp_done(r, attempt)` 621
-  - `_is_private(ip)` 648
-  - `_close_port()` 662
-  - `_exit_tree()` 669
-  - `_split_host_port(text)` 678 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
-  - `set_tunnel_address(text)` 692 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
+## net.gd (736 lines) - Lobby + lockstep message passing.
+  - `_ready()` 50
+  - `play_order(a, b)` 68 - Players are ordered: humans by join order (host first), then computers.
+  - `slot_order(a, b)` 78
+  - `_process(delta)` 84
+  - `recv_pings(table)` 110
+  - `ping_of(peer)` 118 - Ping to show for a player: ms, or -1 if unknown / not a human player.
+  - `my_id()` 124
+  - `is_host()` 128
+  - `single_player(name)` 132
+  - `host(name)` 142
+  - `join(code_or_ip, name)` 161
+  - `leave()` 194
+  - `_default_civ()` 213
+  - `_on_connected()` 218
+  - `_on_peer_connected(_id)` 222
+  - `_on_peer_disconnected(id)` 226
+  - `hello(name, mod_hash, ver)` 239
+  - `rejected(reason)` 270
+  - `_newer(a, b)` 287 - Is version a newer than b? (1.10 is newer than 1.9)
+  - `sync_lobby(p, gs)` 299
+  - `set_civ(civ)` 306
+  - `req_civ(civ)` 317
+  - `add_ai()` 325
+  - `remove_ai(id)` 339
+  - `color_index(peer)` 355 - The palette colour this player picked (an index into team_colors).
+  - `color_of(peer)` 359
+  - `color_taken(i, except_peer)` 363
+  - `_free_color()` 370
+  - `set_color(peer, i)` 378 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
+  - `req_color(i)` 388
+  - `team_of(peer)` 399
+  - `set_team(peer, t)` 404 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
+  - `req_team(t)` 416
+  - `teams_problem()` 424 - A game needs at least two sides. Returns why it can't start, or "" if it can.
+  - `set_ai_difficulty(id, diff)` 434
+  - `_default_settings()` 440
+  - `set_setting(key, value)` 445
+  - `reroll_map()` 452
+  - `_broadcast()` 456
+  - `start_game()` 462
+  - `begin(p, gs)` 476
+  - `send_cmds(tick, cmds)` 484
+  - `share_delay(ticks)` 501
+  - `recv_delay(ticks)` 507
+  - `_flush_lagged()` 518
+  - `recv_cmds(tick, cmds)` 527
+  - `send_checksum(tick, value)` 531
+  - `recv_checksum(tick, value)` 537
+  - `send_hashes(peer, tick, hashes)` 543 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
+  - `recv_hashes(tick, hashes)` 549
+  - `encode_code(ip, port)` 554
+  - `decode_code(code)` 577
+  - `_make_local_codes()` 600
+  - `_start_upnp()` 622
+  - `_upnp_work(attempt)` 631
+  - `_upnp_done(r, attempt)` 654
+  - `_is_private(ip)` 681
+  - `_close_port()` 695
+  - `_exit_tree()` 702
+  - `_split_host_port(text)` 711 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
+  - `set_tunnel_address(text)` 725 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
 ## settings_panel.gd (503 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 31
