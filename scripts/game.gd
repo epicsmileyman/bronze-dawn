@@ -110,14 +110,23 @@ var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural
 const TEAM_SHADER := """
 shader_type canvas_item;
 varying vec4 vcol;
+const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 void vertex() {
 	vcol = COLOR;
 }
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
 	if (vcol.r > 1.5) {
+		if (vcol.a < 0.999) {
+			// faded in over another angle's picture: a dot pattern on the art's own pixels (2x2 screen
+			// pixels at zoom 1) instead of see-through, so it stays sharp
+			ivec2 ap = ivec2(floor(UV / TEXTURE_PIXEL_SIZE * 0.5));
+			if (vcol.a <= (BAYER[(ap.x & 3) + (ap.y & 3) * 4] + 0.5) / 16.0) {
+				discard;
+			}
+		}
 		bool mag = t.r > 0.298 && t.g < 0.251 && abs(t.r - t.b) < 0.153;
-		COLOR = mag ? vec4((vcol.rgb - 2.0) * t.r, t.a * vcol.a) : vec4(t.rgb, t.a * vcol.a);
+		COLOR = mag ? vec4((vcol.rgb - 2.0) * t.r, t.a) : t;
 	} else {
 		COLOR = t * vcol;
 	}
@@ -151,6 +160,11 @@ func blend_pair(path: String, base: int) -> Array:
 func _blend_draw(tex: Texture2D, over: Texture2D, t: float, at: Vector2, flip: bool, mod: Color) -> void:
 	if over == null or t <= 0.01 or t >= 0.99 or over == tex:
 		_draw_tex(over if (over != null and t >= 0.99) else tex, at, flip, mod)
+		return
+	# only the middle half of the step is mixed: one clean picture the rest of the time
+	t = clampf((t - 0.25) / 0.5, 0.0, 1.0)
+	if t <= 0.0 or t >= 1.0:
+		_draw_tex(over if t >= 1.0 else tex, at, flip, mod)
 		return
 	var a := tex if t < 0.5 else over
 	var b := over if t < 0.5 else tex
@@ -2946,6 +2960,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			# bridge pieces: drawn running along x, turned a quarter for pieces along y, plus the view
 			var bb := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
 			var bv: Array = bb[0]
+			_draw_team = team_mod(e.owner)
 			_draw_over = Mods.tex(bb[1][0])
 			_draw_over_t = bb[2]
 			bpath = bv[0]
@@ -3162,7 +3177,7 @@ func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
 			var gt := Mods.tex(bp[0][0])
 			if gt:
-				_blend_draw(gt, Mods.tex(bp[1][0]), bp[2], at, false, Color.WHITE)
+				_blend_draw(gt, Mods.tex(bp[1][0]), bp[2], at, false, team_mod(e.owner))
 		return
 	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
 	var st := "closed" if e.get("locked", false) else "open"
