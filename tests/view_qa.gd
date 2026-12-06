@@ -1,6 +1,6 @@
 extends "res://tests/kit.gd"
-## Every building has a picture from all four sides: turning the view (Q / E, or free spinning) shows
-## the side facing the camera, R turns a building four ways while placing (gates two), and none of it
+## Every building has a picture from 16 angles: turning the view (Q / E, or free spinning) shows the
+## nearest one, so buildings turn with the ground, R turns a building four ways while placing (gates two), and none of it
 ## touches the rules. SHOTS=<dir> also saves the same town from all four sides.
 func _ready() -> void:
 	await start({"seed": 21, "map": "plains"}, 0)
@@ -26,10 +26,10 @@ func _ready() -> void:
 		g.set_view_angle(r * PI / 2.0)
 		g.view_target = g.view_angle
 		check(g._vq == r, "view turned %d quarters" % r)
-		# the barracks (turned once itself) shows side 1 + r
-		var want := posmod(1 + r, 4)
-		var vv: Array = g.view_art(path, int(bar.rot) + g._vq)
-		check(vv[0] == (path if want == 0 else path.get_basename() + "_v%d.png" % want) and not vv[1],
+		# the barracks (turned once itself) shows angle (1 + r) quarters = 4 + 4r sixteenths
+		var want := posmod(4 + 4 * r, 16)
+		var vv: Array = g.view_art(path, int(bar.rot) * 4 + g._va)
+		check(vv[0] == (path if want == 0 else path.get_basename() + "_a%d.png" % want) and not vv[1],
 			"view %d: the barracks shows side %d (%s)" % [r, want, str(vv[0]).get_file()])
 		check(Mods.tex(vv[0]) != null, "view %d: that picture exists" % r)
 		check(g.pick(g.iso(tc.tx + 1.5, tc.ty + 1.5)).get("id", -1) == tc.id, "view %d: clicking the Village Center picks it" % r)
@@ -42,14 +42,19 @@ func _ready() -> void:
 				continue      # (walls turn their joins; fields and bridges lie flat; ruins are mirrored rubble)
 			for sp in d.get("sprites", []):
 				var p0: String = Mods.civ_sprite(str(sp), civ)
-				for k in range(1, 4):
+				for k in range(1, 16):
 					var vp: Array = g.view_art(p0, k)
 					if vp[1]:
 						missing.append("%s %s side %d" % [civ, p0.get_file(), k])
 	var mk := {}
 	for m in missing:
 		mk[m.get_slice(" ", 1)] = true
-	check(missing.is_empty(), "every building has all four sides (%d missing: %s)" % [missing.size(), str(mk.keys())])
+	# in between quarter turns, each building shows the nearest sixteenth
+	for a in 16:
+		g.set_view_angle(a * PI / 8.0 + 0.1)
+		check(g._va == a, "at %d sixteenths of a turn, buildings show angle %d (%d)" % [a, a, g._va])
+	g.set_view_angle(0.0)
+	check(missing.is_empty(), "every building has all 16 angles (%d missing: %s)" % [missing.size(), str(mk.keys())])
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
 	# R turns a building four ways while placing, a gate two

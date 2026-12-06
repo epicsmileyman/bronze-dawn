@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Redraws every building (base art + each civilization) in the more 3D style (tools/light3d.py),
-for all three construction stages, from all FOUR sides (tools/views3d.py): <name>.png is side 0 and
-<name>_v1/_v2/_v3.png the others, used when the view is turned (Q/E) or the building was turned (R).
+for all three construction stages, from 16 angles (tools/views3d.py records, tools/views16.py draws):
+<name>.png is angle 0 and <name>_a1 .. _a15.png the others (a sixteenth of a turn each), used as the
+view turns (Q/E, free spinning) and for a building turned with R (4 sixteenths per quarter turn).
 Also walls and gates (one view: their joins turn instead), the wooden watchtower and outposts.
 
 Every image keeps its exact size, so buildings sit where they did.
@@ -24,6 +25,7 @@ import gen_walls as GW
 import gen_ruins as GR
 import light3d as L
 import views3d as V
+import views16 as V16
 
 SPR = A.ROOT
 
@@ -136,21 +138,26 @@ MODULES = None
 
 
 def four_views(make, rel_base, post=None):
-    """Record a generator once, render it from all four sides, save <base>.png and <base>_v1..3.png."""
+    """Record a generator once and render it from 16 angles (a sixteenth of a turn apart), so it turns
+    smoothly with the view: <base>.png (angle 0) and <base>_a1.png .. _a15.png. Old _v1-_v3 files
+    (quarter turns only) are removed."""
     mods = [A, CB, GW, GR, sys.modules[__name__]]
     A.rng = random.Random(sum(map(ord, rel_base)))
     rec, img = V.record(make, mods)
     if rec is None or img is None:
         return 0
     iso = rec.iso
-    L.CLEAR_PAD = True
-    for k in range(4):
-        im = V.render(rec, img.size, iso.n, iso.h, k)
+    for a in range(16):
+        im = V16.render(rec, img.size, iso.n, iso.h, a)
         if post:
             im = post(im)
-        save_same(A.pixelate(im), f"{rel_base}{'' if k == 0 else '_v%d' % k}.png")
-    L.CLEAR_PAD = False
-    return 4
+        save_same(A.pixelate(im), f"{rel_base}{'' if a == 0 else '_a%d' % a}.png")
+    for k in (1, 2, 3):
+        for ext in ("", ".import"):
+            old = os.path.join(SPR, f"{rel_base}_v{k}.png{ext}")
+            if os.path.exists(old):
+                os.remove(old)
+    return 16
 
 
 def buildings(civ):

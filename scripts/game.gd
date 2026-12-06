@@ -82,7 +82,8 @@ var view_angle := 0.0
 var view_target := 0.0
 var _vcos := 1.0
 var _vsin := 0.0
-var _vq := 0                 # nearest quarter turn (0-3): which way buildings and walls are drawn
+var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
+var _va := 0                 # nearest sixteenth of a turn (0-15): which picture of each building is drawn
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _spin_drag := false      # middle mouse held: spinning freely
 var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
@@ -979,6 +980,7 @@ func set_view_angle(a: float) -> void:
 		_vcos = 1.0
 		_vsin = 0.0
 	_vq = posmod(int(round(view_angle / (PI / 2.0))), 4)
+	_va = posmod(int(round(view_angle / (PI / 8.0))), 16)
 	var east := iso(sim.N * 0.5 + 1.0, sim.N * 0.5 - 1.0) - iso(sim.N * 0.5, sim.N * 0.5)
 	_face_mul = -1 if east.x < -0.5 else 1
 	if cam != null:
@@ -2036,7 +2038,7 @@ func _draw() -> void:
 		var pflip := false
 		ppath = civ_art(my_slot, ppath)
 		if not d.has("connect_sprites") and not farm and not d.get("flat", false) and not d.get("bridge", false):
-			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) + _vq)
+			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) * 4 + _va)
 			ppath = pv[0]
 			pflip = pv[1]
 		var tex := Mods.team_tex(ppath, Mods.team_color(my_slot))
@@ -2810,8 +2812,8 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				spath = ss[clampi(int(e.soil) * ss.size() / 101, 0, ss.size() - 1)]
 		var bpath := civ_art(e.owner, spath)
 		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
-			# each building has a picture from all four sides (_v1-_v3.png): the one facing the camera
-			var vv := view_art(bpath, int(e.get("rot", 0)) + _vq)
+			# each building has a picture from 16 angles (_a1-_a15.png): the one for the way it faces on screen
+			var vv := view_art(bpath, int(e.get("rot", 0)) * 4 + _va)
 			bpath = vv[0]
 			_draw_vflip = 1 if vv[1] else 0
 		tex = Mods.team_tex_slot(bpath, e.owner)
@@ -2924,24 +2926,40 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_draw_garrison(e, tex, at)
 
 
-## Which picture of a building to draw: v = which side faces the camera (its own turn + the view's
-## quarter turn, 0-3). The other three sides are <name>_v1/_v2/_v3.png next to the normal picture,
-## made by tools/gen_buildings_all.py. Returns [path, mirror?]: art without the other sides (mods)
-## shows the normal picture, mirrored for the odd sides. Checked once per path.
+## Which picture of a building to draw: v = the angle it's seen from, in sixteenths of a turn (its own
+## turn x 4 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
+## pictures are <name>.png (angle 0) and <name>_a1 .. _a15.png next to it (tools/gen_buildings_all.py).
+## Art with only quarter turns (<name>_v1-_v3.png, older mods) uses the nearest of those; art with one
+## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
 var _view_cache: Dictionary = {}
 var _draw_vflip := -1        # set while drawing a building: its side's picture is mirrored (1) or not (0)
 
 
 func view_art(path: String, v: int) -> Array:
-	v = posmod(v, 4)
+	v = posmod(v, 16)
 	if v == 0:
 		return [path, false]
 	var key := path + "|" + str(v)
 	if not _view_cache.has(key):
-		var vp := path.get_basename() + "_v%d.png" % v
-		var ok := ResourceLoader.exists(vp) if vp.begins_with("res://") else FileAccess.file_exists(ProjectSettings.globalize_path(vp))
-		_view_cache[key] = [vp, false] if ok else [path, v % 2 == 1]
+		var res: Array = [path, false]
+		var ap := path.get_basename() + "_a%d.png" % v
+		if _art_exists(ap):
+			res = [ap, false]
+		else:
+			var q := posmod(int(round(v / 4.0)), 4)
+			var vp := path.get_basename() + "_v%d.png" % q
+			if q == 0:
+				res = [path, false]
+			elif _art_exists(vp):
+				res = [vp, false]
+			else:
+				res = [path, q % 2 == 1]
+		_view_cache[key] = res
 	return _view_cache[key]
+
+
+func _art_exists(p: String) -> bool:
+	return ResourceLoader.exists(p) if p.begins_with("res://") else FileAccess.file_exists(ProjectSettings.globalize_path(p))
 
 
 ## How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
@@ -4059,7 +4077,7 @@ func _draw_rotate_hint(ci: CanvasItem) -> void:
 	ci.draw_rect(box, Color8(150, 104, 40), false, 2.0)
 	for k in steps:
 		var cell := Rect2(box.position + Vector2(10 + k * (tw + 10), 8), Vector2(tw, th))
-		var pv := view_art(path, k + _vq)
+		var pv := view_art(path, k * 4 + _va)
 		var t2: Texture2D = Mods.team_tex(pv[0], Mods.team_color(my_slot))
 		if t2 == null:
 			continue

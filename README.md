@@ -63,12 +63,13 @@ nothing that close they stand idle.
 
 **Turning the view.** Settings > Gameplay > View rotation:
 * **Quarter turns** (the default): **Q** / **E** turn the map 90 degrees left or right (eased, about a quarter
-  second). Every building has a picture from all four sides, so you see its real back and sides (not a mirror
+  second). Every building is drawn from 16 angles, so you see its real back and sides (not a mirror
   image); walls rejoin the way they now run on screen, fields turn with the ground, and people face the way they
   walk on screen.
 * **Free**: the same keys, plus hold the **middle mouse button** and drag sideways to turn the map to any angle.
   People, trees and buildings stay upright; at in-between angles a building's base doesn't line up exactly with its
-  tiles and wall pieces stand apart a little; buildings show the side nearest the angle you're at.
+  tiles and wall pieces stand apart a little. Buildings turn with the ground (a picture every 22.5 degrees),
+  staying on their tiles, so you can circle round and see every side.
 * **Off**: always the usual view (turning it off eases the map back).
 The minimap stays north-up and shows the turned view's outline. The tiled "classic" ground can't turn, so with the
 view turned the natural ground stands in. Q / E can be changed under Controls.
@@ -697,11 +698,12 @@ resources spawn and how many, tile art and team colours.
 * `python3 tools/gen_art.py` regenerates all core art (needs Pillow). Change the
   palette or shapes there to restyle everything. **Then run `python3 tools/gen_buildings_all.py`**:
   it redraws every building (base + each civilization, all stages, walls) in the lit, detailed 3D
-  style, from all four sides, without the old ground pad (the natural ground draws dirt round buildings).
+  style, from 16 angles, without the old ground pad (the natural ground draws dirt round buildings).
   Without it the buildings go back to the old flat look. `python3 tools/gen_elite.py` makes the Elite troops.
-* **Four sides:** a building's picture `<sprite>.png` is its front side; `<sprite>_v1.png`, `_v2.png`,
-  `_v3.png` are the other three (as the view turns a quarter turn each), all the same size. Art without
-  them still works: the front picture is shown, mirrored for two of the sides (the ruins do this).
+* **16 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_a1.png` .. `_a15.png` are the
+  others, a sixteenth of a turn (22.5 degrees) apart, all the same size (`tools/views16.py` draws them
+  from a recording of the generator). Mod art can instead give just the quarter turns (`_v1`-`_v3.png`),
+  or one picture, which is shown mirrored on two of the sides (the ruins do this).
 
 ---
 
@@ -790,8 +792,9 @@ Run any of these from the project folder (`godot` = your Godot 4.3 executable):
 | `godot --path . res://tests/invariants_qa.tscn` | an AI-only match with the rule checks (sim_checks.gd) after every tick; reports the first tick each rule broke |
 | `godot --path . res://tests/elite_qa.tscn` | Elite troops: upgrade costs, existing units converted (hurt ones stay hurt), Elites trained after, AI buys them |
 | `godot --path . res://tests/regen_qa.tscn` | fed units heal (villagers and soldiers, every player, in towers too), not while starving or just hit |
-| `godot --path . res://tests/view_qa.tscn` | every building of every civilization has all four sides; turning the view shows the right one; R turns 4 ways (gates 2); SHOTS=<dir> saves a town from all four sides |
-| `godot --path . res://tests/art_qa.tscn` | every building picture (base and each civilization, every stage) has its other three sides, the same size, and the game finds them |
+| `godot --path . res://tests/view_qa.tscn` | every building of every civilization has all 16 angles; turning the view shows the nearest one; R turns 4 ways (gates 2); SHOTS=<dir> saves a town from all four sides |
+| `godot --path . res://tests/art_qa.tscn` | every building picture (base and each civilization, every stage) has its other 15 angles, the same size, and the game finds them |
+| `MAP=river OUT=<dir> godot --path . res://tests/spin_shot.tscn` | a full 360-degree turn round a town, one PNG per frame (FRAMES=, ZOOM=, NEAR_WATER=1, LERP=); make a video with ffmpeg |
 | `MAP=river OUT=x.png godot --path . res://tests/env_shot.tscn` | a computer player's town 10 minutes in, in one environment (NEAR_WATER=1, ZOOM=) |
 | `godot --path . res://tests/research_qa.tscn` | research: every upgrade costs 1-10 research points only (Elite troops also cost metal) and is instant, Village Center 1/min, Palace 2/min + 1 per scholar (max 5), one Palace, can't be traded |
 | `godot --path . res://tests/ruin_qa.tscn` | ruins: on every map, outposts claim them, +5% each, lost with the outpost |

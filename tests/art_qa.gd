@@ -1,7 +1,7 @@
 extends Node
 ## Building art: every building picture (base and each civilization, every construction stage) has its
-## other three sides (<name>_v1/_v2/_v3.png, used when the view or the building is turned) of exactly
-## the same size, and the game finds them.
+## other 15 angles (<name>_a1 .. _a15.png, a sixteenth of a turn apart, used as the view or the building
+## turns) of exactly the same size, and the game finds them.
 var passes := 0
 var fails := 0
 
@@ -21,23 +21,31 @@ func _ready() -> void:
 	var n := 0
 	for d in dirs:
 		for f in DirAccess.get_files_at(d):
-			if not f.ends_with(".png") or f.get_basename().right(3) in ["_v1", "_v2", "_v3"] or f.begins_with("farm"):
+			if not f.ends_with(".png") or f.begins_with("farm") or _is_angle(f.get_basename()):
 				continue
 			var base: String = d.path_join(f)
 			var a: Texture2D = load(base)
-			for v in [1, 2, 3]:
-				var side: String = base.get_basename() + "_v%d.png" % v
-				check(ResourceLoader.exists(side), "%s has side %d" % [base, v])
+			for v in range(1, 16):
+				var side: String = base.get_basename() + "_a%d.png" % v
+				check(ResourceLoader.exists(side), "%s has angle %d" % [base, v])
 				if ResourceLoader.exists(side):
 					var b: Texture2D = load(side)
-					check(a.get_size() == b.get_size(), "%s: side %d is the same size" % [base, v])
+					check(a.get_size() == b.get_size(), "%s: angle %d is the same size" % [base, v])
+			for v in [1, 2, 3]:
+				check(not ResourceLoader.exists(base.get_basename() + "_v%d.png" % v), "%s: no leftover quarter-turn picture %d" % [base, v])
 			check(not ResourceLoader.exists(base.get_basename() + "_turned.png"), "%s: no leftover turned picture" % base)
 			n += 1
 	check(n >= 150, "checked %d building pictures" % n)
 	var g = preload("res://scripts/game.gd").new()
-	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 1) == ["res://mods/core/sprites/buildings/tc_2_v1.png", false], "the game finds a building's other sides")
-	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 6) == ["res://mods/core/sprites/buildings/tc_2_v2.png", false], "...counting turns round past four")
-	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 1) == ["res://mods/core/sprites/buildings/farm_2.png", true], "...and mirrors art that has no other sides")
+	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 3) == ["res://mods/core/sprites/buildings/tc_2_a3.png", false], "the game finds a building's other angles")
+	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 21) == ["res://mods/core/sprites/buildings/tc_2_a5.png", false], "...counting round past a full turn")
+	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 4) == ["res://mods/core/sprites/buildings/farm_2.png", true], "...and mirrors art that has no other sides on odd quarter turns")
+	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 1) == ["res://mods/core/sprites/buildings/farm_2.png", false], "...and not near angle 0")
 	g.free()
 	print("===== ART QA: %d passed, %d failed =====" % [passes, fails])
 	get_tree().quit(1 if fails else 0)
+
+
+func _is_angle(b: String) -> bool:
+	var i := b.rfind("_a")
+	return i > 0 and b.substr(i + 2).is_valid_int()
