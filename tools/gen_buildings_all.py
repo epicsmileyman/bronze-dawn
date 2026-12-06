@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Redraws every building (base art + each civilization) in the more 3D style (tools/light3d.py),
-for all three construction stages, from 64 angles (tools/views3d.py records, tools/views16.py draws):
-<name>.png is angle 0 and <name>_a1 .. _a63.png the others (a 64th of a turn each), used as the
-view turns (Q/E, free spinning) and for a building turned with R (16 per quarter turn).
+for all three construction stages, from 128 angles (tools/views3d.py records, tools/views16.py draws):
+<name>.png is angle 0 and <name>_a1 .. _a127.png the others (a 128th of a turn each), used as the
+view turns (Q/E, free spinning) and for a building turned with R (32 per quarter turn).
 Also walls and gates (one view: their joins turn instead), the wooden watchtower and outposts.
 
 Every image keeps its exact size, so buildings sit where they did.
@@ -23,6 +23,7 @@ import civ_buildings as CB
 import gen_civs as GC
 import gen_walls as GW
 import gen_ruins as GR
+import gen_bridges as GB
 import light3d as L
 import views3d as V
 import views16 as V16
@@ -138,10 +139,10 @@ MODULES = None
 
 
 def four_views(make, rel_base, post=None):
-    """Record a generator once and render it from 64 angles (a 64th of a turn apart), so it turns
-    smoothly with the view: <base>.png (angle 0) and <base>_a1.png .. _a63.png. Old files (_v1-_v3,
+    """Record a generator once and render it from 128 angles (a 128th of a turn apart), so it turns
+    smoothly with the view: <base>.png (angle 0) and <base>_a1.png .. _a127.png. Old files (_v1-_v3,
     quarter turns) are removed."""
-    mods = [A, CB, GW, GR, sys.modules[__name__]]
+    mods = [A, CB, GW, GR, GB, sys.modules[__name__]]
     A.rng = random.Random(sum(map(ord, rel_base)))
     rec, img = V.record(make, mods)
     if rec is None or img is None:
@@ -193,6 +194,16 @@ def walls(civ):
                     img = render(lambda: GW.gate_wide(kind, ax, st), False, 7 + ax, worn=False)
                     save_same(A.pixelate(img), f"{root}buildings/walls/{kind}_wide_{st}_{ax}.png")
                     count += 1
+    # parts for any view angle: a wall piece is its post plus an arm toward each neighbour; a gate is
+    # one picture centred on its middle (gen_walls.wall_part / gate_centred)
+    for kind in kinds:
+        for st in range(3):
+            L.ST["worn_ok"] = False
+            if "gate" in kind:
+                count += four_views(lambda: GW.gate_centred(kind, st), f"{root}buildings/walls/{kind}_wide_{st}_c")
+            else:
+                count += four_views(lambda: GW.wall_part(kind, "post", st), f"{root}buildings/walls/{kind}_{st}_post")
+                count += four_views(lambda: GW.wall_part(kind, "arm", st), f"{root}buildings/walls/{kind}_{st}_arm")
     if not civ:
         def tower_post(im):
             GW._outline(im)
@@ -201,6 +212,21 @@ def walls(civ):
             L.ST["worn_ok"] = False
             count += four_views(lambda: GW.wood_tower(st), f"buildings/wood_tower_{st}", tower_post)
             count += four_views(lambda: GR.outpost(st), f"buildings/outpost_{st}")
+        # bridges: each piece runs along x (the game turns it for pieces along y)
+        def outlined(im):
+            GW._outline(im)
+            return im
+        for st in range(3):
+            for gated in (False, True):
+                name = "gate_bridge" if gated else "bridge"
+                count += four_views(lambda: GB.deck3d(st, gated), f"buildings/bridges/{name}_{st}", outlined)
+        for end in ("a", "b"):
+            for op in (False, True):
+                count += four_views(lambda: GB.gate_end3d(end, op), f"buildings/bridges/gate_bridge_end_{end}_{'open' if op else 'closed'}", outlined)
+        # the old ruins lying about the map
+        for kind in GR.RUINS:
+            GR.rng.seed(sum(map(ord, kind)) * 7)
+            count += four_views(lambda: GR.ruin(kind), f"buildings/ruins/ruin_{kind}")
     return count
 
 

@@ -213,3 +213,86 @@ if __name__ == "__main__":
             put(gate_end("b", True), 190 + k * 32, 10 + k * 16)
     prev.resize((720, 400), Image.NEAREST).save("/tmp/bridges_preview.png")
     print("bridges done")
+
+
+# ------------------------------------------------------------------ the same pieces in 3D (any view angle)
+# tools/gen_buildings_all.py records these and draws them from 64 angles (views16.py); full-size
+# pictures on a one-tile image (A.Iso(1, 64)), z in full-size pixels (twice the native ones above).
+def _a():
+    import gen_art as A
+    return A
+
+
+def deck3d(stage, gated):
+    A = _a()
+    iso = A.Iso(1, 64)
+    img = iso.new()
+    d = ImageDraw.Draw(img)
+    lift = LIFT * 2
+    v0, v1 = 0.14, 0.86
+    pc, pd = (STONE, STONE_D) if gated else (WOOD_D, WOOD_DD)
+    r = 0.06 if gated else 0.035
+
+    def pile(u, v):
+        A.box(iso, d, u - r, v - r, u + r, v + r, -10, lift, top=pc, left=pc, right=pd, outline=False)
+    for u in (0.12, 0.88):
+        for v in (v0, v1):
+            pile(u, v)
+    if stage == 0:
+        for u in (0.12, 0.88):
+            d.line([tuple(map(round, iso.p(u, v0, lift + 6))), tuple(map(round, iso.p(u, v0, lift)))], fill=WOOD_D + (255,), width=2)
+        return img
+    # the two long beams under the deck
+    for v in (v0, v1):
+        A.box(iso, d, 0.0, v - 0.03, 1.0, v + 0.03, lift - 5, lift - 2, top=WOOD_DD, left=WOOD_DD, right=WOOD_DD, outline=False)
+    umax = 1.0 if stage == 2 else 0.5
+    top = WOOD_D if gated else WOOD
+    A.box(iso, d, 0.0, v0, umax, v1, lift - 3, lift, top=top, left=WOOD_DD, right=WOOD_DD, outline=False)
+    u = 1 / 7
+    while u < umax - 0.01:
+        d.line([tuple(map(round, iso.p(u, v0, lift))), tuple(map(round, iso.p(u, v1, lift)))],
+               fill=(PLANK if not gated else WOOD_DD) + (255,), width=2)
+        u += 1 / 7
+    if stage == 2:
+        rh = lift + (12 if gated else 10)
+        for vv in (v0, v1):
+            for uu in (0.04, 0.5, 0.96):
+                A.box(iso, d, uu - 0.025, vv - 0.025, uu + 0.025, vv + 0.025, lift, rh, top=WOOD_D, left=WOOD_DD, right=WOOD_DD, outline=False)
+            A.box(iso, d, 0.0, vv - 0.02, 1.0, vv + 0.02, rh - 3, rh, top=(200, 156, 104), left=WOOD_D, right=WOOD_DD, outline=False)
+            if gated:
+                A.box(iso, d, 0.0, vv - 0.015, 1.0, vv + 0.015, lift + 5, lift + 7, top=WOOD_D, left=WOOD_DD, right=WOOD_DD, outline=False)
+    return img
+
+
+def gate_end3d(end, open_):
+    """The gatehouse over the -x ("a") or +x ("b") end of a gated bridge piece."""
+    A = _a()
+    iso = A.Iso(1, 64)
+    img = iso.new()
+    d = ImageDraw.Draw(img)
+    lift = LIFT * 2
+    u = 0.06 if end == "a" else 0.94
+    v0, v1 = 0.1, 0.9
+    hgt = 36
+    r = 0.05
+    for vv in (v0, v1):
+        A.box(iso, d, u - r, vv - r, u + r, vv + r, lift, lift + hgt, top=STONE, left=STONE, right=STONE_D, outline=False)
+    if not open_:
+        A.box(iso, d, u - 0.015, v0 + r, u + 0.015, v1 - r, lift, lift + 26, top=WOOD_D, left=WOOD_D, right=WOOD_DD, outline=False)
+        for k in range(1, 8):
+            vv = v0 + r + (v1 - v0 - 2 * r) * k / 8
+            A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, k / 8 - 0.01, k / 8 + 0.01, 0 + lift, lift + 26, WOOD_DD)
+        A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, 0.0, 1.0, lift + 8, lift + 10, WOOD_DD)
+        A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, 0.0, 1.0, lift + 20, lift + 22, WOOD_DD)
+    else:
+        du = 0.28 if end == "a" else -0.28
+        for vv in (v0 + 0.06, v1 - 0.06):
+            a0, a1 = min(u, u + du), max(u, u + du)
+            A.box(iso, d, a0, vv - 0.015, a1, vv + 0.015, lift, lift + 26, top=WOOD_D, left=WOOD_D, right=WOOD_DD, outline=False)
+    # lintel with a little tiled roof
+    A.box(iso, d, u - 0.06, v0 - r, u + 0.06, v1 + r, lift + hgt - 4, lift + hgt + 2, top=WOOD_DD, left=WOOD_DD, right=WOOD_DD, outline=False)
+    z0, z1 = lift + hgt + 2, lift + hgt + 10
+    for side in (-1, 1):
+        A.poly(d, [iso.p(u + side * 0.12, v0 - 0.08, z0), iso.p(u, v0 - 0.08, z1), iso.p(u, v1 + 0.08, z1),
+                   iso.p(u + side * 0.12, v1 + 0.08, z0)], (ROOF if side > 0 else ROOF_D) + (255,))
+    return img

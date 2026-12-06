@@ -138,8 +138,9 @@ def wall_piece(kind, mask, stage):
     return img
 
 
-def gate_piece(kind, mask, stage, iso, img, d, L=1.0):
-    """A gate L tiles long (gates are 2 wide: see gate_wide), pillars at both ends, doors between."""
+def gate_piece(kind, mask, stage, iso, img, d, L=1.0, woff=0.0, outline=True):
+    """A gate L tiles long (gates are 2 wide: see gate_wide), pillars at both ends, doors between.
+    woff moves it across (gate_centred)."""
     along_u = bool(mask & 10) or not (mask & 5)
     full = stage == 2
     brick = kind == "brick_gate"
@@ -148,6 +149,7 @@ def gate_piece(kind, mask, stage, iso, img, d, L=1.0):
 
     def B(s0, s1, w0, w1, z0, z1, which):
         # a box spanning s0..s1 along the gate and w0..w1 across it
+        w0, w1 = w0 + woff, w1 + woff
         if along_u:
             a0, b0, a1, b1 = s0, w0, s1, w1
         else:
@@ -164,7 +166,8 @@ def gate_piece(kind, mask, stage, iso, img, d, L=1.0):
 
     if stage == 0:
         B(0.0, L, 0.3, 0.7, 0, 3, "found")
-        _outline(img)
+        if outline:
+            _outline(img)
         return img
     mat = "brick" if brick else "wood"
     pw = 0.26 if L <= 1 else 0.32                        # pillar width
@@ -190,10 +193,11 @@ def gate_piece(kind, mask, stage, iso, img, d, L=1.0):
             B(s - r, s + r, 0.5 - r, 0.5 + r, hp, hp + 5, "brick")
     if full and not brick:
         for s in tops:
-            u, v = (s, 0.5) if along_u else (0.5, s)
+            u, v = (s, 0.5 + woff) if along_u else (0.5 + woff, s)
             x, y = iso.p(u, v, hp)
             A.poly(d, [(x - 4, y), (x + 4, y), (x, y - 6)], A.WOOD_L + (255,))
-    _outline(img)
+    if outline:
+        _outline(img)
     return img
 
 
@@ -288,3 +292,70 @@ if __name__ == "__main__":
     A.rng = random.Random(5)
     make()
     print("walls done")
+
+
+# ------------------------------------------------------------------ parts for any view angle
+def wall_part(kind, part, stage):
+    """One part of a wall piece, so walls can be drawn from any angle (tools/gen_buildings_all.py
+    renders these from 64 angles; the game puts a piece together from its post and an arm toward each
+    neighbour): part "post" is the middle of the tile, "arm" runs from the middle to the +x (east)
+    edge. Same look as wall_piece."""
+    iso = A.Iso(1, H_IMG)
+    img = iso.new(); d = ImageDraw.Draw(img)
+    full = stage == 2
+    post = part == "post"
+    arms = [(T0, T0, T1, T1)] if post else [(0.5, T0, 1.0, T1)]
+    c = 0.5
+    if post:
+        along = lambda step: [(c, c)]
+    else:
+        def along(step):
+            pts = []
+            k = c + step
+            while k <= 1.0001:
+                pts.append((round(k, 3), c))
+                k += step
+            return pts
+    if stage == 0:
+        for (a0, b0, a1, b1) in arms:
+            A.box(iso, d, a0 + (0.04 if post else 0.0), b0 + 0.04, a1 - 0.04 * (1 if post else 0), b1 - 0.04, 0, 3,
+                  top=(196, 170, 126), left=(170, 140, 100), right=(140, 112, 78), outline=False)
+        return img
+    if kind == "palisade":
+        h = 26 if full else 12
+        for (u, v) in along(0.14):
+            _stake(iso, d, u, v, 0, h + (2 if (int(u * 100) + int(v * 100)) % 3 == 0 else 0), band=full and post)
+        if full and not post:
+            d.line([tuple(map(round, iso.p(0.5, 0.57, 14))), tuple(map(round, iso.p(1.0, 0.57, 14)))], fill=A.WOOD_D + (255,))
+        return img
+    h = 28 if full else 14
+    for (a0, b0, a1, b1) in arms:
+        _brick_box(iso, d, a0, b0, a1, b1, 0, h)
+    if full:
+        for z in range(5, h, 6):
+            for (a0, b0, a1, b1) in arms:
+                A.face_rect(iso, d, "L", a0, b0, a1, b1, 0, 1, z, z + 1, tuple(int(cc * 0.86) for cc in A.WALL_L))
+                A.face_rect(iso, d, "R", a0, b0, a1, b1, 0, 1, z, z + 1, tuple(int(cc * 0.86) for cc in A.WALL_D))
+        if A.STYLE.get("glaze"):
+            for (a0, b0, a1, b1) in arms:
+                A.face_rect(iso, d, "L", a0, b0, a1, b1, 0, 1, h - 10, h - 7, (40, 84, 170))
+                A.face_rect(iso, d, "R", a0, b0, a1, b1, 0, 1, h - 10, h - 7, (30, 64, 136))
+        if A.STYLE.get("orthostat") or A.STYLE.get("stone_base"):
+            for (a0, b0, a1, b1) in arms:
+                A.face_rect(iso, d, "L", a0, b0, a1, b1, 0, 1, 0, 8, A.STONE_L)
+                A.face_rect(iso, d, "R", a0, b0, a1, b1, 0, 1, 0, 8, A.STONE)
+        if post:
+            A.face_rect(iso, d, "L", T0, T0, T1, T1, 0, 1, h - 6, h - 3, A.MAG)
+            A.face_rect(iso, d, "R", T0, T0, T1, T1, 0, 1, h - 6, h - 3, A.MAG_D)
+        r = 0.07
+        for (u, v) in along(0.24):
+            A.box(iso, d, u - r, v - r, u + r, v + r, h, h + 5, top=A.ROOF, left=A.WALL_L, right=A.WALL_D, outline=False)
+    return img
+
+
+def gate_centred(kind, stage):
+    """A two-tile gate running along x, centred on a 2x2-tile image (its middle on the image's middle,
+    across v 0.5..1.5), so it can be drawn turned to any angle about its middle."""
+    iso = A.Iso(2, H_IMG)
+    img = iso.new(); d = ImageDraw.Draw(img)
+    return gate_piece(kind, 2, stage, iso, img, d, 2.0, woff=0.5, outline=False)

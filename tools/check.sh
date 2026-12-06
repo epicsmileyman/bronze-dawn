@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa recording_qa"
-ALL="qa test bugfix_qa recording_qa replay_qa kit_example invariants_qa elite_qa regen_qa order_qa art_qa view_qa wall_qa team_qa arms_qa gather_qa hunger_qa food_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa tooltip_qa spawn_qa fog_qa defeat_qa siege_qa animals_qa bridge_qa plunder_qa leader_qa awol_qa disaster_qa seed_qa rot_ground rotate_shot settings_sweep combat techcheck mapgen modcheck"
+ALL="qa test bugfix_qa recording_qa replay_qa kit_example invariants_qa elite_qa regen_qa order_qa art_qa view_qa turn_all_shot wall_qa team_qa arms_qa gather_qa hunger_qa food_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa tooltip_qa spawn_qa fog_qa defeat_qa siege_qa animals_qa bridge_qa plunder_qa leader_qa awol_qa disaster_qa seed_qa rot_ground rotate_shot settings_sweep combat techcheck mapgen modcheck"
 
 mode=${1:-quick}
 case "$mode" in

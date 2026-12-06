@@ -83,8 +83,9 @@ var view_target := 0.0
 var _vcos := 1.0
 var _vsin := 0.0
 var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
-var _va := 0                 # nearest 64th of a turn (0-63): which picture of each building is drawn
-const VIEW_ANGLES := 64      # building pictures per full turn (<name>_a1 .. _a63.png)
+var _va := 0                 # nearest 128th of a turn (0-127): which picture of each building is drawn
+const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a127.png)
+const BLEND_ANGLES := false   # blend the two nearest pictures while turning (tried: Matt preferred more angles)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _spin_drag := false      # middle mouse held: spinning freely
 var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
@@ -100,10 +101,11 @@ var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural
 
 ## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
 ## Buildings are drawn in their owner's colour on the graphics card: their pictures are drawn as they
-## are, with the team colour passed in the draw colour (alpha TEAM_ALPHA marks it), and this shader
-## paints the magenta pixels that colour, keeping their shade. So turning the view (a new picture for
-## every building, 64 per turn) never has to recolour pictures on the CPU (that made turning stutter).
-const TEAM_ALPHA := 254.0 / 255.0
+## are, with the team colour passed in the draw colour (raised by 2.0, which marks it: no other draw
+## colour goes above 1), and this shader paints the magenta pixels that colour, keeping their shade.
+## So turning the view (a new picture for every building, 128 per turn) never has to recolour pictures
+## on the CPU (that made turning stutter). The draw colour's alpha still fades the picture (blending
+## two angles: see _blend_draw).
 const TEAM_SHADER := """
 shader_type canvas_item;
 varying vec4 vcol;
@@ -112,21 +114,50 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
-	if (vcol.a > 0.993 && vcol.a < 0.9985) {
+	if (vcol.r > 1.5) {
 		bool mag = t.r > 0.298 && t.g < 0.251 && abs(t.r - t.b) < 0.153;
-		COLOR = mag ? vec4(vcol.rgb * t.r, t.a) : t;
+		COLOR = mag ? vec4((vcol.rgb - 2.0) * t.r, t.a * vcol.a) : vec4(t.rgb, t.a * vcol.a);
 	} else {
 		COLOR = t * vcol;
 	}
 }
 """
-var _draw_team := Color.WHITE   # set while drawing a building: its team colour (alpha TEAM_ALPHA)
+var _draw_team := Color.WHITE   # set while drawing a building: its team colour (see TEAM_SHADER)
+var _draw_over: Texture2D = null   # and the next angle's picture, blended in by _draw_over_t (0-1)
+var _draw_over_t := 0.0
 var _draw_like := ""            # set while drawing a building: its base picture (for borrowed shadows)
 
 
-func team_mod(slot: int) -> Color:
+func team_mod(slot: int, alpha := 1.0) -> Color:
 	var c := Mods.team_color(slot)
-	return Color(c.r, c.g, c.b, TEAM_ALPHA)
+	return Color(c.r + 2.0, c.g + 2.0, c.b + 2.0, alpha)
+
+
+## Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
+## blended by how far it is between them (the nearer one in full, the other faded over it, so the
+## building never goes see-through). base = the building's own turn in 64ths. Returns [lower angle's
+## [path, mirror?], higher angle's, 0-1 how far toward the higher].
+func blend_pair(path: String, base: int) -> Array:
+	if not BLEND_ANGLES:
+		var near := view_art(path, base + _va)
+		return [near, near, 0.0]
+	var f := float(base) + view_angle / (TAU / VIEW_ANGLES)
+	var lo := floori(f)
+	return [view_art(path, lo), view_art(path, lo + 1), f - lo]
+
+
+## Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
+func _blend_draw(tex: Texture2D, over: Texture2D, t: float, at: Vector2, flip: bool, mod: Color) -> void:
+	if over == null or t <= 0.01 or t >= 0.99 or over == tex:
+		_draw_tex(over if (over != null and t >= 0.99) else tex, at, flip, mod)
+		return
+	var a := tex if t < 0.5 else over
+	var b := over if t < 0.5 else tex
+	var fade := t if t < 0.5 else 1.0 - t
+	_draw_tex(a, at, flip, mod)
+	var m2 := mod
+	m2.a *= fade
+	_draw_tex(b, at, flip, m2)
 
 
 func setup(seed_value: int, playback: Dictionary = {}) -> void:
@@ -1764,6 +1795,47 @@ func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
 	return m
 
 
+## A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
+## and an arm toward each neighbouring wall, each a picture from 128 angles (<kind>_<stage>_post.png,
+## _arm.png and their _a1 .. _a127; the arm picture runs toward +x). Arms behind the post first.
+## False if the art has no parts (older mods): then the 16 joined pieces are used.
+const _WALL_DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
+
+
+func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> bool:
+	if not pattern.contains("%d"):
+		return false
+	var post := civ_art(e.owner, pattern.replace("%d", "post"))
+	if not _art_exists(post):
+		return false
+	if shadow_only:
+		return true          # (thin walls: their parts' shadows made a row of dark teeth)
+	var arm := civ_art(e.owner, pattern.replace("%d", "arm"))
+	var m := _wall_mask_of(e)
+	if _vq != 0:
+		m = ((m >> _vq) | (m << (4 - _vq))) & 15      # (back to the map's own directions)
+	var parts := []
+	for k in 4:
+		if m & (1 << k):
+			var dv: Vector2 = _WALL_DIRS[k]
+			var depth := (dv.x * _vcos - dv.y * _vsin) + (dv.x * _vsin + dv.y * _vcos)
+			parts.append([depth, arm, (k - 1) * (VIEW_ANGLES / 4)])
+	parts.append([0.0, post, 0])
+	parts.sort_custom(func(a, b): return a[0] < b[0])
+	var col := team_mod(e.owner)
+	for pt in parts:
+		var vv := view_art(str(pt[1]), int(pt[2]) + _va)
+		var t := Mods.tex(vv[0])
+		if t == null:
+			continue
+		var at := sprite_pos(e.tx, e.ty, 1, t)
+		if shadow_only:
+			_draw_cast_shadow(t, at, 1, str(pt[1]) + str(pt[2]))
+		else:
+			_draw_tex(t, at, vv[1], col)
+	return true
+
+
 ## A placed wall piece's joins, remembered: they only change when a building goes up or comes down
 ## (or the view turns), so they aren't looked up from the 4 neighbours for every piece every frame.
 var _wmask := {}
@@ -2811,6 +2883,8 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 	_draw_vflip = -1
 	_draw_team = Color.WHITE
 	_draw_like = ""
+	_draw_over = null
+	_draw_over_t = 0.0
 	if e.k == "b":
 		var d: Dictionary = sim.bdef(e)
 		var stage := 2
@@ -2830,6 +2904,21 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				return
 			if not mate.is_empty():
 				var ws: Array = d.wide_sprites
+				# a picture from 128 angles about the gate's middle (_c, _c_a1 .. _c_a127): it turns with the view
+				var cpath := civ_art(e.owner, str(ws[mini(stage, ws.size() - 1)]).replace("%d", "c"))
+				if _art_exists(cpath):
+					var gax := int(e.get("gaxis", 0))
+					var gp := blend_pair(cpath, gax * (VIEW_ANGLES / 4))
+					var vv: Array = gp[0]
+					var gt := Mods.tex(vv[0])
+					if gt:
+						var gmid := Vector2(e.tx + mate.tx + 1, e.ty + mate.ty + 1) / 2.0
+						var gat := iso(gmid.x, gmid.y) - Vector2(gt.get_width() / 2.0, gt.get_height() - 2 * HALF_H)
+						if shadow_only:
+							_draw_cast_shadow(gt, gat, 2, cpath)
+						else:
+							_blend_draw(gt, Mods.tex(gp[1][0]), gp[2], gat, false, team_mod(e.owner))
+					return
 				# which way the gate runs on screen picks the picture; it sits over the middle of its two tiles
 				var axis := int(e.get("gaxis", 0))
 				var adir := iso(e.tx + 0.5 + (1 if axis == 0 else 0), e.ty + 0.5 + (0 if axis == 0 else 1)) - iso(e.tx + 0.5, e.ty + 0.5)
@@ -2843,6 +2932,8 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				return
 		if d.has("connect_sprites"):
 			var cs: Array = d.connect_sprites
+			if _draw_wall_turned(e, str(cs[mini(stage, cs.size() - 1)]), shadow_only):
+				return
 			spath = str(cs[mini(stage, cs.size() - 1)]) % _wall_mask_of(e)
 		# farms: the field's colour shows its soil
 		if e.has("soil") and stage >= 1:
@@ -2850,10 +2941,25 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			if ss.size() > 0:
 				spath = ss[clampi(int(e.soil) * ss.size() / 101, 0, ss.size() - 1)]
 		var bpath := civ_art(e.owner, spath)
+		if d.get("bridge", false) and _art_exists(bpath.get_basename() + "_a1.png"):
+			# bridge pieces: drawn running along x, turned a quarter for pieces along y, plus the view
+			var bb := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
+			var bv: Array = bb[0]
+			_draw_over = Mods.tex(bb[1][0])
+			_draw_over_t = bb[2]
+			bpath = bv[0]
+			_draw_vflip = 1 if bv[1] else 0
 		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
-			# each building has a picture from 64 angles (_a1-_a63.png): the one for the way it faces on screen
+			# each building has a picture from 128 angles (_a1-_a127.png): the one for the way it faces on screen
 			_draw_like = bpath
-			var vv := view_art(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4) + _va)
+			var bp := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
+			var vv: Array = bp[0] if float(bp[2]) < 0.5 else bp[1]
+			if bp[0][1] or bp[1][1]:
+				vv = view_art(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4) + _va)     # (mirrored art: no blending)
+			else:
+				vv = bp[0]
+				_draw_over = Mods.tex(bp[1][0])
+				_draw_over_t = bp[2]
 			bpath = vv[0]
 			_draw_vflip = 1 if vv[1] else 0
 			tex = Mods.tex(bpath)
@@ -2956,7 +3062,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			draw_texture(tex, at)
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		else:
-			_draw_tex(tex, at, flip, _draw_team)
+			_blend_draw(tex, _draw_over, _draw_over_t, at, flip, _draw_team)
 		if e.k == "b" and e.done and sim.bdef(e).has("gate_sprites"):
 			_draw_bridge_gates(e, at, flip)
 		if e.k == "b" and int(e.get("claim", -1)) >= 0:
@@ -2969,9 +3075,9 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_draw_garrison(e, tex, at)
 
 
-## Which picture of a building to draw: v = the angle it's seen from, in 64ths of a turn (its own
-## turn x 16 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
-## pictures are <name>.png (angle 0) and <name>_a1 .. _a63.png next to it (tools/gen_buildings_all.py).
+## Which picture of a building to draw: v = the angle it's seen from, in 128ths of a turn (its own
+## turn x 32 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
+## pictures are <name>.png (angle 0) and <name>_a1 .. _a127.png next to it (tools/gen_buildings_all.py).
 ## Art with only quarter turns (<name>_v1-_v3.png, older mods) uses the nearest of those; art with one
 ## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
 var _view_cache: Dictionary = {}
@@ -3041,6 +3147,22 @@ func _span_dir(e: Dictionary) -> Array:
 ## doors open or shut.
 func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 	var gs: Dictionary = sim.bdef(e).gate_sprites
+	if _art_exists(str(gs.get("a_open", "")).get_basename() + "_a1.png"):
+		# pictures from 128 angles: "a" is the gatehouse at the -x end of a piece running along x (-y
+		# for one along y), "b" the +x end; turned like the deck
+		var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
+		var stt := "closed" if e.get("locked", false) else "open"
+		for end in ["a", "b"]:
+			var t: Vector2i = Vector2i(e.tx, e.ty) + (step if end == "b" else -step)
+			if sim.inb(t.x, t.y):
+				var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
+				if not n.is_empty() and n.k == "b" and n.type == e.type and n.owner == e.owner:
+					continue
+			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
+			var gt := Mods.tex(bp[0][0])
+			if gt:
+				_blend_draw(gt, Mods.tex(bp[1][0]), bp[2], at, false, Color.WHITE)
+		return
 	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
 	var st := "closed" if e.get("locked", false) else "open"
 	for end in ["a", "b"]:

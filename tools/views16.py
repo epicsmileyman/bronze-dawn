@@ -1,5 +1,5 @@
 """Any-angle views of a building, for smooth view turning: the recording views3d.py makes of a generator
-(boxes, wall features, 3D shapes, props) drawn as real 3D faces seen from angle a (in sixteenths of a
+(boxes, wall features, 3D shapes, props) drawn as real 3D faces seen from angle a (in 128ths of a
 turn, the footprint turned about its centre like the game's view), lit from the camera's upper left
 whatever way the walls face.
 
@@ -12,7 +12,7 @@ whatever way the walls face.
     way they face now
   * props drawn flat (pots, braziers) move with the 3D point they stand on
 
-Angles 0, 16, 32, 48 match views3d's sides 0-3 closely (same geometry, a little different texture).
+Angles 0, 32, 64, 96 match views3d's sides 0-3 closely (same geometry, a little different texture).
 """
 import math
 import random
@@ -25,7 +25,7 @@ import light3d as L
 import views3d as V
 
 VIEW = V.VIEW
-ANGLES = 64          # pictures per full turn (the game picks the nearest)
+ANGLES = 128         # pictures per full turn (the game picks the nearest)
 
 
 class View:
@@ -435,6 +435,10 @@ def render(rec, size, n, h, a, steps=ANGLES):
     for it in items:
         if it.box is not None and it.kind != "box":
             it.key = it.box.key
+    for it in items:
+        # shapes lying on the ground itself (a ruin's dusty patch): under everything, as first drawn
+        if it.kind == "poly3" and it.box is None and all(abs(p[2]) < 0.01 for p in it.pts3):
+            it.key = -1e8 + it.order * 1e-3
     rank = {"pad": 0, "box": 1, "feat": 2, "poly3": 2, "line3": 2, "raw": 2}
     items.sort(key=lambda it: (it.key, 0 if it.box is None or it.kind == "box" else 1,
                                rank[it.kind] if it.box is not None else 0, it.order))
@@ -450,6 +454,10 @@ def render(rec, size, n, h, a, steps=ANGLES):
             if not it.sheet and not vw.facing(it.nrm):
                 continue
             fill, outline = it.data
+            if fill is not None and len(fill) > 3 and fill[3] == 0:
+                # a bite cut out of a wall (ruins): cut it from what's drawn so far
+                d.polygon([(round(x), round(y)) for x, y in (vw.p(*p) for p in it.pts3)], fill=(0, 0, 0, 0))
+                continue
             if fill is None:
                 if outline:
                     _outline(d, [vw.p(*p) for p in it.pts3], tuple(outline[:3]))

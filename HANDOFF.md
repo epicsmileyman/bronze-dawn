@@ -19,15 +19,22 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   disasters; plunder; bridges and gated bridges; AWOL after losing the Village Center; Romans; fog-of-war lobby
   option; no-villagers defeat rule; adaptive command delay; big bug audit and performance pass.
 - **Dec 5, after the merge:** Matt didn't like buildings sliding off their tiles and snapping every 90
-  degrees while the view spins, so every building is now drawn from 64 angles (first 16; Matt found that still jerky) (`tools/views16.py`: a real
+  degrees while the view spins, so every building is now drawn from 128 angles (first 16, then 64; Matt found those still jerky) (`tools/views16.py`: a real
   3D draw of views3d's recording: textured walls in their own coordinates, features as rectangles on their
-  walls, 3D shapes shaded by facing). Files `<name>_a1.._a63.png` (`views16.ANGLES`, game.gd `VIEW_ANGLES`); the game picks
-  `view_art(path, rot * 16 + _va)` (`_va` = nearest 64th of the view angle). The old `_v1-_v3` files
+  walls, 3D shapes shaded by facing). Files `<name>_a1.._a127.png` (`views16.ANGLES`, game.gd `VIEW_ANGLES`); the game picks
+  `view_art(path, rot * 32 + _va)` (`_va` = nearest 128th of the view angle). The old `_v1-_v3` files
   are gone (mods may still use them; view_art falls back). Buildings with these pictures are drawn
   untinted with the team colour in the draw colour (alpha `TEAM_ALPHA`), and `TEAM_SHADER` on the game
   node paints the magenta: the CPU recolour (`Mods.team_tex`) per new picture made turning stutter.
-  Shadows not baked yet borrow the building's last one (`_cast_like`). Walls and 2-tile gates still only turn in
-  quarters (they join per screen direction); ruins are still mirrored.
+  Shadows not baked yet borrow the building's last one (`_cast_like`). Then walls, gates, bridges
+  and ruins too: walls are drawn from a post + an arm toward each neighbour (`_draw_wall_turned`,
+  gen_walls.wall_part, no cast shadow), gates from a centred picture (gen_walls.gate_centred, `_c`),
+  bridges and their gatehouses by the span's axis on the map (gen_bridges.deck3d / gate_end3d), ruins
+  through views16 (transparent "bites" cut the walls; ground patches drawn first).
+  `tests/turn_all_shot` shows them all.
+  Blending the two nearest angles was tried (`BLEND_ANGLES`, off: Matt didn't like it) and 128 angles
+  used instead. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
+  colour is now rgb + 2.0 (so alpha is free for the fade).
 - **Branch B (Dec 5, this session's base)**: dev tooling (match recording + F9 bug reports, F10 debug view,
   replay viewer, rule checks, desync reports with entity fingerprints, `tools/check.sh`, `CODEMAP.md`, test kit,
   sim split into `scripts/sim/`); Elite tier-2 troops; fed units heal; every building redrawn in a lit 3D
@@ -55,7 +62,7 @@ scripts/
   game.gd       camera, input, drawing, view turning (view_angle/_vq), recording hooks, F9/F10, desync reports
   ground.gd     the natural ground shader (also draws water while the view is turned)
   fog_layer.gd, post_fx.gd, hud.gd, techtree.gd, vision.gd, minimap.gd, net.gd, mods.gd, settings*.gd, ai.gd ...
-mods/core/      JSON data + sprites (buildings: <name>.png + _a1 .. _a63.png angles)
+mods/core/      JSON data + sprites (buildings: <name>.png + _a1 .. _a127.png angles)
 tools/          art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py, views16.py) redraws all buildings;
                 gen_elite.py; check.sh; codemap.py; sim_stubs.py
 tests/          ~100 scenes; tests/kit.gd is the base for new ones
@@ -310,4 +317,3 @@ eject() appended units out of id order (tests/order_qa). check.sh per-test timeo
 ## Loose ends from branch B
 - Computer players lose almost everyone in the first winter of a long AI match (minutes 30-40,
   `long_match`). Not looked at yet (branch A's AI audit item above may be related).
-- Ruins have no turned sides (the recorder garbles their shapes): they show mirrored.
