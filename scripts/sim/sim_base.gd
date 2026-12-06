@@ -90,10 +90,11 @@ func _base_price(r: String) -> int:
 	return int(round(float(D.game.get("market", {}).get("values", {}).get(r, 1.0)) * 1000.0))
 
 
+## (Read-only: the market window asks for prices on one player's machine only, so asking must never
+## change the game state; that made the players' games drift apart (MP-1). A price is stored the first
+## time a trade moves it.)
 func _price(r: String) -> int:
-	if not prices.has(r):
-		prices[r] = _base_price(r)
-	return int(prices[r])
+	return int(prices[r]) if prices.has(r) else _base_price(r)
 ## How fast a farm grows on this soil: never below 20% (on 0% soil), up to 150% on 100% soil.
 const SOIL_MIN_OUTPUT := 0.2
 const SOIL_MAX_OUTPUT := 1.5

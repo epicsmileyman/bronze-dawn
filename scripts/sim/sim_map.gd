@@ -186,6 +186,16 @@ func _generate_map() -> void:
 		for b in g.get("start_buildings", ["town_center"]):
 			if D.buildings.has(b):
 				spawn_building(p.slot, b, st.x - 1, st.y - 1, true)
+		# (tests: BD_TEST_START_BUILDINGS=market,... gives every player these too, finished, next to the
+		# start; set the same on every machine of a network test, so their games stay alike)
+		for b in OS.get_environment("BD_TEST_START_BUILDINGS").split(",", false):
+			if D.buildings.has(b):
+				var sz := int(D.buildings[b].get("size", 2))
+				for k in 40:
+					var t := st + Vector2i(4 + (k % 8) * 2, -4 + (k / 8) * 3)
+					if area_free(t.x, t.y, sz):
+						spawn_building(p.slot, b, t.x, t.y, true)
+						break
 		var su: Dictionary = g.get("start_units", {"villager": 3})
 		for u in su:
 			if D.units.has(u):

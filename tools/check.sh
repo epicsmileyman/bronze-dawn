@@ -112,6 +112,15 @@ net_checks() {
     grep -q "^$r: desync report .* has replay true hashes true" "$LOGS/desync_$r.log" || ok=0
   done
   if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; echo NETFAIL; fi
+  echo "== market sends both ways, one side watching prices (MP-1)"
+  (MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=host timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/market_host.log" 2>&1 &)
+  sleep 2
+  MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=client timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/market_client.log" 2>&1
+  for _ in $(seq 1 30); do grep -q "checksum@1000" "$LOGS/market_host.log" 2>/dev/null && break; sleep 1; done
+  mh=$(grep -o "materials at tick 1000:.*" "$LOGS/market_host.log"); mc=$(grep -o "materials at tick 1000:.*" "$LOGS/market_client.log")
+  if [ -n "$mh" ] && [ "$mh" = "$mc" ] && grep -q "MARKET sends 12" "$LOGS/market_client.log" && ! grep -q "desync true" "$LOGS/market_host.log" "$LOGS/market_client.log"; then
+    echo "  PASS  market sends stay in sync"
+  else echo "  FAIL  market sends (logs: $LOGS/market_*.log)"; echo NETFAIL; fi
   echo "== different game versions: the older game is told to update (both ways round)"
   for way in client host; do
     hv=""; cv=""; [ $way = client ] && hv=9.9; [ $way = host ] && cv=9.9

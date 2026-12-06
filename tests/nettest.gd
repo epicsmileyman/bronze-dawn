@@ -4,6 +4,8 @@ extends Node
 ##   ROLE=client godot --headless --path . res://tests/nettest.tscn
 ## BREAK=1 on both: the client secretly hurts one unit at tick 500 (a deliberate desync) and both must
 ## save a desync report whose diff names that unit.
+## MARKET=1 on both (with BD_TEST_START_BUILDINGS=market): both humans keep the market window open and
+## send each other wood again and again (MP-1); both must end with the same materials and no desync.
 
 func _ready() -> void:
 	var role := OS.get_environment("ROLE")
@@ -51,6 +53,9 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	var sent := false
+	var sends := 0
+	var next_send := 0
+	var at_1000 := []
 	var broke := 0
 	var flashes := 0
 	var shown := false
@@ -95,6 +100,23 @@ func _ready() -> void:
 					g.sim.ents[id].hp -= 1
 					print("client: broke #", id)
 					break
+		if OS.get_environment("MARKET") == "1" and at_1000.is_empty() and g.sim.tick >= 1000:
+			for p in g.sim.players:
+				at_1000.append("%s:%s" % [p.slot, p.res])
+		if OS.get_environment("MARKET") == "1" and g.sim.tick > 40 and g.sim.tick >= next_send and sends < 12:
+			# the market window, open and showing prices (what used to desync), then a send to the other human
+			if role == "client":         # (only one side looks at prices, as in a real game)
+				if not g.hud.market.visible:
+					g.hud.market.open()
+				g.hud.market._refresh()
+			var other := -1
+			for p in g.sim.players:
+				if p.slot != g.my_slot and int(p.peer) > 0 and p.alive:
+					other = p.slot
+			if other >= 0:
+				g.send({"t": "send", "to": other, "r": "wood" if role == "host" else "food", "n": 7 + sends})
+			sends += 1
+			next_send = g.sim.tick + 25
 		if not sent and g.sim.tick > 20:
 			sent = true
 			# each human sends their villagers to the nearest bush
@@ -124,6 +146,8 @@ func _ready() -> void:
 					diff = FileAccess.get_file_as_string(g.desync_dir.path_join(fn))
 		print(role, ": desync report ", g.desync_dir, " has replay ", FileAccess.file_exists(g.desync_dir.path_join("replay.bdreplay")), " hashes ", FileAccess.file_exists(g.desync_dir.path_join("hashes.var")))
 		print(role, ": DIFF ", diff.replace("\n", " | ").left(300))
+	if OS.get_environment("MARKET") == "1":
+		print(role, ": MARKET sends %d, materials at tick 1000: %s" % [sends, " ".join(at_1000)])
 	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync)
 	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()
