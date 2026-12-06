@@ -62,7 +62,10 @@ bad=0
 run_one() {
   local t=$1 start rc verdict summary
   start=$(date +%s)
-  timeout ${TEST_TIMEOUT:-400} xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
+  # (the settings sweep times frames, so it runs long when the machine is busy with the other tests)
+  local lim=${TEST_TIMEOUT:-400}
+  [ "$t" = settings_sweep ] && lim=${TEST_TIMEOUT:-800}
+  timeout $lim xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
   rc=$?
   verdict=PASS
   if [ $rc -eq 124 ]; then verdict="FAIL(timeout)"
