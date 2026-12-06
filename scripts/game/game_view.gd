@@ -133,6 +133,9 @@ func mouse_world() -> Vector2:
 
 
 # ================================================================ camera
+const EDGE_MARGIN := 16.0        # screen pixels from the window's edge where edge panning starts (CAM-1)
+
+
 func _camera_input(delta: float) -> void:
 	var v := Vector2.ZERO
 	var typing := get_viewport().gui_get_focus_owner() is LineEdit
@@ -141,17 +144,57 @@ func _camera_input(delta: float) -> void:
 		if Input.is_action_pressed("cam_right"): v.x += 1
 		if Input.is_action_pressed("cam_up"): v.y -= 1
 		if Input.is_action_pressed("cam_down"): v.y += 1
+	var e := edge_push()
+	if e != Vector2.ZERO:
+		v = (v + e).limit_length(1.0) if v != Vector2.ZERO else e
+	# eased: speeds up and slows down smoothly instead of jumping between stopped and full speed
+	var want := v * 700.0 * Settings.scroll_speed
+	_cam_vel = _cam_vel.lerp(want, 1.0 - exp(-14.0 * delta))
+	if _cam_vel.length() < 2.0 and want == Vector2.ZERO:
+		_cam_vel = Vector2.ZERO
+	cam.position += _cam_vel * delta / cam.zoom.x
+	_clamp_camera()
+
+
+## Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
+## gets faster the closer to the edge; nothing while the window isn't focused, the mouse is outside it,
+## or the map is being dragged with the middle button.
+func edge_push() -> Vector2:
 	var vp := get_viewport()
-	if vp and Settings.edge_scroll and DisplayServer.window_is_focused():
-		var m := vp.get_mouse_position()
-		var sz := vp.get_visible_rect().size
-		if m.x >= 0 and m.y >= 0 and m.x <= sz.x and m.y <= sz.y:
-			if m.x < 6: v.x -= 1
-			if m.x > sz.x - 6: v.x += 1
-			if m.y < 6: v.y -= 1
-			if m.y > sz.y - 6: v.y += 1
-	cam.position += v * 700.0 * Settings.scroll_speed * delta / cam.zoom.x
-	# kept over the map (its four corners, wherever the view has turned them)
+	if vp == null or not Settings.edge_scroll or not DisplayServer.window_is_focused() or not _mouse_in_window \
+			or _pan_drag:
+		return Vector2.ZERO
+	return edge_push_at(vp.get_mouse_position(), vp.get_visible_rect().size)
+
+
+func edge_push_at(m: Vector2, sz: Vector2) -> Vector2:
+	if m.x < 0 or m.y < 0 or m.x > sz.x or m.y > sz.y:
+		return Vector2.ZERO
+	var mg := EDGE_MARGIN / get_tree().root.content_scale_factor
+	return Vector2(_ramp(sz.x - m.x, mg) - _ramp(m.x, mg), _ramp(sz.y - m.y, mg) - _ramp(m.y, mg))
+
+
+func _ramp(d: float, mg: float) -> float:
+	if d >= mg:
+		return 0.0
+	return lerpf(0.3, 1.0, clampf(1.0 - d / mg, 0.0, 1.0))
+
+
+## Zoom so the spot under the mouse stays under the mouse (CAM-2).
+func zoom_at(new_level: float, mouse: Vector2) -> void:
+	if cam == null:
+		zoom_level = new_level
+		return
+	var off := mouse - get_viewport().get_visible_rect().size / 2.0
+	var before := off / cam.zoom
+	zoom_level = new_level
+	_apply_zoom()
+	cam.position += before - off / cam.zoom
+	_clamp_camera()
+
+
+## The view kept over the map (its four corners, wherever the view has turned them).
+func _clamp_camera() -> void:
 	var cs := [iso(0, 0), iso(sim.N, 0), iso(sim.N, sim.N), iso(0, sim.N)]
 	var lo := Vector2(minf(minf(cs[0].x, cs[1].x), minf(cs[2].x, cs[3].x)), minf(minf(cs[0].y, cs[1].y), minf(cs[2].y, cs[3].y)))
 	var hi := Vector2(maxf(maxf(cs[0].x, cs[1].x), maxf(cs[2].x, cs[3].x)), maxf(maxf(cs[0].y, cs[1].y), maxf(cs[2].y, cs[3].y)))

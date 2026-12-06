@@ -330,7 +330,7 @@ func _page_gameplay(g: GridContainer) -> void:
 	_check(g, "Show construction and training bars", "show_progress_bars")
 	_check(g, "Show tips for new players", "show_hints")
 	_option(g, "View rotation", "view_rotation", ["Off", "Quarter turns", "Free"],
-		"Turn the map to see it from another side. Quarter turns: tap %s / %s to turn it 90 degrees. Free: hold %s / %s to turn it smoothly to any angle, or hold the middle mouse button and drag sideways. Off: always the usual view." % [Settings.key_name("view_left"), Settings.key_name("view_right"), Settings.key_name("view_left"), Settings.key_name("view_right")])
+		"Turn the map to see it from another side. Quarter turns: tap %s / %s to turn it 90 degrees. Free: hold %s / %s to turn it smoothly to any angle. Off: always the usual view." % [Settings.key_name("view_left"), Settings.key_name("view_right"), Settings.key_name("view_left"), Settings.key_name("view_right")])
 	_check(g, "Info card when hovering", "hover_info", "Rest the mouse on a unit, building, animal or resource in the world to see what it is and what it does.")
 	_check(g, "Warn me when I'm attacked", "attack_alerts", "A horn and a message. Press the alert key to jump there.")
 	_check(g, "Tell me when a villager goes idle", "idle_alerts")

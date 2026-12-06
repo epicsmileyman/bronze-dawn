@@ -28,13 +28,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion:
 		_over_world = true
-		# free view turning: hold the middle mouse button and drag sideways
-		if _spin_drag and int(Settings.get_v("view_rotation")) == 2:
-			var a := view_angle + (ev as InputEventMouseMotion).relative.x * 0.006
-			view_target = a
-			set_view_angle(a)
+		# hold the middle mouse button and drag: grab the map and move it, 1:1 with the mouse (CAM-3)
+		if _pan_drag and cam:
+			cam.position -= (ev as InputEventMouseMotion).relative / cam.zoom
+			_clamp_camera()
 	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE:
-		_spin_drag = (ev as InputEventMouseButton).pressed and int(Settings.get_v("view_rotation")) == 2
+		_pan_drag = (ev as InputEventMouseButton).pressed
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
 		# Shift + mouse wheel while placing turns the building (instead of zooming)
@@ -48,8 +47,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if Settings.get_v("invert_zoom"):
 				zin = not zin
 			var f := 1.0 + 0.12 * float(Settings.get_v("zoom_speed"))
-			zoom_level = clampf(zoom_level * (f if zin else 1.0 / f), 0.6, 4.0)
-			_apply_zoom()
+			zoom_at(clampf(zoom_level * (f if zin else 1.0 / f), 0.6, 4.0), get_viewport().get_mouse_position())
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and not rally_ids.is_empty():
 				_place_rally(mb.shift_pressed)

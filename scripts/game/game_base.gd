@@ -92,7 +92,9 @@ const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a1
 const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a sharp dot-pattern mix: see TEAM_SHADER)
 var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
-var _spin_drag := false      # middle mouse held: spinning freely
+var _pan_drag := false       # middle mouse held: dragging the map around
+var _cam_vel := Vector2.ZERO  # edge / key panning speed (eased)
+var _mouse_in_window := true
 var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
 var _hover_since := {"id": 0, "ms": 0}    # how long the mouse has rested on it (for the info card)
 var _cursor_t := 0.0
@@ -243,6 +245,8 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 
 	cam = Camera2D.new()
 	add_child(cam)
+	get_window().mouse_exited.connect(func(): _mouse_in_window = false)
+	get_window().mouse_entered.connect(func(): _mouse_in_window = true)
 	zoom_level = Settings.default_zoom
 	_apply_zoom()
 	Settings.ui_scale_changed.connect(_apply_zoom)
