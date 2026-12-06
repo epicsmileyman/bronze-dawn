@@ -75,7 +75,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `side_of(slot)` 498
   - `step()` 500
 
-## sim/sim_map.gd (752 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
+## sim/sim_map.gd (781 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
   - `_add_start_ponds()` 63 - Fair farmland: a start with no water nearby gets a small pond a few tiles inland,
   - `_near_a_start(x, y, r)` 86
@@ -99,12 +99,14 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gen_mountains()` 606 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
   - `_mountain_fits(x, y, n)` 631 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
   - `_place_mountains()` 640
-  - `_blob(cx, cy, r, t)` 683
-  - `_water_near(x, y, r)` 690
-  - `_lives_here(r)` 699 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
-  - `_place_fish(r, cnt, around, -1)` 706 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
-  - `_shore_water(x, y)` 730 - Open water with dry, free ground right next to it (where a villager can stand and fish).
-  - `_free_for_resource(x, y, start_gap)` 742
+  - `_hill_size()` 698 - How big a lone hill is: mostly two tiles, sometimes three, sometimes a little crag of one.
+  - `_stony(c, r)` 704 - Stony ground round a peak (not over water).
+  - `_blob(cx, cy, r, t)` 712
+  - `_water_near(x, y, r)` 719
+  - `_lives_here(r)` 728 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
+  - `_place_fish(r, cnt, around, -1)` 735 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
+  - `_shore_water(x, y)` 759 - Open water with dry, free ground right next to it (where a villager can stand and fish).
+  - `_free_for_resource(x, y, start_gap)` 771
 
 ## sim/sim_space.gd (349 lines) - Who is where: tile occupancy, building footprints, spatial grids and area searches.
   - `area_free(tx, ty, n)` 5

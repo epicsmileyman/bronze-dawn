@@ -667,17 +667,46 @@ func _place_mountains() -> void:
 				if _mountain_fits(q.x, q.y, m):
 					spawn_resource("mountain_%d" % m, q.x, q.y)
 			i += 2
+	# short runs of peaks: four to seven in a row, wandering off at an angle now and then
+	var dirs := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+	for k in N * N / 1400:
+		var p := Vector2i(rand(N), rand(N))
+		var di := rand(8)
+		for j in 4 + rand(4):
+			var m := _hill_size()
+			if _mountain_fits(p.x - m / 2, p.y - m / 2, m):
+				spawn_resource("mountain_%d" % m, p.x - m / 2, p.y - m / 2)
+				_stony(p, 2)
+			if rand(3) == 0:
+				di = (di + (1 if rand(2) == 0 else 7)) % 8      # bends by 45 degrees
+			var d: Vector2i = dirs[di]
+			p += d * (2 + rand(2)) + Vector2i(rand(3) - 1, rand(3) - 1) * rand(2)
 	# foothills and crags all over, in little groups
-	for k in N * N / 200:
+	for k in N * N / 230:
 		var cx := rand(N)
 		var cy := rand(N)
 		for j in 1 + rand(3):
-			var m := 1 if rand(3) > 0 else 2
+			var m := _hill_size()
 			var x := cx + rand(5) - 2
 			var y := cy + rand(5) - 2
 			if _mountain_fits(x, y, m):
 				spawn_resource("mountain_%d" % m, x, y)
 	_ranges = []
+
+
+## How big a lone hill is: mostly two tiles, sometimes three, sometimes a little crag of one.
+func _hill_size() -> int:
+	var r := rand(20)
+	return 2 if r < 10 else (3 if r < 15 else 1)
+
+
+## Stony ground round a peak (not over water).
+func _stony(c: Vector2i, r: int) -> void:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var t := c + Vector2i(dx, dy)
+			if dx * dx + dy * dy <= r * r + 1 and inb(t.x, t.y) and terrain[idx(t.x, t.y)] != 3:
+				terrain[idx(t.x, t.y)] = 2
 
 
 func _blob(cx: int, cy: int, r: int, t: int) -> void:
