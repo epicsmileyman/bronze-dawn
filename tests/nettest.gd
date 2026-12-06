@@ -4,6 +4,8 @@ extends Node
 ##   ROLE=client godot --headless --path . res://tests/nettest.tscn
 ## BREAK=1 on both: the client secretly hurts one unit at tick 500 (a deliberate desync) and both must
 ## save a desync report whose diff names that unit.
+## FEATURES=1 on both (with BD_TEST_START_BUILDINGS=barracks,kiln): each side uses the 1.4 features
+## (a row of houses, a wall job, auto-train, stances, the kiln's worker, demolishing); same checksums.
 ## MARKET=1 on both (with BD_TEST_START_BUILDINGS=market): both humans keep the market window open and
 ## send each other wood again and again (MP-1); both must end with the same materials and no desync.
 
@@ -56,6 +58,7 @@ func _ready() -> void:
 	var sends := 0
 	var next_send := 0
 	var at_1000 := []
+	var done_steps := {}
 	var broke := 0
 	var flashes := 0
 	var shown := false
@@ -100,6 +103,8 @@ func _ready() -> void:
 					g.sim.ents[id].hp -= 1
 					print("client: broke #", id)
 					break
+		if OS.get_environment("FEATURES") == "1":
+			_features(g, role, done_steps)
 		if OS.get_environment("MARKET") == "1" and at_1000.is_empty() and g.sim.tick >= 1000:
 			for p in g.sim.players:
 				at_1000.append("%s:%s" % [p.slot, p.res])
@@ -151,3 +156,58 @@ func _ready() -> void:
 	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync)
 	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()
+
+
+## FEATURES=1: each human uses the new features once, at set ticks (commands go through the network
+## like any other, so both games must stay the same).
+func _features(g, role: String, done: Dictionary) -> void:
+	var sim = g.sim
+	var me: int = g.my_slot
+	var vs := []
+	var bld := {}
+	for id in sim.order:
+		var e: Dictionary = sim.ents[id]
+		if e.owner != me:
+			continue
+		if e.k == "u" and e.type == "villager":
+			vs.append(id)
+		elif e.k == "b":
+			bld[e.type] = e
+	if vs.size() < 2:
+		return
+	var st: Vector2i = sim.start_tiles[me]
+	var step := func(name: String, at: int) -> bool:
+		if done.has(name) or sim.tick < at:
+			return false
+		done[name] = true
+		print(role, ": feature ", name, " at tick ", sim.tick)
+		return true
+	if step.call("houses", 60):
+		var spots := []
+		for i in 3:
+			spots.append([st.x - 6 + i * 3, st.y + 7])
+		g.send({"t": "build_many", "ids": [vs[0]], "b": "house", "spots": spots})
+	if step.call("wall", 90):
+		var pts := []
+		for x in range(st.x - 6, st.x + 2):
+			pts.append([x, st.y - 8])
+		g.send({"t": "wall", "ids": [vs[1]], "b": "palisade", "pts": pts})
+	if step.call("auto", 110) and bld.has("barracks"):
+		g.send({"t": "auto_train", "b": bld.barracks.id, "u": str(sim.bdef(bld.barracks).trains[0])})
+	if step.call("auto_vc", 120) and bld.has("town_center"):
+		g.send({"t": "auto_train", "b": bld.town_center.id, "u": "villager"})
+	if step.call("kiln", 130) and bld.has("kiln") and vs.size() > 2:
+		g.send({"t": "work", "ids": [vs[2]], "tgt": bld.kiln.id})
+	if step.call("stance", 300):
+		var mil := []
+		for id in sim.active:
+			var e: Dictionary = sim.ents[id]
+			if e.owner == me and e.k == "u" and sim.is_military(e):
+				mil.append(id)
+		g.send({"t": "stance", "ids": mil, "s": "guard" if role == "host" else "aggressive"})
+	if step.call("demolish", 400):
+		for id in sim.order:
+			var e: Dictionary = sim.ents[id]
+			if e.owner == me and e.k == "b" and e.type == "house":
+				g.send({"t": "delete", "ids": [id]})
+				break

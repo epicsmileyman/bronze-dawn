@@ -112,6 +112,15 @@ net_checks() {
     grep -q "^$r: desync report .* has replay true hashes true" "$LOGS/desync_$r.log" || ok=0
   done
   if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; echo NETFAIL; fi
+  echo "== host and client both use the 1.4 features (houses row, wall job, auto-train, kiln, stances, demolish)"
+  (FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln ROLE=host timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_host.log" 2>&1 &)
+  sleep 2
+  FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln ROLE=client timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_client.log" 2>&1
+  for _ in $(seq 1 30); do grep -q "checksum@1000" "$LOGS/features_host.log" 2>/dev/null && break; sleep 1; done
+  fh=$(grep -o "checksum@1000 [0-9]*" "$LOGS/features_host.log"); fc=$(grep -o "checksum@1000 [0-9]*" "$LOGS/features_client.log")
+  if [ -n "$fh" ] && [ "$fh" = "$fc" ] && [ "$(grep -c 'feature ' "$LOGS/features_client.log")" -ge 7 ] && ! grep -q "desync true" "$LOGS/features_host.log" "$LOGS/features_client.log"; then
+    echo "  PASS  new features stay in sync"
+  else echo "  FAIL  new features in multiplayer (logs: $LOGS/features_*.log)"; echo NETFAIL; fi
   echo "== market sends both ways, one side watching prices (MP-1)"
   (MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=host timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/market_host.log" 2>&1 &)
   sleep 2
