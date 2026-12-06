@@ -6,6 +6,7 @@ config_version=5
 config/name="Bronze Dawn"
 config/description="A moddable Bronze Age base-building RTS"
 config/version="1.0"
+config/update_repo=""
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.png"
 config/features=PackedStringArray("4.3", "GL Compatibility")
@@ -16,6 +17,7 @@ Mods="*res://scripts/mods.gd"
 Net="*res://scripts/net.gd"
 Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/audio.gd"
+Updater="*res://scripts/updater.gd"
 
 [display]
 

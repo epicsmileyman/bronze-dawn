@@ -16,7 +16,7 @@ signal codes_changed
 signal connection_lost(reason: String)
 
 const PORT := 7777
-const VERSION := "0.1.0"
+var VERSION := str(ProjectSettings.get_setting("application/config/version", "0"))   # friends must match
 const MAX_PLAYERS := 8
 
 var players: Dictionary = {}   # peer id -> {name, civ, ai?, difficulty?}
@@ -238,7 +238,7 @@ func hello(name: String, mod_hash: String, ver: String) -> void:
 	var sid := multiplayer.get_remote_sender_id()
 	var reason := ""
 	if ver != VERSION:
-		reason = "Game version differs (host %s, you %s)." % [VERSION, ver]
+		reason = "Game version differs (host v%s, you v%s). Update in Settings > Updates." % [VERSION, ver]
 	elif mod_hash != Mods.content_hash:
 		reason = "Your mods don't match the host's. Install the same mods (host mod hash %s, yours %s)." % [Mods.content_hash, mod_hash]
 	elif in_game:

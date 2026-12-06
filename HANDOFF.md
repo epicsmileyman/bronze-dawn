@@ -10,6 +10,13 @@ Read this first, then `README.md` (the player and modder guide, kept up to date 
 - **Version number:** every build Matt gets has a new version (project.godot `application/config/version`,
   plus `export_presets.cfg` file/product_version): shown in the window title and on the main menu, and in
   the zip name (`BronzeDawn-Windows-v<version>.zip`). Raise the minor number per build (1.0, 1.1, ...).
+- **Updater (scripts/updater.gd, autoload `Updater`; Settings > Updates):** reads the latest GitHub release
+  of `application/config/update_repo` (project.godot; empty until Matt makes the repo, players can also type
+  it in Settings). The release tag is the version (`v1.1`), and the Windows zip must be attached as an
+  asset with "windows" in its name: exactly the `BronzeDawn-Windows-v<version>.zip` the build makes. The
+  repo must be public. Install = unzip next to the exe, rename each replaced file to `.old`, move the new
+  one in, restart; `.old` files are deleted on the next start. Online play needs the same version
+  (Net.VERSION is the project version). Test: `tools/check.sh updater_qa` (uses tools/fake_release_server.py).
 - **Windows zip:** one branch's notes say Matt asked to stop rebuilding `BronzeDawn-Windows.zip` after every
   change ("build it" = build). The merge (a big milestone) got one. Default: build only when asked.
 - **Gemini:** Matt likes routine work offloaded to his Gemini connector (only when the Claude desktop app is

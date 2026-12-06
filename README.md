@@ -725,6 +725,18 @@ The preset makes a single `.exe` with everything packed inside. Extra mods go in
 folder next to the `.exe`. The packaged game was tested with the full UI and settings test suites,
 plus a mod loaded from that folder.
 
+## Updating the game
+
+Settings > Updates shows the game's version, checks GitHub for a newer one (also when the game starts,
+unless that's switched off) and, when there is one, downloads and installs it and restarts the game, with
+a bar for each. The main menu shows a button when an update is waiting. Friends must be on the same
+version to play together.
+
+**Publishing an update:** raise `config/version` in project.godot, build the Windows zip, then on GitHub
+make a new Release with the tag `v<version>` (e.g. `v1.1`) and attach `BronzeDawn-Windows-v<version>.zip`.
+The release description shows in the game as "What's new". The repository has to be public, and its
+`owner/name` goes in project.godot (`config/update_repo`) or in each player's Settings > Updates.
+
 ## Project layout
 ```
 scripts/sim.gd     game rules (deterministic), with scripts/sim/ (rules split by topic)

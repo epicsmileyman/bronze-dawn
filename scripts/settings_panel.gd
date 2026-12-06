@@ -1,11 +1,11 @@
 class_name SettingsPanel
 extends PanelContainer
-## The tabbed settings window: Graphics, Audio, Controls, Gameplay.
+## The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
 ## Used on the main menu and from the in-game menu. Every change applies and saves immediately.
 
 signal closed
 
-const TABS := ["Graphics", "Audio", "Controls", "Gameplay"]
+const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates"]
 const TAB_KEYS := {
 	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
@@ -14,6 +14,7 @@ const TAB_KEYS := {
 	"Controls": ["scroll_speed", "edge_scroll", "zoom_speed", "invert_zoom", "default_zoom", "keys"],
 	"Gameplay": ["always_show_health", "show_progress_bars", "show_hints", "hover_info", "view_rotation", "attack_alerts", "idle_alerts",
 		"message_time", "game_speed", "pause_in_menu", "confirm_resign"],
+	"Updates": ["update_repo", "update_check"],
 }
 
 var in_game := false
@@ -23,6 +24,8 @@ var current := "Graphics"
 var _capturing := ""            # action waiting for a key press
 var _key_buttons: Dictionary = {}
 var _page_box: Control
+# the Updates tab's live parts (rebuilt with the pages; refreshed whenever the updater moves on)
+var _up := {}
 
 
 func _init(from_game := false) -> void:
@@ -79,6 +82,7 @@ func _ready() -> void:
 	back.pressed.connect(close)
 	bottom.add_child(back)
 	show_tab(current)
+	Updater.changed.connect(_refresh_updates)
 	# options can also change elsewhere (name box, pause key), so rebuild whenever the window opens
 	visibility_changed.connect(func():
 		if visible:
@@ -262,6 +266,111 @@ func _page_gameplay(g: GridContainer) -> void:
 		"Online games always run at normal speed.")
 	_check(g, "Pause while the menu is open (single player)", "pause_in_menu")
 	_check(g, "Ask before resigning", "confirm_resign")
+
+
+func _page_updates(g: GridContainer) -> void:
+	_up = {}
+	_label(g, "Game version")
+	var ver := Label.new()
+	ver.text = "v%s" % Updater.current()
+	ver.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	g.add_child(ver)
+	_label(g, "GitHub repository", "Where new versions come from: the owner and name of the game's GitHub page, like matt/bronze-dawn. New versions are that page's Releases.")
+	var re := LineEdit.new()
+	re.text = str(Settings.get_v("update_repo"))
+	var built_in := str(ProjectSettings.get_setting("application/config/update_repo", ""))
+	re.placeholder_text = built_in if built_in != "" else "owner/name"
+	re.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	re.text_changed.connect(func(t): Settings.set_v("update_repo", t.strip_edges()))
+	g.add_child(re)
+	_check(g, "Check for updates when the game starts", "update_check")
+	var chk := Button.new()
+	chk.text = "Check for updates"
+	chk.pressed.connect(Updater.check)
+	g.add_child(chk)
+	var status := _muted("")
+	g.add_child(status)
+	_label(g, "Download")
+	var dl := _bar()
+	g.add_child(dl)
+	_label(g, "Install")
+	var inst := _bar()
+	g.add_child(inst)
+	var act := Button.new()
+	act.pressed.connect(func():
+		if Updater.state == Updater.AVAILABLE or Updater.state == Updater.FAILED and Updater.asset_url != "":
+			Updater.download()
+		elif Updater.state == Updater.DOWNLOADED:
+			Updater.install())
+	g.add_child(act)
+	var hint := _muted("")
+	g.add_child(hint)
+	var notes := _muted("")
+	notes.custom_minimum_size = Vector2(0, 0)
+	g.add_child(Control.new())
+	g.add_child(notes)
+	_up = {"check": chk, "status": status, "dl": dl, "inst": inst, "act": act, "hint": hint, "notes": notes}
+	_refresh_updates()
+
+
+func _bar() -> ProgressBar:
+	var b := ProgressBar.new()
+	b.min_value = 0.0
+	b.max_value = 100.0
+	b.custom_minimum_size = Vector2(240, 22)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color8(28, 18, 12)
+	bg.border_color = Color8(196, 150, 62)
+	bg.set_border_width_all(1)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color8(214, 160, 66)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fill)
+	b.add_theme_color_override("font_color", UITheme.TEXT)
+	b.add_theme_color_override("font_outline_color", Color8(20, 12, 6))
+	b.add_theme_constant_override("outline_size", 4)
+	return b
+
+
+func _refresh_updates() -> void:
+	if _up.is_empty() or not is_instance_valid(_up.status):
+		return
+	var u = Updater
+	_up.status.text = u.message if u.message != "" else "Not checked yet."
+	_up.check.disabled = u.busy()
+	_up.dl.value = u.dl_frac * 100.0
+	_up.inst.value = u.inst_frac * 100.0
+	var act: Button = _up.act
+	var hint := ""
+	act.visible = true
+	act.disabled = false
+	var st: int = u.state
+	if st == u.AVAILABLE:
+		act.text = "Download v%s" % u.latest
+	elif st == u.FAILED:
+		act.visible = u.asset_url != "" and u.latest != "" and u.newer(u.latest, u.current())
+		act.text = "Try again"
+	elif st == u.DOWNLOADING:
+		act.text = "Downloading..."
+		act.disabled = true
+	elif st == u.DOWNLOADED:
+		act.text = "Install and restart"
+		if in_game:
+			act.disabled = true
+			hint = "Leave the match to install: the game restarts."
+		elif not u.can_install():
+			act.disabled = true
+			hint = "Only the downloaded game can install updates (not the editor)."
+		else:
+			hint = "The game closes and opens again on the new version."
+	elif st == u.INSTALLING or st == u.RESTARTING:
+		act.text = "Installing..."
+		act.disabled = true
+	else:
+		act.visible = false
+	_up.hint.text = hint
+	_up.notes.text = ("What's new in v%s:\n%s" % [u.latest, u.notes.strip_edges()]) if u.notes.strip_edges() != "" and u.state in [u.AVAILABLE, u.DOWNLOADING, u.DOWNLOADED] else ""
 
 
 # ------------------------------------------------------------------ widgets

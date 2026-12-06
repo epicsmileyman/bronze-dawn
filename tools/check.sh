@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa recording_qa"
-ALL="settings_sweep bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck"  # (longest first, so the parallel runs finish together)
+ALL="settings_sweep updater_qa bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck"  # (longest first, so the parallel runs finish together)
 
 mode=${1:-quick}
 case "$mode" in
@@ -42,7 +42,7 @@ check_one() {
   out=$(timeout 60 "$G" --headless --path . --check-only --script "$f" 2>&1)
   rc=$?
   # autoload names (Net, Mods, Settings, Sfx...) are unknown to --check-only: that's normal
-  errs=$(echo "$out" | grep -E "Parse Error|SCRIPT ERROR" | grep -vE "Identifier not found: (Net|Mods|Settings|Sfx|Cursors|UITheme)$" | grep -vE "Compile Error: (Identifier not found|$)")
+  errs=$(echo "$out" | grep -E "Parse Error|SCRIPT ERROR" | grep -vE "Identifier not found: (Net|Mods|Settings|Sfx|Cursors|UITheme|Updater)$" | grep -vE "Compile Error: (Identifier not found|$)")
   if [ $rc -eq 124 ]; then
     echo "  HANG  $f (check-only timed out: probably a parse error Godot choked on)"
   elif [ -n "$errs" ]; then

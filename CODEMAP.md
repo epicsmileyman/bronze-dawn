@@ -576,26 +576,27 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_spare(sim, cost, type)` 676 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 692
 
-## main.gd (704 lines) - Main menu and lobby. Starts a match when the host presses Start.
-  - `version()` 39 - The game's version (project.godot application/config/version): raised with every build Matt gets,
-  - `_ready()` 43
-  - `_build_menu()` 58
-  - `_apply_seed()` 299 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 309
-  - `_join()` 315
-  - `show_settings(on)` 321
-  - `_slot_color(slot)` 331 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 338 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 359 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 376
-  - `_open_colors(anchor, pid)` 425
-  - `_refresh_codes()` 445
-  - `_setting_row(grid, label, key, options)` 527
-  - `_refresh_lobby()` 542
-  - `_update_preview()` 631 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 671
-  - `start_replay(rep)` 685 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `_back_to_menu()` 698
+## main.gd (725 lines) - Main menu and lobby. Starts a match when the host presses Start.
+  - `version()` 40 - The game's version (project.godot application/config/version): raised with every build Matt gets,
+  - `_ready()` 44
+  - `_build_menu()` 59
+  - `_apply_seed()` 312 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 322
+  - `_on_updater()` 328
+  - `_join()` 336
+  - `show_settings(on)` 342
+  - `_slot_color(slot)` 352 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 359 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 380 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 397
+  - `_open_colors(anchor, pid)` 446
+  - `_refresh_codes()` 466
+  - `_setting_row(grid, label, key, options)` 548
+  - `_refresh_lobby()` 563
+  - `_update_preview()` 652 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 692
+  - `start_replay(rep)` 706 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+  - `_back_to_menu()` 719
 
 ## techtree.gd (710 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 32
@@ -681,43 +682,46 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 678 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 692 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## settings_panel.gd (394 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay.
-  - `_init(from_game)` 28
-  - `_ready()` 32
-  - `close()` 89
-  - `show_tab(name)` 95
-  - `_build_pages()` 106
-  - `_page_graphics(g)` 130
-  - `_page_audio(g)` 202
-  - `_page_controls(g)` 212
-  - `_page_gameplay(g)` 242
-  - `_label(g, text, tip)` 268
-  - `_muted(text)` 277
-  - `_check(g, text, key, tip)` 287
-  - `_option(g, text, key, labels, tip)` 296
-  - `_choice(g, text, key, vals, labels, tip)` 308 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
-  - `_refresh_keys()` 363
-  - `_start_capture(action)` 368
-  - `_input(ev)` 373
-  - `_unhandled_key_input(ev)` 390
+## settings_panel.gd (503 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
+  - `_init(from_game)` 31
+  - `_ready()` 35
+  - `close()` 93
+  - `show_tab(name)` 99
+  - `_build_pages()` 110
+  - `_page_graphics(g)` 134
+  - `_page_audio(g)` 206
+  - `_page_controls(g)` 216
+  - `_page_gameplay(g)` 246
+  - `_page_updates(g)` 271
+  - `_bar()` 316
+  - `_refresh_updates()` 336
+  - `_label(g, text, tip)` 377
+  - `_muted(text)` 386
+  - `_check(g, text, key, tip)` 396
+  - `_option(g, text, key, labels, tip)` 405
+  - `_choice(g, text, key, vals, labels, tip)` 417 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+  - `_refresh_keys()` 472
+  - `_start_capture(action)` 477
+  - `_input(ev)` 482
+  - `_unhandled_key_input(ev)` 499
 
-## settings.gd (315 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 122
-  - `set_quality(i)` 142 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 154
-  - `_apply_fps()` 163
-  - `get_v(key)` 170
-  - `set_v(key, v)` 175 - Change one option, apply it right away and save.
-  - `load_settings()` 193
-  - `save_settings()` 214
-  - `reset_section(keys)` 223
-  - `effective_ui_scale()` 233 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 246
-  - `apply()` 255
-  - `key_for(action)` 280
-  - `bind_key(action, keycode)` 285
-  - `apply_keys()` 298
-  - `key_name(action)` 313
+## settings.gd (318 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 125
+  - `set_quality(i)` 145 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 157
+  - `_apply_fps()` 166
+  - `get_v(key)` 173
+  - `set_v(key, v)` 178 - Change one option, apply it right away and save.
+  - `load_settings()` 196
+  - `save_settings()` 217
+  - `reset_section(keys)` 226
+  - `effective_ui_scale()` 236 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 249
+  - `apply()` 258
+  - `key_for(action)` 283
+  - `bind_key(action, keycode)` 288
+  - `apply_keys()` 301
+  - `key_name(action)` 316
 
 ## vision.gd (347 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54
@@ -736,6 +740,29 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `unit_shown(x, y)` 321 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
   - `can_see(e)` 328 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 341 - Have I seen any of where this building stands (its corners or middle)?
+
+## updater.gd (346 lines) - Updates the game from GitHub (autoload "Updater").
+  - `_ready()` 40
+  - `current()` 46
+  - `repo()` 50
+  - `can_install()` 59 - Only the downloaded game can update itself (running from the Godot editor, there's nothing to swap).
+  - `install_dir()` 63
+  - `newer(a, b)` 69 - 1.10 is newer than 1.9: compare the numbers one by one.
+  - `busy()` 80
+  - `_set_state(st, msg)` 84
+  - `_new_http()` 90
+  - `check()` 102
+  - `_on_checked(result, code, _headers, body)` 120
+  - `download()` 164
+  - `_process(_d)` 183
+  - `_on_downloaded(result, code, _headers, _body)` 194
+  - `install()` 209 - Unpacks the zip, swaps the files in and restarts. Returns "" when done, else what went wrong.
+  - `_undo(moved)` 293
+  - `cleanup()` 301 - Deletes the .old files the last update left behind (and a half-unpacked update).
+  - `_remove_old(path, depth)` 307
+  - `_remove_tree(path)` 319
+  - `_common_folder(files)` 330
+  - `_mb(n)` 344
 
 ## ui_theme.gd (219 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
   - `get_theme()` 19

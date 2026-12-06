@@ -32,6 +32,7 @@ var mods_label: Label
 var mods_home: Node
 var mods_lobby: Node
 var settings_panel: SettingsPanel
+var update_btn: Button
 
 
 ## The game's version (project.godot application/config/version): raised with every build Matt gets,
@@ -116,6 +117,18 @@ func _build_menu() -> void:
 	home_box.add_theme_constant_override("separation", 10)
 	v.add_child(home_box)
 	v = home_box
+	# shown when the startup check finds a newer version on GitHub
+	update_btn = Button.new()
+	update_btn.visible = false
+	update_btn.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+	update_btn.pressed.connect(func():
+		show_settings(true)
+		settings_panel.show_tab("Updates"))
+	v.add_child(update_btn)
+	Updater.changed.connect(_on_updater)
+	if bool(Settings.get_v("update_check")) and not Updater.checked_once and Updater.repo() != "" \
+			and OS.get_environment("BD_TEST") == "" and not OS.has_feature("editor"):
+		Updater.check()
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Your name"
 	name_edit.text = Settings.player_name if Settings.player_name != "" else "Player%d" % (randi() % 100)
@@ -310,6 +323,14 @@ func _section(text: String) -> Label:
 	var l := UITheme.title(text.to_upper(), 16)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return l
+
+
+func _on_updater() -> void:
+	if update_btn == null or not is_instance_valid(update_btn):
+		return
+	var st: int = Updater.state
+	update_btn.visible = st in [Updater.AVAILABLE, Updater.DOWNLOADING, Updater.DOWNLOADED]
+	update_btn.text = "Update available: v%s  -  open Settings > Updates" % Updater.latest
 
 
 func _join() -> void:
