@@ -86,6 +86,7 @@ var _vq := 0                 # nearest quarter turn (0-3): which way walls are d
 var _va := 0                 # nearest 128th of a turn (0-127): which picture of each building is drawn
 const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a127.png)
 const BLEND_ANGLES := false   # blend the two nearest pictures while turning (tried: Matt preferred more angles)
+var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _spin_drag := false      # middle mouse held: spinning freely
 var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
@@ -138,7 +139,7 @@ func team_mod(slot: int, alpha := 1.0) -> Color:
 ## building never goes see-through). base = the building's own turn in 64ths. Returns [lower angle's
 ## [path, mirror?], higher angle's, 0-1 how far toward the higher].
 func blend_pair(path: String, base: int) -> Array:
-	if not BLEND_ANGLES:
+	if not blend_angles:
 		var near := view_art(path, base + _va)
 		return [near, near, 0.0]
 	var f := float(base) + view_angle / (TAU / VIEW_ANGLES)
