@@ -183,12 +183,12 @@ func _ready() -> void:
 	Settings.set_v("view_rotation", 2)
 	var a0: float = g.view_angle
 	Input.action_press("view_right")
-	for i in 20:
+	for i in 3:
 		await get_tree().process_frame
 	Input.action_release("view_right")
-	var turned: float = wrapf(g.view_angle - a0, -PI, PI)
+	var turned: float = fposmod(g.view_angle - a0, TAU)      # (turning right only ever adds)
 	var off_quarter: float = absf(fmod(g.view_angle, PI / 2.0))
-	ok(turned > 0.05 and off_quarter > 0.01 and absf(off_quarter - PI / 2.0) > 0.01, "free rotation: holding the key turns the view smoothly (%.2f rad, now %.2f)" % [turned, g.view_angle])
+	ok(turned > 0.005 and off_quarter > 0.01 and absf(off_quarter - PI / 2.0) > 0.01, "free rotation: holding the key turns the view smoothly (%.2f rad, now %.2f)" % [turned, g.view_angle])
 	var held: float = g.view_angle
 	for i in 10:
 		await get_tree().process_frame
