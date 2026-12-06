@@ -85,7 +85,7 @@ var _vsin := 0.0
 var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
 var _va := 0                 # nearest 128th of a turn (0-127): which picture of each building is drawn
 const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a127.png)
-const BLEND_ANGLES := false   # blend the two nearest pictures while turning (tried: Matt preferred more angles)
+const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a sharp dot-pattern mix: see TEAM_SHADER)
 var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _spin_drag := false      # middle mouse held: spinning freely

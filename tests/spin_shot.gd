@@ -43,7 +43,7 @@ func _ready() -> void:
 		c = pick.lerp(pickw, float(OS.get_environment("LERP")) if OS.get_environment("LERP") != "" else 0.8)
 	g.selected = []
 	Settings.set_v("view_rotation", 2)
-	g.blend_angles = OS.get_environment("BLEND") == "1"
+	g.blend_angles = OS.get_environment("BLEND") != "0"
 	g.zoom_level = float(OS.get_environment("ZOOM")) if OS.get_environment("ZOOM") != "" else 1.6
 	g._apply_zoom()
 	if OS.get_environment("PERF") == "1":

@@ -32,8 +32,9 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   bridges and their gatehouses by the span's axis on the map (gen_bridges.deck3d / gate_end3d), ruins
   through views16 (transparent "bites" cut the walls; ground patches drawn first).
   `tests/turn_all_shot` shows them all.
-  Blending the two nearest angles was tried (`BLEND_ANGLES`, off: Matt didn't like it) and 128 angles
-  used instead. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
+  Blending the two nearest angles: a soft fade looked blurry; now `BLEND_ANGLES` (on) mixes them as a
+  dot pattern on the art's pixels (TEAM_SHADER discards by a Bayer threshold when the draw colour's
+  alpha < 1) for the middle half of each 128th; Matt liked that. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
   colour is now rgb + 2.0 (so alpha is free for the fade).
 - **Branch B (Dec 5, this session's base)**: dev tooling (match recording + F9 bug reports, F10 debug view,
   replay viewer, rule checks, desync reports with entity fingerprints, `tools/check.sh`, `CODEMAP.md`, test kit,

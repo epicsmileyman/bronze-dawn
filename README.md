@@ -69,7 +69,8 @@ nothing that close they stand idle.
 * **Free**: the same keys, plus hold the **middle mouse button** and drag sideways to turn the map to any angle.
   People, trees and buildings stay upright; at in-between angles a building's base doesn't line up exactly with its
   tiles and wall pieces stand apart a little. Buildings turn with the ground (a picture every 2.8 degrees),
-  staying on their tiles, so you can circle round and see every side. Walls, gates, bridges and ruins turn the same way.
+  staying on their tiles, so you can circle round and see every side. Between two pictures the game mixes
+  them in a fine dot pattern (sharp, never see-through) for the middle half of each step. Walls, gates, bridges and ruins turn the same way.
 * **Off**: always the usual view (turning it off eases the map back).
 The minimap stays north-up and shows the turned view's outline. The tiled "classic" ground can't turn, so with the
 view turned the natural ground stands in. Q / E can be changed under Controls.
