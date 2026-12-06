@@ -75,7 +75,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `side_of(slot)` 498
   - `step()` 500
 
-## sim/sim_map.gd (741 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
+## sim/sim_map.gd (752 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
   - `_add_start_ponds()` 63 - Fair farmland: a start with no water nearby gets a small pond a few tiles inland,
   - `_near_a_start(x, y, r)` 86
@@ -89,21 +89,22 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_ensure_connected()` 370 - If water cuts any base off, dig a land bridge to the first base.
   - `_edge_pt(side, along)` 401 - A point on the map's edge: side 0 top, 1 right, 2 bottom, 3 left, `along` 0..N-1 along it.
   - `_carve_path(a, b, r, wig, gap, t)` 416 - Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
-  - `_fords(pts, every, r)` 450 - Shallow crossings (sandbars right across the water) every so often along a river's course;
-  - `_lake(cx, cy, r, shore)` 463 - A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
-  - `_gen_river()` 478
-  - `_gen_desert()` 525
-  - `_gen_plains()` 549
-  - `_gen_lakes()` 569
-  - `_gen_mountains()` 595 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
-  - `_mountain_fits(x, y, n)` 620 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
-  - `_place_mountains()` 629
-  - `_blob(cx, cy, r, t)` 672
-  - `_water_near(x, y, r)` 679
-  - `_lives_here(r)` 688 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
-  - `_place_fish(r, cnt, around, -1)` 695 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
-  - `_shore_water(x, y)` 719 - Open water with dry, free ground right next to it (where a villager can stand and fish).
-  - `_free_for_resource(x, y, start_gap)` 731
+  - `_dab(x, y, r, t)` 449 - One spot of a watercourse: a round blob, or a 2x2 square for a two-wide stream (r = -1).
+  - `_fords(pts, every, r)` 461 - Shallow crossings (sandbars right across the water) every so often along a river's course;
+  - `_lake(cx, cy, r, shore)` 474 - A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
+  - `_gen_river()` 489
+  - `_gen_desert()` 536
+  - `_gen_plains()` 560
+  - `_gen_lakes()` 580
+  - `_gen_mountains()` 606 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
+  - `_mountain_fits(x, y, n)` 631 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
+  - `_place_mountains()` 640
+  - `_blob(cx, cy, r, t)` 683
+  - `_water_near(x, y, r)` 690
+  - `_lives_here(r)` 699 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
+  - `_place_fish(r, cnt, around, -1)` 706 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
+  - `_shore_water(x, y)` 730 - Open water with dry, free ground right next to it (where a villager can stand and fish).
+  - `_free_for_resource(x, y, start_gap)` 742
 
 ## sim/sim_space.gd (349 lines) - Who is where: tile occupancy, building footprints, spatial grids and area searches.
   - `area_free(tx, ty, n)` 5

@@ -52,8 +52,8 @@ func _ready() -> void:
 	for r in range(4, 40):
 		for dx in range(-r, r + 1):
 			for dy in [-r, r]:
-				if o.x < 0 and s.area_free(st.x + dx, st.y + dy, 10):
-					o = Vector2i(st.x + dx + 1, st.y + dy + 1)
+				if o.x < 0 and s.area_free(st.x + dx, st.y + dy, 14):     # (room to walk round it too)
+					o = Vector2i(st.x + dx + 3, st.y + dy + 3)
 	ok(o.x >= 0, "room for a yard")
 	# clear the trees and bushes right round it, so the way in and out doesn't hang on the map's layout
 	for id in s.order.duplicate():
@@ -95,6 +95,7 @@ func _ready() -> void:
 	s.set_path(mine, inside)
 	ok(mine.path.is_empty() or mine.path[-1] != inside, "a closed wall keeps me out too (no gate yet)")
 
+	s.kill(foe)      # (out of the way while the gate goes up, or my soldier stops to fight it)
 	# a gate built into the wall: my units and my ally's pass, enemies don't
 	var gate_t := o + Vector2i(0, 3)
 	ok(s.can_place(0, "wood_gate", gate_t.x, gate_t.y), "gate can go onto my wall")
@@ -115,8 +116,10 @@ func _ready() -> void:
 	var ally := s.spawn_unit(1, "spearman", outside.x, outside.y - 1)
 	s.set_path(ally, inside)
 	ok(ally.path.size() > 0 and ally.path[-1] == inside, "my ally walks in through my gate")
+	foe = s.spawn_unit(2, "spearman", outside.x, outside.y)
 	s.set_path(foe, inside)
 	ok(foe.path.is_empty() or foe.path[-1] != inside, "the enemy still can't get in")
+	s.kill(foe)
 	# actually walking through
 	s.apply_cmd(-1, {"t": "move", "ids": [mine.id], "x": inside.x, "y": inside.y})
 	run(s, 200)

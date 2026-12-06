@@ -411,7 +411,7 @@ func _edge_pt(side: int, along: int) -> Vector2i:
 
 
 ## Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
-## `wig` tiles off the straight line). r: how wide (0 = one tile, 1 = three). gap: every so many
+## `wig` tiles off the straight line). r: how wide (0 = one tile, -1 = two, 1 = three). gap: every so many
 ## tiles it's left dry for a few (streams with crossings; 0 = none). Returns the points it went through.
 func _carve_path(a: Vector2i, b: Vector2i, r: int, wig: int, gap := 0, t := 3) -> Array:
 	var d := b - a
@@ -437,12 +437,23 @@ func _carve_path(a: Vector2i, b: Vector2i, r: int, wig: int, gap := 0, t := 3) -
 			var q: Vector2i = prev + (p - prev) * k / n
 			if t < 0 or (gap > 0 and (pts.size() + k) % gap < 2):
 				continue
-			_blob(q.x, q.y, r, t)
+			_dab(q.x, q.y, r, t)
 		if t >= 0 and n == 0 and not (gap > 0 and pts.size() % gap < 2):
-			_blob(p.x, p.y, r, t)
+			_dab(p.x, p.y, r, t)
 		prev = p
 		pts.append(p)
 	return pts
+
+
+## One spot of a watercourse: a round blob, or a 2x2 square for a two-wide stream (r = -1).
+func _dab(x: int, y: int, r: int, t: int) -> void:
+	if r >= 0:
+		_blob(x, y, r, t)
+		return
+	for dy in 2:
+		for dx in 2:
+			if inb(x + dx, y + dy):
+				terrain[idx(x + dx, y + dy)] = t
 
 
 ## Shallow crossings (sandbars right across the water) every so often along a river's course;
@@ -451,7 +462,7 @@ func _fords(pts: Array, every: int, r := 1) -> void:
 	var k := every / 2 + rand(every / 2 + 1)
 	while k < pts.size():
 		var p: Vector2i = pts[k]
-		var fr := r + 2
+		var fr := maxi(r, 0) + 2
 		for dy in range(-fr, fr + 1):
 			for dx in range(-fr, fr + 1):
 				if dx * dx + dy * dy <= fr * fr and inb(p.x + dx, p.y + dy) and terrain[idx(p.x + dx, p.y + dy)] == 3:
@@ -552,13 +563,13 @@ func _gen_plains() -> void:
 		_blob(rand(N), rand(N), 1 + rand(3), 1)
 	for _b in N * N / 400:
 		_blob(rand(N), rand(N), 1 + rand(2), 2)
-	# one to three thin streams, each its own way across, with plenty of crossings
+	# one to three small rivers (two tiles wide), each its own way across, with plenty of crossings
 	var streams := 1 + rand(3)
 	for st in streams:
 		var side := rand(4)
 		var a := _edge_pt(side, N / 6 + rand(N * 2 / 3))
 		var b := _edge_pt((side + 1 + rand(3)) % 4, N / 6 + rand(N * 2 / 3))
-		_carve_path(a, b, 0, 3 + rand(5), 8 + rand(4))
+		_fords(_carve_path(a, b, -1, 3 + rand(5)), 12 + rand(4), -1)
 	# ponds and meres
 	for k in 2 + rand(N / 24 + 1):
 		var cx := 8 + rand(N - 16)
@@ -583,7 +594,7 @@ func _gen_lakes() -> void:
 		centres.append(Vector2i(cx, cy))
 	# sometimes a stream joins them
 	if rand(3) == 0:
-		_fords(_carve_path(centres[0], centres[1], 0, 3), 9)
+		_fords(_carve_path(centres[0], centres[1], -1, 3), 12, -1)
 	# and a few little ponds about
 	for k in rand(4):
 		_blob(8 + rand(N - 16), 8 + rand(N - 16), 2 + rand(2), 3)
@@ -613,7 +624,7 @@ func _gen_mountains() -> void:
 		_lake(8 + rand(N - 16), 8 + rand(N - 16), 3 + rand(3), 1)
 	for k in 1 + rand(2):
 		var side := rand(4)
-		_carve_path(_edge_pt(side, N / 5 + rand(N * 3 / 5)), _edge_pt((side + 1 + rand(3)) % 4, N / 5 + rand(N * 3 / 5)), 0, 4, 9)
+		_fords(_carve_path(_edge_pt(side, N / 5 + rand(N * 3 / 5)), _edge_pt((side + 1 + rand(3)) % 4, N / 5 + rand(N * 3 / 5)), -1, 4), 13, -1)
 
 
 ## Can a mountain of size n go with its corner here (dry, free, well away from every start)?
