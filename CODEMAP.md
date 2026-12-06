@@ -573,25 +573,26 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_spare(sim, cost, type)` 676 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 692
 
-## main.gd (697 lines) - Main menu and lobby. Starts a match when the host presses Start.
-  - `_ready()` 37
-  - `_build_menu()` 51
-  - `_apply_seed()` 292 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 302
-  - `_join()` 308
-  - `show_settings(on)` 314
-  - `_slot_color(slot)` 324 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 331 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 352 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 369
-  - `_open_colors(anchor, pid)` 418
-  - `_refresh_codes()` 438
-  - `_setting_row(grid, label, key, options)` 520
-  - `_refresh_lobby()` 535
-  - `_update_preview()` 624 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 664
-  - `start_replay(rep)` 678 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `_back_to_menu()` 691
+## main.gd (704 lines) - Main menu and lobby. Starts a match when the host presses Start.
+  - `version()` 39 - The game's version (project.godot application/config/version): raised with every build Matt gets,
+  - `_ready()` 43
+  - `_build_menu()` 58
+  - `_apply_seed()` 299 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 309
+  - `_join()` 315
+  - `show_settings(on)` 321
+  - `_slot_color(slot)` 331 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 338 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 359 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 376
+  - `_open_colors(anchor, pid)` 425
+  - `_refresh_codes()` 445
+  - `_setting_row(grid, label, key, options)` 527
+  - `_refresh_lobby()` 542
+  - `_update_preview()` 631 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 671
+  - `start_replay(rep)` 685 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+  - `_back_to_menu()` 698
 
 ## techtree.gd (710 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 32

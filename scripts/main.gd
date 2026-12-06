@@ -34,7 +34,14 @@ var mods_lobby: Node
 var settings_panel: SettingsPanel
 
 
+## The game's version (project.godot application/config/version): raised with every build Matt gets,
+## shown in the window title and under the menu title.
+static func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "?"))
+
+
 func _ready() -> void:
+	get_window().title = "Bronze Dawn v%s" % version()
 	get_tree().root.theme = UITheme.get_theme()
 	UITheme.apply_cursor()
 	Net.game_started.connect(_on_game_started)
@@ -98,7 +105,7 @@ func _build_menu() -> void:
 	v.add_child(orn)
 	v.add_child(UITheme.title("BRONZE DAWN", 44))
 	var sub := Label.new()
-	sub.text = "~ a moddable Bronze Age RTS ~"
+	sub.text = "~ a moddable Bronze Age RTS ~   v%s" % version()
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", UITheme.MUTED)
 	v.add_child(sub)

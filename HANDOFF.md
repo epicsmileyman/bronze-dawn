@@ -7,6 +7,9 @@ Read this first, then `README.md` (the player and modder guide, kept up to date 
   friends (big cities, 2,000+ units); T-Mobile Home Internet (CGNAT: can't host without a tunnel, can join).
 - **For each change, deliver:** the change, tests passing, screenshots of anything visual, a short
   plain-language summary, and the source zip.
+- **Version number:** every build Matt gets has a new version (project.godot `application/config/version`,
+  plus `export_presets.cfg` file/product_version): shown in the window title and on the main menu, and in
+  the zip name (`BronzeDawn-Windows-v<version>.zip`). Raise the minor number per build (1.0, 1.1, ...).
 - **Windows zip:** one branch's notes say Matt asked to stop rebuilding `BronzeDawn-Windows.zip` after every
   change ("build it" = build). The merge (a big milestone) got one. Default: build only when asked.
 - **Gemini:** Matt likes routine work offloaded to his Gemini connector (only when the Claude desktop app is
@@ -170,7 +173,7 @@ timeout 200 $G --headless --path . --import
 timeout 300 $G --headless --path . --export-release "Windows Desktop" build/BronzeDawn.exe
 rm -rf /home/claude/release/BronzeDawn && mkdir -p /home/claude/release/BronzeDawn
 cp build/BronzeDawn.exe README.md /home/claude/release/BronzeDawn/ && cp -r mods /home/claude/release/BronzeDawn/
-cd /home/claude/release && zip -qr /home/claude/BronzeDawn-Windows.zip BronzeDawn
+cd /home/claude/release && rm -rf BronzeDawn/mods/core/sprites && zip -qr /home/claude/BronzeDawn-Windows-v$(grep -oP 'config/version="\K[^"]+' /home/claude/bronze_dawn/project.godot).zip BronzeDawn   # (sprites are inside the exe)
 cd /home/claude && zip -qr BronzeDawn.zip bronze_dawn -x 'bronze_dawn/.godot/*' 'bronze_dawn/build/*' '*_turn.png' '*_turn.png.import' '*/__pycache__/*'   # includes .git; ~40 MB
 ```
 
