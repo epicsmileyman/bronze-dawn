@@ -2,6 +2,8 @@ extends "res://tests/kit.gd"
 ## A big lived-in town for a computer player (about 100 buildings, 200 people, everyone busy), then a
 ## full 360-degree turn round it, one PNG per frame. OUT=<dir> FRAMES= ZOOM= CIV= WARM=<ticks first>
 ## BIG=1: about 200 buildings and 1,000 people. PERF=1: time frames standing still and while turning.
+## FORT=1: a brick inner wall round the middle and a palisade round the town, gates in both, and
+## bridges (some gated) over the water in town.
 func _ready() -> void:
 	checks = false
 	var big := OS.get_environment("BIG") == "1"
@@ -35,6 +37,17 @@ func _ready() -> void:
 		for t in ["barracks", "barracks", "archery_range", "archery_range", "smithy", "kiln", "storehouse", "storehouse",
 				"storehouse", "storehouse", "watchtower", "watchtower", "watchtower", "watchtower", "temple", "market"]:
 			plan.append(t)
+	var fort := OS.get_environment("FORT") == "1"
+	var walls := 0
+	if fort:
+		# walls first (the buildings then fit round them), the gates go into them afterwards
+		for ring in [[9, "brick_wall"], [20, "palisade"]]:
+			var r: int = ring[0]
+			for k2 in range(-r, r + 1):
+				for t in [Vector2i(c.x + k2, c.y - r), Vector2i(c.x + k2, c.y + r), Vector2i(c.x - r, c.y + k2), Vector2i(c.x + r, c.y + k2)]:
+					if s.inb(t.x, t.y) and s.area_free(t.x, t.y, 1) and _land(t.x, t.y, 1):
+						s.spawn_building(ai, ring[1], t.x, t.y, true)
+						walls += 1
 	var made := 0
 	var spots := []
 	var reach := 32 if big else 22
@@ -50,11 +63,58 @@ func _ready() -> void:
 			var y: int = c.y + o.y - n / 2
 			if t == "farm" and o.length() < (21 if big else 14):
 				continue          # fields round the outside
+			if fort and t != "farm" and t != "house" and t != "storehouse" and maxi(absi(o.x), absi(o.y)) + n > 9 and made < 12:
+				continue          # (the big buildings inside the inner wall)
 			if s.area_free(x - margin, y - margin, n + 2 * margin) and _land(x - margin, y - margin, n + 2 * margin):
 				var b := s.spawn_building(ai, t, x, y, true)
 				if not b.is_empty():
 					made += 1
 					break
+	var gates := 0
+	var bridges := 0
+	if fort:
+		for ring in [[9, "brick_gate"], [20, "wood_gate"]]:
+			var r: int = ring[0]
+			var sides := [[Vector2i(c.x, c.y - r), 0], [Vector2i(c.x, c.y + r), 0], [Vector2i(c.x - r, c.y), 1], [Vector2i(c.x + r, c.y), 1]]
+			if r == 20:
+				for k3 in [-12, 12]:
+					sides.append([Vector2i(c.x + k3, c.y - r), 0])
+					sides.append([Vector2i(c.x + k3, c.y + r), 0])
+					sides.append([Vector2i(c.x - r, c.y + k3), 1])
+					sides.append([Vector2i(c.x + r, c.y + k3), 1])
+			for sd in sides:
+				var gt: Array = s.gate_tiles(ai, ring[1], sd[0].x, sd[0].y, sd[1])
+				if gt.size() == 2:
+					s._spawn_gate(ai, ring[1], gt, true)
+					gates += 1
+		# bridges over every short stretch of water in town (every other one gated)
+		for axis in 2:
+			for a in range(-24, 25):
+				var b := -24
+				while b <= 24:
+					var t0: Vector2i = c + (Vector2i(b, a) if axis == 0 else Vector2i(a, b))
+					var step := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+					if s.inb(t0.x, t0.y) and s.terrain[s.idx(t0.x, t0.y)] != 3 and s.inb(t0.x + step.x, t0.y + step.y) \
+							and s.terrain[s.idx(t0.x + step.x, t0.y + step.y)] == 3:
+						var run := []
+						var t1: Vector2i = t0 + step
+						while s.inb(t1.x, t1.y) and s.terrain[s.idx(t1.x, t1.y)] == 3 and run.size() < 7:
+							run.append(t1)
+							t1 += step
+						var clear := run.size() >= 1 and run.size() <= 6 and s.inb(t1.x, t1.y) and s.terrain[s.idx(t1.x, t1.y)] != 3
+						for t2 in run:
+							if s.occ[s.idx(t2.x, t2.y)] != 0:
+								clear = false
+						if clear and absi(a) % 3 == 1:
+							var kind := "gate_bridge" if bridges % 2 == 1 else "bridge"
+							for t2 in run:
+								var br := s.spawn_building(ai, kind, t2.x, t2.y, true)
+								if not br.is_empty():
+									br.rot = axis
+							bridges += 1
+						b += maxi(1, run.size())
+					b += 1
+		print("FORT: %d wall pieces, %d gates, %d bridges" % [walls, gates, bridges])
 	s.recompute(ai)
 	# 200 people: villagers and a garrison of every kind of soldier
 	var kinds := []
