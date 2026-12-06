@@ -419,6 +419,16 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 					return
 				pay(slot, cost)
 				_learn(slot, what, cost)
+		"auto_train":
+			# keep training this unit here (AUTO-1/2): {b, u} ("" stops it)
+			var b := ent(int(c.get("b", 0)))
+			if b.is_empty() or b.k != "b" or b.owner != slot or not b.done:
+				return
+			var base := str(c.get("u", ""))
+			if base != "" and not base in bdef(b).get("trains", []):
+				return
+			b.auto = base
+			b.auto_wait = ""
 		"cancel":
 			var b := ent(int(c.get("b", 0)))
 			if b.is_empty() or b.k != "b" or b.owner != slot or b.queue.is_empty():

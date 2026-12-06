@@ -21,6 +21,8 @@ func _update_building(b: Dictionary) -> void:
 		for u in b.garrison:
 			_heal(u)
 			_regen(u)
+	if str(b.get("auto", "")) != "" and (tick + b.id) % 5 == 0:
+		_auto_train(b)
 	var flags := _bflag(b.type)
 	if flags == 0:
 		if not b.queue.is_empty():
@@ -81,6 +83,41 @@ func _update_building(b: Dictionary) -> void:
 
 
 ## Training, research, workshop goods and upgrades: the front of a building's queue.
+## Auto-train (AUTO-1/2): keeps one of the chosen unit in this building's queue. Holds off (and says
+## why, in b.auto_wait) while the houses are full or a material is short, and carries on by itself
+## once there's room and enough.
+func _auto_train(b: Dictionary) -> void:
+	if not b.queue.is_empty():
+		return
+	var slot: int = b.owner
+	var what := unit_for(slot, str(b.auto))
+	var ud: Dictionary = D.units.get(what, {})
+	if ud.is_empty() or not has_reqs(slot, ud.get("requires", [])):
+		b.auto_wait = "locked"
+		return
+	if ud.has("max") and _count_units(slot, what) >= int(ud.max):
+		b.auto_wait = "max"
+		return
+	# room for it once everything already queued is out
+	var queued := 0
+	for id in buildings_of(slot):
+		for q in ents[id].get("queue", []):
+			if q.k == "u":
+				queued += int(pstat(slot, "unit:" + q.id, "pop", 1))
+	var upop := int(pstat(slot, "unit:" + what, "pop", 1))
+	if players[slot].pop + queued + upop > players[slot].pop_cap:
+		b.auto_wait = "housing"
+		return
+	var cost: Dictionary = unit_cost(slot, what)
+	for r in cost:
+		if int(players[slot].res.get(r, 0)) < int(cost[r]):
+			b.auto_wait = r
+			return
+	pay(slot, cost)
+	b.queue.append({"k": "u", "id": what, "cost": cost})
+	b.auto_wait = ""
+
+
 func _work_queue(b: Dictionary) -> void:
 	var q: Dictionary = b.queue[0]
 	var slot: int = b.owner

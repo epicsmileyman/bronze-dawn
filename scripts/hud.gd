@@ -1279,7 +1279,7 @@ func _refresh_selection() -> void:
 	for id in (sel if sel.size() <= 25 else sel.slice(0, 1)):
 		var e: Dictionary = sim.ents.get(id, {})
 		if e.has("queue"):
-			sig += str(e.queue.size()) + str(e.done) + str(e.qprog) + str(e.get("rally", ""))
+			sig += str(e.queue.size()) + str(e.done) + str(e.qprog) + str(e.get("rally", "")) + str(e.get("auto", "")) + str(e.get("auto_wait", "")) + str(e.get("cprog", "")) + str(e.get("cwait", ""))
 		sig += str(e.get("hp", 0)) + str(e.get("amount", 0)) + "g" + str(e.get("garrison", []).size()) + ("L" if e.get("locked", false) else "")
 		if e.get("k", "") == "u":
 			sig += villager_job(sim, e) + ("!" if not e.get("prev", {}).is_empty() else "")
@@ -1500,7 +1500,32 @@ func _refresh_selection() -> void:
 			if not ok:
 				tip += "\nRequires: " + ", ".join(ud.get("requires", []).map(func(r): return Mods.data.techs.get(r, {}).get("name", r)))
 			var bid: int = first.id
-			_add_button(ud.get("icon", ""), tip, ok and afford, func(): game.send({"t": "train", "b": bid, "u": u}))
+			var on_auto: bool = str(first.get("auto", "")) == u0
+			tip += "\nRight-click: %s" % ("stop auto-training" if on_auto else "keep training these (auto)")
+			var tb := _add_button(ud.get("icon", ""), tip, ok and afford, func(): game.send({"t": "train", "b": bid, "u": u}))
+			var base_u: String = u0
+			tb.gui_input.connect(func(ev):
+				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+					_set_auto(sim, base_u if not on_auto else ""))
+			if on_auto:
+				_badge(tb, "AUTO")
+		# auto-train (AUTO-1/2): one button to switch it on or off
+		if not d.get("trains", []).is_empty():
+			var cur := str(first.get("auto", ""))
+			var first_u := str(d.trains[0])
+			var unm := str(Mods.data.units.get(cur if cur != "" else first_u, {}).get("name", cur if cur != "" else first_u))
+			var why := {"housing": "paused: your houses are full", "locked": "paused: not unlocked yet", "max": "paused: you have as many as you can"}
+			var wait := str(first.get("auto_wait", ""))
+			var state := "on: %s" % unm if cur != "" else "off"
+			if cur != "" and wait != "":
+				state += " (%s)" % (why[wait] if why.has(wait) else "paused: needs more %s" % _res_name(wait).to_lower())
+			var ab := _add_button("res://mods/core/sprites/icons/cmd_auto.png", "Auto-train: %s\nKeeps training %s here, one after another. Waits by itself while the houses are full or something runs short, and carries on when it can.\nRight-click a unit's button to auto-train that one instead." % [state, _plural(unm, 2) if cur != "" else _plural(unm, 2) + " (or right-click another unit)"],
+				true, func(): _set_auto(sim, "" if cur != "" else first_u))
+			ab.name = "AutoTrain"
+			ab.set_meta("auto_train", true)
+			if cur != "":
+				_badge(ab, "ON")
+				info_detail.text += "\nAuto-training %s%s" % [_plural(unm, 2), "" if wait == "" else " - " + (why[wait] if why.has(wait) else "needs more %s" % _res_name(wait).to_lower())]
 		# spawn point: where new units from this building (and others like it that are selected) go
 		if not d.get("trains", []).is_empty():
 			var trainers: Array = sel.filter(func(id): return sim.ents.has(id) and sim.ents[id].owner == game.my_slot \
@@ -1786,6 +1811,35 @@ func _wall_panel(sim: Sim, sel: Array, mine: bool) -> void:
 		_upgrade_button(sim, parts)
 		_gate_button(sim, parts)
 		_demolish_button(sim, parts)
+
+
+## A little label in the bottom corner of a button (AUTO, ON), over its picture.
+func _badge(b: Button, txt: String) -> void:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", Color8(255, 230, 130))
+	l.add_theme_color_override("font_outline_color", Color8(30, 18, 8))
+	l.add_theme_constant_override("outline_size", 4)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	l.offset_right = -3
+	l.offset_bottom = -1
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
+
+
+## Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+func _set_auto(sim: Sim, u: String) -> void:
+	for id in game.selected:
+		var b: Dictionary = sim.ents.get(id, {})
+		if b.is_empty() or b.k != "b" or b.owner != game.my_slot or not b.done:
+			continue
+		if u == "" or u in sim.bdef(b).get("trains", []):
+			game.send({"t": "auto_train", "b": id, "u": u})
+	Sfx.play("ui_click")
+	_sig = ""
 
 
 ## Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
