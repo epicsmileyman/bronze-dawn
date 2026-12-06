@@ -11,6 +11,7 @@ func _ready() -> void:
 			peer = p
 	give({"wood": 600, "clay": 600, "food": 600, "metal": 600})
 	await job1()
+	job2()
 	finish("jobs_qa")
 
 
@@ -51,3 +52,41 @@ func job1() -> void:
 		await get_tree().process_frame
 	check("worker" in g.hud.info_detail.text.to_lower(), "the panel talks about its worker (%s)" % g.hud.info_detail.text.replace("\n", " | "))
 
+
+func job2() -> void:
+	var st := start_tile()
+	var v := unit("villager", -2, 2)
+	var spot := Vector2i(-1, -1)
+	for r in range(4, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := st + Vector2i(dx, dy)
+				if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and s.area_free(t.x - 1, t.y - 1, 5) and s.can_place(me, "farm", t.x, t.y):
+					spot = t
+	s.apply_cmd(peer, {"t": "build", "ids": [v.id], "b": "farm", "x": spot.x, "y": spot.y})
+	var f := s.ent(s.occ[s.idx(spot.x, spot.y)])
+	check(f.get("type", "") == "farm", "a farm placed")
+	var t0 := s.tick
+	while s.tick - t0 < Sim.TPS * 120 and not f.done:
+		run(10)
+	run(20)
+	check(f.done, "the farm got built")
+	check(v.st in ["gather", "return"] and int(v.tgt) == f.id, "its builder farms it (%s #%s)" % [v.st, v.tgt])
+	# two builders: one farms (one slot), the other doesn't wait about on it
+	var w1 := unit("villager", -3, 3)
+	var w2 := unit("villager", -4, 3)
+	var spot2 := Vector2i(-1, -1)
+	for r in range(4, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := st + Vector2i(dx, dy)
+				if spot2.x < 0 and maxi(absi(dx), absi(dy)) == r and s.area_free(t.x - 1, t.y - 1, 5) and s.can_place(me, "farm", t.x, t.y):
+					spot2 = t
+	s.apply_cmd(peer, {"t": "build", "ids": [w1.id, w2.id], "b": "farm", "x": spot2.x, "y": spot2.y})
+	var f2 := s.ent(s.occ[s.idx(spot2.x, spot2.y)])
+	t0 = s.tick
+	while s.tick - t0 < Sim.TPS * 120 and not f2.done:
+		run(10)
+	run(30)
+	var farming := [w1, w2].filter(func(u): return u.st in ["gather", "return"] and int(u.tgt) == f2.id).size()
+	check(farming == 1, "with two builders, one farms it (%d)" % farming)

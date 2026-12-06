@@ -139,7 +139,7 @@ drop-off). A villager's info box shows the load: "Carrying 5 metal (20/20 weight
 
 **Leather and bricks.** Hunting gazelles brings back a hide with the meat: 1 leather for every food
 (`leather_per_food` in game.json). Archers, slingers and champions need leather. Bricks are fired at a
-**Brick Kiln** (60 wood, 30 clay): select it and click the brick button to turn 20 clay + 5 wood into 10 bricks
+**Brick Kiln** (60 wood, 30 clay): needs a worker. Right-click it with a villager and they turn 20 clay + 5 wood into 10 bricks every 6 seconds, for as long as there is clay. With nobody working it, it makes nothing. A farm is worked by whoever built it, once it's finished (if it has room and they have nothing else queued).
 in 6 seconds (up to 5 batches queued). The smithy, temple and watchtower are built with bricks.
 
 **Walls, gates and watchtowers.** Select villagers and open the **Defenses** page (the brick-wall button):
