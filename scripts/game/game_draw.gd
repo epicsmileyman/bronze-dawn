@@ -135,6 +135,15 @@ func _draw() -> void:
 	_perf("ent:find", _t0)
 	var _ts := Time.get_ticks_usec()
 	keys.sort()
+	# (a thing can sit in two of the grid's buckets for a moment: keep it once)
+	var uniq := PackedInt64Array()
+	var last := -1
+	for kk in keys:
+		if kk != last:
+			uniq.append(kk)
+			last = kk
+	if uniq.size() != keys.size():
+		keys = uniq
 	_perf("ent:sort", _ts)
 	_ts = Time.get_ticks_usec()
 	# shadows first, so no shadow ever falls across a sprite drawn before it
@@ -143,12 +152,20 @@ func _draw() -> void:
 			var e: Dictionary = sim.ents[kk & 0xffffffff]
 			if e.k != "u":
 				_draw_static(e, view, true)
+	_perf("draw:shadows", _ts)
+	var _tu := 0
+	var _tb := 0
 	for kk in keys:
 		var e: Dictionary = sim.ents[kk & 0xffffffff]
+		var _t1 := Time.get_ticks_usec()
 		if e.k == "u":
 			_draw_unit(e, view)
+			_tu += Time.get_ticks_usec() - _t1
 		else:
 			_draw_static(e, view)
+			_tb += Time.get_ticks_usec() - _t1
+	perf_us["draw:units"] = perf_us.get("draw:units", 0) + _tu
+	perf_us["draw:static"] = perf_us.get("draw:static", 0) + _tb
 	_draw_sparks()
 	_perf("ent:draw", _ts)
 	_perf("entities", _t0)
@@ -514,6 +531,7 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 	if not view.has_point(p):
 		return
 	var d: Dictionary = sim.udef(e)
+	var fc := _face(e)        # (worked out once: with the view turned it takes a couple of projections)
 	var tex := Mods.team_tex_slot(civ_art(e.owner, d.get("sprite", "")), e.owner)
 	if tex == null:
 		draw_circle(p + Vector2(0, -6), 5, Mods.team_color(e.owner))
@@ -565,7 +583,7 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 		var tt: float = Time.get_ticks_msec() / 1000.0 + e.id * 0.37
 		for k in 2:
 			var ph := fmod(tt * 2.2 + k * 0.5, 1.0)
-			draw_circle(p + Vector2(-_face(e) * (4 + ph * 7), -1 - ph * 3), 1.5 + ph * 2.5, Color(0.62, 0.52, 0.38, 0.32 * (1.0 - ph)))
+			draw_circle(p + Vector2(-fc * (4 + ph * 7), -1 - ph * 3), 1.5 + ph * 2.5, Color(0.62, 0.52, 0.38, 0.32 * (1.0 - ph)))
 	var cold: bool = e.get("cold", false)      # (below this also means "tinted": mad or just hit)
 	var breath := cold                          # breath clouds only in the real cold
 	var mad: bool = e.st == "cannibal" or e.st == "feast" or e.get("awol", false)
@@ -591,7 +609,7 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 			cold_tint = Color(1.9, 1.5, 1.4)
 		else:
 			_hit_until.erase(e.id)
-	if _face(e) < 0:
+	if fc < 0:
 		var ftex := _flipped(tex)
 		var mregion := Rect2(tex.get_width() - (f + 1) * fw, row * fh, fw, fh)
 		draw_texture_rect_region(ftex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), mregion, cold_tint if cold else Color.WHITE)
@@ -607,7 +625,7 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 		# breath clouds puffing in the cold
 		var ph := fmod(Time.get_ticks_msec() / 900.0 + e.id * 0.37, 1.0)
 		if ph < 0.6:
-			var bp := p + Vector2(5 * _face(e) + ph * 6 * _face(e), -fh * 0.8 - ph * 5)
+			var bp := p + Vector2(5 * fc + ph * 6 * fc, -fh * 0.8 - ph * 5)
 			draw_circle(bp, 1.5 + ph * 2.0, Color(1, 1, 1, 0.55 * (1.0 - ph / 0.6)))
 	# carrying a load home: show it on the shoulder
 	if e.carry_n > 0 and act == "" and not _lod and d.has("carry_sprite"):
@@ -616,7 +634,7 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 		if ct and ci >= 0:
 			var cs := ct.get_height()
 			var bob := 1.0 if (e.st in ["move", "return", "retire"] and int(Time.get_ticks_msec() / 200) % 2 == 0) else 0.0
-			draw_texture_rect_region(ct, Rect2(p.x - cs / 2.0 - 4.0 * _face(e), p.y - fh * 0.78 + bob, cs, cs), Rect2(ci * cs, 0, cs, cs))
+			draw_texture_rect_region(ct, Rect2(p.x - cs / 2.0 - 4.0 * fc, p.y - fh * 0.78 + bob, cs, cs), Rect2(ci * cs, 0, cs, cs))
 	if (Settings.always_show_health or e.hp < _max_hp_of(e)) and not _sel_set.has(e.id):
 		_hp_bar(e)
 	var starving: bool = e.owner >= 0 and sim.players[e.owner].get("starving", false)
@@ -757,15 +775,14 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				if _art_exists(cpath):
 					var gax := int(e.get("gaxis", 0))
 					var gp := blend_pair(cpath, gax * (VIEW_ANGLES / 4))
-					var vv: Array = gp[0]
-					var gt := Mods.tex(vv[0])
+					var gt: Texture2D = gp[0][0]
 					if gt:
 						var gmid := Vector2(e.tx + mate.tx + 1, e.ty + mate.ty + 1) / 2.0
 						var gat := iso(gmid.x, gmid.y) - Vector2(gt.get_width() / 2.0, gt.get_height() - 2 * HALF_H)
 						if shadow_only:
 							_draw_cast_shadow(gt, gat, 2, cpath)
 						else:
-							_blend_draw(gt, Mods.tex(gp[1][0]), gp[2], gat, false, team_mod(e.owner))
+							_blend_draw(gt, gp[1][0], gp[2], gat, false, team_mod(e.owner))
 					return
 				# which way the gate runs on screen picks the picture; it sits over the middle of its two tiles
 				var axis := int(e.get("gaxis", 0))
@@ -792,28 +809,32 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 		if d.get("bridge", false) and _has_turns(bpath):
 			# bridge pieces: drawn running along x, turned a quarter for pieces along y, plus the view
 			var bb := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
-			var bv: Array = bb[0]
 			_draw_team = team_mod(e.owner)
-			_draw_over = Mods.tex(bb[1][0])
+			_draw_over = bb[1][0]
 			_draw_over_t = bb[2]
-			bpath = bv[0]
-			_draw_vflip = 1 if bv[1] else 0
+			tex = bb[0][0]
+			_draw_vflip = 1 if bb[0][1] else 0
 		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
 			# each building has a picture from 128 angles (_a1-_a127.png): the one for the way it faces on screen
 			_draw_like = bpath
-			var bp := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
-			var vv: Array = bp[0] if float(bp[2]) < 0.5 else bp[1]
-			if bp[0][1] or bp[1][1]:
-				vv = view_art(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4) + _va)     # (mirrored art: no blending)
+			var base_a := int(e.get("rot", 0)) * (VIEW_ANGLES / 4)
+			var vv: Array
+			if shadow_only:
+				# shadows from every 16th angle only (8 a turn): each picture's shadow is baked once, and
+				# while turning new ones would be baked every frame
+				vv = view_tex(bpath, base_a + (_va + 8) / 16 * 16)
 			else:
+				var bp := blend_pair(bpath, base_a)
 				vv = bp[0]
-				_draw_over = Mods.tex(bp[1][0])
-				_draw_over_t = bp[2]
-			bpath = vv[0]
+				if bp[0][1] or bp[1][1]:
+					vv = view_tex(bpath, base_a + _va)     # (mirrored art: no blending)
+				else:
+					_draw_over = bp[1][0]
+					_draw_over_t = bp[2]
+			tex = vv[0]
 			_draw_vflip = 1 if vv[1] else 0
-			tex = Mods.tex(bpath)
 			_draw_team = team_mod(e.owner)
-		else:
+		elif tex == null:
 			tex = Mods.team_tex_slot(bpath, e.owner)
 	else:
 		var rd: Dictionary = Mods.data.resources[e.type]
@@ -924,6 +945,26 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_draw_garrison(e, tex, at)
 
 
+## view_art's picture itself: [Texture2D, mirror?], kept per picture in an array of VIEW_ANGLES (no string
+## building or dictionary lookups per draw: this runs for every building every frame while turning).
+var _vtex: Dictionary = {}
+
+
+func view_tex(path: String, v: int) -> Array:
+	var arr = _vtex.get(path)
+	if arr == null:
+		arr = []
+		arr.resize(VIEW_ANGLES)
+		_vtex[path] = arr
+	v = posmod(v, VIEW_ANGLES)
+	var r = arr[v]
+	if r == null:
+		var va := view_art(path, v)
+		r = [Mods.tex(va[0]), va[1]]
+		arr[v] = r
+	return r
+
+
 func view_art(path: String, v: int) -> Array:
 	v = posmod(v, VIEW_ANGLES)
 	if v == 0:
@@ -1006,9 +1047,9 @@ func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 				if not n.is_empty() and n.k == "b" and n.type == e.type and n.owner == e.owner:
 					continue
 			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
-			var gt := Mods.tex(bp[0][0])
+			var gt: Texture2D = bp[0][0]
 			if gt:
-				_blend_draw(gt, Mods.tex(bp[1][0]), bp[2], at, false, team_mod(e.owner))
+				_blend_draw(gt, bp[1][0], bp[2], at, false, team_mod(e.owner))
 		return
 	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
 	var st := "closed" if e.get("locked", false) else "open"

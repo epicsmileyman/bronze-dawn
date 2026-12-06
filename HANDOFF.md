@@ -32,6 +32,13 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   bridges and their gatehouses by the span's axis on the map (gen_bridges.deck3d / gate_end3d), ruins
   through views16 (transparent "bites" cut the walls; ground patches drawn first).
   `tests/turn_all_shot` shows them all.
+  Dec 6: angles packed into one half-size sheet per picture (42,717 files -> 1,767; 413 MB -> 103 MB;
+  import 3 min -> 1 min; ~4x less texture memory); sheets left out of git (history rewritten with
+  git filter-repo to drop the old loose angle files: .git 287 MB -> 14 MB); game.gd split into
+  scripts/game/; drag-spinning no longer re-bakes the ground details on every mouse move (is_turning);
+  check.sh: syntax checks in parallel, network tests alongside, longest tests first.
+  `BIG=1 PERF=1 res://tests/village_spin.tscn` times a 208-building, 1,000-person town still,
+  panning and turning (entity drawing ~17 ms still, ~21 ms turning on this sandbox's CPU).
   Blending the two nearest angles: a soft fade looked blurry; now `BLEND_ANGLES` (on) mixes them as a
   dot pattern on the art's pixels (TEAM_SHADER discards by a Bayer threshold when the draw colour's
   alpha < 1) for the middle half of each 128th; Matt liked that. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
@@ -60,10 +67,16 @@ scripts/
                 sim_base.gd for functions used earlier in the chain than they're defined (check.sh runs it)
   sim_checks.gd rules that must always hold (SimChecks.run): tests, replays, live games
   replay.gd     match recording / playback
-  game.gd       camera, input, drawing, view turning (view_angle/_vq), recording hooks, F9/F10, desync reports
+  game.gd       THE MATCH ON THIS COMPUTER: end of a chain in scripts/game/ like the sim's: game_base (all vars,
+                consts, shaders, setup, static helpers) -> game_net (lockstep, recording, F9, desyncs) ->
+                game_view (coordinates, view turning, camera) -> game_input (mouse/keys, placing) ->
+                game_draw (world drawing, building pictures, shadows) -> game_fx (effects, weather,
+                scenery) -> game_overlay (bars, hover cards, F10) -> game.gd. Same stub tool.
+  scaled_frame.gd  ScaledFrame: one picture of a half-size sheet, drawn 2x (Mods.tex("...png#37"))
   ground.gd     the natural ground shader (also draws water while the view is turned)
   fog_layer.gd, post_fx.gd, hud.gd, techtree.gd, vision.gd, minimap.gd, net.gd, mods.gd, settings*.gd, ai.gd ...
-mods/core/      JSON data + sprites (buildings: <name>.png + _a1 .. _a127.png angles)
+mods/core/      JSON data + sprites (buildings: <name>.png, plus <name>_turn.png: all 128 angles, 16x8
+                half-size frames; GENERATED, not in git or the source zip: tools/check.sh remakes them)
 tools/          art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py, views16.py) redraws all buildings;
                 gen_elite.py; check.sh; codemap.py; sim_stubs.py
 tests/          ~100 scenes; tests/kit.gd is the base for new ones
@@ -127,6 +140,8 @@ curl -sSLO https://github.com/godotengine/godot/releases/download/4.3-stable/God
 curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
 D=~/.local/share/godot/export_templates/4.3.stable; mkdir -p $D; unzip -q t.tpz 'templates/windows_*' 'templates/version.txt'; mv templates/* $D/
 cd /home/claude/bronze_dawn && mkdir -p build && timeout 300 $G --headless --path . --import
+pip install --break-system-packages numpy pillow   # if missing (the art tools need them)
+tools/check.sh      # first run makes the buildings' angle sheets (~7 min), imports them, then tests
 ```
 (`build/` must exist before exporting.) A new `class_name` script also needs `--import` before it's found.
 
@@ -156,7 +171,7 @@ timeout 300 $G --headless --path . --export-release "Windows Desktop" build/Bron
 rm -rf /home/claude/release/BronzeDawn && mkdir -p /home/claude/release/BronzeDawn
 cp build/BronzeDawn.exe README.md /home/claude/release/BronzeDawn/ && cp -r mods /home/claude/release/BronzeDawn/
 cd /home/claude/release && zip -qr /home/claude/BronzeDawn-Windows.zip BronzeDawn
-cd /home/claude && zip -qr BronzeDawn.zip bronze_dawn -x 'bronze_dawn/.godot/*' 'bronze_dawn/build/*'   # includes .git
+cd /home/claude && zip -qr BronzeDawn.zip bronze_dawn -x 'bronze_dawn/.godot/*' 'bronze_dawn/build/*' '*_turn.png' '*_turn.png.import' '*/__pycache__/*'   # includes .git; ~40 MB
 ```
 
 Commands longer than ~10 minutes (e.g. `long_match`) must be run in the background and polled.

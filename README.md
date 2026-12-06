@@ -701,12 +701,15 @@ resources spawn and how many, tile art and team colours.
   it redraws every building (base + each civilization, all stages, walls) in the lit, detailed 3D
   style, from 128 angles, without the old ground pad (the natural ground draws dirt round buildings).
   Without it the buildings go back to the old flat look. `python3 tools/gen_elite.py` makes the Elite troops.
-* **128 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_a1.png` .. `_a127.png` are the
-  others, a 128th of a turn (2.8 degrees) apart, all the same size (`tools/views16.py` draws them
-  from a recording of the generator). Mod art can instead give just the quarter turns (`_v1`-`_v3.png`),
+* **128 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_turn.png` is a sheet of all 128
+  angles (16 across, 8 down, a 128th of a turn = 2.8 degrees apart), each at half size: the art is made
+  of 2x2 pixel blocks, so the game draws them twice as big (`tools/views16.py` draws them from a
+  recording of the generator). The sheets are made by `python3 tools/gen_buildings_all.py`, not stored
+  in the source (tools/check.sh makes them if they're missing). Loose `<sprite>_a1.png` .. `_a127.png`
+  files work too (for mods). Mod art can instead give just the quarter turns (`_v1`-`_v3.png`),
   or one picture, which is shown mirrored on two of the sides.
   Walls are put together from parts so they turn too: `<wall>_<stage>_post.png` (the middle of the tile)
-  and `_arm.png` (from the middle toward +x), each with 128 angles; the game adds an arm toward each
+  and `_arm.png` (from the middle toward +x), each with its sheet of angles; the game adds an arm toward each
   neighbouring wall. Gates: `<gate>_wide_<stage>_c.png` (+ angles), the gate running along x centred on
   a 2x2-tile picture. Bridge pieces and gatehouses are drawn running along x (+ angles). Mods without
   these use the old joined pieces.
@@ -728,7 +731,7 @@ scripts/sim.gd     game rules (deterministic), with scripts/sim/ (rules split by
 scripts/sim_checks.gd  rules that must always hold, checked in tests and games
 scripts/replay.gd  match recording + playback (bug reports)
 scripts/ai.gd      computer opponent
-scripts/game.gd    lockstep loop, drawing, mouse/keyboard
+scripts/game.gd    lockstep loop, drawing, mouse/keyboard (split by topic into scripts/game/)
 scripts/hud.gd     resource bar, selection panel, buttons
 scripts/net.gd     lobby and networking
 scripts/mods.gd    mod loader, team colours
@@ -800,6 +803,7 @@ Run any of these from the project folder (`godot` = your Godot 4.3 executable):
 | `godot --path . res://tests/regen_qa.tscn` | fed units heal (villagers and soldiers, every player, in towers too), not while starving or just hit |
 | `godot --path . res://tests/view_qa.tscn` | every building of every civilization has all 128 angles; turning the view shows the nearest one; R turns 4 ways (gates 2); SHOTS=<dir> saves a town from all four sides |
 | `godot --path . res://tests/art_qa.tscn` | every building picture (base and each civilization, every stage) has its other 127 angles, the same size, and the game finds them |
+| `BIG=1 PERF=1 godot --path . res://tests/village_spin.tscn` | times a 200-building, 1,000-person town standing still, panning and turning (OUT=<dir> instead saves a full turn as frames) |
 | `OUT=<dir> godot --path . res://tests/turn_all_shot.tscn` | walls, a gate, both bridges and a ruin from 8 angles (grids walls.png, bridges.png, ruin.png); SPIN=<dir> SPIN_AT=walls/bridges saves a full turn |
 | `MAP=river OUT=<dir> godot --path . res://tests/spin_shot.tscn` | a full 360-degree turn round a town, one PNG per frame (FRAMES=, ZOOM=, NEAR_WATER=1, LERP=); make a video with ffmpeg |
 | `MAP=river OUT=x.png godot --path . res://tests/env_shot.tscn` | a computer player's town 10 minutes in, in one environment (NEAR_WATER=1, ZOOM=) |

@@ -126,7 +126,7 @@ func _ground_detail() -> Array:
 func _draw_ground_details() -> void:
 	# (normally the baked layer below shows them; only while the view is turning are they drawn here)
 	var gd := _ground_detail() if _f_ground and zoom_level >= _ground_min_zoom else []
-	if gd.is_empty() or float(gd[1]) <= 0.0 or view_target == view_angle:
+	if gd.is_empty() or float(gd[1]) <= 0.0 or not is_turning():
 		return
 	var kind: String = gd[0]
 	if _detail_tex.has(kind):
@@ -136,7 +136,7 @@ func _draw_ground_details() -> void:
 ## Keeps the baked seasonal layer up to date (called from _process, never while drawing).
 func _update_details() -> void:
 	var gd := _ground_detail() if Settings.get_v("ground_details") and zoom_level >= _ground_min_zoom else []
-	var turning := view_target != view_angle
+	var turning := is_turning()
 	if gd.is_empty() or float(gd[1]) <= 0.0 or turning:
 		if _detail_layer != null:
 			_detail_layer.visible = false

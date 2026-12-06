@@ -76,7 +76,14 @@ func set_view_angle(a: float) -> void:
 	if ground != null:
 		ground.update_view()
 	_sface.clear()
+	_turned_ms = Time.get_ticks_msec()
 	queue_redraw()
+
+
+## Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
+## baked for a still view (the ground's seasonal details) wait until it stops.
+func is_turning() -> bool:
+	return view_target != view_angle or Time.get_ticks_msec() - _turned_ms < 350
 
 
 ## Q / E: a quarter turn either way (from the nearest quarter, in free mode).

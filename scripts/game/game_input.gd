@@ -669,8 +669,8 @@ func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> boo
 	parts.sort_custom(func(a, b): return a[0] < b[0])
 	var col := team_mod(e.owner)
 	for pt in parts:
-		var vv := view_art(str(pt[1]), int(pt[2]) + _va)
-		var t := Mods.tex(vv[0])
+		var vv := view_tex(str(pt[1]), int(pt[2]) + _va)
+		var t: Texture2D = vv[0]
 		if t == null:
 			continue
 		var at := sprite_pos(e.tx, e.ty, 1, t)

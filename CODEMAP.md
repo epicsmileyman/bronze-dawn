@@ -265,66 +265,67 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `entity_hashes()` 383 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
   - `checksum()` 405
 
-## game/game_base.gd (677 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
-  - `team_mod(slot, alpha)` 143
-  - `blend_pair(path, base)` 152 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
-  - `_blend_draw(tex, over, t, at, flip, mod)` 162 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
-  - `setup(seed_value, playback)` 180
-  - `_build_terrain_layer()` 276 - The ground never changes during a match, so it goes into a TileMapLayer once:
-  - `grass_tint(s)` 331 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
-  - `_shore_tiles(ts)` 337 - Shoreline tiles from tools/gen_shore.py: mask (which of the 4 corners are water) -> tile source ids.
-  - `_build_water_layer(ts, shore)` 358 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
-  - `diff_hashes(mine, theirs, s)` 382 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
-  - `_log_noise(l)` 438
-- **cursor and worker slots** (line 445)
-  - `line_tiles(a, b, max_len)` 452 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
-- **drawing** (line 491)
-  - `soil_color(s, alpha)` 574 - Red (poor) through yellow (average) to green (rich).
-  - `_apply_brightness()` 586
-  - `_apply_zoom()` 588
-  - `_on_checksum(peer, t, v)` 590
-  - `_on_cmds(peer, t, cmds)` 592
-  - `_on_hashes(peer, t, theirs)` 594
-  - `_on_peer_left(peer)` 596
-  - `_snapshot_positions()` 598
-  - `_camera_input(delta)` 600
-  - `_update_view_turn(delta)` 602
-  - `iso(x, y)` 604
-  - `world_to_tile(p)` 606
-  - `_after_tick()` 608
-  - `_event_sound(ev)` 610
-  - `_make_slot_icons()` 612
-  - `_update_cursor()` 614
-  - `_view_rect()` 616
-  - `_view_tiles()` 618
-  - `_art_exists(p)` 620
-  - `_draw()` 622
-  - `_draw_cast_shadow(tex, at, n, like)` 624
-  - `_draw_tex(tex, at, flip, mod)` 626
-  - `_perf(key, t0)` 628
-  - `_work_action(e)` 630
-  - `civ_art(slot, path)` 632
-  - `sprite_pos(tx, ty, n, tex)` 634
-  - `view_art(path, v)` 636
-  - `_build_decor()` 638
-  - `_cannibal_fx(e, p, fh)` 640
-  - `_draw_bloodied(e, p, fh, foot)` 642
-  - `_draw_body(b, owner)` 644
-  - `_draw_decor(view)` 646
-  - `_draw_disaster_world(view)` 648
-  - `_draw_drops()` 650
-  - `_draw_flood()` 652
-  - `_draw_life(view)` 654
-  - `_draw_scorch(view)` 656
-  - `_draw_sparks()` 658
-  - `_draw_stains(view)` 660
-  - `_feast_progress(e)` 662
-  - `_shadow_tex()` 664
-  - `_spawn_blood(at, n, spread)` 666
-  - `_spawn_sparks(at, n, col)` 668
-  - `_building_top(e)` 670
-  - `_hp_bar(e)` 672
-  - `to_screen(world)` 674
+## game/game_base.gd (680 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+  - `team_mod(slot, alpha)` 144
+  - `blend_pair(path, base)` 153 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
+  - `_blend_draw(tex, over, t, at, flip, mod)` 163 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
+  - `setup(seed_value, playback)` 181
+  - `_build_terrain_layer()` 277 - The ground never changes during a match, so it goes into a TileMapLayer once:
+  - `grass_tint(s)` 332 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
+  - `_shore_tiles(ts)` 338 - Shoreline tiles from tools/gen_shore.py: mask (which of the 4 corners are water) -> tile source ids.
+  - `_build_water_layer(ts, shore)` 359 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
+  - `diff_hashes(mine, theirs, s)` 383 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
+  - `_log_noise(l)` 439
+- **cursor and worker slots** (line 446)
+  - `line_tiles(a, b, max_len)` 453 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
+- **drawing** (line 492)
+  - `soil_color(s, alpha)` 575 - Red (poor) through yellow (average) to green (rich).
+  - `_apply_brightness()` 587
+  - `_apply_zoom()` 589
+  - `_on_checksum(peer, t, v)` 591
+  - `_on_cmds(peer, t, cmds)` 593
+  - `_on_hashes(peer, t, theirs)` 595
+  - `_on_peer_left(peer)` 597
+  - `_snapshot_positions()` 599
+  - `_camera_input(delta)` 601
+  - `_update_view_turn(delta)` 603
+  - `is_turning()` 605
+  - `iso(x, y)` 607
+  - `world_to_tile(p)` 609
+  - `_after_tick()` 611
+  - `_event_sound(ev)` 613
+  - `_make_slot_icons()` 615
+  - `_update_cursor()` 617
+  - `_view_rect()` 619
+  - `_view_tiles()` 621
+  - `_art_exists(p)` 623
+  - `_draw()` 625
+  - `_draw_cast_shadow(tex, at, n, like)` 627
+  - `_draw_tex(tex, at, flip, mod)` 629
+  - `_perf(key, t0)` 631
+  - `_work_action(e)` 633
+  - `civ_art(slot, path)` 635
+  - `sprite_pos(tx, ty, n, tex)` 637
+  - `view_tex(path, v)` 639
+  - `_build_decor()` 641
+  - `_cannibal_fx(e, p, fh)` 643
+  - `_draw_bloodied(e, p, fh, foot)` 645
+  - `_draw_body(b, owner)` 647
+  - `_draw_decor(view)` 649
+  - `_draw_disaster_world(view)` 651
+  - `_draw_drops()` 653
+  - `_draw_flood()` 655
+  - `_draw_life(view)` 657
+  - `_draw_scorch(view)` 659
+  - `_draw_sparks()` 661
+  - `_draw_stains(view)` 663
+  - `_feast_progress(e)` 665
+  - `_shadow_tex()` 667
+  - `_spawn_blood(at, n, spread)` 669
+  - `_spawn_sparks(at, n, col)` 671
+  - `_building_top(e)` 673
+  - `_hp_bar(e)` 675
+  - `to_screen(world)` 677
 
 ## game/game_net.gd (567 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
@@ -362,7 +363,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bug_info()` 543 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
   - `_snapshot_positions()` 561
 
-## game/game_view.gd (142 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
+## game/game_view.gd (149 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
   - `iso(x, y)` 11
   - `world_to_tile(p)` 21
@@ -370,12 +371,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `tile_xform()` 42 - Map tiles -> world, as a transform (for things drawn in tile units: fog, floods).
   - `_face(e)` 49 - Which way a unit (or animal) faces on screen: when the view is turned, by the way it was last
   - `set_view_angle(a)` 62 - Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
-  - `turn_view(dir)` 83 - Q / E: a quarter turn either way (from the nearest quarter, in free mode).
-  - `_update_view_turn(delta)` 92 - Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
-  - `unit_screen(e)` 105
-  - `mouse_world()` 113
-- **camera** (line 117)
-  - `_camera_input(delta)` 118
+  - `is_turning()` 85 - Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
+  - `turn_view(dir)` 90 - Q / E: a quarter turn either way (from the nearest quarter, in free mode).
+  - `_update_view_turn(delta)` 99 - Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
+  - `unit_screen(e)` 112
+  - `mouse_world()` 120
+- **camera** (line 124)
+  - `_camera_input(delta)` 125
 
 ## game/game_input.gd (791 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
@@ -416,45 +418,46 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 778
   - `_turn_placing()` 785
 
-## game/game_draw.gd (1210 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (1251 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 7
   - `_draw()` 11
-  - `_draw_wall_ghost()` 276 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 327 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 353
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 392
-  - `_draw_ruin_targets(pt)` 428 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 445 - Smoke curling up from a heated home in winter.
-  - `_draw_claim_flag(e)` 456 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 466 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 482
-  - `_dotted(a, b, col)` 487
-  - `_range_ring(c, r, col)` 495
-  - `_ellipse(c, r, col)` 506
-  - `_draw_unit(e, view)` 512
-  - `_flipped(tex)` 631 - The same picture mirrored left-right, made the first time it's needed and kept.
-  - `_max_hp_of(e)` 647 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-  - `_draw_question(at)` 656
-  - `_draw_hunger(e, at, mad)` 664
-  - `_draw_blood_pool(c, seed, size, alpha)` 683
-  - `_bake_pool(variant, size)` 696
-  - `_draw_static(e, view, shadow_only)` 723
-  - `view_art(path, v)` 927
-  - `_has_turns(p)` 953 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
-  - `_img_of(t)` 958 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
-  - `_art_exists(p)` 962
-  - `_flip_of(e)` 968 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
-  - `_span_dir(e)` 983 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
-  - `_draw_bridge_gates(e, at, flip)` 995 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
-  - `_draw_tex(tex, at, flip, mod)` 1029 - A picture at a spot, mirrored (a building turned the other way) if asked.
-  - `sprite_pos(tx, ty, n, tex)` 1040 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `civ_art(slot, path)` 1045
-  - `bdef_or_res(e)` 1062
-  - `_draw_cast_shadow(tex, at, n, like)` 1066
-  - `_bake_shadow(tex, soft, n)` 1083
-  - `_graze_frame(id, frames)` 1156 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
-  - `_work_action(e)` 1167 - Which job animation a unit should show right now ("" = none).
-  - `_draw_fishing_line(e, p, fh)` 1188 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
+  - `_draw_wall_ghost()` 293 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 344 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 370
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 409
+  - `_draw_ruin_targets(pt)` 445 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 462 - Smoke curling up from a heated home in winter.
+  - `_draw_claim_flag(e)` 473 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 483 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 499
+  - `_dotted(a, b, col)` 504
+  - `_range_ring(c, r, col)` 512
+  - `_ellipse(c, r, col)` 523
+  - `_draw_unit(e, view)` 529
+  - `_flipped(tex)` 649 - The same picture mirrored left-right, made the first time it's needed and kept.
+  - `_max_hp_of(e)` 665 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
+  - `_draw_question(at)` 674
+  - `_draw_hunger(e, at, mad)` 682
+  - `_draw_blood_pool(c, seed, size, alpha)` 701
+  - `_bake_pool(variant, size)` 714
+  - `_draw_static(e, view, shadow_only)` 741
+  - `view_tex(path, v)` 953
+  - `view_art(path, v)` 968
+  - `_has_turns(p)` 994 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
+  - `_img_of(t)` 999 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
+  - `_art_exists(p)` 1003
+  - `_flip_of(e)` 1009 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+  - `_span_dir(e)` 1024 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+  - `_draw_bridge_gates(e, at, flip)` 1036 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+  - `_draw_tex(tex, at, flip, mod)` 1070 - A picture at a spot, mirrored (a building turned the other way) if asked.
+  - `sprite_pos(tx, ty, n, tex)` 1081 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `civ_art(slot, path)` 1086
+  - `bdef_or_res(e)` 1103
+  - `_draw_cast_shadow(tex, at, n, like)` 1107
+  - `_bake_shadow(tex, soft, n)` 1124
+  - `_graze_frame(id, frames)` 1197 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
+  - `_work_action(e)` 1208 - Which job animation a unit should show right now ("" = none).
+  - `_draw_fishing_line(e, p, fh)` 1229 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
 ## game/game_fx.gd (611 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7

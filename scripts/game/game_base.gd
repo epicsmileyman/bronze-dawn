@@ -86,6 +86,7 @@ var view_target := 0.0
 var _vcos := 1.0
 var _vsin := 0.0
 var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
+var _turned_ms := -100000     # when the view angle last changed (is_turning)
 var _va := 0                 # nearest 128th of a turn (0-127): which picture of each building is drawn
 const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a127.png)
 const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a sharp dot-pattern mix: see TEAM_SHADER)
@@ -147,15 +148,15 @@ func team_mod(slot: int, alpha := 1.0) -> Color:
 
 ## Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
 ## blended by how far it is between them (the nearer one in full, the other faded over it, so the
-## building never goes see-through). base = the building's own turn in 64ths. Returns [lower angle's
-## [path, mirror?], higher angle's, 0-1 how far toward the higher].
+## building never goes see-through). base = the building's own turn in VIEW_ANGLES. Returns [lower
+## angle's [Texture2D, mirror?], higher angle's, 0-1 how far toward the higher].
 func blend_pair(path: String, base: int) -> Array:
 	if not blend_angles:
-		var near := view_art(path, base + _va)
+		var near := view_tex(path, base + _va)
 		return [near, near, 0.0]
 	var f := float(base) + view_angle / (TAU / VIEW_ANGLES)
 	var lo := floori(f)
-	return [view_art(path, lo), view_art(path, lo + 1), f - lo]
+	return [view_tex(path, lo), view_tex(path, lo + 1), f - lo]
 
 
 ## Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -601,6 +602,8 @@ func _camera_input(delta: float) -> void:   # -> game_view.gd
 	pass
 func _update_view_turn(delta: float) -> void:   # -> game_view.gd
 	pass
+func is_turning() -> bool:   # -> game_view.gd
+	return false
 func iso(x: float, y: float) -> Vector2:   # -> game_view.gd
 	return Vector2()
 func world_to_tile(p: Vector2) -> Vector2:   # -> game_view.gd
@@ -633,7 +636,7 @@ func civ_art(slot: int, path: String) -> String:   # -> game_draw.gd
 	return ""
 func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:   # -> game_draw.gd
 	return Vector2()
-func view_art(path: String, v: int) -> Array:   # -> game_draw.gd
+func view_tex(path: String, v: int) -> Array:   # -> game_draw.gd
 	return []
 func _build_decor() -> void:   # -> game_fx.gd
 	pass

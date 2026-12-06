@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa recording_qa"
-ALL="qa test bugfix_qa recording_qa replay_qa kit_example invariants_qa elite_qa regen_qa order_qa art_qa view_qa turn_all_shot wall_qa team_qa arms_qa gather_qa hunger_qa food_qa market_qa research_qa ruin_qa season_qa settings_qa ui_qa tooltip_qa spawn_qa fog_qa defeat_qa siege_qa animals_qa bridge_qa plunder_qa leader_qa awol_qa disaster_qa seed_qa rot_ground rotate_shot settings_sweep combat techcheck mapgen modcheck"
+ALL="settings_sweep bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck"  # (longest first, so the parallel runs finish together)
 
 mode=${1:-quick}
 case "$mode" in
@@ -36,18 +36,24 @@ if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
   timeout 600 "$G" --headless --path . --import >/dev/null 2>&1
 fi
 echo "== syntax"
-bad=0
-for f in scripts/*.gd scripts/sim/*.gd tests/*.gd; do
+# every script checked by its own Godot, several at once (they mostly wait on loading)
+check_one() {
+  local f=$1 out rc errs
   out=$(timeout 60 "$G" --headless --path . --check-only --script "$f" 2>&1)
   rc=$?
   # autoload names (Net, Mods, Settings, Sfx...) are unknown to --check-only: that's normal
   errs=$(echo "$out" | grep -E "Parse Error|SCRIPT ERROR" | grep -vE "Identifier not found: (Net|Mods|Settings|Sfx|Cursors|UITheme)$" | grep -vE "Compile Error: (Identifier not found|$)")
   if [ $rc -eq 124 ]; then
-    echo "  HANG  $f (check-only timed out: probably a parse error Godot choked on)"; bad=1
+    echo "  HANG  $f (check-only timed out: probably a parse error Godot choked on)"
   elif [ -n "$errs" ]; then
-    echo "  ERROR $f"; echo "$errs" | head -5 | sed 's/^/        /'; bad=1
+    echo "  ERROR $f"; echo "$errs" | head -5 | sed 's/^/        /'
   fi
-done
+}
+export -f check_one
+export G
+syn=$(ls scripts/*.gd scripts/sim/*.gd scripts/game/*.gd tests/*.gd | xargs -P $((JOBS * 3)) -I{} bash -c 'check_one {}')
+bad=0
+[ -n "$syn" ] && { echo "$syn"; bad=1; }
 [ $bad -eq 0 ] && echo "  all scripts parse"
 [ $bad -ne 0 ] && { echo "SYNTAX FAILED - fix before running tests"; exit 1; }
 [ -z "$tests" ] && exit 0
@@ -76,19 +82,13 @@ run_one() {
 export -f run_one
 export G LOGS
 
-echo "== tests ($JOBS at a time, logs in $LOGS)"
-t0=$(date +%s)
-printf "%s\n" $tests | xargs -P "$JOBS" -I{} bash -c 'run_one {}' > "$LOGS/_summary.txt"
-cat "$LOGS/_summary.txt"
-fail=$(grep -c "^  FAIL" "$LOGS/_summary.txt")
-
-# --- 3. real network sync (host + client) for "all"
 # the host stays a few seconds after the client leaves: wait for its last line (at most 40 s)
 wait_host() {
   for _ in $(seq 1 40); do grep -q "^host: checksum@" "$1" 2>/dev/null && return; sleep 1; done
 }
-
-if [ "$mode" = all ]; then
+# --- 3. real network sync (host + client) for "all": started first and run alongside the tests (it
+# mostly waits on the network clock), its report printed at the end
+net_checks() {
   echo "== network sync (host + client)"
   (ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_host.log" 2>&1 &)
   sleep 4
@@ -97,7 +97,7 @@ if [ "$mode" = all ]; then
   h=$(grep -h checksum "$LOGS/nettest_host.log" | tail -1); c=$(grep -h checksum "$LOGS/nettest_client.log" | tail -1)
   echo "  host:   $h"; echo "  client: $c"
   hs=$(echo "$h" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$"); cs=$(echo "$c" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$")
-  if [ -n "$hs" ] && [ "$hs" = "$cs" ] && ! echo "$h$c" | grep -qi "desync true"; then echo "  PASS  nettest"; else echo "  FAIL  nettest"; fail=$((fail+1)); fi
+  if [ -n "$hs" ] && [ "$hs" = "$cs" ] && ! echo "$h$c" | grep -qi "desync true"; then echo "  PASS  nettest"; else echo "  FAIL  nettest"; echo NETFAIL; fi
   echo "== deliberate desync (client hurts one unit): both must report it and name the unit"
   (BREAK=1 ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_host.log" 2>&1 &)
   sleep 4
@@ -111,7 +111,21 @@ if [ "$mode" = all ]; then
     echo "$l" | grep -q "1 entities/players differ | *#$bid: different" || ok=0
     grep -q "^$r: desync report .* has replay true hashes true" "$LOGS/desync_$r.log" || ok=0
   done
-  if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; fail=$((fail+1)); fi
+  if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; echo NETFAIL; fi
+}
+
+[ "$mode" = all ] && { net_checks > "$LOGS/_net.txt" 2>&1 & netpid=$!; }
+
+echo "== tests ($JOBS at a time, logs in $LOGS)"
+t0=$(date +%s)
+printf "%s\n" $tests | xargs -P "$JOBS" -I{} bash -c 'run_one {}' > "$LOGS/_summary.txt"
+cat "$LOGS/_summary.txt"
+fail=$(grep -c "^  FAIL" "$LOGS/_summary.txt")
+
+if [ "$mode" = all ]; then
+  wait $netpid
+  grep -v NETFAIL "$LOGS/_net.txt"
+  fail=$((fail + $(grep -c NETFAIL "$LOGS/_net.txt")))
 fi
 
 echo "== $( [ $fail -eq 0 ] && echo ALL PASSED || echo "$fail FAILED" ) in $(( $(date +%s) - t0 ))s"

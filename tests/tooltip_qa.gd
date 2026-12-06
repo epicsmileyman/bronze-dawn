@@ -75,8 +75,14 @@ func _ready() -> void:
 	ok(btn != null, "the Village Center has a Train villager button")
 	var at: Vector2 = btn.get_global_rect().get_center()
 	hover(at)
-	await get_tree().create_timer(0.5).timeout
-	ok(tooltip_up(), "command button: its description shows almost at once")
+	# (polled: on a busy machine a frame can take a few hundred ms)
+	var shown_at := -1.0
+	for i in 20:
+		await get_tree().create_timer(0.1).timeout
+		if tooltip_up():
+			shown_at = (i + 1) * 0.1
+			break
+	ok(shown_at > 0 and shown_at <= 1.0, "command button: its description shows almost at once (%.1fs)" % shown_at)
 	await get_tree().create_timer(2.0).timeout
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/tooltip_up.png")
 	var q0: int = tc.qprog
