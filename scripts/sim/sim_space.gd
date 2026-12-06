@@ -298,6 +298,7 @@ func _build_grid() -> void:
 	var old_claims := claims
 	claims = {}
 	mil_count.clear()
+	attackers.clear()
 	for id in active:
 		var e: Dictionary = ents[id]
 		if e.k != "u":
@@ -308,6 +309,8 @@ func _build_grid() -> void:
 			e.mil = m
 		if m:
 			mil_count[e.owner] = mil_count.get(e.owner, 0) + 1
+			if e.st == "attack":
+				attackers[e.tgt] = int(attackers.get(e.tgt, 0)) + 1
 		# who is working which farm (in the order they got there: see below). Only buildings (fields)
 		# are ever asked about, so trees, bushes and mines aren't recorded (that was most of the cost).
 		if e.st == "gather" or e.st == "return" or e.st == "craft":

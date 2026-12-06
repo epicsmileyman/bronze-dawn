@@ -220,11 +220,14 @@ func _update_unit(e: Dictionary) -> void:
 		"idle":
 			# soldiers standing about look around for enemies once a second
 			if (tick + e.id) % TPS == 0 and is_military(e):
-				var foe := _find_enemy(e, int(stat(e, "range", 1) * M) + 5 * M, true)
+				var stn := str(e.get("stance", ""))
+				var foe := _next_target(e) if stn != "" else _find_enemy(e, int(stat(e, "range", 1) * M) + 5 * M, true, true)
 				if not foe.is_empty():
 					e.st = "attack"
 					e.tgt = foe.id
 					e.path = []
+				else:
+					_back_to_post(e)
 		"move":
 			if step_move(e):
 				e.st = "idle"

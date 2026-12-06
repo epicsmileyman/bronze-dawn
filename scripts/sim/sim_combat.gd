@@ -2,7 +2,10 @@ extends "res://scripts/sim/sim_seasons.gd"
 ## Finding enemies, attacking, damage, call to arms, garrisons, walls in the way.
 
 
-func _find_enemy(e: Dictionary, radius: int, units_first: bool) -> Dictionary:
+## The closest enemy (units before buildings if units_first). With spread, an enemy that other soldiers
+## are already on counts as further off (SPREAD a soldier), so a group shares out its targets instead of
+## all piling onto one (CMB-2).
+func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false) -> Dictionary:
 	var best := {}
 	var best_d := radius + 1
 	var best_b := {}
@@ -39,6 +42,9 @@ func _find_enemy(e: Dictionary, radius: int, units_first: bool) -> Dictionary:
 						var d := isqrt((tc.x - c.x) * (tc.x - c.x) + (tc.y - c.y) * (tc.y - c.y))
 						# ties go to the lower id so every machine picks the same target
 						if t.k == "u":
+							if spread:
+								var on := int(attackers.get(t.id, 0)) - (1 if int(e.get("tgt", 0)) == t.id and e.st == "attack" else 0)
+								d += maxi(0, on) * SPREAD
 							if d < best_d or (d == best_d and not best.is_empty() and t.id < best.id):
 								best_d = d
 								best = t
@@ -111,12 +117,25 @@ func _do_attack(e: Dictionary) -> void:
 		if not after.is_empty() and is_enemy(e.owner, after.owner) and after.k != "r" and after.hp > 0:
 			e.tgt = after.id
 			return
-		var next := _find_enemy(e, int(stat(e, "range", 1) * M) + 5 * M, true)
+		var next := _next_target(e)
 		if next.is_empty():
 			e.st = "idle"
+			_back_to_post(e)
 		else:
 			e.tgt = next.id
 		return
+	# Guard Area: don't chase off too far from the spot (CMB-1)
+	if str(e.get("stance", "")) == "guard" and e.has("gpt") and t.k == "u":
+		var gp: Vector2i = e.gpt
+		var tt0 := tile_of(t)
+		if maxi(absi(tt0.x - gp.x), absi(tt0.y - gp.y)) > GUARD_LEASH:
+			var other := _next_target(e)
+			if other.is_empty() or other.id == t.id:
+				e.st = "idle"
+				_back_to_post(e)
+			else:
+				e.tgt = other.id
+			return
 	var full := int(stat(e, "range", 1) * M)
 	var rng := full
 	if t.k == "u":
@@ -130,17 +149,34 @@ func _do_attack(e: Dictionary) -> void:
 		rng = full
 	# ...and they finish walking to their own spot first, so a crowd spreads out around it
 	var walking: bool = t.k == "b" and full <= 2 * M and not (e.path.is_empty() or e.pi >= e.path.size())
+	# archers (and other shooters) step back from a soldier who comes at them hand to hand while
+	# they reload, as long as they can still reach their target from there (CMB-2)
+	if full > 2 * M and t.k == "u" and e.cd > 0 and tick >= int(e.get("kite_at", 0)):
+		if _step_back(e, t, full):
+			return
 	if d <= rng and not walking:
 		e.path = []
 		var tc := center_milli(t)
-		if (tc.x - e.x) - (tc.y - e.y) != 0:
-			e.face = 1 if (tc.x - e.x) - (tc.y - e.y) > 0 else -1
+		# (only turn when clearly on the other side: no flicking back and forth when straight above)
+		var side: int = (tc.x - e.x) - (tc.y - e.y)
+		if absi(side) > 200:
+			e.face = 1 if side > 0 else -1
 		if e.cd <= 0:
 			_deal_damage(e, t)
 			e.cd = maxi(1, int(round(stat(e, "attack_cooldown", 1.5) * TPS)))
 			e.act_tick = tick
 	else:
 		if t.k == "u":
+			# a hand-to-hand soldier that hasn't landed a blow for a while (crowded out by its own side):
+			# take on another enemy nearby instead of shuffling about (CMB-2)
+			if full <= 2 * M and tick - int(e.get("act_tick", 0)) > 4 * TPS and (tick + e.id) % TPS == 0 \
+					and int(attackers.get(t.id, 0)) > 2:
+				var alt := _find_enemy(e, 6 * M, true, true)
+				if not alt.is_empty() and alt.id != t.id and alt.k == "u":
+					e.tgt = alt.id
+					e.path = []
+					e.act_tick = tick
+					return
 			# chasing: plan a new route when the old one ran out, or now and then if the target has
 			# moved to another tile since (less often while it's still far off)
 			var tt := tile_of(t)
@@ -160,6 +196,70 @@ func _do_attack(e: Dictionary) -> void:
 				e.after = t.id
 				e.tgt = w.id
 				e.path = []
+
+
+## Who to take on next, by stance: Aggressive looks far for the closest enemy unit; Guard Area only
+## takes on enemies near its spot; normal soldiers look a little way round. Targets are shared out.
+func _next_target(e: Dictionary) -> Dictionary:
+	var stn := str(e.get("stance", ""))
+	if stn == "aggressive":
+		var f := _find_enemy(e, AGGRO_RADIUS * M, true, true)
+		return f if f.get("k", "") == "u" else {}
+	if stn == "guard" and e.has("gpt"):
+		var gp: Vector2i = e.gpt
+		var f := _find_enemy(e, (GUARD_RADIUS + 4) * M, true, true)
+		if f.is_empty():
+			return {}
+		var ft := tile_of(f) if f.k == "u" else Vector2i(f.tx, f.ty)
+		return f if maxi(absi(ft.x - gp.x), absi(ft.y - gp.y)) <= GUARD_RADIUS else {}
+	return _find_enemy(e, maxi(int(stat(e, "range", 1) * M) + 5 * M, 7 * M), true, true)
+
+
+## Guard Area: back to the spot once there's nothing left to fight near it.
+func _back_to_post(e: Dictionary) -> void:
+	if str(e.get("stance", "")) != "guard" or not e.has("gpt"):
+		return
+	var gp: Vector2i = e.gpt
+	var here := tile_of(e)
+	if maxi(absi(here.x - gp.x), absi(here.y - gp.y)) > 1:
+		e.st = "move"
+		e.tgt = 0
+		set_path(e, gp)
+
+
+## A shooter with a hand-to-hand enemy right on it steps two tiles away (once in a while), if the spot
+## is walkable and its target is still in range from there. True if it stepped.
+func _step_back(e: Dictionary, t: Dictionary, full: int) -> bool:
+	var close := _find_enemy(e, 1500, true)
+	if close.is_empty() or close.k != "u" or stat(close, "range", 1) > 2.0:
+		return false
+	# (whole numbers only: every machine must work out the same step)
+	var c := center_milli(close)
+	var ax: int = int(e.x) - c.x
+	var ay: int = int(e.y) - c.y
+	var sx := 0 if absi(ax) * 2 < absi(ay) else signi(ax)
+	var sy := 0 if absi(ay) * 2 < absi(ax) else signi(ay)
+	if sx == 0 and sy == 0:
+		sx = 1
+	var here := tile_of(e)
+	var tc := center_milli(t)
+	# straight away, else turned 45 degrees either way (a wall or the water behind them)
+	var dirs8 := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+	var k0 := dirs8.find(Vector2i(sx, sy))
+	for turn in [0, 1, 7]:
+		var dv: Vector2i = dirs8[(k0 + turn) % 8]
+		var to := here + dv * 2
+		if not walkable_for(e.owner, to) or not walkable_for(e.owner, here + dv):
+			continue
+		var dx := to.x * M + M / 2 - tc.x
+		var dy := to.y * M + M / 2 - tc.y
+		if isqrt(dx * dx + dy * dy) > full:
+			continue
+		e.kite_at = tick + 3 * TPS
+		set_path(e, to)
+		step_move(e)
+		return true
+	return false
 
 
 # ---- towers with archers inside

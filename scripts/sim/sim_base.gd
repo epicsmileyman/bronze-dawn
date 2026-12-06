@@ -103,6 +103,11 @@ const SOIL_MAX_OUTPUT := 1.5
 # in which its own gates are open. Everyone else's grid has them as solid as any wall.
 var side_grids := {}
 var mil_count := {}          # player -> soldiers they have (refreshed with the grid)
+var attackers := {}          # unit id -> how many soldiers are on it right now (refreshed with the grid; CMB-2)
+const GUARD_RADIUS := 8      # Guard Area: enemies this close to the spot are taken on (tiles; CMB-1)
+const GUARD_LEASH := 13      # ...and chased no further than this from it
+const AGGRO_RADIUS := 40     # Aggressive: how far they look for the closest enemy
+const SPREAD := 1300         # targets: each soldier already on an enemy makes it count as this much further off
 var _gmask := {}             # grid cell -> bit per player with units in it (so searches skip friendly crowds)
 var _emask := {}             # player -> bits of their enemies
 ## Villagers called to arms look this far (tiles) for enemies, and go back to work when none are left.
@@ -467,7 +472,7 @@ func _back_to_work(e: Dictionary) -> void:   # -> sim_combat.gd
 	pass
 func _die_inside(u: Dictionary) -> void:   # -> sim_combat.gd
 	pass
-func _find_enemy(e: Dictionary, radius: int, units_first: bool) -> Dictionary:   # -> sim_combat.gd
+func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false) -> Dictionary:   # -> sim_combat.gd
 	return {}
 func can_garrison(slot: int, b: Dictionary) -> bool:   # -> sim_combat.gd
 	return false

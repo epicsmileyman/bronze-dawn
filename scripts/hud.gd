@@ -1280,7 +1280,7 @@ func _refresh_selection() -> void:
 		var e: Dictionary = sim.ents.get(id, {})
 		if e.has("queue"):
 			sig += str(e.queue.size()) + str(e.done) + str(e.qprog) + str(e.get("rally", "")) + str(e.get("auto", "")) + str(e.get("auto_wait", "")) + str(e.get("cprog", "")) + str(e.get("cwait", ""))
-		sig += str(e.get("hp", 0)) + str(e.get("amount", 0)) + "g" + str(e.get("garrison", []).size()) + ("L" if e.get("locked", false) else "")
+		sig += str(e.get("hp", 0)) + str(e.get("amount", 0)) + "g" + str(e.get("garrison", []).size()) + ("L" if e.get("locked", false) else "") + str(e.get("stance", ""))
 		if e.get("k", "") == "u":
 			sig += villager_job(sim, e) + ("!" if not e.get("prev", {}).is_empty() else "")
 	var fighting_all := 0
@@ -1384,10 +1384,12 @@ func _refresh_selection() -> void:
 					func(): _pick_type(ids))
 				_count_badge(b, ids.size())
 			_arms_buttons(sim, sel, false)
+			_stance_buttons(sim, sel)
 			_job_row(sim, sel)
 			return
 		# villagers: what they're all doing, one small button per job (click = just those)
 		_job_row(sim, sel)
+		_stance_buttons(sim, sel)
 		if build_page == "":
 			_arms_buttons(sim, sel, false)
 		# walls, gates and towers live on their own page behind a "Defenses" button
@@ -1811,6 +1813,32 @@ func _wall_panel(sim: Sim, sel: Array, mine: bool) -> void:
 		_upgrade_button(sim, parts)
 		_gate_button(sim, parts)
 		_demolish_button(sim, parts)
+
+
+## Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+func _stance_buttons(sim: Sim, sel: Array) -> void:
+	var ids := sel.filter(func(id): return sim.ents.has(id) and sim.ents[id].k == "u" and sim.ents[id].owner == game.my_slot \
+		and sim.is_military(sim.ents[id]))
+	if ids.is_empty():
+		return
+	var stances := {}
+	for id in ids:
+		stances[str(sim.ents[id].get("stance", ""))] = true
+	var cur := str(stances.keys()[0]) if stances.size() == 1 else "mixed"
+	var names := {"": "Normal", "guard": "Guard Area", "aggressive": "Aggressive", "mixed": "mixed"}
+	info_detail.text += "\nStance: %s" % names[cur]
+	for pair in [["guard", "res://mods/core/sprites/icons/cmd_guard.png",
+				"Guard Area\nStay by this spot (or where you send them next) and take on any enemy that comes within %d tiles, then come back." % Sim.GUARD_RADIUS],
+			["aggressive", "res://mods/core/sprites/icons/cmd_aggressive.png",
+				"Aggressive\nGo after the closest enemy unit, soldier or villager, up to %d tiles away, and the next one after it." % Sim.AGGRO_RADIUS]]:
+		var st: String = pair[0]
+		var on := cur == st
+		var tip: String = pair[2] + ("\nClick again: back to normal." if on else "")
+		var b := _add_button(pair[1], tip, true, func(): game.send({"t": "stance", "ids": ids, "s": "" if on else st}))
+		b.name = "Stance_" + st
+		b.set_meta("stance", st)
+		if on:
+			_badge(b, "ON")
 
 
 ## A little label in the bottom corner of a button (AUTO, ON), over its picture.

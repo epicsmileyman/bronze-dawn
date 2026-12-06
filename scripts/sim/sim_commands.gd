@@ -27,6 +27,19 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				u.st = "move"
 				u.tgt = 0
 				set_path(u, spots[i])
+				if str(u.get("stance", "")) == "guard":
+					u.gpt = spots[i]          # guarding: wherever they're sent is the spot they guard
+		"stance":
+			# soldiers' stance (CMB-1): "guard" (Guard Area, the spot they're on), "aggressive", "" (normal)
+			var st := str(c.get("s", ""))
+			if not st in ["", "guard", "aggressive"]:
+				return
+			for u in us:
+				if not is_military(u):
+					continue
+				u.stance = st
+				if st == "guard":
+					u.gpt = tile_of(u) if u.st != "move" or u.path.is_empty() else u.path[u.path.size() - 1]
 		"stop":
 			for u in us:
 				u.st = "idle"
