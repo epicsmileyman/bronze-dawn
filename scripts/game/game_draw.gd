@@ -44,6 +44,23 @@ func _draw() -> void:
 			var pts := PackedVector2Array([iso(e.tx, e.ty), iso(e.tx + n, e.ty), iso(e.tx + n, e.ty + n), iso(e.tx, e.ty + n), iso(e.tx, e.ty)])
 			draw_polyline(pts, col, 1.0)
 
+	# hover highlight (SEL-1): what a click would select; while dragging a box, the units it will take
+	if dragging and placing == "":
+		var br := Rect2(drag_start, mouse_world() - drag_start).abs()
+		if br.size.length() >= 6:
+			for id in box_units(br):
+				if not id in selected:
+					_ellipse(unit_screen(sim.ents[id]), 9, Color(1, 1, 1, 0.75))
+	elif hover_id != 0 and not hover_id in selected and sim.ents.has(hover_id):
+		var he: Dictionary = sim.ents[hover_id]
+		var hc := Color(1, 1, 1, 0.8) if he.owner == my_slot else Color(1, 1, 1, 0.45)
+		if he.k == "u":
+			_ellipse(unit_screen(he), 9, hc)
+			_ellipse(unit_screen(he), 10.5, Color(hc.r, hc.g, hc.b, hc.a * 0.4))
+		elif he.k == "b":
+			var n := sim.size_of(he)
+			draw_polyline(PackedVector2Array([iso(he.tx, he.ty), iso(he.tx + n, he.ty), iso(he.tx + n, he.ty + n), iso(he.tx, he.ty + n), iso(he.tx, he.ty)]), hc, 1.0)
+
 	# looked up once a frame rather than once per unit
 	_f_anim = Settings.get_v("unit_animations")
 	# (the tiled "classic" ground can't turn: with the view turned the natural ground stands in)

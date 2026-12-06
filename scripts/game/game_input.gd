@@ -428,9 +428,12 @@ func _after_tick() -> void:
 				_my_st.erase(id)
 
 
+## What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
+## resource, measured to the unit's whole body (feet to head), with a catch radius that never gets
+## smaller than about 12 screen pixels however far the view is zoomed out.
 func pick(world: Vector2) -> Dictionary:
 	var best := {}
-	var best_d := UNIT_H * 0.45
+	var best_d := pick_radius()
 	var fog := vision != null and not vision.reveal_all
 	# only the units near the mouse: the game's 8x8-tile buckets around it (not every unit on the map)
 	var t := world_to_tile(world)
@@ -446,8 +449,7 @@ func pick(world: Vector2) -> Dictionary:
 					continue
 				if fog and not vision.can_see(e):
 					continue
-				var p := unit_screen(e) + Vector2(0, -UNIT_H * 0.4)
-				var d := p.distance_to(world)
+				var d := unit_hit_distance(e, world)
 				if d < best_d or (d == best_d and not best.is_empty() and id < best.id):
 					best_d = d
 					best = e
@@ -486,10 +488,7 @@ func _finish_select(add: bool) -> void:
 					if u.k == "u" and u.owner == my_slot and u.type == e.type and view.has_point(unit_screen(u)):
 						picked.append(id)
 	else:
-		for id in sim.active:
-			var e: Dictionary = sim.ents[id]
-			if e.k == "u" and e.owner == my_slot and r.has_point(unit_screen(e) + Vector2(0, -UNIT_H * 0.3)):
-				picked.append(id)
+		picked = box_units(r)
 	if add:
 		for id in picked:
 			if not id in selected:
@@ -498,6 +497,36 @@ func _finish_select(add: bool) -> void:
 		selected = picked
 	if picked.size() > 0 and sim.ents[picked[0]].owner == my_slot:
 		Sfx.play("ui_select")
+
+
+## How far (in world units) a click may be from a unit's body and still pick it.
+func pick_radius() -> float:
+	return maxf(UNIT_H * 0.42, 12.0 / (cam.zoom.x if cam else 1.0))
+
+
+## Distance from a world point to a unit's body: the line from its feet up to its head.
+func unit_hit_distance(e: Dictionary, world: Vector2) -> float:
+	var feet := unit_screen(e)
+	var head := feet + Vector2(0, -UNIT_H * 0.85)
+	var y := clampf(world.y, head.y, feet.y)
+	return world.distance_to(Vector2(feet.x, y))
+
+
+## The screen box a unit's picture takes up.
+func unit_rect(e: Dictionary) -> Rect2:
+	var feet := unit_screen(e)
+	return Rect2(feet + Vector2(-7, -UNIT_H * 0.85), Vector2(14, UNIT_H * 0.85 + 2))
+
+
+## Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
+## the box's edge are caught too.
+func box_units(r: Rect2) -> Array:
+	var out := []
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e.k == "u" and e.owner == my_slot and r.intersects(unit_rect(e)):
+			out.append(id)
+	return out
 
 
 ## Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
