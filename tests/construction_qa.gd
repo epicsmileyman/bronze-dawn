@@ -17,6 +17,8 @@ func _ready() -> void:
 		con2()
 	if part == "" or part == "3":
 		con3()
+	if part == "" or part == "4":
+		await con4()
 	finish("construction_qa")
 
 
@@ -142,3 +144,72 @@ func con3() -> void:
 	check(done == pieces.size(), "two villagers sent to one piece built the whole wall (%d of %d, %d s)" % [done, pieces.size(), (s.tick - t0) / Sim.TPS])
 	var at: Dictionary = s.ents.get(a.tgt, {})
 	check(a.st != "build" and b.st != "build", "and then stopped (%s -> #%s %s done %s job %s/%s at %s; a at %s, bq %s)" % [a.st, a.tgt, at.get("type", "-"), at.get("done"), at.get("job"), job, [at.get("tx"), at.get("ty")], s.tile_of(a), a.get("bq")])
+
+
+## CON-4: dragging with a house picked places a row of houses, a tile apart, with a ghost on each
+## spot and the total cost shown; spots that can't take a house are skipped.
+func con4() -> void:
+	var st := start_tile()
+	g.vision.reveal_all = true
+	var v := s.spawn_unit(me, "villager", st.x, st.y + 2)
+	g.selected = [v.id]
+	g.placing = "house"
+	# a clear strip of land for four houses (from x0, 3 tiles apart)
+	var y0 := st.y + (6 if st.y < s.N / 2 else -8)
+	var x0 := st.x - 6
+	for y in range(y0 - 1, y0 + 3):
+		for x in range(x0 - 1, x0 + 13):
+			var k: int = s.occ[s.idx(x, y)]
+			if k != 0 and s.ents.has(k) and s.ents[k].k == "r":
+				s.kill(s.ents[k])
+	g.row_anchor = Vector2i(x0, y0)
+	g.zoom_level = 1.0
+	g._apply_zoom()
+	g.cam.position = g.iso(x0 + 5, y0 + 1)
+	await get_tree().process_frame
+	# the mouse at the far end of the drag (the house's middle there)
+	var end_tile := Vector2(x0 + 9 + 1, y0 + 1)
+	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(end_tile.x, end_tile.y))
+	for i in 3:
+		await get_tree().process_frame
+	var plan: Array = g.row_plan()
+	check(plan[0].size() == 4, "a drag 9 tiles long plans 4 houses (%d: %s)" % [plan[0].size(), plan[0]])
+	check(plan[0].size() < 2 or (plan[0][1] - plan[0][0]) == Vector2i(3, 0), "one free tile between them")
+	await _shot("con4_drag")
+	var cost: Dictionary = s.build_cost(me, "house")
+	var wood0: int = s.players[me].res.wood
+	var n_ok: int = plan[2].filter(func(b): return b).size()
+	g._place_row(false)
+	run(3)
+	var placed := []
+	for t in plan[0]:
+		var o: int = s.occ[s.idx(t.x, t.y)]
+		if o != 0 and s.ents[o].type == "house" and not s.ents[o].done:
+			placed.append(s.ents[o])
+	check(placed.size() == n_ok and n_ok >= 3, "the row's house sites were placed (%d of %d)" % [placed.size(), n_ok])
+	check(wood0 - s.players[me].res.wood == int(cost.wood) * placed.size(), "paid for each one (%d wood)" % (wood0 - s.players[me].res.wood))
+	check(placed.all(func(h): return int(h.get("job", 0)) == int(placed[0].get("job", -1))), "one job: the villager builds them all")
+	# a spot that's blocked is skipped, the rest still go
+	g.placing = "house"
+	var y1 := y0 + (4 if st.y < s.N / 2 else -4)
+	for y in range(y1 - 1, y1 + 3):
+		for x in range(x0 - 1, x0 + 13):
+			var k: int = s.occ[s.idx(x, y)]
+			if k != 0 and s.ents.has(k) and s.ents[k].k == "r":
+				s.kill(s.ents[k])
+	s.spawn_resource("rock" if Mods.data.resources.has("rock") else "metal", x0 + 3, y1)
+	g.row_anchor = Vector2i(x0, y1)
+	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(x0 + 10, y1 + 1))
+	await get_tree().process_frame
+	var p2: Array = g.row_plan()
+	check(p2[1].has(false) and p2[1].has(true) and p2[2] == p2[1], "blocked spots are skipped, the rest still go (%s)" % [p2[1]])
+	g.row_anchor = Vector2i(-1, -1)
+	g.placing = ""
+
+
+func _shot(name: String) -> void:
+	if OS.get_environment("OUT") == "":
+		return
+	for i in 3:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

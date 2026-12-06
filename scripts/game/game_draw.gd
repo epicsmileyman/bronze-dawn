@@ -252,7 +252,16 @@ func _draw() -> void:
 			ppath = pv[0]
 			pflip = pv[1]
 		var tex := Mods.team_tex(ppath, Mods.team_color(my_slot))
-		if tex and gt.size() < 2:
+		if tex and row_anchor.x >= 0 and d.get("drag_row", false):
+			# dragging out a row: a see-through house on every spot (red where it can't go or can't be paid for)
+			var plan := row_plan()
+			for i in plan[0].size():
+				var rt: Vector2i = plan[0][i]
+				var good: bool = plan[2][i]
+				var foot := PackedVector2Array([iso(rt.x, rt.y), iso(rt.x + n, rt.y), iso(rt.x + n, rt.y + n), iso(rt.x, rt.y + n)])
+				draw_colored_polygon(foot, Color(0.2, 1, 0.2, 0.25) if good else Color(1, 0.2, 0.2, 0.3))
+				_draw_tex(tex, sprite_pos(rt.x, rt.y, n, tex), pflip, Color(1, 1, 1, 0.6) if good else Color(1, 0.3, 0.3, 0.5))
+		elif tex and gt.size() < 2:
 			var gcol := Color(1, 1, 1, 0.6) if ok else Color(1, 0.3, 0.3, 0.6)
 			var flip := pflip
 			var spin := clampf((Time.get_ticks_msec() / 1000.0 - _rot_t) / 0.22, 0.0, 1.0)

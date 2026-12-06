@@ -101,6 +101,47 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				u.st = "build"
 				u.tgt = b.id
 				u.path = []
+		"build_many":
+			# a row of buildings dragged out in one go (houses, CON-4): each spot placed and paid for if it
+			# can be, all one job for the builders (like a wall)
+			var bt: String = str(c.get("b", ""))
+			if not D.buildings.has(bt) or not D.buildings[bt].get("drag_row", false):
+				return
+			var builders := us.filter(func(u): return can_unit_build(u, bt))
+			var spots: Array = c.get("spots", [])
+			if builders.is_empty() or spots.is_empty() or spots.size() > 40:
+				return
+			var placed := []
+			for sp in spots:
+				if not (sp is Array) or sp.size() < 2:
+					continue
+				var cost: Dictionary = build_cost(slot, bt)
+				if not can_place(slot, bt, int(sp[0]), int(sp[1])) or not can_afford(slot, cost):
+					continue
+				pay(slot, cost)
+				var b := spawn_building(slot, bt, int(sp[0]), int(sp[1]), false)
+				if b.is_empty():
+					pay(slot, cost, -1)
+					continue
+				b.paid = cost.duplicate()
+				if int(c.get("r", 0)) & 3:
+					b.rot = int(c.get("r", 0)) & 3
+				placed.append(b.id)
+			if placed.is_empty():
+				return
+			for id in placed:
+				ents[id].job = placed[0]
+			for k in builders.size():
+				var u: Dictionary = builders[k]
+				var start := k * placed.size() / builders.size()
+				var mine := placed.slice(start) + placed.slice(0, start)
+				if c.get("q", false) and u.st == "build" and _is_site(u, ent(u.tgt)):
+					u.bq.append_array(mine)
+					continue
+				u.st = "build"
+				u.tgt = mine[0]
+				u.bq = mine.slice(1)
+				u.path = []
 		"to_arms":
 			# call to arms: villagers drop what they're doing and fight the nearest enemies, then go
 			# back to work once it's clear. {ids} = these villagers, or {all: true} = every villager.

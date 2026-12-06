@@ -38,6 +38,7 @@
     "firewood_per_min": 4
   },
   "house": {
+    "drag_row": true,
     "name": "House",
     "sprites": [
       "sprites/buildings/house_0.png",

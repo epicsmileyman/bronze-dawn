@@ -19,6 +19,7 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 	_draw_worker_slots(ci)
 	_draw_soil_label(ci)
 	_draw_wall_label(ci)
+	_draw_row_label(ci)
 	_draw_outpost_label(ci)
 	_draw_build_lists(ci)
 	_draw_building_health(ci)
@@ -116,6 +117,31 @@ func _draw_wall_label(ci: CanvasItem) -> void:
 	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
 	var col := Color8(150, 230, 120) if afford or wall_anchor.x < 0 else Color8(240, 120, 100)
+	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
+	ci.draw_rect(r, col, false, 2.0)
+	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.3))
+
+
+## While dragging out a row of houses: how many will be placed and what they cost altogether.
+func _draw_row_label(ci: CanvasItem) -> void:
+	if placing == "" or row_anchor.x < 0 or not Mods.data.buildings.get(placing, {}).get("drag_row", false):
+		return
+	var plan := row_plan()
+	var n: int = plan[2].filter(func(b): return b).size()
+	var skipped: int = plan[0].size() - n
+	var cost: Dictionary = sim.build_cost(my_slot, placing)
+	var nm := str(Mods.data.buildings[placing].get("name", placing)).to_lower()
+	var txt := "%d %s%s  -  %s" % [n, nm, "" if n == 1 else "s", ", ".join(cost.keys().map(func(r): return "%d %s" % [int(cost[r]) * n, r]))]
+	if skipped > 0:
+		txt += "  (%d can't be placed)" % skipped
+	# above the middle of the row (the card for turning it sits by the mouse)
+	var sp: Array = plan[0]
+	var mid: Vector2 = (Vector2(sp[0]) + Vector2(sp[sp.size() - 1])) / 2.0 + Vector2(1, 1)
+	var c := to_screen(iso(mid.x, mid.y)) - Vector2(0, 64)
+	var f := UITheme.font()
+	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
+	var col := Color8(150, 230, 120) if skipped == 0 else Color8(240, 190, 100)
 	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
 	ci.draw_rect(r, col, false, 2.0)
 	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.3))

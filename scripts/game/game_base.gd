@@ -93,6 +93,7 @@ const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a 
 var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _pan_drag := false       # middle mouse held: dragging the map around
+var row_anchor := Vector2i(-1, -1)   # dragging out a row of houses: where the drag started (CON-4)
 var _cam_vel := Vector2.ZERO  # edge / key panning speed (eased)
 var _mouse_in_window := true
 var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)

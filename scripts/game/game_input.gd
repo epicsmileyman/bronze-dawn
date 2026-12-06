@@ -55,12 +55,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if placing != "":
 					if Mods.data.buildings.get(placing, {}).get("line", false):
 						_place_wall(mb.shift_pressed)
+					elif Mods.data.buildings.get(placing, {}).get("drag_row", false):
+						row_anchor = _placement_tile()      # placed when the button comes up (a row if dragged)
 					else:
 						_place_building(mb.shift_pressed)
 				else:
 					dragging = true
 					_dbl = mb.double_click
 					drag_start = mouse_world()
+			elif row_anchor.x >= 0 and placing != "":
+				var spots: Array = row_plan()[0]
+				if spots.size() <= 1:
+					row_anchor = Vector2i(-1, -1)
+					_place_building(mb.shift_pressed)
+				else:
+					_place_row(mb.shift_pressed)
 			elif dragging:
 				dragging = false
 				_finish_select(mb.shift_pressed)
@@ -69,6 +78,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				rally_ids = []
 			elif placing != "" and wall_anchor.x >= 0:
 				wall_anchor = Vector2i(-1, -1)
+			elif placing != "" and row_anchor.x >= 0:
+				row_anchor = Vector2i(-1, -1)
 			elif placing != "":
 				placing = ""
 			else:
@@ -89,6 +100,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				rally_ids = []
 			elif placing != "" and wall_anchor.x >= 0:
 				wall_anchor = Vector2i(-1, -1)
+			elif placing != "" and row_anchor.x >= 0:
+				row_anchor = Vector2i(-1, -1)
 			elif placing != "":
 				placing = ""
 			else:
@@ -792,6 +805,59 @@ func _place_building(keep: bool) -> void:
 		return
 	# shift: queue it after what they're already building
 	send({"t": "build", "ids": builders, "b": placing, "x": pt.x, "y": pt.y, "q": keep, "r": place_rot if can_rotate(placing) else 0})
+	Sfx.play("ui_place")
+	if not keep:
+		placing = ""
+
+
+## A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
+## mostly went, one free tile between them. [spots, which can be placed, which can be paid for].
+func row_plan() -> Array:
+	var n := int(Mods.data.buildings[placing].get("size", 1))
+	var cur := _placement_tile()
+	var d := cur - row_anchor
+	var along_x := absi(d.x) >= absi(d.y)
+	var len: int = absi(d.x) if along_x else absi(d.y)
+	var step := n + 1
+	var count := mini(len / step + 1, 20)
+	var dir := Vector2i(signi(d.x) if d.x != 0 else 1, 0) if along_x else Vector2i(0, signi(d.y) if d.y != 0 else 1)
+	var spots := []
+	var ok := []
+	var paid := []
+	var cost: Dictionary = sim.build_cost(my_slot, placing)
+	var left: Dictionary = sim.players[my_slot].res.duplicate()
+	for i in count:
+		var t: Vector2i = row_anchor + dir * step * i
+		spots.append(t)
+		var can := sim.can_place(my_slot, placing, t.x, t.y)
+		ok.append(can)
+		var afford := true
+		for r in cost:
+			if int(left.get(r, 0)) < int(cost[r]):
+				afford = false
+		if can and afford:
+			for r in cost:
+				left[r] = int(left.get(r, 0)) - int(cost[r])
+		paid.append(can and afford)
+	return [spots, ok, paid]
+
+
+func _place_row(keep: bool) -> void:
+	var plan := row_plan()
+	row_anchor = Vector2i(-1, -1)
+	var builders := _my_selected_units().filter(func(id): return sim.can_unit_build(sim.ents[id], placing))
+	if builders.is_empty():
+		placing = ""
+		return
+	var spots := []
+	for i in plan[0].size():
+		if plan[2][i]:
+			spots.append([plan[0][i].x, plan[0][i].y])
+	if spots.is_empty():
+		messages.append(["Can't build there." if not plan[1].has(true) else "Not enough resources.", Time.get_ticks_msec()])
+		Sfx.play("ui_error")
+		return
+	send({"t": "build_many", "ids": builders, "b": placing, "spots": spots, "q": keep, "r": place_rot if can_rotate(placing) else 0})
 	Sfx.play("ui_place")
 	if not keep:
 		placing = ""
