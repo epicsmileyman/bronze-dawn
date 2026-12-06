@@ -15,6 +15,8 @@ func _ready() -> void:
 		await con1()
 	if part == "" or part == "2":
 		con2()
+	if part == "" or part == "3":
+		con3()
 	finish("construction_qa")
 
 
@@ -101,3 +103,42 @@ func con2() -> void:
 		if e.k == "b" and e.type == "palisade" and not e.done:
 			s._on_complete(e, false)
 	check(not s.walkable(Vector2i(x0 + 4, y0)), "a finished wall blocks the way")
+
+
+## CON-3: a wall dragged out in one go is one job: villagers sent to any piece of it build them all.
+func con3() -> void:
+	var st := start_tile()
+	var dy := 6 if st.y < s.N / 2 else -6
+	var y0 := st.y + dy
+	var pts := []
+	for x in range(st.x - 6, st.x + 6):
+		var k: int = s.occ[s.idx(x, y0)]
+		if k != 0 and s.ents.has(k) and s.ents[k].k == "r":
+			s.kill(s.ents[k])
+		pts.append([x, y0])
+	var placer := s.spawn_unit(me, "villager", st.x, st.y + 2)
+	s.apply_cmd(peer, {"t": "wall", "ids": [placer.id], "b": "palisade", "pts": pts})
+	var job := 0
+	for p in pts:
+		var o: int = s.occ[s.idx(p[0], p[1])]
+		if job == 0 and o != 0 and s.ents[o].get("type", "") == "palisade":
+			job = int(s.ents[o].get("job", 0))
+	var pieces := []
+	for id in s.buildings_of(me):
+		if int(s.ents[id].get("job", 0)) == job and job != 0:
+			pieces.append(s.ents[id])
+	check(pieces.size() >= 10, "a 12-tile wall placed, all one job (%d pieces)" % pieces.size())
+	# the one who placed it is called away; two others are sent to one piece in the middle
+	s.apply_cmd(peer, {"t": "move", "ids": [placer.id], "x": st.x, "y": st.y - 3 * signi(dy)})
+	var a := s.spawn_unit(me, "villager", st.x - 1, st.y + 1)
+	var b := s.spawn_unit(me, "villager", st.x + 1, st.y + 1)
+	s.apply_cmd(peer, {"t": "work", "ids": [a.id, b.id], "tgt": pieces[pieces.size() / 2].id})
+	var t0 := s.tick
+	while s.tick - t0 < 400 * Sim.TPS and not pieces.all(func(p): return not s.ents.has(p.id) or s.ents[p.id].done):
+		s.step()
+	for i in 40:
+		s.step()          # (stepped directly, like the loop above)
+	var done := pieces.filter(func(p): return s.ents.has(p.id) and s.ents[p.id].done).size()
+	check(done == pieces.size(), "two villagers sent to one piece built the whole wall (%d of %d, %d s)" % [done, pieces.size(), (s.tick - t0) / Sim.TPS])
+	var at: Dictionary = s.ents.get(a.tgt, {})
+	check(a.st != "build" and b.st != "build", "and then stopped (%s -> #%s %s done %s job %s/%s at %s; a at %s, bq %s)" % [a.st, a.tgt, at.get("type", "-"), at.get("done"), at.get("job"), job, [at.get("tx"), at.get("ty")], s.tile_of(a), a.get("bq")])

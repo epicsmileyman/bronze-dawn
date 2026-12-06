@@ -410,10 +410,37 @@ func _next_site(e: Dictionary) -> bool:
 	return false
 
 
+## A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
+## goes on to the nearest piece of the same job still to be built, until the whole job is done.
+func _next_in_job(e: Dictionary) -> bool:
+	var job := int(e.get("bjob", 0))
+	if job == 0:
+		return false
+	var best := {}
+	var bd := 1 << 62
+	for id in buildings_of(e.owner):
+		var b: Dictionary = ents[id]
+		if int(b.get("job", 0)) != job or not _is_site(e, b):
+			continue
+		var c := center_milli(b)
+		var d: int = (c.x - int(e.x)) ** 2 + (c.y - int(e.y)) ** 2
+		if d < bd:
+			bd = d
+			best = b
+	if best.is_empty():
+		e.bjob = 0
+		return false
+	e.tgt = best.id
+	e.path = []
+	return true
+
+
 func _do_build(e: Dictionary) -> void:
 	var t := ent(e.tgt)
-	if not _is_site(e, t) and _next_site(e):
+	if not _is_site(e, t) and (_next_site(e) or _next_in_job(e)):
 		return
+	if _is_site(e, t):
+		e.bjob = int(t.get("job", 0))
 	if t.is_empty() or t.k != "b" or t.owner != e.owner:
 		e.st = "idle"
 		return

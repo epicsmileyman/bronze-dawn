@@ -60,6 +60,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				if udef(u).get("can_build", false):
 					u.st = "build"
 					u.tgt = tg.id
+					u.bq = []          # (the rest of its wall, if it's part of one: see _next_in_job)
 					u.path = []
 		"build":
 			var bt: String = str(c.get("b", ""))
@@ -228,6 +229,9 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 					placed.append(b.id)
 			if placed.is_empty():
 				return
+			# one drag = one job: whoever works on any piece of it carries on to the rest (CON-3)
+			for id in placed:
+				ents[id].job = placed[0]
 			if is_bridge:
 				# everyone works on it from the bank outwards, piece by piece (the next piece can only be
 				# reached once the one before is done)
