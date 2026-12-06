@@ -45,6 +45,7 @@ var start_tiles: Array = []
 var _beasts: Array = []          # ids of wild animals charging a hunter (or walking back home)
 var dying: Dictionary = {}       # ids killed this tick, removed at the end of step()
 var loot_fx: Array = []          # {x, y, tick, text, slot}: plunder shown rising off a fallen storehouse (drawing only)
+var splash_fx: Array = []        # {x, y, tick}: someone fell in the water when a bridge went down (drawing only)
 var quiet_gone: Dictionary = {}  # ids that left the map this tick without dying (into a tower, a Leader settling)
 var profiling := false           # tests turn this on to time each part of step()
 var prof: Dictionary = {}

@@ -381,6 +381,12 @@ func _after_tick() -> void:
 				Sfx.play("death", -4.0, 0.1)
 				break
 	_on_screen.clear()
+	# someone fell in the water (a bridge went down) where we can see
+	for sf in sim.splash_fx:
+		if int(sf.tick) == sim.tick and view.has_point(iso(float(sf.x) / Sim.M, float(sf.y) / Sim.M)) \
+				and Sfx.streams.has("splash"):
+			Sfx.play("splash", -2.0, 0.1)
+			break
 	var attacked_at = null
 	var went_idle := false
 	var new_units := 0

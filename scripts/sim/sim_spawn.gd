@@ -189,6 +189,28 @@ func _nudge_units(tx: int, ty: int, n: int) -> void:
 			e.path = []
 
 
+## A bridge piece has gone (pulled down or broken): everyone standing on it drowns.
+func _drown_on(b: Dictionary) -> void:
+	var lost := []
+	for id in active:
+		var u: Dictionary = ents[id]
+		if u.k == "u" and not u.get("garrisoned", false) and tile_of(u) == Vector2i(b.tx, b.ty):
+			lost.append(u)
+	var per := {}
+	for u in lost:
+		splash_fx.append({"x": int(u.x), "y": int(u.y), "tick": tick})
+		u.drowned = true
+		_count_death(u)
+		kill(u)
+		if int(u.owner) >= 0:
+			per[int(u.owner)] = int(per.get(int(u.owner), 0)) + 1
+	for o in per:
+		emit_event(o, ("%d of your people drowned when a bridge went down." % per[o]) if per[o] > 1 \
+			else "One of your people drowned when a bridge went down.")
+	while splash_fx.size() > 30:
+		splash_fx.pop_front()
+
+
 func kill(e: Dictionary) -> void:
 	if not ents.has(e.id):
 		return
@@ -206,8 +228,8 @@ func kill(e: Dictionary) -> void:
 	if e.k != "u":
 		var n := size_of(e)
 		_occupy(e.tx, e.ty, n, 0)
-		if e.k == "b" and bdef(e).get("bridge", false):
-			_nudge_units(e.tx, e.ty, 1)     # the piece gives way: whoever was on it scrambles off
+		if e.k == "b" and bdef(e).get("bridge", false) and e.done:
+			_drown_on(e)     # the piece gives way: whoever was on it falls in and drowns (CON-5)
 	if e.k == "b" and e.get("garrison", []).size() > 0:
 		eject(e)          # the tower falls: the archers climb out
 	var rn := ent(int(e.get("ruin", 0)))

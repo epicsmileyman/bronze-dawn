@@ -20,6 +20,7 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 	_draw_soil_label(ci)
 	_draw_wall_label(ci)
 	_draw_row_label(ci)
+	_draw_splashes(ci)
 	_draw_outpost_label(ci)
 	_draw_build_lists(ci)
 	_draw_building_health(ci)
@@ -163,6 +164,33 @@ func _draw_soil_label(ci: CanvasItem) -> void:
 	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
 	ci.draw_rect(r, soil_color(s, 1.0), false, 2.0)
 	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, soil_color(s, 1.0).lightened(0.35))
+
+
+## Someone fell in when a bridge went down: rings spreading on the water and a few drops thrown up.
+func _draw_splashes(ci: CanvasItem) -> void:
+	for sf in sim.splash_fx:
+		var age := float(sim.tick - int(sf.tick) + acc * Sim.TPS) / Sim.TPS
+		if age > 1.6 or age < 0.0:
+			continue
+		if vision != null and not vision.reveal_all and not vision.is_explored(int(sf.x) / Sim.M, int(sf.y) / Sim.M):
+			continue
+		var p := to_screen(iso(float(sf.x) / Sim.M, float(sf.y) / Sim.M))
+		var z: float = cam.zoom.x * get_tree().root.content_scale_factor
+		for k in 3:
+			var t := age - k * 0.25
+			if t < 0.0:
+				continue
+			var r := (4.0 + t * 26.0) * z
+			var a := clampf(1.0 - t / 1.2, 0.0, 1.0) * 0.85
+			ci.draw_set_transform(p, 0, Vector2(1, 0.5))
+			ci.draw_arc(Vector2.ZERO, r, 0, TAU, 28, Color(0.92, 0.97, 1.0, a), 1.5 * z)
+			ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		if age < 0.6:
+			for k in 6:
+				var ang := TAU * k / 6.0 + 0.4
+				var h := sin(age / 0.6 * PI) * 16.0 * z
+				var d := (3.0 + age * 18.0) * z
+				ci.draw_circle(p + Vector2(cos(ang) * d, sin(ang) * d * 0.5 - h), 1.6 * z, Color(0.9, 0.96, 1.0, 1.0 - age / 0.6))
 
 
 ## Plunder from a fallen storehouse or Village Center: the haul rises off the ruins for a few

@@ -118,14 +118,16 @@ func _ready() -> void:
 	# an enemy can use a plain bridge too
 	var en := villager_at(s, 1, bank_b + Vector2i(1, 0))
 	ok(path_len(s.grid_for(1), bank_b, bank_a) <= water.size() + 3, "a plain bridge: enemies can cross it too")
-	# break the middle piece: units on it scramble off, the way across is cut
+	# break the middle piece: whoever is on it falls in and drowns (CON-5), the way across is cut
 	var mid: Dictionary = pieces[pieces.size() / 2]
 	var stander := villager_at(s, 0, Vector2i(mid.tx, mid.ty))
 	mid.hp = 0
 	s.dying[mid.id] = true
 	s.step()
 	ok(not s.ents.has(mid.id) and s.terrain[s.idx(mid.tx, mid.ty)] == 3, "a broken piece is gone: water again")
-	ok(s.walkable(s.tile_of(stander)), "whoever was standing on it scrambled off onto something solid")
+	ok(not s.ents.has(stander.id), "whoever was standing on it drowned")
+	ok(s.splash_fx.size() > 0 and int(s.splash_fx[-1].tick) == s.tick, "with a splash where they fell")
+	ok(s.events.any(func(ev): return "drowned when a bridge went down" in str(ev)), "and its owner is told")
 	ok(path_len(s.astar, bank_a, bank_b) > water.size() + 4, "and the bridge can't be crossed any more")
 
 	# ---- a gated bridge, a little further along the river

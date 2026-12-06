@@ -19,6 +19,8 @@ func _ready() -> void:
 		con3()
 	if part == "" or part == "4":
 		await con4()
+	if part == "" or part == "5":
+		await con5()
 	finish("construction_qa")
 
 
@@ -213,3 +215,35 @@ func _shot(name: String) -> void:
 	for i in 3:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
+
+
+## CON-5: pulling down a bridge with people on it: they fall in and drown (with a splash).
+func con5() -> void:
+	var st := start_tile()
+	var spot := Vector2i(-1, -1)
+	for r in range(2, 40):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := st + Vector2i(dx, dy)
+				if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and s.inb(t.x, t.y) and s.terrain[s.idx(t.x, t.y)] == 3 \
+						and s.occ[s.idx(t.x, t.y)] == 0:
+					spot = t
+	check(spot.x >= 0, "found water")
+	g.vision.reveal_all = true
+	var br := s.spawn_building(me, "bridge", spot.x, spot.y, true)
+	s._on_complete(br, false)
+	check(s.walkable(spot), "a finished bridge piece to stand on")
+	var a := s.spawn_unit(me, "villager", spot.x, spot.y)
+	var b := s.spawn_unit(me, "villager", spot.x, spot.y)
+	check(s.tile_of(a) == spot and s.tile_of(b) == spot, "two villagers on it")
+	g.cam.position = g.iso(spot.x + 0.5, spot.y + 0.5)
+	g.zoom_level = 2.0
+	g._apply_zoom()
+	s.apply_cmd(peer, {"t": "delete", "ids": [br.id]})
+	check(not s.ents.has(br.id) and s.terrain[s.idx(spot.x, spot.y)] == 3, "the bridge piece is pulled down")
+	check(not s.ents.has(a.id) and not s.ents.has(b.id), "both villagers on it drowned")
+	check(s.events.any(func(ev): return "2 of your people drowned" in str(ev)), "the owner is told")
+	run(4)
+	for i in 3:
+		await get_tree().process_frame
+	await _shot("con5_splash")
