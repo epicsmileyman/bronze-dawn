@@ -4,3 +4,4 @@ __pycache__/
 # generated building angles (tools/gen_buildings_all.py makes them; ~7 min)
 *_turn.png
 *_turn.png.import
+dist/
