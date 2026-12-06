@@ -410,6 +410,41 @@ func _next_site(e: Dictionary) -> bool:
 	return false
 
 
+## Working a workshop (JOB-1: the kiln): while a villager is there, it turns stored materials into goods,
+## a batch at a time (bricks: 20 clay + 5 wood -> 10 bricks every 6 s), for as long as there are
+## materials. With nobody working it, it makes nothing. The batch in hand stays with the building.
+func _do_craft(e: Dictionary) -> void:
+	var t := ent(e.tgt)
+	if t.is_empty() or t.k != "b" or t.owner != e.owner or not t.done or not bdef(t).has("crafts"):
+		e.st = "idle"
+		return
+	if not has_room(t, e):
+		e.st = "idle"
+		return
+	if dist_to(e, t) > REACH:
+		_move_near(e, t)
+		return
+	e.path = []
+	var crafts: Dictionary = bdef(t).crafts
+	var what: String = str(crafts.keys()[0])
+	var cd: Dictionary = crafts[what]
+	if not t.get("cbatch", false):
+		var cost: Dictionary = cd.get("cost", {})
+		if not can_afford(e.owner, cost):
+			t.cwait = true          # (shown on the panel: waiting for materials)
+			return
+		pay(e.owner, cost)
+		t.cbatch = true
+		t.cprog = 0
+		t.cwait = false
+	e.act_tick = tick          # (working: the animation and sounds go)
+	t.cprog = int(t.get("cprog", 0)) + 1
+	if t.cprog >= int(round(float(cd.get("time", 6)) * TPS)):
+		players[e.owner].res[what] = int(players[e.owner].res.get(what, 0)) + int(cd.get("amount", 10))
+		t.cbatch = false
+		t.cprog = 0
+
+
 ## A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
 ## goes on to the nearest piece of the same job still to be built, until the whole job is done.
 func _next_in_job(e: Dictionary) -> bool:

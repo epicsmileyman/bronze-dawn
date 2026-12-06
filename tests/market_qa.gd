@@ -74,12 +74,17 @@ func _ready() -> void:
 			for dx in range(-r, r + 1):
 				if k.is_empty() and maxi(absi(dx), absi(dy)) == r and s.area_free(st.x + dx - 1, st.y + dy - 1, 4):
 					k = s.spawn_building(0, "kiln", st.x + dx, st.y + dy, true)
+	# (it needs a villager working it: JOB-1, tested fully in jobs_qa)
+	var kw := s.spawn_unit(0, "villager", k.tx + 2, k.ty + 2)
 	var clay0: int = p0.res.clay
-	s.apply_cmd(-1, {"t": "produce", "b": k.id, "what": "bricks"})
+	s.apply_cmd(-1, {"t": "work", "ids": [kw.id], "tgt": k.id})
+	for i in 30:
+		s.step()
 	ok(p0.res.clay == clay0 - 20, "firing bricks costs clay")
 	for i in 70:
 		s.step()
-	ok(p0.res.bricks == 10, "kiln makes 10 bricks (got %d)" % p0.res.bricks)
+	ok(p0.res.bricks >= 10, "kiln makes 10 bricks (got %d)" % p0.res.bricks)
+	s.apply_cmd(-1, {"t": "stop", "ids": [kw.id]})
 	s.apply_cmd(-1, {"t": "produce", "b": k.id, "what": "gold"})
 	ok(k.queue.is_empty(), "kiln only makes what it knows")
 	# leather from a hunt

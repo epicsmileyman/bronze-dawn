@@ -576,7 +576,7 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 				f = 3
 			elif not e.path.is_empty():
 				f = 1 + int((sim.tick / 2 + e.id) % 2)
-		"gather", "build":
+		"gather", "build", "craft":
 			if since < 2:
 				f = 4 if (sim.tick / 3 + e.id) % 2 == 0 else 0
 			elif not e.path.is_empty():
@@ -1236,9 +1236,9 @@ func _work_action(e: Dictionary) -> String:
 		return "butcher"     # crouched over the body, tearing at it
 	if e.st == "cannibal" and e.path.is_empty() and sim.tick - e.act_tick < 15:
 		return "chop"        # clubbing the victim, blow after blow
-	if not (e.st in ["gather", "build"]) or sim.tick - e.act_tick > 3:
+	if not (e.st in ["gather", "build", "craft"]) or sim.tick - e.act_tick > 3:
 		return ""
-	if e.st == "build":
+	if e.st == "build" or e.st == "craft":
 		return "build"
 	var t: Dictionary = sim.ents.get(e.tgt, {})
 	if t.is_empty():

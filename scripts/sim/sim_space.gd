@@ -310,7 +310,7 @@ func _build_grid() -> void:
 			mil_count[e.owner] = mil_count.get(e.owner, 0) + 1
 		# who is working which farm (in the order they got there: see below). Only buildings (fields)
 		# are ever asked about, so trees, bushes and mines aren't recorded (that was most of the cost).
-		if e.st == "gather" or e.st == "return":
+		if e.st == "gather" or e.st == "return" or e.st == "craft":
 			var tg = ents.get(e.tgt)
 			if tg != null and tg.k == "b":
 				if not claims.has(e.tgt):

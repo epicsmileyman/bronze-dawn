@@ -244,6 +244,8 @@ func _update_unit(e: Dictionary) -> void:
 			_do_return(e)
 		"build":
 			_do_build(e)
+		"craft":
+			_do_craft(e)
 
 
 ## Teams: players on the same (non-zero) team are allies; team 0 means "on your own".

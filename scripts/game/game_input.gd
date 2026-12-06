@@ -422,7 +422,7 @@ func _after_tick() -> void:
 				Sfx.play("arrow", -6.0, 0.15)
 			else:
 				Sfx.play("melee" if (id + sim.tick) % 2 == 0 else "melee2", -5.0, 0.15)
-		elif work and e.st in ["gather", "build"]:
+		elif work and e.st in ["gather", "build", "craft"]:
 			match _work_action(e):
 				"chop", "butcher": Sfx.play("chop", -12.0, 0.15)
 				"mine", "dig": Sfx.play("mine", -13.0, 0.15)
@@ -633,6 +633,16 @@ func _context_command() -> void:
 				if rest.size() > 0:
 					send({"t": "move", "ids": rest, "x": ti.x, "y": ti.y})
 				return
+		# a finished workshop of ours (the kiln): villagers go and work it (JOB-1)
+		if tg.k == "b" and tg.owner == my_slot and tg.done and sim.bdef(tg).has("crafts") and gatherers.size() > 0:
+			var mw := int(sim.bdef(tg).get("max_workers", 1))
+			var there: Array = sim.claims.get(tg.id, [])
+			if there.filter(func(id): return not id in gatherers).size() >= mw:
+				messages.append(["The %s already has its worker." % str(sim.bdef(tg).get("name", "kiln")).to_lower(), Time.get_ticks_msec()])
+				Sfx.play("ui_error")
+				return
+			send({"t": "work", "ids": gatherers, "tgt": tg.id})
+			return
 		if tg.k == "b" and tg.owner == my_slot and not tg.done and builders.size() > 0:
 			send({"t": "work", "ids": builders, "tgt": tg.id})
 			var rest := units.filter(func(id): return not id in builders)

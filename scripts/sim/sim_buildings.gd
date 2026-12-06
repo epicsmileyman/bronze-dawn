@@ -234,6 +234,8 @@ func demolish(slot: int, b: Dictionary) -> Dictionary:
 	for e in [b, ent(int(b.get("pair", 0)))]:
 		for q in e.get("queue", []):
 			pay(slot, q.get("cost", {}), -1)
+	if b.get("cbatch", false) and bdef(b).has("crafts"):
+		pay(slot, bdef(b).crafts.values()[0].get("cost", {}), -1)       # (the batch in the kiln)
 	pay(slot, back, -1)
 	kill(b)
 	return back

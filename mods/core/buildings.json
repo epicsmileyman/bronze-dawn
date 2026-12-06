@@ -455,16 +455,8 @@
       "wood": 60,
       "clay": 30
     },
-    "produces": {
-      "bricks": {
-        "cost": {
-          "clay": 20,
-          "wood": 5
-        },
-        "amount": 10,
-        "time": 6
-      }
-    },
+    "crafts": {"bricks": {"cost": {"clay": 20, "wood": 5}, "amount": 10, "time": 6}},
+    "max_workers": 1,
     "description": "Fires clay into bricks: 20 clay + 5 wood makes 10 bricks."
   },
   "market": {

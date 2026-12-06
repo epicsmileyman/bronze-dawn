@@ -269,9 +269,17 @@ func think(sim: Sim) -> Array:
 	if not _reserve.is_empty():
 		clay_keep = maxi(clay_keep, int(_reserve.get("clay", 0)) + 20)
 	for k in bld.get("kiln", []):
+		# the kiln only works with a villager in it (JOB-1): put one there while bricks are wanted and
+		# clay can be spared, take them off again when not
 		var brick_goal := 260 if me.techs.has("palaces") and not bld.has("palace") else 160
-		if k.done and k.queue.is_empty() and res.get("bricks", 0) < brick_goal and res.get("clay", 0) >= 60 + clay_keep:
-			cmds.append({"t": "produce", "b": k.id, "what": "bricks"})
+		var want_bricks: bool = k.done and res.get("bricks", 0) < brick_goal and res.get("clay", 0) >= 60 + clay_keep
+		var at: Array = sim.claims.get(k.id, [])
+		if want_bricks and at.is_empty() and villagers.size() > 0 and sim.tick % 20 == 0:
+			var w: Dictionary = villagers[(sim.tick / 20) % villagers.size()]
+			if w.st in ["gather", "idle"] and int(w.get("carry_n", 0)) == 0:
+				cmds.append({"t": "work", "ids": [w.id], "tgt": k.id})
+		elif not want_bricks and at.size() > 0 and not k.get("cbatch", false):
+			cmds.append({"t": "stop", "ids": at})
 	if villagers.size() >= 16 and not bld.has("smithy"):
 		_build(sim, cmds, villagers, tc, "smithy", 5)
 	# later on: Bartering, a market, and swapping big surpluses for what's short

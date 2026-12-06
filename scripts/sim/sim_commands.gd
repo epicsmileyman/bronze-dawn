@@ -56,6 +56,18 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			var tg := ent(int(c.tgt))
 			if tg.is_empty() or tg.k != "b" or tg.owner != slot:
 				return
+			# a finished workshop (the kiln): villagers go and work it, as many as it has room for (JOB-1)
+			if tg.done and bdef(tg).has("crafts"):
+				var room: int = int(bdef(tg).get("max_workers", 1)) - claims.get(tg.id, []).filter(func(id): return not us.any(func(u): return u.id == id)).size()
+				for u in us:
+					if room <= 0 or int(udef(u).get("carry", 0)) <= 0:
+						continue
+					u.st = "craft"
+					u.tgt = tg.id
+					u.bq = []
+					u.path = []
+					room -= 1
+				return
 			for u in us:
 				if udef(u).get("can_build", false):
 					u.st = "build"

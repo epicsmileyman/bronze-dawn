@@ -1443,6 +1443,22 @@ func _refresh_selection() -> void:
 				info_detail.text = "Abandoned.  Bonus: %s\nYours, while your Outpost beside it stands." % d.ruin.get("bonus", "")
 			return
 		info_detail.text = "HP %d/%d" % [first.hp, sim.max_hp(first)]
+		# a workshop (the kiln): who's working it and what it's doing (JOB-1)
+		if d.has("crafts") and first.done and first.owner == game.my_slot:
+			var what: String = str(d.crafts.keys()[0])
+			var cdef: Dictionary = d.crafts[what]
+			var ws: Array = sim.claims.get(first.id, [])
+			var working := ws.any(func(id): return sim.ents.has(id) and sim.ents[id].st == "craft" and sim.dist_to(sim.ents[id], first) <= Sim.REACH)
+			if ws.is_empty():
+				info_detail.text += "\nNo worker: right-click it with a villager to make %s" % _res_name(what).to_lower()
+			elif first.get("cbatch", false):
+				info_detail.text += "\nMaking %d %s: %d%%" % [int(cdef.get("amount", 10)), _res_name(what).to_lower(),
+					int(100.0 * int(first.get("cprog", 0)) / maxf(float(cdef.get("time", 6)) * Sim.TPS, 1.0))]
+			elif working and first.get("cwait", false):
+				info_detail.text += "\nWaiting for %s" % _cost_text(cdef.get("cost", {}))
+			else:
+				info_detail.text += "\nWorker on the way"
+			info_detail.text += "\n%s -> %d %s every %d s while worked" % [_cost_text(cdef.get("cost", {})), int(cdef.get("amount", 10)), _res_name(what).to_lower(), int(cdef.get("time", 6))]
 		if d.has("research_per_min") and mine and first.done:
 			info_detail.text += "\nWrites %s research a minute (all yours: %s)" % [_num(sim.research_rate(first)), _num(sim.research_per_min(game.my_slot))]
 			if d.has("research_per_worker"):
@@ -1596,6 +1612,9 @@ func villager_job(sim: Sim, e: Dictionary) -> String:
 		return e.carry_t if e.carry_t != "" else "idle"
 	if e.st == "build":
 		return "build"
+	if e.st == "craft":
+		var k := sim.ent(e.tgt)
+		return str(sim.bdef(k).get("crafts", {}).keys()[0]) if not k.is_empty() and sim.bdef(k).has("crafts") else "build"
 	return "idle"
 
 
