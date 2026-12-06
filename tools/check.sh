@@ -15,7 +15,7 @@ mkdir -p "$LOGS"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa recording_qa"
-ALL="settings_sweep updater_qa demolish_qa camera_qa select_qa construction_qa jobs_qa auto_qa bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck"  # (longest first, so the parallel runs finish together)
+ALL="settings_sweep updater_qa demolish_qa camera_qa select_qa construction_qa jobs_qa auto_qa alerts_qa bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck"  # (longest first, so the parallel runs finish together)
 
 mode=${1:-quick}
 case "$mode" in

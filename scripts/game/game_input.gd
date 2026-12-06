@@ -436,6 +436,8 @@ func _after_tick() -> void:
 			last_alert_pos = attacked_at
 			messages.append(["You are under attack! (%s to look)" % Settings.key_name("jump_alert"), now])
 			Sfx.play("alert")
+	if sim.tick % 10 == 0:
+		_shortage_alerts(now)
 	if went_idle and Settings.get_v("idle_alerts") and now - _last_idle_ms > 10000:
 		_last_idle_ms = now
 		messages.append(["A villager is idle. (%s to find)" % Settings.key_name("idle_villager"), now])
@@ -786,7 +788,7 @@ func _place_wall(keep: bool) -> void:
 		Sfx.play("ui_error")
 		return
 	if not sim.can_afford(my_slot, sim.build_cost(my_slot, placing)):
-		messages.append(["Not enough resources.", Time.get_ticks_msec()])
+		messages.append([shortage_text(sim.build_cost(my_slot, placing)), Time.get_ticks_msec()])
 		Sfx.play("ui_error")
 		return
 	send({"t": "wall", "ids": builders, "b": placing, "pts": ok.map(func(t): return [t.x, t.y]), "q": keep})
@@ -816,7 +818,7 @@ func _place_building(keep: bool) -> void:
 		Sfx.play("ui_error")
 		return
 	if not sim.can_afford(my_slot, cost):
-		messages.append(["Not enough resources.", Time.get_ticks_msec()])
+		messages.append([shortage_text(cost), Time.get_ticks_msec()])
 		Sfx.play("ui_error")
 		return
 	# shift: queue it after what they're already building
@@ -870,13 +872,57 @@ func _place_row(keep: bool) -> void:
 		if plan[2][i]:
 			spots.append([plan[0][i].x, plan[0][i].y])
 	if spots.is_empty():
-		messages.append(["Can't build there." if not plan[1].has(true) else "Not enough resources.", Time.get_ticks_msec()])
+		messages.append(["Can't build there." if not plan[1].has(true) else shortage_text(sim.build_cost(my_slot, placing)), Time.get_ticks_msec()])
 		Sfx.play("ui_error")
 		return
 	send({"t": "build_many", "ids": builders, "b": placing, "spots": spots, "q": keep, "r": place_rot if can_rotate(placing) else 0})
 	Sfx.play("ui_place")
 	if not keep:
 		placing = ""
+
+
+## "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
+func shortage_text(cost: Dictionary) -> String:
+	var res: Dictionary = sim.players[my_slot].res
+	var parts := []
+	for r in cost:
+		var miss := int(cost[r]) - int(res.get(r, 0))
+		if miss > 0:
+			parts.append("%s (%d more)" % [_res_label(r), miss])
+	return "Not enough " + " or ".join(parts) + "." if parts.size() > 0 else "Not enough resources."
+
+
+func _res_label(r: String) -> String:
+	return str(Mods.data.game.get("resource_info", {}).get(r, {}).get("name", r)).to_lower()
+
+
+## Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
+## (and at most every 30 s for the same thing). Only reads the game, so it can't cause a desync.
+func _shortage_alerts(now: int) -> void:
+	if not Settings.get_v("shortage_alerts"):
+		return
+	var p: Dictionary = sim.players[my_slot]
+	var have := {}
+	# the houses are full
+	if int(p.pop_cap) > 0 and int(p.pop) >= int(p.pop_cap):
+		have["housing"] = "Your houses are full (%d/%d): build more houses to train more." % [p.pop, p.pop_cap]
+	# something stalled for want of a material: auto-training, or a kiln with its worker standing idle
+	for id in sim.buildings_of(my_slot):
+		var b: Dictionary = sim.ents[id]
+		var w := str(b.get("auto_wait", ""))
+		if str(b.get("auto", "")) != "" and w != "" and Mods.data.game.get("resource_info", {}).has(w):
+			have["auto:" + w] = "%s can't auto-train: out of %s." % [sim.bdef(b).get("name", b.type), _res_label(w)]
+		if b.get("cwait", false) and not sim.claims.get(id, []).is_empty() and sim.bdef(b).has("crafts"):
+			var cost: Dictionary = sim.bdef(b).crafts.values()[0].get("cost", {})
+			for r in cost:
+				if int(p.res.get(r, 0)) < int(cost[r]):
+					have["craft:" + r] = "The %s has run out of %s." % [str(sim.bdef(b).get("name", b.type)).to_lower(), _res_label(r)]
+	for k in have:
+		if not _alerting.has(k) and now - int(_alert_ms.get(k, -100000)) > 30000:
+			_alert_ms[k] = now
+			messages.append([have[k], now])
+			Sfx.play("ui_error", -6.0)
+	_alerting = have
 
 
 ## How many ways a building can be turned while placing it: gates 2 (across or along), others 4.

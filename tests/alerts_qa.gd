@@ -1,0 +1,60 @@
+extends "res://tests/kit.gd"
+## Alerts (UI-1): the houses full, a material run out (named), each once per time it happens.
+
+var peer := 0
+
+
+func _count(txt: String) -> int:
+	return g.messages.filter(func(m): return txt in str(m[0])).size()
+
+
+func _ready() -> void:
+	await start()
+	for p in s.peer_slot:
+		if s.peer_slot[p] == me:
+			peer = p
+	g.messages.clear()
+	# a failed action names the material
+	s.players[me].res.wood = 10
+	var t: String = g.shortage_text(s.build_cost(me, "house"))
+	check("wood" in t and "20 more" in t, "a failed build says which material and how much (%s)" % t)
+	# the houses fill up: one alert, not one a tick
+	give({"food": 5000, "wood": 5000})
+	var tc := building("town_center", true)
+	s._update_pop()
+	while s.players[me].pop < s.players[me].pop_cap:
+		unit("villager", 1, 1)
+		s._update_pop()
+	run(60)
+	check(_count("houses are full") == 1, "the houses full: told once (%d)" % _count("houses are full"))
+	run(100)
+	check(_count("houses are full") == 1, "and not again while they stay full (%d)" % _count("houses are full"))
+	# auto-training stalls for want of food: told once, naming it
+	building("house", true)
+	building("house", true)
+	s._update_pop()
+	s.players[me].res.food = 0
+	s.apply_cmd(peer, {"t": "auto_train", "b": tc.id, "u": "villager"})
+	run(80)
+	check(_count("out of food") == 1, "auto-training stalled: 'out of food', once (%d)" % _count("out of food"))
+	run(100)
+	check(_count("out of food") == 1, "not repeated while it stays stalled (%d)" % _count("out of food"))
+	# cleared, then it happens again (after the cooldown): told again
+	s.players[me].res.food = 3000
+	run(30)
+	s.players[me].res.food = 0
+	g._alert_ms.clear()
+	var t0 := s.tick
+	while str(tc.get("auto_wait", "")) != "food" and s.tick - t0 < Sim.TPS * 120:
+		run(20)
+	run(30)
+	check(_count("out of food") == 2, "when it happens again, told again (%d)" % _count("out of food"))
+	# can be switched off
+	Settings.set_v("shortage_alerts", false)
+	g._alerting.clear()
+	g._alert_ms.clear()
+	var n: int = _count("out of food") + _count("houses are full")
+	run(40)
+	check(_count("out of food") + _count("houses are full") == n, "switched off in Settings: no alerts")
+	Settings.set_v("shortage_alerts", true)
+	finish("alerts_qa")

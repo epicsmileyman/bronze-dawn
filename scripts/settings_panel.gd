@@ -14,7 +14,7 @@ const TAB_KEYS := {
 	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
 	"Controls": ["scroll_speed", "edge_scroll", "zoom_speed", "invert_zoom", "default_zoom", "keys"],
 	"Gameplay": ["always_show_health", "show_progress_bars", "show_hints", "hover_info", "view_rotation", "attack_alerts", "idle_alerts",
-		"message_time", "game_speed", "pause_in_menu", "confirm_resign"],
+		"message_time", "game_speed", "pause_in_menu", "confirm_resign", "shortage_alerts"],
 	"Updates": ["update_repo", "update_check"],
 }
 
@@ -334,6 +334,7 @@ func _page_gameplay(g: GridContainer) -> void:
 	_check(g, "Info card when hovering", "hover_info", "Rest the mouse on a unit, building, animal or resource in the world to see what it is and what it does.")
 	_check(g, "Warn me when I'm attacked", "attack_alerts", "A horn and a message. Press the alert key to jump there.")
 	_check(g, "Tell me when a villager goes idle", "idle_alerts")
+	_check(g, "Tell me when the houses are full or something runs out", "shortage_alerts")
 	_choice(g, "Messages stay for", "message_time", [4.0, 6.0, 10.0, 15.0], ["4 seconds", "6 seconds", "10 seconds", "15 seconds"])
 	_choice(g, "Game speed (single player)", "game_speed", [0.5, 1.0, 1.5, 2.0], ["Slow", "Normal", "Fast", "Very fast"],
 		"Online games always run at normal speed.")

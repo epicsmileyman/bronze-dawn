@@ -93,6 +93,7 @@ const DEFAULTS := {
 	"game_speed": 1.0,         # single player only
 	"pause_in_menu": true,     # single player only
 	"confirm_resign": true,
+	"shortage_alerts": true,   # say when the houses are full or something stalls for want of a material
 	# updates
 	"update_repo": "",         # GitHub owner/name; empty = the one built into the game (project setting)
 	"update_check": true,      # look for a new version when the game starts
