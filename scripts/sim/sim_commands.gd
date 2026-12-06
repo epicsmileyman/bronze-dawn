@@ -87,6 +87,8 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				b = _spawn_gate(slot, bt, gt, false)
 			else:
 				b = spawn_building(slot, bt, int(c.x), int(c.y), false)
+			if not b.is_empty():
+				b.paid = cost.duplicate()          # (half comes back if it's demolished)
 			# which way it faces (0-3, a quarter turn each), chosen with R while placing; only the picture
 			if int(c.get("r", 0)) & 3 and gt.size() < 2 and not D.buildings[bt].get("line", false) and not D.buildings[bt].has("connect_sprites"):
 				b.rot = int(c.get("r", 0)) & 3
@@ -220,6 +222,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				pay(slot, cost)
 				var b := spawn_building(slot, bt, x, y, false)
 				if not b.is_empty():
+					b.paid = cost.duplicate()
 					if is_bridge:
 						b.rot = brot
 					placed.append(b.id)
@@ -374,10 +377,27 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				b.rally = Vector2i(int(c.x), int(c.y))     # (-1, -1): no spawn point
 				b.rally_i = 0
 		"delete":
+			# units are just gone; a building is demolished: half of what it cost comes back
+			var back := {}
+			var names := []
 			for id in c.get("ids", []):
 				var e := ent(int(id))
 				if not e.is_empty() and e.owner == slot:
-					kill(e)
+					if e.k == "b":
+						var nm: String = str(bdef(e).get("name", e.type))
+						var got := demolish(slot, e)
+						if not got.is_empty() or not ents.has(e.id):
+							names.append(nm)
+						for r in got:
+							back[r] = int(back.get(r, 0)) + int(got[r])
+					else:
+						kill(e)
+			if names.size() > 0:
+				var parts := []
+				for r in back:
+					parts.append("%d %s" % [back[r], r])
+				emit_event(slot, "%s demolished%s." % [names[0] if names.size() == 1 else "%d buildings" % names.size(),
+					(": got back " + ", ".join(parts)) if parts.size() else ""])
 		"choose_civ":
 			var civ: String = str(c.get("civ", ""))
 			if not can_choose_civ(slot) or not D.civs.has(civ) or not D.civs[civ].get("selectable", true):

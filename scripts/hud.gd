@@ -49,6 +49,8 @@ var fps_label: Label
 var resign_btn: Button
 var _resign_armed_ms := -100000
 var _sig := ""
+var _demolish_at := -100000      # when Demolish was clicked once (a second click within 3 s confirms)
+var _demolish_ids := []
 var _accum := 0.0
 var score_panel: PanelContainer
 var score_box: VBoxContainer
@@ -1467,6 +1469,7 @@ func _refresh_selection() -> void:
 			info_detail.text += "\n(" + sim.players[first.owner].name + ")"
 			return
 		if not first.done:
+			_demolish_button(sim, [first])
 			return
 		for u0 in d.get("trains", []):
 			if not Mods.data.units.has(u0):
@@ -1545,6 +1548,7 @@ func _refresh_selection() -> void:
 				func(): game.send({"t": "produce", "b": bid, "what": what}))
 		if d.get("market", false):
 			_add_button(d.get("icon", ""), "Open the Market\nTrade materials and send them to other players.", true, func(): market.open())
+		_demolish_button(sim, [first])
 		for i in first.queue.size():
 			var q: Dictionary = first.queue[i]
 			var icon_path: String = Mods.data.game.get("resource_icons", {}).get(q.id, "") if q.k == "p" \
@@ -1762,6 +1766,46 @@ func _wall_panel(sim: Sim, sel: Array, mine: bool) -> void:
 	if mine:
 		_upgrade_button(sim, parts)
 		_gate_button(sim, parts)
+		_demolish_button(sim, parts)
+
+
+## Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+## It takes two clicks, the first one asks "Sure?", so a stray click doesn't flatten a house.
+## The Delete key does the same without asking.
+func _demolish_button(sim: Sim, parts: Array) -> void:
+	var back := {}
+	var taken := {}
+	var ids := []
+	for e in parts:
+		if taken.has(int(e.id)) or sim.bdef(e).has("ruin"):
+			continue
+		if e.has("pair"):
+			taken[int(e.pair)] = true      # (a gate's halves are paid for, and refunded, once)
+		ids.append(e.id)
+		var r: Dictionary = sim.demolish_refund(e)
+		for k in r:
+			back[k] = int(back.get(k, 0)) + int(r[k])
+	if ids.is_empty():
+		return
+	var what := "this building" if ids.size() == 1 else "these %d buildings" % ids.size()
+	var tip := "Demolish %s\nYou get back half of what %s cost: %s\nClick twice to confirm (the Delete key doesn't ask)." % [
+		what, "it" if ids.size() == 1 else "they", _cost_text(back) if not back.is_empty() else "nothing"]
+	var btn := _add_button("res://mods/core/sprites/icons/cmd_demolish.png", tip, true, func(): pass)
+	btn.name = "Demolish"
+	btn.add_theme_font_size_override("font_size", 14)
+	var armed := Time.get_ticks_msec() - _demolish_at < 3000 and _demolish_ids == ids
+	if armed:
+		btn.text = "Sure?"
+		btn.modulate = Color(1.0, 0.55, 0.45)
+	btn.pressed.connect(func():
+		if Time.get_ticks_msec() - _demolish_at < 3000 and _demolish_ids == ids:
+			_demolish_at = -100000
+			game.send({"t": "delete", "ids": ids})
+		else:
+			_demolish_at = Time.get_ticks_msec()
+			_demolish_ids = ids
+			btn.text = "Sure?"
+			btn.modulate = Color(1.0, 0.55, 0.45))
 
 
 ## Open / close gates: one button that does the opposite of what the (first) gate is now.

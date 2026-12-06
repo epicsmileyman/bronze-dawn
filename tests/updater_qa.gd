@@ -67,7 +67,9 @@ func _ready() -> void:
 	add_child(m)
 	await get_tree().create_timer(0.5).timeout
 
-	# no repository / unknown repository
+	# no repository / unknown repository (the built-in one set aside for this)
+	var built_in = ProjectSettings.get_setting("application/config/update_repo", "")
+	ProjectSettings.set_setting("application/config/update_repo", "")
 	Settings.set_v("update_repo", "")
 	Updater.check()
 	ok(Updater.state == Updater.FAILED and "repository" in Updater.message, "asks for a repository first")
@@ -76,6 +78,9 @@ func _ready() -> void:
 	await _wait(func(): return not Updater.busy(), 10.0)
 	ok(Updater.state == Updater.FAILED and "No releases" in Updater.message, "an unknown repository says so (%s)" % Updater.message)
 
+	ProjectSettings.set_setting("application/config/update_repo", built_in)
+	Settings.set_v("update_repo", "")
+	ok(Updater.repo() == "epicsmileyman/bronze-dawn", "with nothing typed in, the game's own repository is used (%s)" % Updater.repo())
 	# check
 	Settings.set_v("update_repo", "https://github.com/matt/bronze-dawn")
 	ok(Updater.repo() == "matt/bronze-dawn", "a pasted GitHub link works as the repository")

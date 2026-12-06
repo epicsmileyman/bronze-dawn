@@ -2,7 +2,7 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (503 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+## sim/sim_base.gd (505 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
   - `_base_price(r)` 89
   - `_price(r)` 93
   - `rand(n)` 118
@@ -68,12 +68,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_retarget(e, rtype)` 484
   - `_rtype(t)` 486
   - `_learn(slot, tech, cost)` 488
-  - `_go_awol(slot)` 490
-  - `_heal(e)` 492
-  - `_regen(e)` 494
-  - `is_enemy(a, b)` 496
-  - `side_of(slot)` 498
-  - `step()` 500
+  - `demolish(slot, b)` 490
+  - `_go_awol(slot)` 492
+  - `_heal(e)` 494
+  - `_regen(e)` 496
+  - `is_enemy(a, b)` 498
+  - `side_of(slot)` 500
+  - `step()` 502
 
 ## sim/sim_map.gd (781 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
@@ -164,14 +165,14 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `approach_tile(e, t)` 60 - The walkable tile next to t that is closest to unit e.
   - `_move_near(e, t)` 102
 
-## sim/sim_commands.gd (466 lines) - Player commands (apply_cmd): every action a player or AI can take.
+## sim/sim_commands.gd (486 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5
-  - `_own_units(slot, ids)` 394
-  - `_formation(dest, n)` 405
-  - `_count_units(slot, type)` 422
-  - `tech_buildings(tech)` 440 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
-  - `_research_anywhere(slot, tech)` 448
-  - `_tech_queued(slot, tech)` 460
+  - `_own_units(slot, ids)` 414
+  - `_formation(dest, n)` 425
+  - `_count_units(slot, type)` 442
+  - `tech_buildings(tech)` 460 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
+  - `_research_anywhere(slot, tech)` 468
+  - `_tech_queued(slot, tech)` 480
 
 ## sim/sim_seasons.gd (636 lines) - Seasons, winter cold, eating, famine (hunting, cannibalism) and firewood.
   - `season()` 6 - Spring, summer, autumn, winter, each season_ticks long, round and round. "" when seasons are off.
@@ -238,15 +239,18 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_next_site(e)` 402 - Move on to the next site in the build list. False when the list is empty.
   - `_do_build(e)` 413
 
-## sim/sim_buildings.gd (209 lines) - Buildings each tick: towers, production queues, training, research, upgrades.
+## sim/sim_buildings.gd (249 lines) - Buildings each tick: towers, production queues, training, research, upgrades.
   - `_bflag(type)` 5
   - `_update_building(b)` 16
   - `_work_queue(b)` 84 - Training, research, workshop goods and upgrades: the front of a building's queue.
-  - `_learn(slot, tech, cost)` 141 - A player gets an upgrade: its effects apply at once, and the research spent on it counts
-  - `_apply_unit_upgrade(slot, tech)` 154 - Tier 2: a researched "upgrades_unit" turns every unit of that type the player has (out in the
-  - `_retype_unit(e, to)` 180
-  - `upgrade_to(b, to)` 190 - Turn a building into its upgraded version in place, keeping how damaged it is.
-  - `_spawn_spot(b)` 202
+  - `_learn(slot, tech, cost)` 142 - A player gets an upgrade: its effects apply at once, and the research spent on it counts
+  - `_apply_unit_upgrade(slot, tech)` 155 - Tier 2: a researched "upgrades_unit" turns every unit of that type the player has (out in the
+  - `_retype_unit(e, to)` 181
+  - `upgrade_to(b, to)` 191 - Turn a building into its upgraded version in place, keeping how damaged it is.
+  - `_spawn_spot(b)` 203
+  - `demolish_refund(b)` 216 - What a player gets back for pulling down their own building: half of what they paid for it
+  - `demolish(slot, b)` 230 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
+  - `_add_paid(b, cost)` 242
 
 ## sim.gd (420 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
@@ -507,59 +511,60 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## hud.gd (1898 lines) - Resource bar, selection panel with build/train/research buttons, messages.
-  - `_ready()` 61
-  - `show_scoreboard()` 437 - Everyone's totals for the match, side by side.
-  - `score_of(p)` 565 - One number to rank by: what you built up, what you broke, what you learned.
-  - `_num_full(n)` 578
-  - `toggle_menu()` 587
-  - `menu_open()` 594
-  - `settings_open()` 598
-  - `_help_text()` 602
-  - `_on_resign()` 610
-  - `_refresh_players()` 621 - Rows in the menu: colour, name, civilization, status, ping.
-  - `open_big_map()` 692
-  - `close_big_map()` 697
-  - `toggle_big_map()` 701
-  - `toggle_tree()` 708
-  - `_box()` 715
-  - `_on_settings(f)` 727
-  - `_exit_tree()` 732
-  - `_process(delta)` 739
-  - `_process_inner(delta)` 754
-  - `food_rates(sim, p)` 860 - Food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim, slot)` 876
-  - `_res_name(r)` 885
-  - `_res_text(r)` 889
-  - `_update_res_tips(sim, p)` 894 - Hover popups for wood, clay, metal and People (food has its own, with the eating breakdown).
-  - `_update_food(sim, p)` 952
-  - `_num(x)` 997
-  - `_update_season(sim)` 1003 - A dark recessed plate on the top bar; returns the row to put icon + text in.
-  - `_build_disaster_box(root)` 1048
-  - `_check_disaster(sim, delta)` 1110
-  - `_disaster_show_me()` 1138 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim)` 1164 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 1182
-  - `_plate(parent)` 1200
-  - `_compact_button(b)` 1221 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 1240
-  - `_over_buttons()` 1251 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 1258
-  - `_refresh_selection()` 1265
-  - `villager_job(sim, e)` 1583 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 1598
-  - `_job_label(j)` 1634
-  - `_arms_buttons(sim, sel, everyone)` 1639 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 1673 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 1681
-  - `_count_badge(b, n, size)` 1690 - A small number in the corner of a button.
-  - `_set_page(pg)` 1711
-  - `_wall_panel(sim, sel, mine)` 1717 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_gate_button(sim, parts)` 1768 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 1780
-  - `_make_hover_tip()` 1825
-  - `_update_hover_tip(delta)` 1838
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 1886
+## hud.gd (1942 lines) - Resource bar, selection panel with build/train/research buttons, messages.
+  - `_ready()` 63
+  - `show_scoreboard()` 439 - Everyone's totals for the match, side by side.
+  - `score_of(p)` 567 - One number to rank by: what you built up, what you broke, what you learned.
+  - `_num_full(n)` 580
+  - `toggle_menu()` 589
+  - `menu_open()` 596
+  - `settings_open()` 600
+  - `_help_text()` 604
+  - `_on_resign()` 612
+  - `_refresh_players()` 623 - Rows in the menu: colour, name, civilization, status, ping.
+  - `open_big_map()` 694
+  - `close_big_map()` 699
+  - `toggle_big_map()` 703
+  - `toggle_tree()` 710
+  - `_box()` 717
+  - `_on_settings(f)` 729
+  - `_exit_tree()` 734
+  - `_process(delta)` 741
+  - `_process_inner(delta)` 756
+  - `food_rates(sim, p)` 862 - Food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim, slot)` 878
+  - `_res_name(r)` 887
+  - `_res_text(r)` 891
+  - `_update_res_tips(sim, p)` 896 - Hover popups for wood, clay, metal and People (food has its own, with the eating breakdown).
+  - `_update_food(sim, p)` 954
+  - `_num(x)` 999
+  - `_update_season(sim)` 1005 - A dark recessed plate on the top bar; returns the row to put icon + text in.
+  - `_build_disaster_box(root)` 1050
+  - `_check_disaster(sim, delta)` 1112
+  - `_disaster_show_me()` 1140 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim)` 1166 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 1184
+  - `_plate(parent)` 1202
+  - `_compact_button(b)` 1223 - Top bar buttons: same see-through chip look, smaller text.
+  - `_hud_label(size)` 1242
+  - `_over_buttons()` 1253 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 1260
+  - `_refresh_selection()` 1267
+  - `villager_job(sim, e)` 1587 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_job_row(sim, sel)` 1602
+  - `_job_label(j)` 1638
+  - `_arms_buttons(sim, sel, everyone)` 1643 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 1677 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 1685
+  - `_count_badge(b, n, size)` 1694 - A small number in the corner of a button.
+  - `_set_page(pg)` 1715
+  - `_wall_panel(sim, sel, mine)` 1721 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
+  - `_demolish_button(sim, parts)` 1775 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 1812 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 1824
+  - `_make_hover_tip()` 1869
+  - `_update_hover_tip(delta)` 1882
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 1930
 
 ## ai.gd (698 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24

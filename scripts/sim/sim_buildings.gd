@@ -119,6 +119,7 @@ func _work_queue(b: Dictionary) -> void:
 		if b.qprog >= need:
 			b.queue.pop_front()
 			b.qprog = 0
+			_add_paid(b, q.get("cost", {}))
 			upgrade_to(b, q.id)
 	elif q.k == "p":
 		var pd: Dictionary = bdef(b).get("produces", {}).get(q.id, {})
@@ -206,3 +207,42 @@ func _spawn_spot(b: Dictionary) -> Vector2i:
 		if walkable(c):
 			return c
 	return nearest_free(Vector2i(b.tx + n, b.ty + n), 10)
+
+
+# ------------------------------------------------------------------ demolishing
+## What a player gets back for pulling down their own building: half of what they paid for it
+## (and its upgrade), rounded down. Both halves of a gate count together. Buildings nobody paid for
+## (the ones you start with) give nothing back.
+func demolish_refund(b: Dictionary) -> Dictionary:
+	var paid := {}
+	for e in [b, ent(int(b.get("pair", 0)))]:
+		for r in e.get("paid", {}):
+			paid[r] = int(paid.get(r, 0)) + int(e.paid[r])
+	var back := {}
+	for r in paid:
+		if int(paid[r]) / 2 > 0:
+			back[r] = int(paid[r]) / 2
+	return back
+
+
+## Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
+## still waiting in its queue in full (as if cancelled). Returns the half given back.
+func demolish(slot: int, b: Dictionary) -> Dictionary:
+	if b.is_empty() or b.k != "b" or b.owner != slot or bdef(b).has("ruin"):
+		return {}
+	var back := demolish_refund(b)
+	for e in [b, ent(int(b.get("pair", 0)))]:
+		for q in e.get("queue", []):
+			pay(slot, q.get("cost", {}), -1)
+	pay(slot, back, -1)
+	kill(b)
+	return back
+
+
+func _add_paid(b: Dictionary, cost: Dictionary) -> void:
+	if cost.is_empty():
+		return
+	var p: Dictionary = b.get("paid", {})
+	for r in cost:
+		p[r] = int(p.get(r, 0)) + int(cost[r])
+	b.paid = p

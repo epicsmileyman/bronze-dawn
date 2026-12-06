@@ -487,6 +487,8 @@ func _rtype(t: Dictionary) -> String:   # -> sim_economy.gd
 	return ""
 func _learn(slot: int, tech: String, cost: Dictionary) -> void:   # -> sim_buildings.gd
 	pass
+func demolish(slot: int, b: Dictionary) -> Dictionary:   # -> sim_buildings.gd
+	return {}
 func _go_awol(slot: int) -> void:   # -> sim.gd
 	pass
 func _heal(e: Dictionary) -> void:   # -> sim.gd
