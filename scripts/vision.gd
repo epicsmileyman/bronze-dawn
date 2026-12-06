@@ -131,7 +131,7 @@ func sight_of(e: Dictionary) -> int:
 	if e.k == "u":
 		r = int(sim.udef(e).get("sight", 7))
 	elif e.k == "b":
-		r = 3 if not e.done else int(sim.bdef(e).get("sight", 6))
+		r = 0 if not e.done else int(sim.bdef(e).get("sight", 6))     # a site going up sees nothing (CON-1)
 	# a blizzard: everyone sees less far
 	if r > 0 and sim.disaster.get("active", false) and sim.disaster.id == "blizzard":
 		r = maxi(2, int(round(r * float(sim.disaster_def().get("sight_mul", 1.0)))))
