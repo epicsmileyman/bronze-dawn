@@ -524,6 +524,15 @@ Drawing finds what's on screen from those same 8x8-tile buckets (so zooming out 
 only checks the units near it, left-facing units and turned buildings use mirrored copies of their pictures
 (made once) so sprites stay batched, and zoomed far out the tiny details (seasonal ground specks, loads on
 shoulders, breath in winter) are left out. `tests/render_stress.tscn` measures it (`PAUSED=1`: drawing only).
+**Pathfinding hitches.** A place that can't be reached (walled in, across water) costs one whole-map search; what
+it found (the nearest spot that can be reached) is remembered until a blocked tile opens up somewhere, so units
+retrying every second cost next to nothing. Units ordered a long way in the same tick from the same area share the
+long middle of the first one's route and only search out the short ends. `tests/perf.tscn` lists slow ticks and the
+slowest single call of each kind.
+**Size.** A civilization's picture identical to the standard one isn't stored (`tools/prune_civ_dupes.py`, run by the
+art generator; the game falls back to the standard picture), and imported art uses the strongest lossless WebP
+setting (project.godot): game data 82 MB -> 40 MB with the same pixels. The price: a first import of the project
+(a fresh checkout, before a build) takes about 20 minutes instead of a few.
 **Zooming out.** All the ground and shoreline tile pictures are packed into one sheet when a match starts, and so
 are the tree, rock, bush and mountain pictures: neighbouring tiles and trees then go to the graphics card in big
 batches instead of one draw call each (zoomed right out: 583 -> 273 draw calls in an ordinary game with the natural

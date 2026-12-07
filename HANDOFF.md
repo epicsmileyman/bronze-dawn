@@ -267,6 +267,10 @@ lighter (civ_buildings TENT palette); Beaten Paths (sim wear/roads dicts, _tread
 hidden Slavery rule (Net setting "slavery", lobby Ctrl+Shift+H, units.json "rule"/"captures", _enslave in
 sim_combat, e.slave: no pop/upkeep/regen, 80% speed, no damage, _freeze_slaves in a blizzard; slavery_qa).
 FEATURES net scenario now runs to tick 2100 (Slaver walks ~90 tiles) and compares checksum@2000.
+Dec 7 (local only, not pushed, not in the v1.5 exe): dead code removed; zoom-out draw calls (tile sheet
+_pack_tiles, resource sheet _ratlas/_rc); kiln worker inside + fire/smoke (in_kiln, b.ctick, _draw_kiln_fire);
+storage (prune_civ_dupes.py, WebP method 6: pck 82 -> 40 MB; a fresh import takes ~20 min); sim hitches
+(_dead_ends/_grid_ver, _routes/_shared_route in set_path). food_qa's upgrade count allows for an early win.
 
 ## Open ideas / loose ends
 
