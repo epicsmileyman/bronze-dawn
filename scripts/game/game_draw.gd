@@ -553,6 +553,46 @@ func _ellipse(c: Vector2, r: float, col: Color) -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
+## Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
+## this way and that, splashing, for most of DROWN_SECONDS; then it slips under, leaving rings.
+func _draw_drowning(e: Dictionary, tex: Texture2D, frames: int, fw: int, fh: int, foot: float, p: Vector2) -> void:
+	var ms := Time.get_ticks_msec() + int(e.id) * 137
+	var t := clampf(float(sim.tick - int(e.get("drown_at", sim.tick))) / float(Sim.DROWN_SECONDS * Sim.TPS), 0.0, 1.0)
+	var under := smoothstep(0.62, 1.0, t)                  # 0 while struggling, 1 when gone under
+	var water_y := p.y - 1.0
+	var bob := sin(ms * 0.011) * 1.6 * (1.0 - under)
+	var sway := sin(ms * 0.019) * 2.2 * (1.0 - under)
+	var sink := fh * 0.42 + (fh - foot - fh * 0.42 + 2.0) * under + bob
+	var top := p.y - fh + foot + sink
+	var vis := clampf(water_y - top, 0.0, float(fh))
+	# flailing: arms up (the strike pose) and down, turning back and forth
+	var f := mini(3 if (ms / 180) % 2 == 0 else 0, frames - 1)
+	var left := (ms / 330) % 2 == 0
+	if vis > 0.5:
+		var x := p.x - fw / 2.0 + sway
+		if left:
+			draw_texture_rect_region(_flipped(tex), Rect2(x, top, fw, vis), Rect2(tex.get_width() - (f + 1) * fw, 0, fw, vis), Color(0.85, 0.92, 1.0))
+		else:
+			draw_texture_rect_region(tex, Rect2(x, top, fw, vis), Rect2(f * fw, 0, fw, vis), Color(0.85, 0.92, 1.0))
+	# the water around them: a churned patch, rings spreading out, drops thrown up
+	draw_set_transform(Vector2(p.x + sway, water_y), 0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, 9.0 - 4.0 * under, Color(0.86, 0.94, 1.0, 0.35 * (1.0 - under * 0.6)))
+	for k in 3:
+		var ph := fmod(ms / 700.0 + k / 3.0, 1.0)
+		draw_arc(Vector2.ZERO, 6.0 + ph * 16.0, 0, TAU, 20, Color(0.92, 0.97, 1.0, 0.6 * (1.0 - ph)), 1.2)
+	draw_set_transform(Vector2.ZERO)
+	if under < 0.9:
+		for k in 4:
+			var ph := fmod(ms / 420.0 + k * 0.27, 1.0)
+			var dx := (k - 1.5) * 4.0 + sin(k * 2.3 + ms * 0.003) * 2.0
+			draw_circle(Vector2(p.x + sway + dx, water_y - 4.0 - sin(ph * PI) * (9.0 - 6.0 * under)), 1.3, Color(0.95, 0.98, 1.0, 0.8 * (1.0 - ph)))
+	else:
+		# bubbles where they went down
+		for k in 3:
+			var ph := fmod(ms / 500.0 + k * 0.33, 1.0)
+			draw_arc(Vector2(p.x + (k - 1) * 3.0, water_y - ph * 4.0), 1.2 + ph, 0, TAU, 8, Color(1, 1, 1, 0.7 * (1.0 - ph)), 1.0)
+
+
 func _draw_unit(e: Dictionary, view: Rect2) -> void:
 	var p := unit_screen(e)
 	if not view.has_point(p):
@@ -596,6 +636,9 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 	elif act != "" and rows.has(act):
 		row = int(rows[act])
 		f = int(Time.get_ticks_msec() / 140 + e.id * 3) % maxi(1, int(d.get("anim_frames", 4)))
+	if e.st == "drown":
+		_draw_drowning(e, tex, frames, fw, fh, foot, p)
+		return
 	var region := Rect2(f * fw, row * fh, fw, fh)
 	if _f_shadows >= 1:
 		draw_texture(_shadow_tex(), p + Vector2(-12, -5))

@@ -502,7 +502,7 @@ func _own_units(slot: int, ids) -> Array:
 		return out
 	for id in ids:
 		var e := ent(int(id))
-		if not e.is_empty() and e.k == "u" and e.owner == slot:
+		if not e.is_empty() and e.k == "u" and e.owner == slot and e.st != "drown":
 			out.append(e)
 	return out
 

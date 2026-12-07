@@ -240,9 +240,21 @@ func con5() -> void:
 	g._apply_zoom()
 	s.apply_cmd(peer, {"t": "delete", "ids": [br.id]})
 	check(not s.ents.has(br.id) and s.terrain[s.idx(spot.x, spot.y)] == 3, "the bridge piece is pulled down")
-	check(not s.ents.has(a.id) and not s.ents.has(b.id), "both villagers on it drowned")
-	check(s.events.any(func(ev): return "2 of your people drowned" in str(ev)), "the owner is told")
-	run(4)
+	check(a.st == "drown" and b.st == "drown" and s.ents.has(a.id), "both villagers on it fall in and struggle")
+	check(s.events.any(func(ev): return "2 of your people fell in the river" in str(ev)), "the owner is told")
+	s.apply_cmd(peer, {"t": "move", "ids": [a.id], "x": st.x, "y": st.y})
+	check(a.st == "drown", "they can't be ordered out")
+	run(Sim.TPS)
+	for i in 3:
+		await get_tree().process_frame
+	await _shot("con5_struggle")
+	check(s.ents.has(a.id) and s.ents.has(b.id), "still struggling after 1 s")
+	run(Sim.TPS * 3 / 2)
+	for i in 3:
+		await get_tree().process_frame
+	await _shot("con5_sinking")
+	run(Sim.TPS)
+	check(not s.ents.has(a.id) and not s.ents.has(b.id), "after 3 s they go under and drown")
 	for i in 3:
 		await get_tree().process_frame
 	await _shot("con5_splash")

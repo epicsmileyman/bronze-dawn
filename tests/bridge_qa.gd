@@ -125,9 +125,12 @@ func _ready() -> void:
 	s.dying[mid.id] = true
 	s.step()
 	ok(not s.ents.has(mid.id) and s.terrain[s.idx(mid.tx, mid.ty)] == 3, "a broken piece is gone: water again")
-	ok(not s.ents.has(stander.id), "whoever was standing on it drowned")
+	ok(s.ents.has(stander.id) and stander.st == "drown", "whoever was standing on it falls in")
 	ok(s.splash_fx.size() > 0 and int(s.splash_fx[-1].tick) == s.tick, "with a splash where they fell")
-	ok(s.events.any(func(ev): return "drowned when a bridge went down" in str(ev)), "and its owner is told")
+	ok(s.events.any(func(ev): return "fell in the river when a bridge went down" in str(ev)), "and its owner is told")
+	for k in Sim.DROWN_SECONDS * Sim.TPS + 1:
+		s.step()
+	ok(not s.ents.has(stander.id), "and drowns after %d s" % Sim.DROWN_SECONDS)
 	ok(path_len(s.astar, bank_a, bank_b) > water.size() + 4, "and the bridge can't be crossed any more")
 
 	# ---- a gated bridge, a little further along the river

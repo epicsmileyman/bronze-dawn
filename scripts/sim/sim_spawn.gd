@@ -189,24 +189,28 @@ func _nudge_units(tx: int, ty: int, n: int) -> void:
 			e.path = []
 
 
-## A bridge piece has gone (pulled down or broken): everyone standing on it drowns.
+## A bridge piece has gone (pulled down or broken): everyone standing on it falls in. They struggle in
+## the water for DROWN_SECONDS (nobody can order them or attack them), then go under and drown.
 func _drown_on(b: Dictionary) -> void:
 	var lost := []
 	for id in active:
 		var u: Dictionary = ents[id]
-		if u.k == "u" and not u.get("garrisoned", false) and tile_of(u) == Vector2i(b.tx, b.ty):
+		if u.k == "u" and not u.get("garrisoned", false) and tile_of(u) == Vector2i(b.tx, b.ty) and u.st != "drown":
 			lost.append(u)
 	var per := {}
 	for u in lost:
 		splash_fx.append({"x": int(u.x), "y": int(u.y), "tick": tick})
-		u.drowned = true
-		_count_death(u)
-		kill(u)
+		u.st = "drown"
+		u.drown_at = tick
+		u.path = []
+		u.tgt = 0
+		u.bq = []
+		u.prev = {}
 		if int(u.owner) >= 0:
 			per[int(u.owner)] = int(per.get(int(u.owner), 0)) + 1
 	for o in per:
-		emit_event(o, ("%d of your people drowned when a bridge went down." % per[o]) if per[o] > 1 \
-			else "One of your people drowned when a bridge went down.")
+		emit_event(o, ("%d of your people fell in the river when a bridge went down." % per[o]) if per[o] > 1 \
+			else "One of your people fell in the river when a bridge went down.")
 	while splash_fx.size() > 30:
 		splash_fx.pop_front()
 

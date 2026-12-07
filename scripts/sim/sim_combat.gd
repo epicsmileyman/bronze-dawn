@@ -32,7 +32,7 @@ func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false)
 						continue
 					for id in grid.get(key, []):
 						var t: Dictionary = ents.get(id, {})
-						if t.is_empty() or not is_enemy(e.owner, t.owner) or t.hp <= 0:
+						if t.is_empty() or not is_enemy(e.owner, t.owner) or t.hp <= 0 or t.get("st", "") == "drown":
 							continue
 						if t.k == "b" and e.k != "u":
 							continue
