@@ -27,6 +27,22 @@ func job1() -> void:
 	check(v.st == "craft" and v2.st != "craft", "one villager goes to work it (one slot): %s, %s" % [v.st, v2.st])
 	var clay0 := int(s.players[me].res.clay)
 	run(Sim.TPS * 25)
+	# the badge over it when hovered, like a farm's: its worker, and how far the batch has got
+	var ws: Array = g.worker_slots(k)
+	check(ws.size() == 3 and ws[0] == 1 and ws[1] == 1 and ws[2] == "Workers", "hovering the kiln shows Workers 1 / 1 (%s)" % [ws])
+	g.vision.reveal_all = true
+	g.zoom_level = 2.0
+	g._apply_zoom()
+	g.cam.position = g.iso(k.tx + 1, k.ty + 1)
+	for i in 3:
+		await get_tree().process_frame
+	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
+	for i in 4:
+		await get_tree().process_frame
+		g._over_world = true
+	check(g.hover_id == k.id, "the mouse is on the kiln")
+	if OS.get_environment("OUT") != "":
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_badge.png")
 	var made := int(s.players[me].res.get("bricks", 0)) - b0
 	check(made >= 20, "while staffed it turns clay into bricks (%d bricks)" % made)
 	check(clay0 - int(s.players[me].res.clay) >= 40, "using up clay (%d)" % (clay0 - int(s.players[me].res.clay)))

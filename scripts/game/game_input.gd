@@ -285,6 +285,8 @@ func worker_slots(b: Dictionary) -> Array:
 	var bd: Dictionary = sim.bdef(b)
 	if b.done:
 		var mw := int(bd.get("max_workers", 0))
+		if mw > 0 and bd.has("crafts"):
+			return [mw, sim.workers_at(b).size(), "Workers"]       # the kiln
 		if mw <= 0 or not bd.has("resource"):
 			return []
 		return [mw, sim.workers_at(b).size(), "Farmers"]
@@ -312,13 +314,35 @@ func _draw_worker_slots(ci: CanvasItem) -> void:
 	var label := "%s %d / %d" % [info[2], filled, slots] if b.done else "%s: %d" % [info[2], filled]
 	if b.has("soil"):
 		label += "   Soil %d%%" % int(b.soil)
+	# a workshop (the kiln): how far the batch has got, or what it's waiting for
+	var bar := -1.0
+	var bd: Dictionary = sim.bdef(b)
+	if b.done and bd.has("crafts"):
+		var what: String = str(bd.crafts.keys()[0])
+		var cd: Dictionary = bd.crafts[what]
+		var nm := str(Mods.data.game.get("resource_info", {}).get(what, {}).get("name", what))
+		if b.get("cbatch", false):
+			bar = clampf(float(b.get("cprog", 0)) / maxf(float(cd.get("time", 6)) * Sim.TPS, 1.0), 0.0, 1.0)
+			label += "   %s %d%%" % [nm, int(bar * 100)]
+		elif filled > 0 and b.get("cwait", false):
+			var short := []
+			for r in cd.get("cost", {}):
+				if int(sim.players[my_slot].res.get(r, 0)) < int(cd.cost[r]):
+					short.append(str(Mods.data.game.get("resource_info", {}).get(r, {}).get("name", r)).to_lower())
+			label += "   Needs %s" % " and ".join(short)
+		elif filled == 0:
+			label += "   Idle"
 	var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var pw := maxf(total, tw) + 14
-	var plate := Rect2(top.x - pw / 2.0, y0 - 4, pw, ih + 22)
+	var plate := Rect2(top.x - pw / 2.0, y0 - 4, pw, ih + 22 + (10 if bar >= 0.0 else 0))
 	ci.draw_rect(plate, Color(0.12, 0.08, 0.05, 0.82))
 	ci.draw_rect(plate, Color8(150, 104, 52), false, 1.0)
 	for i in slots:
 		ci.draw_texture(_slot_full if i < filled else _slot_empty, Vector2(x0 + i * (iw + gap), y0))
+	if bar >= 0.0:
+		var br := Rect2(top.x - pw / 2.0 + 6, y0 + ih + 20, pw - 12, 5)
+		ci.draw_rect(br, Color(0.05, 0.03, 0.02, 0.9))
+		ci.draw_rect(Rect2(br.position, Vector2(br.size.x * bar, br.size.y)), Color8(214, 120, 70))
 	ci.draw_string(f, Vector2(top.x - tw / 2.0, y0 + ih + 14), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
 		UITheme.GOLD if filled > 0 else UITheme.MUTED)
 
