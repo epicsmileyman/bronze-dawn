@@ -18,7 +18,7 @@ MAG, MAG_D, MAG_DD = A.MAG, A.MAG_D, A.MAG_DD
 GOLD = (232, 190, 84); GOLD_D = (178, 136, 52)
 BLUE = (46, 92, 182); BLUE_D = (32, 66, 140); BLUE_L = (80, 128, 206)
 GREY = (150, 146, 138); GREY_L = (188, 184, 176); GREY_D = (108, 104, 98); GREY_DD = (82, 78, 74)
-TENT = (74, 58, 46); TENT_D = (52, 40, 32); TENT_L = (104, 84, 64)
+TENT = (132, 104, 78); TENT_D = (100, 78, 60); TENT_L = (196, 168, 126)   # woven goat hair, with tan bands
 HIDE = (196, 164, 118); HIDE_D = (160, 128, 88)
 PLASTER = (244, 238, 222); PLASTER_D = (214, 204, 180)
 
@@ -135,10 +135,18 @@ def ridge_tent(iso, d, a0, b0, a1, b1, h, eave, col, col_d, col_l, stripes=True,
     gable = [P(a1, b0, eave), P(a1, mid, h), P(a1, b1, eave)]
     A.poly(d, gable, L(tuple(int(c * 0.8) for c in col_d))); outline_poly(d, gable)
     if stripes:
-        for t in (0.33, 0.66):
+        # woven bands across the cloth, front and back, and down the gable end
+        for t in (0.3, 0.62):
             v = mid + (b1 - mid) * t
             z = h + (eave - h) * t
-            ln(d, P(a0 + 0.05, v, z), P(a1 - 0.05, v, z), col_l)
+            ln(d, P(a0 + 0.05, v, z), P(a1 - 0.05, v, z), col_l, 2)
+            vb = mid + (b0 - mid) * t
+            ln(d, P(a0 + 0.05, vb, z), P(a1 - 0.05, vb, z), tuple(int(c * 0.85) for c in col_l))
+        # the ridge seam catches the light
+        ln(d, P(a0, mid, h), P(a1, mid, h), col_l)
+        # guy ropes pegged out from the eaves
+        for u in (a0 + 0.15, (a0 + a1) / 2, a1 - 0.15):
+            ln(d, P(u, b1, eave), P(u, b1 + 0.25, 0), A.WOOD_D)
     if door:
         dm = (a0 + a1) / 2
         A.poly(d, [P(dm - 0.22, b1, 0), P(dm + 0.22, b1, 0), P(dm, b1, eave + 6)], L(A.DARK))
