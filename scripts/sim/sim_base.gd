@@ -87,6 +87,23 @@ var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when t
 var wear := {}            # tile index -> how worn (only tiles that have any)
 var roads := {}           # tile index -> true: a road
 var roads_ver := 0        # goes up whenever a road appears or goes (for drawing)
+# places that can't be reached (walled in, across water): the first search for a way there walks the
+# whole map (20-30 ms on a huge one), and a unit sent there tries again every second. So what that search
+# found (the nearest spot that can be reached) is kept, per pathing grid, until a blocked tile opens up
+# somewhere; the next unit just walks to that spot. Only set_path uses it, and every player's game makes
+# the same searches in the same order, so it is the same on every computer.
+var _grid_ver := 0             # goes up whenever a blocked tile becomes walkable
+var _dead_ends: Dictionary = {}    # pathing grid -> {goal tile -> nearest reachable tile}
+var _dead_ver := -1
+# a group sent across the map: each unit used to search out its own whole route in the same tick (2-3 ms
+# each on a huge map: a hitch for a big army). Now the first long route planned in a tick is kept for
+# that tick, and a unit starting near its start and going near its end only searches out a short way onto
+# it and a short way off it at the far end, walking the long middle with the others.
+var _routes: Array = []            # this tick's long routes: [pathing grid, route]
+var _routes_tick := -1
+const SHARE_MIN := 30              # routes at least this many tiles long are shared
+const SHARE_NEAR := 6              # ...with units starting and ending within this many tiles of them
+const SHARE_JOIN := 10             # where a unit joins: this many tiles along (and leaves that many from the end)
 const DROWN_SECONDS := 3   # a unit that falls in when its bridge goes struggles this long, then drowns
 const STUCK_SECONDS := 15  # a unit that gets nowhere for this long tries another way
 const ROAD_AT := 40       # this worn: a road

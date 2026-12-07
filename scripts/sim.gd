@@ -48,6 +48,7 @@ func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dicti
 func step() -> void:
 	tick += 1
 	quiet_gone.clear()
+	var ts0 := Time.get_ticks_usec() if profiling else 0
 	if season_ticks > 0 and tick % season_ticks == 0:
 		# a new season: everyone's numbers change, and everyone hears about it
 		for p in players:
@@ -64,13 +65,18 @@ func step() -> void:
 	# who-is-where grid (for finding enemies, farm workers): every 4th tick is plenty (0.4 s: units
 	# move well under a tile in that time and the grid's cells are 8 tiles wide; fields also get their
 	# workers recorded straight away by _claim)
+	if profiling:
+		_prof("step:seasons", ts0)
 	if tick % 4 == 1 or _grid.is_empty():
 		var t0 := Time.get_ticks_usec() if profiling else 0
 		_build_grid()
 		if profiling:
 			_prof("grid", t0)
+	var tb0 := Time.get_ticks_usec() if profiling else 0
 	if not _beasts.is_empty():
 		_update_beasts()
+	if profiling:
+		_prof("beasts", tb0)
 	var ids := active.duplicate()
 	for id in ids:
 		var e = ents.get(id)
@@ -102,8 +108,11 @@ func step() -> void:
 			_count_death(t)
 			kill(t)
 	dying.clear()
+	var tp0 := Time.get_ticks_usec() if profiling else 0
 	if tick % TPS == 0:
 		_unstick()
+		if profiling:
+			_prof("unstick", tp0)
 		_update_pop()
 		_check_victory()
 	if tick % (UPKEEP_SECONDS * TPS) == 0:
@@ -118,14 +127,17 @@ func step() -> void:
 	# forget old arrows
 	while shots.size() > 0 and tick - shots[0][2] > 6:
 		shots.pop_front()
+	if profiling:
+		_prof("step:end", tp0)
 
 
 func _prof(key: String, t0: int) -> void:
 	var d: int = Time.get_ticks_usec() - t0
 	if not prof.has(key):
-		prof[key] = [0, 0]
+		prof[key] = [0, 0, 0]
 	prof[key][0] += d
 	prof[key][1] += 1
+	prof[key][2] = maxi(prof[key][2], d)      # (the slowest single call: where hitches come from)
 
 
 ## The Village Center has fallen: the player is out, and everyone they had left goes AWOL. Villagers

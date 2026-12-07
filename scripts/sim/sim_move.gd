@@ -14,13 +14,65 @@ func set_path(e: Dictionary, goal: Vector2i) -> bool:
 		e.path = [goal]
 		e.pi = 0
 		return true
-	var p: Array = grid_for(sl).get_id_path(start, goal, true)
+	var grid := grid_for(sl)
+	if _dead_ver != _grid_ver:
+		_dead_ends.clear()
+		_dead_ver = _grid_ver
+	var known: Dictionary = _dead_ends.get(grid, {})
+	var p: Array = []
+	var near = known.get(goal)
+	if near != null:
+		# this place couldn't be reached last time: go straight to the nearest spot that could
+		if start == near:
+			e.path = [start]
+			e.pi = 0
+			return true
+		p = grid.get_id_path(start, near, true)
+		if p.is_empty() or p[-1] != near:
+			p = []          # (not from here either: this unit is somewhere else altogether; search afresh)
+	if _routes_tick != tick:
+		_routes.clear()
+		_routes_tick = tick
+	if p.is_empty() and maxi(absi(start.x - goal.x), absi(start.y - goal.y)) >= SHARE_MIN - SHARE_NEAR:
+		p = _shared_route(grid, start, goal)
+	if p.is_empty():
+		p = grid.get_id_path(start, goal, true)
+		if not p.is_empty() and p[-1] != goal:
+			if known.is_empty():
+				_dead_ends[grid] = known
+			known[goal] = p[-1]
+		elif p.size() >= SHARE_MIN and _routes.size() < 12:
+			_routes.append([grid, p])
 	if p.is_empty():
 		e.path = []
 		return false
 	e.path = p
 	e.pi = 1
 	return true
+
+
+## A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
+## long middle, and a short way off it to the unit's own goal. [] if none fits.
+func _shared_route(grid: AStarGrid2D, start: Vector2i, goal: Vector2i) -> Array:
+	for rec in _routes:
+		if rec[0] != grid:
+			continue
+		var q: Array = rec[1]
+		var a: Vector2i = q[0]
+		var z: Vector2i = q[-1]
+		if maxi(absi(a.x - start.x), absi(a.y - start.y)) > SHARE_NEAR or maxi(absi(z.x - goal.x), absi(z.y - goal.y)) > SHARE_NEAR:
+			continue
+		var head: Array = grid.get_id_path(start, q[SHARE_JOIN], true)
+		if head.is_empty() or head[-1] != q[SHARE_JOIN] or head.size() > 3 * SHARE_JOIN:
+			continue          # (something in the way between this unit and the others: its own route)
+		if z == goal:
+			return head + q.slice(SHARE_JOIN + 1)
+		var m := q.size() - 1 - SHARE_JOIN
+		var tail: Array = grid.get_id_path(q[m], goal, true)
+		if tail.is_empty() or tail[-1] != goal or tail.size() > 3 * SHARE_JOIN:
+			continue
+		return head + q.slice(SHARE_JOIN + 1, m) + tail
+	return []
 
 
 ## Moves one tick along the path. Returns true when the path is finished.

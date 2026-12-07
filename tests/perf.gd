@@ -29,10 +29,22 @@ func _ready() -> void:
 				for c in ai.defend(s):
 					s.apply_cmd(ai.peer, c)
 		var tc := Time.get_ticks_usec()
+		var before := {}
+		for key in s.prof:
+			before[key] = [s.prof[key][0], s.prof[key][1]]
 		s.step()
 		var td := Time.get_ticks_usec()
+		if td - tc > 25000:
+			var parts := []
+			for key in s.prof:
+				var d: int = s.prof[key][0] - int(before.get(key, [0, 0])[0])
+				if d > 1500:
+					parts.append("%s %.1f ms in %d calls" % [key, d / 1000.0, s.prof[key][1] - int(before.get(key, [0, 0])[1])])
+			print("    in tick %d: %s" % [s.tick, ", ".join(parts)])
 		t_ai += tb - ta
 		t_def += tc - tb
+		if td - ta > 25000:
+			print("  slow tick %d: %.1f ms (AI think %.1f, AI defend %.1f, step %.1f)" % [s.tick, (td - ta) / 1000.0, (tb - ta) / 1000.0, (tc - tb) / 1000.0, (td - tc) / 1000.0])
 		worst = maxi(worst, td - ta)
 		if s.tick - last_report >= 1500:
 			last_report = s.tick
@@ -49,5 +61,5 @@ func _ready() -> void:
 	keys.sort_custom(func(a, b): return s.prof[a][0] > s.prof[b][0])
 	for key in keys:
 		var v: Array = s.prof[key]
-		print("  %-14s %7.0f ms (%4.1f%%)  calls %8d  avg %.1f us" % [key, v[0] / 1000.0, v[0] / 10.0 / total, v[1], float(v[0]) / maxi(1, v[1])])
+		print("  %-14s %7.0f ms (%4.1f%%)  calls %8d  avg %.1f us  slowest %.1f ms" % [key, v[0] / 1000.0, v[0] / 10.0 / total, v[1], float(v[0]) / maxi(1, v[1]), v[2] / 1000.0])
 	get_tree().quit()

@@ -30,4 +30,36 @@ func _ready() -> void:
 	run(Sim.TPS * 25)
 	check(s.tile_of(v).distance_to(goal) <= 1.5, "and gets where it was going (%s, goal %s)" % [s.tile_of(v), goal])
 	check(int(w.get("detours", 0)) == 0, "a villager walking normally is left alone")
+	# ---- a place that can't be reached (walled in): the first search for a way walks the whole map;
+	# what it found is kept, so later tries are quick and end at the same spot
+	var hole := Vector2i(-1, -1)
+	for r in range(8, 40):
+		var c := st + Vector2i(r, r)
+		if s.area_free(c.x - 2, c.y - 2, 5):
+			hole = c
+			break
+	check(hole.x >= 0, "a clear spot to wall in")
+	var walls: Array = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx != 0 or dy != 0:
+				walls.append(s.spawn_building(me, "palisade", hole.x + dx, hole.y + dy, true))
+	check(not s.walkable_for(me, hole + Vector2i(1, 0)) and s.walkable_for(me, hole), "the spot is walled in")
+	var a := unit("villager", 2, 2)
+	var b := unit("villager", -3, 2)
+	var q0 := Time.get_ticks_usec()
+	s.set_path(a, hole)
+	var first := Time.get_ticks_usec() - q0
+	var end_a: Vector2i = a.path[-1]
+	check(end_a != hole and s.walkable_for(me, end_a), "no way in: the route ends at the nearest spot outside (%s)" % end_a)
+	q0 = Time.get_ticks_usec()
+	for k in 20:
+		s.set_path(b, hole)
+	var later := (Time.get_ticks_usec() - q0) / 20
+	check(b.path[-1] == end_a, "the next unit is sent to the same spot (%s)" % [b.path[-1]])
+	check(later * 3 < first, "and finding its way takes a fraction of the time (%d us, the first search %d us)" % [later, first])
+	# open the wall: the remembered dead end is dropped, and there's a way in
+	s.kill(walls[4])
+	s.set_path(b, hole)
+	check(b.path[-1] == hole, "a wall piece gone: now the route goes in")
 	finish("stuck_qa")

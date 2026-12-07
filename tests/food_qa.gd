@@ -139,7 +139,9 @@ func _ready() -> void:
 	for p in 2:
 		var pl: Dictionary = m.players[p]
 		print("  P%d: civilization %s, %d upgrades: %s  (research left %d)" % [p, pl.civ, pl.techs.size(), ", ".join(pl.techs.keys()), int(pl.res.get("research", 0))])
-		ok(pl.techs.size() >= (5 if pl.pop > 0 else 3), "computer player %d buys upgrades with research points (%d%s)" % [p, pl.techs.size(), "" if pl.pop > 0 else ", conquered early"])
+		# (a match won early gives neither side the full 25 minutes to earn research)
+		var early: bool = pl.pop <= 0 or m.tick < 20 * 600
+		ok(pl.techs.size() >= (3 if early else 5), "computer player %d buys upgrades with research points (%d%s)" % [p, pl.techs.size(), ", match over at minute %d" % (m.tick / 600) if early else ""])
 		ok(pl.civ != str(Mods.data.game.get("start_civ", "")) or not pl.alive, "computer player %d founds a civilization (%s)" % [p, pl.civ])
 	for p in 2:
 		ok(starved[p] < 120, "computer player %d is never starving for long over 25 min (%d s in total)" % [p, starved[p]])
