@@ -60,6 +60,61 @@ func step_move(e: Dictionary) -> bool:
 	return false
 
 
+## Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
+## STUCK_SECONDS (blocked, or going back and forth) tries another way: a path out to one side first,
+## then on to where it was going. Each unit keeps its own anchor (sk_x/sk_y where it was, sk_t when).
+func _unstick() -> void:
+	var limit := STUCK_SECONDS * TPS
+	for id in active:
+		var e: Dictionary = ents[id]
+		if e.k != "u" or not e.get("alive", true):
+			continue
+		var path: Array = e.get("path", [])
+		var going: bool = not path.is_empty() and int(e.get("pi", 0)) < path.size()
+		if not going:
+			e.erase("sk_t")
+			continue
+		var x: int = e.x
+		var y: int = e.y
+		if not e.has("sk_t") or absi(x - int(e.sk_x)) > M or absi(y - int(e.sk_y)) > M:
+			e.sk_x = x
+			e.sk_y = y
+			e.sk_t = tick
+			continue
+		if tick - int(e.sk_t) < limit:
+			continue
+		e.sk_t = tick
+		_detour(e)
+
+
+## Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
+func _detour(e: Dictionary) -> void:
+	var from := tile_of(e)
+	var goal: Vector2i = e.get("goal", from)
+	var d := goal - from
+	var side := Vector2i(-d.y, d.x)
+	if side == Vector2i.ZERO:
+		side = Vector2i(1, 0)
+	var n := maxi(absi(side.x), absi(side.y))
+	var tries := []
+	for r in [4, 6, 3]:
+		for sgn in ([1, -1] if (int(e.id) + tick / TPS) % 2 == 0 else [-1, 1]):
+			tries.append(from + Vector2i(side.x * r * sgn / n, side.y * r * sgn / n))
+	var grid := grid_for(e.owner)
+	for w in tries:
+		if not inb(w.x, w.y) or not walkable_for(e.owner, w):
+			continue
+		var a: Array = grid.get_id_path(from if walkable_for(e.owner, from) else nearest_free(from, 4, e.owner), w, false)
+		var b: Array = grid.get_id_path(w, goal, true)
+		if a.size() < 2 or b.is_empty():
+			continue
+		e.path = a + b.slice(1)
+		e.pi = 1
+		e.detours = int(e.get("detours", 0)) + 1
+		return
+	set_path(e, goal)
+
+
 ## A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
 func _road_user(e: Dictionary) -> bool:
 	if e.k != "u" or int(e.owner) < 0:

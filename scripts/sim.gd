@@ -102,6 +102,7 @@ func step() -> void:
 			kill(t)
 	dying.clear()
 	if tick % TPS == 0:
+		_unstick()
 		_update_pop()
 		_check_victory()
 	if tick % (UPKEEP_SECONDS * TPS) == 0:
@@ -210,6 +211,14 @@ func regen_active(e: Dictionary) -> bool:
 
 
 func _update_unit(e: Dictionary) -> void:
+	if e.st == "drown":
+		# fallen in the river: struggling, then under (see _drown_on)
+		if tick - int(e.get("drown_at", tick)) >= DROWN_SECONDS * TPS:
+			splash_fx.append({"x": int(e.x), "y": int(e.y), "tick": tick})
+			e.drowned = true
+			_count_death(e)
+			kill(e)
+		return
 	if e.cd > 0:
 		e.cd -= 1
 	if e.get("awol", false) and e.st != "attack" and (tick + e.id) % 5 == 0:
