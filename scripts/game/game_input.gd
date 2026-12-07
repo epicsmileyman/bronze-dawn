@@ -78,7 +78,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 					_place_row(mb.shift_pressed)
 			elif dragging:
 				dragging = false
-				_finish_select(mb.shift_pressed)
+				_finish_select(mb.shift_pressed or mb.ctrl_pressed)    # Shift or Ctrl: add to the group
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			if not rally_ids.is_empty():
 				rally_ids = []

@@ -57,6 +57,20 @@ func _ready() -> void:
 		g._over_world = true
 	check(g.hover_id == v2.id, "the villager under the mouse is the one highlighted (%d)" % g.hover_id)
 	await _shot("hover")
+	# Ctrl-click (like Shift-click) adds one more to the group; a plain click replaces it
+	for mods in [["ctrl", true], ["shift", true], ["plain", false]]:
+		g.selected = [v.id]
+		g._dbl = false
+		for down in [true, false]:
+			var mb := InputEventMouseButton.new()
+			mb.button_index = MOUSE_BUTTON_LEFT
+			mb.pressed = down
+			mb.position = sp
+			mb.ctrl_pressed = mods[0] == "ctrl"
+			mb.shift_pressed = mods[0] == "shift"
+			g._unhandled_input(mb)
+		var want: Array = [v.id, v2.id] if mods[1] else [v2.id]
+		check(g.selected == want, "%s-click on another villager: selection %s (want %s)" % [mods[0], g.selected, want])
 	finish("select_qa")
 
 
