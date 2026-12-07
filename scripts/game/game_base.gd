@@ -281,35 +281,48 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 
 ## The ground never changes during a match, so it goes into a TileMapLayer once:
 ## Godot then draws only the visible part, in big batches on the graphics card.
+## All the tile pictures (ground and shoreline) are packed into ONE sheet first: with a texture per
+## picture, neighbouring tiles rarely shared one, so nearly every tile was its own draw call, and zooming
+## out (several times the tiles in view) cost several times the draw calls.
 func _build_terrain_layer() -> void:
 	var ts := TileSet.new()
 	ts.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
 	ts.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN
 	ts.tile_size = Vector2i(int(HALF_W * 2), int(HALF_H * 2))
-	var src_ids := {}   # kind -> [source ids]
+	# every picture to pack: [kind or shore mask, texture]
+	var pics := []
 	for kind in _tile_tex:
-		var ids := []
 		for tx in _tile_tex[kind]:
-			if tx == null:
-				continue
-			var src := TileSetAtlasSource.new()
-			src.texture = tx
-			src.texture_region_size = Vector2i(tx.get_width(), tx.get_height())
-			src.create_tile(Vector2i.ZERO)
-			if kind == "grass":
-				# tinted copies: lush green on fertile ground, pale and dry far from water
-				for lv in range(1, GRASS_LEVELS):
-					var alt := src.create_alternative_tile(Vector2i.ZERO)
-					src.get_tile_data(Vector2i.ZERO, alt).modulate = grass_tint(lv * 100.0 / (GRASS_LEVELS - 1))
-				src.get_tile_data(Vector2i.ZERO, 0).modulate = grass_tint(0)
-			ids.append(ts.add_source(src))
-		src_ids[kind] = ids
+			if tx != null:
+				pics.append([kind, tx])
+	var shore_ok := true
+	for mask in range(1, 16):
+		var found := 0
+		for v in 6:
+			var path := "res://mods/core/sprites/tiles/shore/shore_%d_%d.png" % [mask, v]
+			if not ResourceLoader.exists(path):
+				break
+			pics.append([mask, load(path)])
+			found += 1
+		if found == 0:
+			shore_ok = false
+	var tiles := _pack_tiles(ts, pics)       # kind or mask -> [[source id, where in the sheet], ...]
+	for cell in tiles.get("grass", []):
+		# tinted copies: lush green on fertile ground, pale and dry far from water
+		var src: TileSetAtlasSource = ts.get_source(cell[0])
+		for lv in range(1, GRASS_LEVELS):
+			var alt := src.create_alternative_tile(cell[1])
+			src.get_tile_data(cell[1], alt).modulate = grass_tint(lv * 100.0 / (GRASS_LEVELS - 1))
+		src.get_tile_data(cell[1], 0).modulate = grass_tint(0)
 	terrain_layer = TileMapLayer.new()
 	terrain_layer.tile_set = ts
 	terrain_layer.show_behind_parent = true
 	terrain_layer.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE    # sharp or smoothed: Pixel look option
 	var kinds := ["grass", "sand", "dirt", "water"]
-	var shore := _shore_tiles(ts)
+	var shore := {}
+	if shore_ok:
+		for mask in range(1, 16):
+			shore[mask] = tiles.get(mask, [])
 	for y in sim.N:
 		for x in sim.N:
 			var i := sim.idx(x, y)
@@ -319,17 +332,68 @@ func _build_terrain_layer() -> void:
 			var edge := x == 0 or y == 0 or x == sim.N - 1 or y == sim.N - 1
 			if kind == "water" and not shore.is_empty() and not edge:
 				kind = "sand"
-			var ids: Array = src_ids.get(kind, [])
+			var ids: Array = tiles.get(kind, [])
 			if ids.size() > 0:
 				var alt := 0
 				if kind == "grass":
 					alt = clampi(int(round(sim.soil[i] * (GRASS_LEVELS - 1) / 100.0)), 0, GRASS_LEVELS - 1)
-				terrain_layer.set_cell(Vector2i(x, y), ids[sim.tvar[i] % ids.size()], Vector2i.ZERO, alt)
+				var cell: Array = ids[sim.tvar[i] % ids.size()]
+				terrain_layer.set_cell(Vector2i(x, y), cell[0], cell[1], alt)
 	add_child(terrain_layer)
 	# line the tile map up with our own iso() coordinates
 	terrain_layer.position = iso(0.5, 0.5) - terrain_layer.map_to_local(Vector2i.ZERO)
 	if not shore.is_empty():
 		_build_water_layer(ts, shore)
+
+
+## Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
+## place in the sheet], ...] in the order given. Each picture gets a border of its own edge pixels, so
+## smoothing (the Pixel look option) reads the same at the edges as it did from a picture of its own.
+## A picture that isn't tile-sized (a mod's) keeps a texture to itself, as before.
+func _pack_tiles(ts: TileSet, pics: Array) -> Dictionary:
+	var out := {}
+	var tw := ts.tile_size.x
+	var th := ts.tile_size.y
+	const COLS := 8
+	var fit := pics.filter(func(p): return p[1].get_width() == tw and p[1].get_height() == th)
+	var sheet_id := -1
+	if not fit.is_empty():
+		var rows := ceili(fit.size() / float(COLS))
+		var sheet := Image.create(COLS * (tw + 2), rows * (th + 2), false, Image.FORMAT_RGBA8)
+		for k in fit.size():
+			var im: Image = fit[k][1].get_image()
+			if im.is_compressed():
+				im.decompress()
+			im.convert(Image.FORMAT_RGBA8)
+			var at := Vector2i(1 + (k % COLS) * (tw + 2), 1 + (k / COLS) * (th + 2))
+			sheet.blit_rect(im, Rect2i(0, 0, tw, th), at)
+			sheet.blit_rect(im, Rect2i(0, 0, tw, 1), at + Vector2i(0, -1))
+			sheet.blit_rect(im, Rect2i(0, th - 1, tw, 1), at + Vector2i(0, th))
+			sheet.blit_rect(im, Rect2i(0, 0, 1, th), at + Vector2i(-1, 0))
+			sheet.blit_rect(im, Rect2i(tw - 1, 0, 1, th), at + Vector2i(tw, 0))
+		var src := TileSetAtlasSource.new()
+		src.texture = ImageTexture.create_from_image(sheet)
+		src.margins = Vector2i(1, 1)
+		src.separation = Vector2i(2, 2)
+		src.texture_region_size = Vector2i(tw, th)
+		for k in fit.size():
+			src.create_tile(Vector2i(k % COLS, k / COLS))
+		sheet_id = ts.add_source(src)
+	var k2 := 0
+	for p in pics:
+		if not out.has(p[0]):
+			out[p[0]] = []
+		var tx: Texture2D = p[1]
+		if tx.get_width() == tw and tx.get_height() == th:
+			out[p[0]].append([sheet_id, Vector2i(k2 % COLS, k2 / COLS)])
+			k2 += 1
+		else:
+			var own := TileSetAtlasSource.new()
+			own.texture = tx
+			own.texture_region_size = Vector2i(tx.get_width(), tx.get_height())
+			own.create_tile(Vector2i.ZERO)
+			out[p[0]].append([ts.add_source(own), Vector2i.ZERO])
+	return out
 
 
 const GRASS_LEVELS := 10
@@ -339,26 +403,6 @@ const GRASS_LEVELS := 10
 static func grass_tint(s: float) -> Color:
 	var t := clampf(s / 100.0, 0.0, 1.0)
 	return Color(1.12, 1.07, 0.93).lerp(Color(0.66, 0.97, 0.58), t)
-
-
-## Shoreline tiles from tools/gen_shore.py: mask (which of the 4 corners are water) -> tile source ids.
-func _shore_tiles(ts: TileSet) -> Dictionary:
-	var out := {}
-	for mask in range(1, 16):
-		var ids := []
-		for v in 6:
-			var path := "res://mods/core/sprites/tiles/shore/shore_%d_%d.png" % [mask, v]
-			if not ResourceLoader.exists(path):
-				break
-			var src := TileSetAtlasSource.new()
-			src.texture = load(path)
-			src.texture_region_size = Vector2i(64, 32)
-			src.create_tile(Vector2i.ZERO)
-			ids.append(ts.add_source(src))
-		if ids.is_empty():
-			return {}
-		out[mask] = ids
-	return out
 
 
 ## Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
@@ -379,7 +423,8 @@ func _build_water_layer(ts: TileSet, shore: Dictionary) -> void:
 			if mask == 0:
 				continue
 			var ids: Array = shore[mask]
-			water.set_cell(Vector2i(i, j), ids[posmod(i * 7 + j * 13, ids.size())], Vector2i.ZERO)
+			var cell: Array = ids[posmod(i * 7 + j * 13, ids.size())]
+			water.set_cell(Vector2i(i, j), cell[0], cell[1])
 	add_child(water)
 	water_layer = water
 	# cell (i, j) sits centred on the corner shared by map tiles (i-1, j-1) .. (i, j)
@@ -552,6 +597,10 @@ var _shadow: Texture2D
 var _decor_tex: Texture2D
 var _decor_rects: Dictionary = {}     # name -> [Rect2 per frame]
 var _decor_names: Array = []
+var _decor_flower: Array = []         # per kind (same order as _decor_names): a flower?
+var _decor_small: Array = []          # per kind: [small?, small when dry?]
+var _decor_frames: Array = []         # per kind: its pictures
+var _decor_dry: Array = []            # per kind: its pictures in autumn and winter
 var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
 
 ## Birds, butterflies and fish: little things moving about. How many depends on the Effects quality.

@@ -86,6 +86,9 @@ func _draw() -> void:
 		texture_filter = tf
 	# zoomed out: leave out details too small to notice (how far out depends on the "Small details" option)
 	_lod = zoom_level < [1.5, 0.9, 0.0][clampi(int(Settings.get_v("detail_level")), 0, 2)]
+	if _rc_angle != view_angle:
+		_rc.clear()                 # (the view turned: everything sits somewhere else on screen)
+		_rc_angle = view_angle
 	_f_blood = Settings.get_v("blood")
 	_mhp_cache.clear()
 	_sel_set.clear()
@@ -121,7 +124,16 @@ func _draw() -> void:
 			for rg in rgrids:
 				var rl = rg.get(key)
 				if rl:
-					cand.append_array(rl)
+					# trees, rocks and bushes never move or change: where each goes on screen is kept
+					# (until the view turns), so finding them is one lookup and a point test each
+					for rid in rl:
+						var rc = _rc.get(rid)
+						if rc == null:
+							rc = _rc_make(rid)
+						if rc.is_empty():
+							cand.append(rid)          # (animals, fish, clay pits: the full way)
+						elif big.has_point(rc[1]):
+							keys.append(rc[0])
 			var ul = sim._grid.get(key)
 			if ul:
 				cand.append_array(ul)
@@ -153,37 +165,44 @@ func _draw() -> void:
 	_perf("ent:find", _t0)
 	var _ts := Time.get_ticks_usec()
 	keys.sort()
-	# (a thing can sit in two of the grid's buckets for a moment: keep it once)
-	var uniq := PackedInt64Array()
-	var last := -1
-	for kk in keys:
-		if kk != last:
-			uniq.append(kk)
-			last = kk
-	if uniq.size() != keys.size():
-		keys = uniq
 	_perf("ent:sort", _ts)
 	_ts = Time.get_ticks_usec()
 	# shadows first, so no shadow ever falls across a sprite drawn before it
+	# (a thing can sit in two of the grid's buckets for a moment: after sorting the two are side by
+	# side, and the second is skipped)
+	var last := -1
 	if _f_shadows >= 2 and not _lod:
 		for kk in keys:
+			if kk == last:
+				continue
+			last = kk
 			var e: Dictionary = sim.ents[kk & 0xffffffff]
 			if e.k != "u":
 				_draw_static(e, view, true)
 	_perf("draw:shadows", _ts)
+	var _t1 := Time.get_ticks_usec()
 	var _tu := 0
-	var _tb := 0
+	last = -1
 	for kk in keys:
-		var e: Dictionary = sim.ents[kk & 0xffffffff]
-		var _t1 := Time.get_ticks_usec()
+		if kk == last:
+			continue
+		last = kk
+		var id := kk & 0xffffffff
+		var e: Dictionary = sim.ents[id]
 		if e.k == "u":
+			var _t2 := Time.get_ticks_usec()
 			_draw_unit(e, view)
-			_tu += Time.get_ticks_usec() - _t1
+			_tu += Time.get_ticks_usec() - _t2
+		elif e.k == "r":
+			var rc = _rc.get(id)
+			if rc != null and not rc.is_empty():
+				draw_texture_rect_region(_ratlas, rc[3], rc[2])     # a tree, rock or bush: straight from the cache
+			else:
+				_draw_static(e, view)
 		else:
 			_draw_static(e, view)
-			_tb += Time.get_ticks_usec() - _t1
 	perf_us["draw:units"] = perf_us.get("draw:units", 0) + _tu
-	perf_us["draw:static"] = perf_us.get("draw:static", 0) + _tb
+	perf_us["draw:static"] = perf_us.get("draw:static", 0) + Time.get_ticks_usec() - _t1 - _tu
 	_draw_sparks()
 	_perf("ent:draw", _ts)
 	_perf("entities", _t0)
@@ -1138,6 +1157,78 @@ func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 
 
 ## A picture at a spot, mirrored (a building turned the other way) if asked.
+## Plain resources (trees, rocks, bushes, mountains: one fixed picture, never moving) are drawn from this:
+## id -> [sort key, middle on screen, its part of the sheet, where to draw it]; [] for the others (animals,
+## fish, things lying flat), which go through _draw_static. Emptied when the view turns. Ids are never
+## reused, and a felled tree leaves the game's buckets at once, so a stale entry is never looked up.
+## Their pictures are packed into one sheet (_ratlas), so a stretch of forest is one batch for the
+## graphics card instead of a draw call per tree (neighbouring trees rarely share a picture).
+var _rc: Dictionary = {}
+var _rc_angle := -1.0
+var _ratlas: ImageTexture
+var _ratlas_at: Dictionary = {}       # picture path -> Rect2 in the sheet
+
+
+func _build_ratlas() -> void:
+	const W := 1024
+	const PAD := 2
+	var imgs := []
+	for rt in Mods.data.resources:
+		var rd: Dictionary = Mods.data.resources[rt]
+		if rd.has("sheet") or rd.get("water", false) or rd.get("flat", false):
+			continue
+		for path in rd.get("sprites", []):
+			var t := Mods.tex(path)
+			if t == null or _ratlas_at.has(path) or t.get_width() + 2 * PAD > W:
+				continue
+			var im := t.get_image()
+			if im.is_compressed():
+				im.decompress()
+			im.convert(Image.FORMAT_RGBA8)
+			_ratlas_at[path] = Rect2()
+			imgs.append([path, im])
+	# rows of pictures, tallest first, each with a clear border (nothing bleeds in when smoothed)
+	imgs.sort_custom(func(a, b): return a[1].get_height() > b[1].get_height())
+	var x := PAD
+	var y := PAD
+	var row_h := 0
+	for it in imgs:
+		var im: Image = it[1]
+		if x + im.get_width() + PAD > W:
+			x = PAD
+			y += row_h + PAD
+			row_h = 0
+		_ratlas_at[it[0]] = Rect2(x, y, im.get_width(), im.get_height())
+		x += im.get_width() + PAD
+		row_h = maxi(row_h, im.get_height())
+	var sheet := Image.create(W, maxi(4, y + row_h + PAD), false, Image.FORMAT_RGBA8)
+	for it in imgs:
+		var im: Image = it[1]
+		sheet.blit_rect(im, Rect2i(0, 0, im.get_width(), im.get_height()), Vector2i(_ratlas_at[it[0]].position))
+	_ratlas = ImageTexture.create_from_image(sheet)
+
+
+func _rc_make(id: int) -> Array:
+	if _ratlas == null:
+		_build_ratlas()
+	var out := []
+	var e: Dictionary = sim.ents.get(id, {})
+	if not e.is_empty():
+		var rd: Dictionary = Mods.data.resources.get(e.type, {})
+		var sp: Array = rd.get("sprites", [])
+		if not (rd.has("sheet") or rd.get("water", false) or rd.get("flat", false) or sp.is_empty()):
+			var spath: String = sp[e.get("var", 0) % sp.size()]
+			var reg: Rect2 = _ratlas_at.get(spath, Rect2())
+			if reg.size.x > 0:
+				var n := sim.size_of(e)
+				var mid := iso(e.tx + n * 0.5, e.ty + n * 0.5)
+				var anchor := mid - Vector2(0, n * HALF_H)
+				var key := ((int(floor(dsum(e.tx + n * 0.5, e.ty + n * 0.5) * 256.0)) + 0x40000000) << 32) | id
+				out = [key, mid, reg, Rect2(anchor - Vector2(n * HALF_W, reg.size.y - n * 2 * HALF_H), reg.size)]
+	_rc[id] = out
+	return out
+
+
 func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:
 	if not flip:
 		draw_texture(tex, at, mod)

@@ -524,6 +524,11 @@ Drawing finds what's on screen from those same 8x8-tile buckets (so zooming out 
 only checks the units near it, left-facing units and turned buildings use mirrored copies of their pictures
 (made once) so sprites stay batched, and zoomed far out the tiny details (seasonal ground specks, loads on
 shoulders, breath in winter) are left out. `tests/render_stress.tscn` measures it (`PAUSED=1`: drawing only).
+**Zooming out.** All the ground and shoreline tile pictures are packed into one sheet when a match starts, and so
+are the tree, rock, bush and mountain pictures: neighbouring tiles and trees then go to the graphics card in big
+batches instead of one draw call each (zoomed right out: 583 -> 273 draw calls in an ordinary game with the natural
+ground, 3,070 -> 270 with the classic tiled ground). Trees and rocks never move, so where each goes on screen is
+kept until the view turns. `tests/zoom_perf.tscn` prints draw calls and script time at each zoom.
 The who-is-where grid is rebuilt every 4th step (new units go into it the moment they appear), builders
 work out their building speed once per site instead of every step, the top bar and panel refresh 15 times a
 second instead of every frame, and after a slow frame the game catches up over the next frames (at most 2

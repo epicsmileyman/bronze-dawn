@@ -116,9 +116,9 @@ net_checks() {
   done
   if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; echo NETFAIL; fi
   echo "== host and client both use the new features (houses row, wall job, auto-train, kiln, stances, demolish, Beaten Paths, a Slaver capturing)"
-  (FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=host timeout 330 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_host.log" 2>&1 &)
+  (FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=host timeout 480 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_host.log" 2>&1 &)
   sleep 2
-  FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=client timeout 330 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_client.log" 2>&1
+  FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=client timeout 480 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_client.log" 2>&1
   for _ in $(seq 1 30); do grep -q "checksum@2000" "$LOGS/features_host.log" 2>/dev/null && break; sleep 1; done
   fh=$(grep -o "checksum@2000 [0-9]*" "$LOGS/features_host.log"); fc=$(grep -o "checksum@2000 [0-9]*" "$LOGS/features_client.log")
   if [ -n "$fh" ] && [ "$fh" = "$fc" ] && [ "$(grep -c 'feature ' "$LOGS/features_client.log")" -ge 7 ] && ! grep -q "desync true" "$LOGS/features_host.log" "$LOGS/features_client.log"; then

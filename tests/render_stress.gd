@@ -90,6 +90,6 @@ func _ready() -> void:
 		var parts := []
 		for k in g.perf_us:
 			parts.append("%s %.1f" % [k, g.perf_us[k] / 1000.0 / frames])
-		print("zoom %.1f: %.1f ms per frame avg, worst %.0f | per frame: %s" % [zoom, ms, worst / 1000.0, ", ".join(parts)])
+		print("zoom %.1f: %.1f ms per frame avg, worst %.0f, draw calls %d | per frame: %s" % [zoom, ms, worst / 1000.0, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), ", ".join(parts)])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit()

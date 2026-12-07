@@ -291,6 +291,24 @@ func _build_decor() -> void:
 			arr.append(Rect2(r[0], r[1], r[2], r[3]))
 		_decor_rects[k] = arr
 	_decor_names = data.keys()
+	# per kind, worked out once (the draw loop runs for every tile in view every frame): is it a flower,
+	# is it small (left out when zoomed far out), its pictures, and its pictures when dry
+	_decor_flower.clear()
+	_decor_small.clear()
+	_decor_frames.clear()
+	_decor_dry.clear()
+	for nm0 in _decor_names:
+		var nm: String = nm0
+		_decor_flower.append(nm.begins_with("flowers"))
+		var dn := nm
+		if nm.begins_with("tuft_") and not nm.begins_with("tuft_dry"):
+			dn = "tuft_dry_" + nm.substr(5)
+		elif nm.begins_with("bush_") and not nm.begins_with("bush_dry"):
+			dn = "bush_dry_" + nm.substr(5)
+		_decor_frames.append(_decor_rects[nm])
+		_decor_dry.append(_decor_rects[dn])
+		_decor_small.append([nm.begins_with("tuft") or nm.begins_with("flowers") or nm.begins_with("lily"),
+			dn.begins_with("tuft") or dn.begins_with("flowers") or dn.begins_with("lily")])
 	var idx_of := {}
 	for i in _decor_names.size():
 		idx_of[_decor_names[i]] = i
@@ -361,29 +379,27 @@ func _draw_decor(view: Rect2) -> void:
 	# dry and golden in autumn and winter
 	var sn := sim.season() if sim.season_ticks > 0 else "summer"
 	var dry := sn == "autumn" or sn == "winter"
+	var winter := sn == "winter"
+	var autumn := sn == "autumn"
+	var has_worn := not worn.is_empty()
+	var occ: PackedInt32Array = sim.occ
+	var frames_of: Array = _decor_dry if dry else _decor_frames
+	var small_i := 1 if dry else 0
+	var tex := _decor_tex
 	for ty in range(box[2], box[3] + 1):
 		var row := ty * n
 		for tx in range(box[0], box[1] + 1):
-			var di: int = _decor[row + tx]
-			if di < 0:
-				continue
 			var i := row + tx
-			if sim.occ[i] != 0:
+			var di: int = _decor[i]
+			if di < 0 or occ[i] != 0:
 				continue
-			var name: String = _decor_names[di]
-			if name.begins_with("flowers") and (sn == "winter" or (sn == "autumn" and (tx + ty) % 3 != 0)):
+			if _decor_flower[di] and (winter or (autumn and (tx + ty) % 3 != 0)):
 				continue
-			if dry:
-				if name.begins_with("tuft_") and not name.begins_with("tuft_dry"):
-					name = "tuft_dry_" + name.substr(5)
-				elif name.begins_with("bush_") and not name.begins_with("bush_dry"):
-					name = "bush_dry_" + name.substr(5)
-			var small := name.begins_with("tuft") or name.begins_with("flowers") or name.begins_with("lily")
-			if small and not small_ok:
+			if not small_ok and _decor_small[di][small_i]:
 				continue
-			if not worn.is_empty() and worn[i] != 0:
+			if has_worn and worn[i] != 0:
 				continue      # (the packed ground round buildings is kept clear)
-			var frames: Array = _decor_rects[name]
+			var frames: Array = frames_of[di]
 			var fr := 0
 			if frames.size() > 1:
 				# a gust of wind rolling across the land
@@ -391,7 +407,7 @@ func _draw_decor(view: Rect2) -> void:
 			var r: Rect2 = frames[fr]
 			var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
 			var c := iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
-			draw_texture_rect_region(_decor_tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
+			draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
 
 
 func _draw_life(view: Rect2) -> void:
