@@ -53,6 +53,7 @@ var _demolish_at := -100000      # when Demolish was clicked once (a second clic
 var _demolish_ids := []
 var _accum := 0.0
 var score_panel: PanelContainer
+var _score_ms := 0            # when the open scoreboard was last refreshed
 var score_box: VBoxContainer
 var _score_shown := false
 
@@ -435,6 +436,15 @@ func _ready() -> void:
 	root.add_child(fps_label)
 
 
+## Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
+func toggle_scoreboard() -> void:
+	if score_panel.visible:
+		score_panel.visible = false
+	else:
+		show_scoreboard()
+		_score_ms = Time.get_ticks_msec()
+
+
 ## Everyone's totals for the match, side by side.
 func show_scoreboard() -> void:
 	var sim: Sim = game.sim
@@ -553,7 +563,7 @@ func show_scoreboard() -> void:
 	btns.add_theme_constant_override("separation", 16)
 	score_box.add_child(btns)
 	var keep := Button.new()
-	keep.text = "Keep watching" if sim.winner != -2 else "Back to game"
+	keep.text = "Keep watching" if sim.winner != -2 else "Back to game (%s)" % Settings.key_name("scoreboard")
 	keep.pressed.connect(func(): score_panel.visible = false)
 	btns.add_child(keep)
 	var leave := Button.new()
@@ -603,10 +613,10 @@ func settings_open() -> bool:
 
 func _help_text() -> String:
 	var k := func(a): return Settings.key_name(a)
-	return "Left-drag: select   Right-click: move / gather / attack / build\n%s%s%s%s / arrows / screen edge: scroll   Wheel: zoom\n%s: village center / leader   %s: upgrades   %s: idle villager   %s: delete\n%s: call villagers to arms   %s: full map   %s: last alert   %s: pause   Esc: menu\nWhile placing: %s rotates, Shift-click places several" % [
+	return "Left-drag: select   Right-click: move / gather / attack / build\n%s%s%s%s / arrows / screen edge: scroll   Wheel: zoom\n%s: village center / leader   %s: upgrades   %s: idle villager   %s: delete\n%s: call villagers to arms   %s: full map   %s: last alert   %s: pause   %s: scoreboard   Esc: menu\nWhile placing: %s rotates, Shift-click places several" % [
 		k.call("cam_up"), k.call("cam_left"), k.call("cam_down"), k.call("cam_right"),
 		k.call("select_capital"), k.call("open_upgrades"), k.call("idle_villager"), k.call("delete_selected"),
-		k.call("call_to_arms"), k.call("toggle_map"), k.call("jump_alert"), k.call("toggle_pause"), k.call("rotate_building")]
+		k.call("call_to_arms"), k.call("toggle_map"), k.call("jump_alert"), k.call("toggle_pause"), k.call("scoreboard"), k.call("rotate_building")]
 
 
 func _on_resign() -> void:
@@ -832,6 +842,10 @@ func _process_inner(delta: float) -> void:
 	elif game.is_paused() and not menu_open():
 		ct = "Paused (%s to continue)" % Settings.key_name("toggle_pause")
 	center_label.text = ct if not score_panel.visible else ""
+	# an open scoreboard during the match: fresh numbers once a second
+	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000:
+		_score_ms = Time.get_ticks_msec()
+		show_scoreboard()
 	if sim.winner != -2 and not _score_shown:
 		_score_shown = true
 		show_scoreboard()

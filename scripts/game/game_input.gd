@@ -14,6 +14,12 @@ func _input(ev: InputEvent) -> void:
 	# menus get the mouse first; if it reaches _unhandled_input it's over the map
 	if ev is InputEventMouseMotion:
 		_over_world = false
+	# the scoreboard key (Tab) is caught here, before the menus' own use of Tab (moving between buttons),
+	# but not while typing (chat) or setting keys in Settings
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.is_action("scoreboard") \
+			and not (get_viewport().gui_get_focus_owner() is LineEdit) and not hud.settings_open():
+		hud.toggle_scoreboard()
+		get_viewport().set_input_as_handled()
 
 
 func _exit_tree() -> void:
