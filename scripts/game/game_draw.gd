@@ -593,6 +593,7 @@ func _draw_drowning(e: Dictionary, tex: Texture2D, frames: int, fw: int, fh: int
 			draw_arc(Vector2(p.x + (k - 1) * 3.0, water_y - ph * 4.0), 1.2 + ph, 0, TAU, 8, Color(1, 1, 1, 0.7 * (1.0 - ph)), 1.0)
 
 
+const SLAVE_TINT := Color(0.74, 0.7, 0.66)     # slaves: drab and grimy
 func _draw_unit(e: Dictionary, view: Rect2) -> void:
 	var p := unit_screen(e)
 	if not view.has_point(p):
@@ -682,9 +683,9 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 	if fc < 0:
 		var ftex := _flipped(tex)
 		var mregion := Rect2(tex.get_width() - (f + 1) * fw, row * fh, fw, fh)
-		draw_texture_rect_region(ftex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), mregion, cold_tint if cold else Color.WHITE)
+		draw_texture_rect_region(ftex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), mregion, cold_tint if cold else (SLAVE_TINT if e.get("slave", false) else Color.WHITE))
 	else:
-		draw_texture_rect_region(tex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), region, cold_tint if cold else Color.WHITE)
+		draw_texture_rect_region(tex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), region, cold_tint if cold else (SLAVE_TINT if e.get("slave", false) else Color.WHITE))
 	if _f_blood and (int(e.get("bloody_until", 0)) > sim.tick or e.st == "feast"):
 		_draw_bloodied(e, p, fh, foot)
 	if act == "fish":

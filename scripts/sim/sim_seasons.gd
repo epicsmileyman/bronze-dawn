@@ -102,6 +102,9 @@ func _update_disaster() -> void:
 		"wildfire":
 			if tick % TPS == 0:
 				_fire_tick()
+		"blizzard":
+			if tick % TPS == 0:
+				_freeze_slaves()
 		"locusts":
 			_locust_tick()
 
@@ -394,7 +397,7 @@ func _eat() -> void:
 	per_min.fill(0.0)
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k == "u" and e.owner >= 0:
+		if e.k == "u" and e.owner >= 0 and not e.get("slave", false):     # (slaves are fed nothing)
 			per_min[e.owner] += stat(e, "upkeep", 0)
 		elif e.k == "b" and e.owner >= 0:
 			for u in e.get("garrison", []):
@@ -514,7 +517,7 @@ func _maybe_hunt(p: Dictionary) -> void:
 	var hunter := {}
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.owner != p.slot or not _is_villager(e) or e.st in ["cannibal", "feast"]:
+		if e.owner != p.slot or not _is_villager(e) or e.st in ["cannibal", "feast"] or e.get("slave", false):
 			continue
 		if hunter.is_empty() or e.hp < hunter.hp:
 			hunter = e
@@ -633,3 +636,15 @@ func firewood_per_min(slot: int) -> float:
 		if b.done:
 			t += float(bdef(b).get("firewood_per_min", 0))
 	return t
+
+
+## Each second of a blizzard: slaves, with no home to shelter in, freeze (dead in SLAVE_BLIZZARD_SECONDS).
+func _freeze_slaves() -> void:
+	for id in active:
+		var e: Dictionary = ents[id]
+		if e.k != "u" or not e.get("slave", false) or dying.has(id):
+			continue
+		e.hp -= maxi(1, int(ceil(float(max_hp(e)) / SLAVE_BLIZZARD_SECONDS)))
+		e.cold = true
+		if e.hp <= 0:
+			dying[id] = true

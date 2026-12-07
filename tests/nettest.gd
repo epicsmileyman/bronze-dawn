@@ -20,7 +20,7 @@ func _ready() -> void:
 	# with a fake slow link (NET_LAG_MS / NET_JITTER_MS on one side) play in real time, as people would
 	var laggy := OS.get_environment("NET_TEST_REAL") != ""
 	Engine.time_scale = 1.0 if laggy else 8.0
-	var end_tick := 900 if laggy else 1000
+	var end_tick := 900 if laggy else (2100 if OS.get_environment("FEATURES") == "1" else 1000)   # (the Slaver needs time to get there)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame
@@ -34,6 +34,8 @@ func _ready() -> void:
 		print("host: lobby players ", Net.players.size(), " lan code ", Net.lan_code, " upnp: ", Net.upnp_state)
 		Net.set_civ("egyptians")
 		Net.add_ai()
+		if OS.get_environment("FEATURES") == "1":
+			Net.set_setting("slavery", "on")      # (the hidden rule: a host Slaver goes after a client villager)
 		await get_tree().create_timer(1.0).timeout
 		Net.start_game()
 	else:
@@ -66,6 +68,7 @@ func _ready() -> void:
 	var raw := false
 	var stall := 0.0
 	var max_delay := 0
+	var most_slaves := 0
 	var last := Time.get_ticks_msec()
 	while g.sim.tick < end_tick:
 		await get_tree().process_frame
@@ -105,6 +108,8 @@ func _ready() -> void:
 					break
 		if OS.get_environment("FEATURES") == "1":
 			_features(g, role, done_steps)
+			if g.sim.tick % 20 == 0:
+				most_slaves = maxi(most_slaves, g.sim.active.filter(func(id): return g.sim.ents[id].get("slave", false)).size())
 		if OS.get_environment("MARKET") == "1" and at_1000.is_empty() and g.sim.tick >= 1000:
 			for p in g.sim.players:
 				at_1000.append("%s:%s" % [p.slot, p.res])
@@ -153,7 +158,7 @@ func _ready() -> void:
 		print(role, ": DIFF ", diff.replace("\n", " | ").left(300))
 	if OS.get_environment("MARKET") == "1":
 		print(role, ": MARKET sends %d, materials at tick 1000: %s" % [sends, " ".join(at_1000)])
-	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync, " worn ", g.sim.wear.size(), " roads ", g.sim.roads.size(), " paths ", g.sim.players[g.my_slot].techs.has("beaten_paths"))
+	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync, " checksum@2000 ", g.my_sums.get(2000), " slaves ", most_slaves, " worn ", g.sim.wear.size(), " roads ", g.sim.roads.size(), " paths ", g.sim.players[g.my_slot].techs.has("beaten_paths"))
 	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()
 
@@ -204,11 +209,31 @@ func _features(g, role: String, done: Dictionary) -> void:
 		if step.call("tread%d" % k, 140 + k * 60) and vs.size() > 3:
 			var tread: Array = vs.slice(3)
 			g.send({"t": "move", "ids": tread, "x": st.x + (5 if k % 2 == 0 else -5), "y": st.y + 4})
+	if role == "host" and step.call("slaver", 70) and bld.has("barracks"):
+		g.send({"t": "train", "b": bld.barracks.id, "u": "slaver"})
+	if role == "host" and not done.has("hunt") and sim.tick >= 240:
+		var sl := -1
+		for id in sim.active:
+			var e: Dictionary = sim.ents[id]
+			if e.owner == me and e.k == "u" and e.type == "slaver":
+				sl = id
+		var prey := {}
+		var bd := 1 << 60
+		for id in sim.active:
+			var e: Dictionary = sim.ents[id]
+			if sl >= 0 and e.k == "u" and e.type == "villager" and e.owner != me and e.owner >= 0 and sim.is_enemy(me, e.owner):
+				var d: int = sim.dist_to(sim.ents[sl], e)
+				if d < bd:
+					bd = d
+					prey = e
+		if sl >= 0 and not prey.is_empty() and step.call("hunt", 0):
+			g.send({"t": "attack", "ids": [sl], "tgt": prey.id})
+			print("host: slaver #", sl, " sent after villager #", prey.id, ", ", bd / Sim.M, " tiles away")
 	if step.call("stance", 300):
 		var mil := []
 		for id in sim.active:
 			var e: Dictionary = sim.ents[id]
-			if e.owner == me and e.k == "u" and sim.is_military(e):
+			if e.owner == me and e.k == "u" and sim.is_military(e) and e.type != "slaver":
 				mil.append(id)
 		g.send({"t": "stance", "ids": mil, "s": "guard" if role == "host" else "aggressive"})
 	if step.call("demolish", 400):

@@ -1339,11 +1339,15 @@ func _refresh_selection() -> void:
 			info_name.text = "%d units" % sel.size()
 		else:
 			info_name.text = d.get("name", first.type)
-		info_detail.text = "HP %d/%d   Atk %d   Armour %d" % [first.hp, sim.max_hp(first), int(sim.stat(first, "attack")), int(sim.stat(first, "armor"))]
+			if first.get("slave", false):
+				info_name.text = "Slave"
+		info_detail.text = "HP %d/%d   Atk %d   Armour %d" % [first.hp, sim.max_hp(first), 0 if first.get("slave", false) else int(sim.stat(first, "attack")), int(sim.stat(first, "armor"))]
+		if first.get("slave", false) and sel.size() == 1:
+			info_detail.text += "\nNo house room, no food: walks 20% slower. Can't fight. Freezes in a blizzard."
 		var up := 0.0
 		for id in sel:
 			var u: Dictionary = sim.ents.get(id, {})
-			if not u.is_empty() and u.k == "u":
+			if not u.is_empty() and u.k == "u" and not u.get("slave", false):
 				up += sim.stat(u, "upkeep", 0)
 		if up > 0:
 			info_detail.text += "\nEats %s food / min%s" % [_num(up), " (together)" if sel.size() > 1 else ""]
@@ -1504,7 +1508,7 @@ func _refresh_selection() -> void:
 			_demolish_button(sim, [first])
 			return
 		for u0 in d.get("trains", []):
-			if not Mods.data.units.has(u0):
+			if not Mods.data.units.has(u0) or not sim.rule_allows(Mods.data.units[u0]):
 				continue
 			var u: String = sim.unit_for(game.my_slot, u0)    # the Elite version once upgraded
 			var ud: Dictionary = Mods.data.units[u]

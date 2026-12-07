@@ -1,0 +1,157 @@
+extends "res://tests/kit.gd"
+## The hidden Slavery rule: the lobby option (Ctrl+Shift+H shows it), Slavers from the barracks, a
+## villager beaten below 40% becomes the Slaver's side's slave: no house room, no food, 20% slower,
+## can't hurt anyone, still works; a blizzard kills slaves (not other villagers). Off: none of it.
+## OUT=<prefix> saves pictures (the lobby option, a slave).
+
+var peer := 0
+
+
+func _ready() -> void:
+	# ---- the lobby: hidden until Ctrl+Shift+H
+	OS.set_environment("BD_TEST", "1")
+	Settings.player_name = "Matt"
+	main = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Net.single_player("Matt")
+	Net.add_ai()
+	await get_tree().process_frame
+	main._refresh_lobby()
+	check(main.hidden_rows.size() == 2 and not main.hidden_rows[1].visible, "the Slavery option is hidden in the lobby")
+	var k := InputEventKey.new()
+	k.keycode = KEY_H
+	k.pressed = true
+	k.ctrl_pressed = true
+	k.shift_pressed = true
+	main._unhandled_key_input(k)
+	check(main.hidden_rows[1].visible, "Ctrl+Shift+H shows it")
+	var ob: OptionButton = main.hidden_rows[1]
+	ob.select(ob.get_meta("keys").find("on"))
+	ob.item_selected.emit(ob.selected)
+	check(str(Net.settings.get("slavery", "")) == "on", "picking On sets the rule")
+	main._unhandled_key_input(k)
+	check(main.hidden_rows[1].visible, "once on, it stays showing (everyone can see it's on)")
+	for i in 3:
+		await get_tree().process_frame
+	if OS.get_environment("OUT") != "":
+		get_viewport().get_texture().get_image().save_png("%s_lobby.png" % OS.get_environment("OUT"))
+	Net.set_setting("seed", 4242)
+	Net.start_game()
+	await get_tree().process_frame
+	g = main.game
+	s = g.sim
+	me = g.my_slot
+	for p in s.peer_slot:
+		if s.peer_slot[p] == me:
+			peer = p
+	var foe := 1 - me
+	check(s.slavery_on, "the game has the rule on")
+	give({"food": 2000, "wood": 2000, "clay": 2000, "metal": 2000})
+	# ---- Slavers from the barracks
+	var bar := building("barracks", true)
+	s.apply_cmd(peer, {"t": "train", "b": bar.id, "u": "slaver"})
+	check(bar.queue.size() == 1, "the barracks trains Slavers")
+	# ---- the capture
+	var sl := unit("slaver", 4, 4)
+	var st := start_tile()
+	var vic: Dictionary = s.spawn_unit(foe, "villager", s.tile_of(sl).x + 1, s.tile_of(sl).y)
+	s._update_pop()
+	var pop0: int = s.players[me].pop
+	var foe_pop0: int = s.players[foe].pop
+	s.apply_cmd(peer, {"t": "attack", "ids": [sl.id], "tgt": vic.id})
+	var t0 := s.tick
+	while s.tick - t0 < Sim.TPS * 30 and int(vic.owner) != me and s.ents.has(vic.id):
+		run(5)
+	check(s.ents.has(vic.id) and int(vic.owner) == me and vic.get("slave", false), "the villager is captured alive, now our slave")
+	check(vic.hp >= 1 and vic.hp <= int(s.max_hp(vic) * 0.4), "beaten below 40%% (%d/%d)" % [vic.hp, s.max_hp(vic)])
+	check(sl.st != "attack", "the Slaver stops hitting it")
+	run(Sim.TPS * 2)
+	s._update_pop()
+	check(s.players[me].pop == pop0 and s.players[foe].pop == foe_pop0 - 1, "takes no house room (pop %d, was %d); the enemy has one fewer" % [s.players[me].pop, pop0])
+	# no food: upkeep counts every unit but slaves
+	var due := 0.0
+	for id in s.active:
+		var e: Dictionary = s.ents[id]
+		if e.k == "u" and e.owner == me and not e.get("slave", false):
+			due += s.stat(e, "upkeep", 0)
+	s._eat()
+	check(is_equal_approx(float(s.players[me].upkeep_rate), due), "eats nothing (upkeep %.1f/min = everyone else's %.1f)" % [s.players[me].upkeep_rate, due])
+	# slower
+	var v := unit("villager", 6, 6)
+	var spot := s.tile_of(v)
+	check(_step_len(vic, spot) * 100 <= _step_len(v, spot) * 82, "walks 20% slower than a fed villager")
+	# can't hurt anyone (the Slaver is sent home first, so it doesn't join in)
+	s.kill(sl)
+	var target: Dictionary = s.spawn_unit(foe, "villager", s.tile_of(vic).x + 1, s.tile_of(vic).y)
+	var hp0: int = target.hp
+	s.apply_cmd(peer, {"t": "attack", "ids": [vic.id], "tgt": target.id})
+	check(vic.st != "attack", "a slave can't be sent to attack")
+	s._deal_damage(vic, target)
+	check(target.hp == hp0, "and its blows do nothing (%d -> %d)" % [hp0, target.hp])
+	s.kill(target)
+	# still works like a villager
+	var tree := _nearest_tree(s.tile_of(vic))
+	s.apply_cmd(peer, {"t": "gather", "ids": [vic.id], "tgt": tree.id})
+	t0 = s.tick
+	while s.tick - t0 < Sim.TPS * 25 and int(vic.get("carry_n", 0)) == 0:
+		run(5)
+	check(int(vic.get("carry_n", 0)) > 0, "and chops wood like any villager (%d)" % int(vic.get("carry_n", 0)))
+	await _shot(vic)
+	# ---- a blizzard kills slaves (not villagers)
+	s.disaster = {"id": "blizzard", "season": "winter", "active": true, "start": s.tick, "end": s.tick + Sim.TPS * 60, "n": 1, "x": 0, "y": 0}
+	run(Sim.TPS * (Sim.SLAVE_BLIZZARD_SECONDS + 3))
+	check(not s.ents.has(vic.id), "the slave freezes to death in the blizzard")
+	check(s.ents.has(v.id), "a free villager doesn't")
+	s.disaster = {}
+	# ---- rule off: no Slavers, no capturing
+	s.slavery_on = false
+	s.apply_cmd(peer, {"t": "train", "b": bar.id, "u": "slaver"})
+	check(bar.queue.size() <= 1, "rule off: no Slavers trained")
+	var sl2 := unit("slaver", 4, 4)
+	var vic2: Dictionary = s.spawn_unit(foe, "villager", s.tile_of(sl2).x + 1, s.tile_of(sl2).y)
+	vic2.hp = 10
+	s._deal_damage(sl2, vic2)
+	check(int(vic2.owner) == foe and not vic2.get("slave", false), "rule off: a Slaver's blow just hurts")
+	finish("slavery_qa")
+
+
+func _step_len(u: Dictionary, t: Vector2i) -> int:
+	u.x = t.x * Sim.M + Sim.M / 2
+	u.y = t.y * Sim.M + Sim.M / 2
+	u.path = [t + Vector2i(1, 0)]
+	u.pi = 0
+	u.spd = 0
+	u.st = "move"
+	var x0: int = u.x
+	s.step_move(u)
+	u.path = []
+	u.st = "idle"
+	return int(u.x) - x0
+
+
+func _nearest_tree(c: Vector2i) -> Dictionary:
+	var best := {}
+	var bd := 1 << 30
+	for id in s.order:
+		var e: Dictionary = s.ents[id]
+		if e.k == "r" and e.type in ["palm", "cedar"]:
+			var d := (Vector2i(int(e.tx), int(e.ty)) - c).length_squared()
+			if d < bd:
+				bd = d
+				best = e
+	return best
+
+
+func _shot(u: Dictionary) -> void:
+	if OS.get_environment("OUT") == "":
+		return
+	g.selected = [u.id]
+	g.hud._sig = ""
+	g.cam.position = g.unit_screen(u)
+	g.zoom_level = 2.4
+	g._apply_zoom()
+	for i in 5:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("%s_slave.png" % OS.get_environment("OUT"))

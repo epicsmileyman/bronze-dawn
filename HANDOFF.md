@@ -259,6 +259,14 @@ Healing when fed: Sim._regen / regen_active (sim.gd, once a second per unit), ga
 starving or within after_hit_seconds of `e.hurt`; tests/regen_qa. Fixed two old bugs the rule checks /
 check.sh exposed: kill() of a gate half left the other half half-removed (crashed _update_pop), and
 eject() appended units out of id order (tests/order_qa). check.sh per-test timeout is 240 s.
+Dec 6 (after v1.4, local only, NOT pushed - Matt said wait): Ctrl-click adds to selection; Wanderer tents
+lighter (civ_buildings TENT palette); Beaten Paths (sim wear/roads dicts, _tread in step_move, _decay_roads,
++10% on roads via _road_user, drawn by game_fx _draw_roads; roads_qa); Stone Housing (house "upgrade" with
+"requires" tech + "one_at_a_time", hidden stone_house def, gen_stone_houses.py; housing_qa); stuck watchdog
+(_unstick/_detour, STUCK_SECONDS; stuck_qa); drowning struggle (st "drown", DROWN_SECONDS, _draw_drowning);
+hidden Slavery rule (Net setting "slavery", lobby Ctrl+Shift+H, units.json "rule"/"captures", _enslave in
+sim_combat, e.slave: no pop/upkeep/regen, 80% speed, no damage, _freeze_slaves in a blizzard; slavery_qa).
+FEATURES net scenario now runs to tick 2100 (Slaver walks ~90 tiles) and compares checksum@2000.
 
 ## Open ideas / loose ends
 

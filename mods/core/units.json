@@ -161,6 +161,33 @@
     "upgraded_from": "axeman",
     "tier": 2
   },
+  "slaver": {
+    "name": "Slaver",
+    "sprite": "sprites/units/slaver.png",
+    "icon": "sprites/icons/unit_slaver.png",
+    "tags": [
+      "infantry",
+      "melee",
+      "slaver"
+    ],
+    "hp": 70,
+    "attack": 5,
+    "armor": 1,
+    "range": 1.2,
+    "speed": 1.15,
+    "attack_cooldown": 1.4,
+    "cost": {
+      "food": 50,
+      "wood": 25
+    },
+    "train_time": 12,
+    "pop": 1,
+    "upkeep": 3,
+    "sight": 7,
+    "rule": "slavery",
+    "captures": 0.4,
+    "description": "Only with the Slavery rule. Beats enemy villagers down and drags them off: one brought below 40% health becomes your slave. Slaves work like villagers but take no house room and eat nothing (so they walk 20% slower), can't fight, and freeze to death in a blizzard. Weak against soldiers."
+  },
   "archer": {
     "name": "Archer",
     "sprite": "sprites/units/archer.png",

@@ -9,6 +9,8 @@ var ip_edit: LineEdit
 var lobby_box: VBoxContainer
 var players_box: VBoxContainer
 var setting_pickers: Dictionary = {}
+var hidden_rows: Array = []      # the hidden Slavery option (Ctrl+Shift+H in the lobby; shown to all once on)
+var hidden_open := false
 var preview: TextureRect
 var preview_note: Label
 var reroll_btn: Button
@@ -239,6 +241,11 @@ func _build_menu() -> void:
 	_setting_row(grid, "Disasters", "disasters", {"off": "Off", "on": "On (10% a season)"})
 	_setting_row(grid, "Fog of war", "fog", {"explored": "Explored stays visible", "sight": "Enemies only in sight"})
 	_setting_row(grid, "Population", "pop_limit", {"150": "150 each", "300": "300 each", "500": "500 each", "1000": "1000 each"})
+	_setting_row(grid, "Slavery", "slavery", {"off": "Off", "on": "On: Slavers capture villagers"})
+	hidden_rows = [grid.get_child(grid.get_child_count() - 2), grid.get_child(grid.get_child_count() - 1)]
+	hidden_rows[1].tooltip_text = "Barracks train Slavers. A villager a Slaver beats below 40% health becomes its slave:\nworks like a villager, needs no house or food (walks 20% slower), can't fight, and dies in a blizzard."
+	for nd in hidden_rows:
+		nd.visible = false
 	preview = TextureRect.new()
 	preview.custom_minimum_size = Vector2(300, 120)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -601,6 +608,15 @@ func _refresh_codes() -> void:
 		th.add_child(tb)
 
 
+## The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_H and ev.ctrl_pressed and ev.shift_pressed \
+			and Net.players.size() > 0 and Net.is_host():
+		hidden_open = not hidden_open
+		_refresh_lobby()
+		get_viewport().set_input_as_handled()
+
+
 func _setting_row(grid: GridContainer, label: String, key: String, options: Dictionary) -> void:
 	var l := Label.new()
 	l.text = label
@@ -677,6 +693,10 @@ func _refresh_lobby() -> void:
 		var keys: Array = ob.get_meta("keys")
 		ob.select(maxi(0, keys.find(str(Net.settings.get(key, "")))))
 		ob.disabled = not host
+	var slavery_on := str(Net.settings.get("slavery", "off")) == "on"
+	for nd in hidden_rows:
+		if is_instance_valid(nd):
+			nd.visible = slavery_on or (hidden_open and host)
 	reroll_btn.visible = host
 	seed_edit.editable = host
 	if not seed_edit.has_focus():

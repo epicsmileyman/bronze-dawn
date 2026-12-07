@@ -45,6 +45,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				u.st = "idle"
 				u.path = []
 		"attack":
+			us = us.filter(func(u): return not u.get("slave", false))     # (slaves can't fight)
 			var tg := ent(int(c.tgt))
 			if tg.is_empty() or not is_enemy(slot, tg.owner):
 				return
@@ -179,7 +180,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 						who.append(e)
 			var called := 0
 			for u in who:
-				if not "civilian" in udef(u).get("tags", []) or int(udef(u).get("carry", 0)) <= 0:
+				if not "civilian" in udef(u).get("tags", []) or int(udef(u).get("carry", 0)) <= 0 or u.get("slave", false):
 					continue
 				var foe := _find_enemy(u, ARMS_RADIUS * M, true)
 				if foe.is_empty():
@@ -414,7 +415,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 					return
 				what = unit_for(slot, base)
 				var ud: Dictionary = D.units[what]
-				if not has_reqs(slot, ud.get("requires", [])):
+				if not has_reqs(slot, ud.get("requires", [])) or not rule_allows(ud):
 					return
 				if ud.has("max") and _count_units(slot, what) >= int(ud.max):
 					return
@@ -494,6 +495,16 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			players[slot].alive = false
 			emit_event(-1, "%s resigned." % players[slot].name)
 			_go_awol(slot)
+
+
+## Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
+func rule_allows(ud: Dictionary) -> bool:
+	match str(ud.get("rule", "")):
+		"":
+			return true
+		"slavery":
+			return slavery_on
+	return false
 
 
 func _own_units(slot: int, ids) -> Array:

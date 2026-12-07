@@ -75,6 +75,9 @@ var active: Array = []       # ids of units and buildings, in creation order (or
 var season_ticks := 0        # how long each season lasts (0 = seasons off)
 var max_pop := 150           # population limit per player (lobby option)
 var disasters_on := false    # lobby option: one natural disaster per season, 10% chance each
+var slavery_on := false      # hidden lobby option: Slavers can capture enemy villagers as slaves (see _enslave)
+const SLAVE_SPEED := 80      # slaves are fed nothing: they walk at 80% speed
+const SLAVE_BLIZZARD_SECONDS := 20   # a blizzard kills an unhoused slave in about this long
 var disaster: Dictionary = {}    # the coming or current disaster: {id, season, start, end, active, n, ...}; {} = none
 var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
 var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when there's no flood)

@@ -438,7 +438,7 @@ func set_ai_difficulty(id: int, diff: String) -> void:
 
 
 func _default_settings() -> void:
-	settings = {"map": "river", "size": "medium", "resources": "normal", "start_res": "standard", "seasons": "10", "disasters": "off", "pop_limit": "150", "fog": "explored",
+	settings = {"map": "river", "size": "medium", "resources": "normal", "start_res": "standard", "seasons": "10", "disasters": "off", "pop_limit": "150", "fog": "explored", "slavery": "off",
 		"seed": randi() % 1000000000}
 
 

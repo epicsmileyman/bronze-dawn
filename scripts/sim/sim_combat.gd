@@ -59,7 +59,27 @@ func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false)
 	return best_b
 
 
+## A villager captured by a Slaver: now the captor's slave. It works like a villager but takes no house
+## room and eats nothing (so it's slower), can't hurt anyone, and dies in a blizzard (sim_seasons).
+func _enslave(t: Dictionary, slot: int) -> void:
+	var was := int(t.owner)
+	t.owner = slot
+	t.slave = true
+	t.st = "idle"
+	t.path = []
+	t.tgt = 0
+	t.bq = []
+	t.prev = {}
+	t.carry_n = 0
+	for k in ["job", "bjob", "awol", "kiting", "gpt", "stance", "sk_t"]:
+		t.erase(k)
+	emit_event(slot, "Your slaver captured a villager.")
+	emit_event(was, "A slaver carried off one of your villagers!")
+
+
 func _deal_damage(a: Dictionary, t: Dictionary) -> void:
+	if a.get("slave", false):
+		return          # slaves can't hurt anyone
 	var atk := stat(a, "attack", 0)
 	var bonus := 0.0
 	if a.k == "u":
@@ -67,6 +87,16 @@ func _deal_damage(a: Dictionary, t: Dictionary) -> void:
 		for tag in tags_of(t):
 			bonus += float(bd.get(tag, 0))
 	var dmg := maxi(1, int(round(atk + bonus - stat(t, "armor", 0))))
+	# a Slaver beating a villager down past its capture point takes it alive instead
+	if slavery_on and a.k == "u" and t.k == "u" and float(udef(a).get("captures", 0.0)) > 0.0 \
+			and "villager" in tags_of(t) and int(t.owner) >= 0 and a.owner != t.owner \
+			and t.hp - dmg <= int(max_hp(t) * float(udef(a).captures)):
+		t.hp = maxi(1, t.hp - dmg)
+		_enslave(t, int(a.owner))
+		a.st = "idle"
+		a.tgt = 0
+		a.path = []
+		return
 	t.hp -= dmg
 	t.hurt = tick       # for the health bar shown while it's under attack
 	t.killer = a.owner

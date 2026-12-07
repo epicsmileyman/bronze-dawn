@@ -59,6 +59,19 @@ there, grey outlines are free spots. A farm takes one villager (`max_workers` in
 (`"infinite": true`), but fields grow slowly: about 20 food a minute on average soil (`"rate": 0.4` in the
 farm's `resource`), and a farmer brings in 6 food at a time (`"carry": 6`). A villager eats 3 a minute, so one
 farm feeds about 6 people: food is the thing to plan around. Farm upgrades make farms produce faster.
+**Slavery (hidden lobby rule).** In the lobby the host presses **Ctrl+Shift+H** to show the hidden Slavery option
+(once it's On, everyone in the lobby sees it). With it on, the Barracks trains **Slavers** (50 food, 25 wood). A Slaver
+attacking an enemy villager doesn't kill it: once a blow would take it below 40% health, the villager is dragged off
+and becomes your **slave**. Slaves work like villagers (gather, build, farm) but take no house room and eat nothing,
+so they walk 20% slower and don't heal; they can't hurt anyone (not even when told to attack, and they never join a
+call to arms or go hunger-mad); and they have no home to shelter in, so a **Blizzard** kills them in about 20 seconds.
+Computer players never train Slavers. The Slaver picture is the axeman's in dark leather (`tools/gen_slaver.py`).
+
+**Stuck units:** a unit that has somewhere to go but hasn't got more than a tile from the same spot for 15 seconds
+(blocked, or pacing back and forth) takes another way: out to one side, then on to where it was going.
+**Bridges:** pull down a bridge piece with people on it and they fall in: they struggle in the water for 3 seconds
+(nobody can order or attack them), then go under and drown.
+
 **Stone Housing** (Upgrades window, 3 research): after that, select a house and click the stone house button to
 rebuild it in stone (25 bricks, 12 s; the house keeps working meanwhile). A stone house holds 10 people instead of 5 and
 is much tougher (600 HP, armour 3). Houses are done one at a time, even with several selected. Stone house pictures

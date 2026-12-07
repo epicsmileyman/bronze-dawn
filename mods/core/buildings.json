@@ -173,7 +173,8 @@
     "build_time": 30,
     "trains": [
       "spearman",
-      "axeman"
+      "axeman",
+      "slaver"
     ],
     "description": "Trains infantry.",
     "researches": [

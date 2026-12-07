@@ -339,7 +339,7 @@ func think(sim: Sim) -> Array:
 	var hold := hungry and intruder.is_empty()
 	for b in [] if booming or army_full or hold else bld.get("barracks", []) + bld.get("archery_range", []):
 		if b.done and b.queue.size() < 2 and villagers.size() >= mini(12, max_villagers - 2):
-			var opts: Array = sim.bdef(b).get("trains", [])
+			var opts: Array = sim.bdef(b).get("trains", []).filter(func(u): return not sim.D.units.get(u, {}).has("rule"))
 			var pick: String = opts[(sim.tick / 100 + b.id) % opts.size()]
 			if sim.has_reqs(slot, sim.D.units[pick].get("requires", [])) and _afford(sim, sim.unit_cost(slot, pick)):
 				cmds.append({"t": "train", "b": b.id, "u": pick})

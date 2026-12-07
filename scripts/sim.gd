@@ -20,6 +20,7 @@ func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dicti
 	var sl := str(settings.get("seasons", "10"))
 	season_ticks = 0 if sl == "off" or not D.game.has("seasons") else maxi(1, int(sl)) * 60 * TPS
 	disasters_on = str(settings.get("disasters", "off")) == "on" and season_ticks > 0 and D.game.has("disasters")
+	slavery_on = str(settings.get("slavery", "off")) == "on"
 	var start_mul: float = START_RES.get(str(settings.get("start_res", "standard")), 1.0)
 	for i in plist.size():
 		var p: Dictionary = plist[i]
@@ -203,8 +204,8 @@ func _regen(e: Dictionary) -> void:
 ## Is this unit healing from being fed right now? (also used by the selection panel)
 func regen_active(e: Dictionary) -> bool:
 	var rg: Dictionary = D.game.get("regen", {})
-	if int(rg.get("percent_per_minute", 0)) <= 0 or e.owner < 0 or e.k != "u":
-		return false
+	if int(rg.get("percent_per_minute", 0)) <= 0 or e.owner < 0 or e.k != "u" or e.get("slave", false):
+		return false          # (slaves are fed nothing)
 	if int(e.hp) >= max_hp(e) or players[e.owner].get("starving", false):
 		return false
 	return tick - int(e.get("hurt", -100000)) >= int(rg.get("after_hit_seconds", 10)) * TPS
@@ -422,7 +423,7 @@ func checksum() -> int:
 	var h := tick
 	for id in order:
 		var e: Dictionary = ents[id]
-		h = (h * 31 + id * 7 + int(e.get("x", e.get("tx", 0))) + int(e.get("y", e.get("ty", 0))) * 3 + int(e.hp) * 11 + int(e.get("amount", 0)) + (5 if e.get("alive", false) else 0) + e.get("garrison", []).size() * 13 + int(e.get("claim", -1)) * 17 + (3 if e.get("cold", false) else 0)) & 0x7fffffff
+		h = (h * 31 + id * 7 + int(e.owner) * 19 + (23 if e.get("slave", false) else 0) + int(e.get("x", e.get("tx", 0))) + int(e.get("y", e.get("ty", 0))) * 3 + int(e.hp) * 11 + int(e.get("amount", 0)) + (5 if e.get("alive", false) else 0) + e.get("garrison", []).size() * 13 + int(e.get("claim", -1)) * 17 + (3 if e.get("cold", false) else 0)) & 0x7fffffff
 	for p in players:
 		for r in p.res:
 			h = (h * 31 + int(p.res[r])) & 0x7fffffff

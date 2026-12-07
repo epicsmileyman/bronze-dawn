@@ -43,6 +43,8 @@ func step_move(e: Dictionary) -> bool:
 		if not flood_mask.is_empty() and flood_mask[idx(clampi(e.x / M, 0, N - 1), clampi(e.y / M, 0, N - 1))] != 0:
 			wade = float(disaster_def().get("wade_speed", 1.0))
 		spd = maxi(1, int(round(stat(e, "speed", 1) * cold_mul(e, "speed") * wade * M / TPS)))
+		if e.get("slave", false):
+			spd = maxi(1, spd * SLAVE_SPEED / 100)
 		e.spd = spd
 	if dx - dy != 0:
 		e.face = 1 if dx - dy > 0 else -1

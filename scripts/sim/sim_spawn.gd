@@ -395,7 +395,8 @@ func _update_pop() -> void:
 		if e.owner < 0:
 			continue
 		if e.k == "u":
-			players[e.owner].pop += int(stat(e, "pop", 1))
+			if not e.get("slave", false):          # (slaves need no house room)
+				players[e.owner].pop += int(stat(e, "pop", 1))
 		elif e.k == "b" and e.done:
 			players[e.owner].pop_cap += int(stat(e, "pop_provided", 0))
 			for u in e.get("garrison", []):
