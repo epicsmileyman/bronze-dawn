@@ -36,6 +36,8 @@ func job1() -> void:
 	g.cam.position = g.iso(k.tx + 1, k.ty + 1)
 	for i in 3:
 		await get_tree().process_frame
+	if OS.get_environment("OUT") != "":
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_firing.png")
 	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
 	for i in 4:
 		await get_tree().process_frame
@@ -43,6 +45,16 @@ func job1() -> void:
 	check(g.hover_id == k.id, "the mouse is on the kiln")
 	if OS.get_environment("OUT") != "":
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_badge.png")
+	# while it works the villager is inside (not drawn, not clicked), and the kiln shows fire and smoke
+	check(g.in_kiln(v) and not g.in_kiln(v2), "the worker is inside the kiln; the other villager isn't")
+	check(s.tick - int(k.get("ctick", -100)) <= 1, "the kiln is firing")
+	check(g.pick(g.unit_screen(v) + Vector2(0, -8)).get("id", 0) != v.id, "clicking where it stood doesn't pick it")
+	check(not v.id in g.box_units(g.unit_rect(v).grow(4)), "nor does dragging a box there")
+	s.apply_cmd(peer, {"t": "stop", "ids": [v.id]})
+	run(5)
+	check(not g.in_kiln(v) and s.tick - int(k.ctick) > 3, "told to stop, it comes out and the fire dies down")
+	s.apply_cmd(peer, {"t": "work", "ids": [v.id], "tgt": k.id})
+	run(Sim.TPS * 3)
 	var made := int(s.players[me].res.get("bricks", 0)) - b0
 	check(made >= 20, "while staffed it turns clay into bricks (%d bricks)" % made)
 	check(clay0 - int(s.players[me].res.clay) >= 40, "using up clay (%d)" % (clay0 - int(s.players[me].res.clay)))

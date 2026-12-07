@@ -230,7 +230,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `eject(b, who)` 368 - Put units back outside next to the tower. who = a unit id, or 0 for everyone.
   - `_wall_in_way(e)` 390 - The nearest enemy wall, gate or tower right next to this unit.
 
-## sim/sim_economy.gd (521 lines) - Gathering, carrying back, farms and their claims, building sites.
+## sim/sim_economy.gd (522 lines) - Gathering, carrying back, farms and their claims, building sites.
   - `_gather_ticks(e, rtype)` 5
   - `_is_gatherable(e, t)` 10
   - `has_food_left(t)` 19 - A field with food in it. Farms marked "infinite" never run out.
@@ -251,8 +251,8 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_is_site(e, t)` 397 - An unfinished building of this unit's owner.
   - `_next_site(e)` 402 - Move on to the next site in the build list. False when the list is empty.
   - `_do_craft(e)` 416 - Working a workshop (JOB-1: the kiln): while a villager is there, it turns stored materials into goods,
-  - `_next_in_job(e)` 450 - A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
-  - `_do_build(e)` 473
+  - `_next_in_job(e)` 451 - A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
+  - `_do_build(e)` 474
 
 ## sim/sim_buildings.gd (288 lines) - Buildings each tick: towers, production queues, training, research, upgrades.
   - `_bflag(type)` 5
@@ -408,7 +408,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `zoom_at(new_level, mouse)` 188 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
   - `_clamp_camera()` 201 - The view kept over the map (its four corners, wherever the view has turned them).
 
-## game/game_input.gd (976 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
+## game/game_input.gd (982 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
   - `_input(ev)` 11
   - `_exit_tree()` 25
@@ -432,73 +432,75 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_finish_select(add)` 522
   - `pick_radius()` 554 - How far (in world units) a click may be from a unit's body and still pick it.
   - `unit_hit_distance(e, world)` 559 - Distance from a world point to a unit's body: the line from its feet up to its head.
-  - `unit_rect(e)` 567 - The screen box a unit's picture takes up.
-  - `box_units(r)` 574 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
-  - `connected_wall(start)` 584 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
-  - `_my_selected_units()` 604
-  - `_context_command()` 608
-  - `start_placing(type)` 687
-  - `start_rally(ids)` 695 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
-  - `_place_rally(keep)` 700
-  - `wall_mask(x, y, slot, extra)` 720 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
-  - `_draw_wall_turned(e, pattern, shadow_only)` 738
-  - `_wall_mask_of(e)` 772
-  - `wall_plan()` 786 - The wall pieces a click right now would place: the line from the first click to the cursor,
-  - `_place_wall(keep)` 800
-  - `_placement_tile()` 833
-  - `_place_building(keep)` 839
-  - `row_plan()` 863 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
-  - `_place_row(keep)` 893
-  - `shortage_text(cost)` 915 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
-  - `_res_label(r)` 925
-  - `_shortage_alerts(now)` 931 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
-  - `rot_steps(type)` 959 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
-  - `can_rotate(type)` 963
-  - `_turn_placing()` 970
+  - `in_kiln(e)` 568 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
+  - `unit_rect(e)` 573 - The screen box a unit's picture takes up.
+  - `box_units(r)` 580 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
+  - `connected_wall(start)` 590 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
+  - `_my_selected_units()` 610
+  - `_context_command()` 614
+  - `start_placing(type)` 693
+  - `start_rally(ids)` 701 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
+  - `_place_rally(keep)` 706
+  - `wall_mask(x, y, slot, extra)` 726 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
+  - `_draw_wall_turned(e, pattern, shadow_only)` 744
+  - `_wall_mask_of(e)` 778
+  - `wall_plan()` 792 - The wall pieces a click right now would place: the line from the first click to the cursor,
+  - `_place_wall(keep)` 806
+  - `_placement_tile()` 839
+  - `_place_building(keep)` 845
+  - `row_plan()` 869 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
+  - `_place_row(keep)` 899
+  - `shortage_text(cost)` 921 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
+  - `_res_label(r)` 931
+  - `_shortage_alerts(now)` 937 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
+  - `rot_steps(type)` 965 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+  - `can_rotate(type)` 969
+  - `_turn_placing()` 976
 
-## game/game_draw.gd (1413 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (1451 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 7
   - `_draw()` 11
-  - `_draw_wall_ghost()` 339 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 390 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 416
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 455
-  - `_draw_ruin_targets(pt)` 491 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 508 - Smoke curling up from a heated home in winter.
-  - `_draw_claim_flag(e)` 519 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 529 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 545
-  - `_dotted(a, b, col)` 550
-  - `_range_ring(c, r, col)` 558
-  - `_ellipse(c, r, col)` 569
-  - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 577 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
-  - `_draw_unit(e, view)` 616
-  - `_flipped(tex)` 739 - The same picture mirrored left-right, made the first time it's needed and kept.
-  - `_max_hp_of(e)` 755 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-  - `_draw_question(at)` 764
-  - `_draw_hunger(e, at, mad)` 772
-  - `_draw_blood_pool(c, seed, size, alpha)` 791
-  - `_bake_pool(variant, size)` 804
-  - `_draw_static(e, view, shadow_only)` 831
-  - `view_tex(path, v)` 1043
-  - `view_art(path, v)` 1058
-  - `_has_turns(p)` 1084 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
-  - `_img_of(t)` 1089 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
-  - `_art_exists(p)` 1093
-  - `_flip_of(e)` 1099 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
-  - `_span_dir(e)` 1114 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
-  - `_draw_bridge_gates(e, at, flip)` 1126 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
-  - `_build_ratlas()` 1172
-  - `_rc_make(id)` 1211
-  - `_draw_tex(tex, at, flip, mod)` 1232
-  - `sprite_pos(tx, ty, n, tex)` 1243 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `civ_art(slot, path)` 1248
-  - `bdef_or_res(e)` 1265
-  - `_draw_cast_shadow(tex, at, n, like)` 1269
-  - `_bake_shadow(tex, soft, n)` 1286
-  - `_graze_frame(id, frames)` 1359 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
-  - `_work_action(e)` 1370 - Which job animation a unit should show right now ("" = none).
-  - `_draw_fishing_line(e, p, fh)` 1391 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
+  - `_draw_wall_ghost()` 340 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 391 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 417
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 456
+  - `_draw_ruin_targets(pt)` 492 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 509 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 521 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 553 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 563 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 579
+  - `_dotted(a, b, col)` 584
+  - `_range_ring(c, r, col)` 592
+  - `_ellipse(c, r, col)` 603
+  - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 611 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
+  - `_draw_unit(e, view)` 650
+  - `_flipped(tex)` 775 - The same picture mirrored left-right, made the first time it's needed and kept.
+  - `_max_hp_of(e)` 791 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
+  - `_draw_question(at)` 800
+  - `_draw_hunger(e, at, mad)` 808
+  - `_draw_blood_pool(c, seed, size, alpha)` 827
+  - `_bake_pool(variant, size)` 840
+  - `_draw_static(e, view, shadow_only)` 867
+  - `view_tex(path, v)` 1081
+  - `view_art(path, v)` 1096
+  - `_has_turns(p)` 1122 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
+  - `_img_of(t)` 1127 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
+  - `_art_exists(p)` 1131
+  - `_flip_of(e)` 1137 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+  - `_span_dir(e)` 1152 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+  - `_draw_bridge_gates(e, at, flip)` 1164 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+  - `_build_ratlas()` 1210
+  - `_rc_make(id)` 1249
+  - `_draw_tex(tex, at, flip, mod)` 1270
+  - `sprite_pos(tx, ty, n, tex)` 1281 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `civ_art(slot, path)` 1286
+  - `bdef_or_res(e)` 1303
+  - `_draw_cast_shadow(tex, at, n, like)` 1307
+  - `_bake_shadow(tex, soft, n)` 1324
+  - `_graze_frame(id, frames)` 1397 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
+  - `_work_action(e)` 1408 - Which job animation a unit should show right now ("" = none).
+  - `_draw_fishing_line(e, p, fh)` 1429 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
 ## game/game_fx.gd (683 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7

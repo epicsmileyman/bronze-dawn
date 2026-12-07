@@ -496,7 +496,7 @@ func pick(world: Vector2) -> Dictionary:
 				continue
 			for id in ul:
 				var e: Dictionary = sim.ents.get(id, {})
-				if e.is_empty() or e.k != "u":
+				if e.is_empty() or e.k != "u" or in_kiln(e):
 					continue
 				if fog and not vision.can_see(e):
 					continue
@@ -563,6 +563,12 @@ func unit_hit_distance(e: Dictionary, world: Vector2) -> float:
 	return world.distance_to(Vector2(feet.x, y))
 
 
+## A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
+## worker badge selects it). It steps back out the moment it stops.
+func in_kiln(e: Dictionary) -> bool:
+	return e.st == "craft" and sim.tick - e.act_tick <= 3
+
+
 ## The screen box a unit's picture takes up.
 func unit_rect(e: Dictionary) -> Rect2:
 	var feet := unit_screen(e)
@@ -575,7 +581,7 @@ func box_units(r: Rect2) -> Array:
 	var out := []
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == my_slot and r.intersects(unit_rect(e)):
+		if e.k == "u" and e.owner == my_slot and not in_kiln(e) and r.intersects(unit_rect(e)):
 			out.append(id)
 	return out
 

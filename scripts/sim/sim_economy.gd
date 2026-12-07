@@ -438,6 +438,7 @@ func _do_craft(e: Dictionary) -> void:
 		t.cprog = 0
 		t.cwait = false
 	e.act_tick = tick          # (working: the animation and sounds go)
+	t.ctick = tick             # (the kiln is firing: its worker is inside, fire and smoke show)
 	t.cprog = int(t.get("cprog", 0)) + 1
 	if t.cprog >= int(round(float(cd.get("time", 6)) * TPS)):
 		players[e.owner].res[what] = int(players[e.owner].res.get(what, 0)) + int(cd.get("amount", 10))

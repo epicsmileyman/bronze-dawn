@@ -39,7 +39,8 @@ func _draw() -> void:
 		var col := Color(0.4, 1, 0.4) if e.owner == my_slot else (Color(1, 1, 0.6) if e.owner < 0 \
 			else (Color(1, 0.4, 0.4) if sim.is_enemy(my_slot, e.owner) else Color(0.45, 0.75, 1.0)))
 		if e.k == "u":
-			_ellipse(unit_screen(e), 9, col)
+			if not in_kiln(e):
+				_ellipse(unit_screen(e), 9, col)
 		else:
 			var n := sim.size_of(e)
 			var pts := PackedVector2Array([iso(e.tx, e.ty), iso(e.tx + n, e.ty), iso(e.tx + n, e.ty + n), iso(e.tx, e.ty + n), iso(e.tx, e.ty)])
@@ -515,6 +516,39 @@ func _draw_smoke(e: Dictionary) -> void:
 		draw_circle(p, 2.0 + ph * 4.0, Color(0.78, 0.78, 0.8, 0.5 * (1.0 - ph)))
 
 
+## A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+## smoke rolling up. (The mouth is only where the picture has it with the view unturned.)
+func _draw_kiln_fire(e: Dictionary, at: Vector2, tex: Texture2D) -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.37
+	var w := float(tex.get_width())
+	var h := float(tex.get_height())
+	var top := at + Vector2(w * 0.515, h * 0.33)
+	if view_angle == 0.0:
+		var mouth := at + Vector2(w * 0.365, h * 0.8)
+		var fl := 0.75 + 0.25 * sin(t * 13.0) * sin(t * 7.3)
+		draw_circle(mouth, 9.0, Color(1.0, 0.55, 0.15, 0.16 * fl))
+		draw_circle(mouth, 5.0 * fl, Color(1.0, 0.5, 0.1, 0.8))
+		draw_circle(mouth + Vector2(sin(t * 9.0) * 1.2, -1.0), 3.0 * fl, Color(1.0, 0.85, 0.3, 0.9))
+		for k in 3:
+			var ph := fmod(t * 1.7 + k * 0.33, 1.0)
+			draw_circle(mouth + Vector2(sin(k * 2.1 + t * 5.0) * 3.0, -2.0 - ph * 9.0), 2.2 * (1.0 - ph), Color(1.0, 0.6 + 0.3 * ph, 0.15, 0.85 * (1.0 - ph)))
+	# smoke, darker and thicker than a hearth's, drifting off to one side
+	var puffs: int = [0, 4, 7, 10][clampi(_fx, 0, 3)]
+	for k in puffs:
+		var ph := fmod(t * 0.38 + k / float(puffs), 1.0)
+		var p := top + Vector2(sin(ph * 6.0 + k) * 3.0 + ph * ph * 16.0, -ph * 38.0)
+		var g := 0.32 + 0.3 * ph
+		draw_circle(p, 2.5 + ph * 6.5, Color(g, g, g * 1.03, 0.62 * (1.0 - ph)))
+	# flames out of the chimney, and sparks
+	for k in 3:
+		var ph := fmod(t * 2.3 + k * 0.37, 1.0)
+		draw_circle(top + Vector2(sin(k * 1.9 + t * 6.0) * 2.0, 1.0 - ph * 8.0), 2.6 * (1.0 - ph), Color(1.0, 0.55 + 0.35 * ph, 0.12, 0.9 * (1.0 - ph)))
+	if _fx >= 2:
+		for k in 4:
+			var ph := fmod(t * 0.9 + k * 0.25, 1.0)
+			draw_circle(top + Vector2(sin(k * 3.3 + ph * 5.0) * 7.0 * ph, -4.0 - ph * 24.0), 0.8, Color(1.0, 0.8, 0.35, 1.0 - ph))
+
+
 ## A claimed ruin flies a small flag in its holder's colour.
 func _draw_claim_flag(e: Dictionary) -> void:
 	var base := iso(e.tx + 0.35, e.ty + 0.35)
@@ -614,6 +648,8 @@ func _draw_drowning(e: Dictionary, tex: Texture2D, frames: int, fw: int, fh: int
 
 const SLAVE_TINT := Color(0.74, 0.7, 0.66)     # slaves: drab and grimy
 func _draw_unit(e: Dictionary, view: Rect2) -> void:
+	if in_kiln(e):
+		return          # (at work inside the kiln)
 	var p := unit_screen(e)
 	if not view.has_point(p):
 		return
@@ -1031,6 +1067,8 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				and not sim.players[e.owner].get("no_firewood", false):
 			if Settings.get_v("chimney_smoke") and _fx >= 1:
 				_draw_smoke(e)
+		if e.k == "b" and e.done and _fx >= 1 and sim.tick - int(e.get("ctick", -100)) <= 5:
+			_draw_kiln_fire(e, at, tex)
 		if e.k == "b" and e.get("garrison", []).size() > 0 and "tower" in sim.bdef(e).get("tags", []):
 			_draw_garrison(e, tex, at)
 
