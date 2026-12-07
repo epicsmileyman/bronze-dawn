@@ -78,6 +78,16 @@ var disasters_on := false    # lobby option: one natural disaster per season, 10
 var disaster: Dictionary = {}    # the coming or current disaster: {id, season, start, end, active, n, ...}; {} = none
 var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
 var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when there's no flood)
+# ---- roads worn by feet: once a player has the road upgrade, every tile their villagers walk onto gets
+# a little more worn; a well-worn tile becomes road (villagers of players with the upgrade walk 10%
+# faster on it), and roads nobody uses grass over again
+var wear := {}            # tile index -> how worn (only tiles that have any)
+var roads := {}           # tile index -> true: a road
+var roads_ver := 0        # goes up whenever a road appears or goes (for drawing)
+const ROAD_AT := 40       # this worn: a road
+const ROAD_KEEP := 12     # a road worn down below this (unused for a while) goes back to grass
+const ROAD_DECAY := 120   # every so many seconds all wear drops by an eighth
+const ROAD_MAX := 100     # wear stops growing here (so an old road left unused fades in ~30 minutes)
 var scorch: Array = []           # burnt ground where trees burned: {x, y, tick} (just for drawing)
 
 # ---------------------------------------------------------------- market

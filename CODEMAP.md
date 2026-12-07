@@ -2,79 +2,79 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (521 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
-  - `_base_price(r)` 99
-  - `_price(r)` 106 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `rand(n)` 134
-  - `idx(x, y)` 139
-  - `inb(x, y)` 143
-  - `isqrt(v)` 147
-  - `tile_of(e)` 151
-  - `ent(id)` 155
-  - `udef(e)` 159
-  - `bdef(e)` 163
-  - `key_of(e)` 167
-  - `stat(e, s, dflt)` 171
-  - `pstat(slot, key, s, dflt)` 182
-  - `max_hp(e)` 186
-  - `tags_of(e)` 190
-  - `is_military(e)` 198
-  - `size_of(e)` 202
-  - `center_milli(e)` 210
-  - `dist_to(e, t)` 220 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 236 - Every material in the game (game.json "resources"), in display order.
-  - `resources()` 241
-  - `_empty_res()` 245
-  - `market_value(r)` 253 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 258 - How much of `get_r` you receive for `n` of `give_r`.
-  - `has_market(slot)` 265
-  - `_drift_prices()` 273
-  - `can_afford(slot, cost)` 281
-  - `pay(slot, cost, sign_value)` 288
-  - `has_reqs(slot, reqs)` 295
-  - `can_choose_civ(slot)` 305 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 310
-  - `civ_points_needed()` 314
-  - `unit_for(slot, type)` 320 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 324
-  - `emit_event(slot, msg)` 329
-  - `recompute(slot)` 333
-  - `_raise_hp(x, c, old)` 402
-  - `_matches(target, key)` 409
-  - `_soil_fall(k)` 435
-  - `soil_name(s)` 445
-  - `new_stats()` 451 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 458
-  - `area_free(tx, ty, n)` 460
-  - `nearest_free(from, max_r, slot)` 462
-  - `buildings_of(slot)` 464
-  - `kill(e)` 466
-  - `spawn_building(slot, type, tx, ty, done)` 468
-  - `spawn_resource(type, tx, ty)` 470
-  - `spawn_unit(slot, type, tx, ty)` 472
-  - `cold_mul(e, what)` 474
-  - `disaster_def()` 476
-  - `season_def()` 478
-  - `_back_to_work(e)` 480
-  - `_die_inside(u)` 482
-  - `_find_enemy(e, radius, units_first, spread)` 484
-  - `can_garrison(slot, b)` 486
-  - `eject(b, who)` 488
-  - `unit_fits(b, u)` 490
-  - `_dist_pt(from, t)` 492
-  - `_is_gatherable(e, t)` 494
-  - `_is_site(e, t)` 496
-  - `_job_t(e, fallback)` 498
-  - `_retarget(e, rtype)` 500
-  - `_rtype(t)` 502
-  - `_learn(slot, tech, cost)` 504
-  - `demolish(slot, b)` 506
-  - `_go_awol(slot)` 508
-  - `_heal(e)` 510
-  - `_regen(e)` 512
-  - `is_enemy(a, b)` 514
-  - `side_of(slot)` 516
-  - `step()` 518
+## sim/sim_base.gd (522 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+  - `_base_price(r)` 100
+  - `_price(r)` 107 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
+  - `rand(n)` 135
+  - `idx(x, y)` 140
+  - `inb(x, y)` 144
+  - `isqrt(v)` 148
+  - `tile_of(e)` 152
+  - `ent(id)` 156
+  - `udef(e)` 160
+  - `bdef(e)` 164
+  - `key_of(e)` 168
+  - `stat(e, s, dflt)` 172
+  - `pstat(slot, key, s, dflt)` 183
+  - `max_hp(e)` 187
+  - `tags_of(e)` 191
+  - `is_military(e)` 199
+  - `size_of(e)` 203
+  - `center_milli(e)` 211
+  - `dist_to(e, t)` 221 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 237 - Every material in the game (game.json "resources"), in display order.
+  - `resources()` 242
+  - `_empty_res()` 246
+  - `market_value(r)` 254 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 259 - How much of `get_r` you receive for `n` of `give_r`.
+  - `has_market(slot)` 266
+  - `_drift_prices()` 274
+  - `can_afford(slot, cost)` 282
+  - `pay(slot, cost, sign_value)` 289
+  - `has_reqs(slot, reqs)` 296
+  - `can_choose_civ(slot)` 306 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 311
+  - `civ_points_needed()` 315
+  - `unit_for(slot, type)` 321 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 325
+  - `emit_event(slot, msg)` 330
+  - `recompute(slot)` 334
+  - `_raise_hp(x, c, old)` 403
+  - `_matches(target, key)` 410
+  - `_soil_fall(k)` 436
+  - `soil_name(s)` 446
+  - `new_stats()` 452 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 459
+  - `area_free(tx, ty, n)` 461
+  - `nearest_free(from, max_r, slot)` 463
+  - `buildings_of(slot)` 465
+  - `kill(e)` 467
+  - `spawn_building(slot, type, tx, ty, done)` 469
+  - `spawn_resource(type, tx, ty)` 471
+  - `spawn_unit(slot, type, tx, ty)` 473
+  - `cold_mul(e, what)` 475
+  - `disaster_def()` 477
+  - `season_def()` 479
+  - `_back_to_work(e)` 481
+  - `_die_inside(u)` 483
+  - `_find_enemy(e, radius, units_first, spread)` 485
+  - `can_garrison(slot, b)` 487
+  - `eject(b, who)` 489
+  - `unit_fits(b, u)` 491
+  - `_dist_pt(from, t)` 493
+  - `_is_gatherable(e, t)` 495
+  - `_is_site(e, t)` 497
+  - `_job_t(e, fallback)` 499
+  - `_retarget(e, rtype)` 501
+  - `_rtype(t)` 503
+  - `_learn(slot, tech, cost)` 505
+  - `demolish(slot, b)` 507
+  - `_go_awol(slot)` 509
+  - `_heal(e)` 511
+  - `_regen(e)` 513
+  - `is_enemy(a, b)` 515
+  - `side_of(slot)` 517
+  - `step()` 519
 
 ## sim/sim_map.gd (791 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
@@ -283,7 +283,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `entity_hashes()` 390 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
   - `checksum()` 412
 
-## game/game_base.gd (687 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## game/game_base.gd (689 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 149
   - `blend_pair(path, base)` 158 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 168 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -334,16 +334,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_drops()` 660
   - `_draw_flood()` 662
   - `_draw_life(view)` 664
-  - `_draw_scorch(view)` 666
-  - `_draw_sparks()` 668
-  - `_draw_stains(view)` 670
-  - `_feast_progress(e)` 672
-  - `_shadow_tex()` 674
-  - `_spawn_blood(at, n, spread)` 676
-  - `_spawn_sparks(at, n, col)` 678
-  - `_building_top(e)` 680
-  - `_hp_bar(e)` 682
-  - `to_screen(world)` 684
+  - `_draw_roads(view)` 666
+  - `_draw_scorch(view)` 668
+  - `_draw_sparks()` 670
+  - `_draw_stains(view)` 672
+  - `_feast_progress(e)` 674
+  - `_shadow_tex()` 676
+  - `_spawn_blood(at, n, spread)` 678
+  - `_spawn_sparks(at, n, col)` 680
+  - `_building_top(e)` 682
+  - `_hp_bar(e)` 684
+  - `to_screen(world)` 686
 
 ## game/game_net.gd (567 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
@@ -450,48 +451,48 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 963
   - `_turn_placing()` 970
 
-## game/game_draw.gd (1277 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (1278 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 7
   - `_draw()` 11
-  - `_draw_wall_ghost()` 319 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 370 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 396
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 435
-  - `_draw_ruin_targets(pt)` 471 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 488 - Smoke curling up from a heated home in winter.
-  - `_draw_claim_flag(e)` 499 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 509 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 525
-  - `_dotted(a, b, col)` 530
-  - `_range_ring(c, r, col)` 538
-  - `_ellipse(c, r, col)` 549
-  - `_draw_unit(e, view)` 555
-  - `_flipped(tex)` 675 - The same picture mirrored left-right, made the first time it's needed and kept.
-  - `_max_hp_of(e)` 691 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-  - `_draw_question(at)` 700
-  - `_draw_hunger(e, at, mad)` 708
-  - `_draw_blood_pool(c, seed, size, alpha)` 727
-  - `_bake_pool(variant, size)` 740
-  - `_draw_static(e, view, shadow_only)` 767
-  - `view_tex(path, v)` 979
-  - `view_art(path, v)` 994
-  - `_has_turns(p)` 1020 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
-  - `_img_of(t)` 1025 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
-  - `_art_exists(p)` 1029
-  - `_flip_of(e)` 1035 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
-  - `_span_dir(e)` 1050 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
-  - `_draw_bridge_gates(e, at, flip)` 1062 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
-  - `_draw_tex(tex, at, flip, mod)` 1096 - A picture at a spot, mirrored (a building turned the other way) if asked.
-  - `sprite_pos(tx, ty, n, tex)` 1107 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `civ_art(slot, path)` 1112
-  - `bdef_or_res(e)` 1129
-  - `_draw_cast_shadow(tex, at, n, like)` 1133
-  - `_bake_shadow(tex, soft, n)` 1150
-  - `_graze_frame(id, frames)` 1223 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
-  - `_work_action(e)` 1234 - Which job animation a unit should show right now ("" = none).
-  - `_draw_fishing_line(e, p, fh)` 1255 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
+  - `_draw_wall_ghost()` 320 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 371 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 397
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 436
+  - `_draw_ruin_targets(pt)` 472 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 489 - Smoke curling up from a heated home in winter.
+  - `_draw_claim_flag(e)` 500 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 510 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 526
+  - `_dotted(a, b, col)` 531
+  - `_range_ring(c, r, col)` 539
+  - `_ellipse(c, r, col)` 550
+  - `_draw_unit(e, view)` 556
+  - `_flipped(tex)` 676 - The same picture mirrored left-right, made the first time it's needed and kept.
+  - `_max_hp_of(e)` 692 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
+  - `_draw_question(at)` 701
+  - `_draw_hunger(e, at, mad)` 709
+  - `_draw_blood_pool(c, seed, size, alpha)` 728
+  - `_bake_pool(variant, size)` 741
+  - `_draw_static(e, view, shadow_only)` 768
+  - `view_tex(path, v)` 980
+  - `view_art(path, v)` 995
+  - `_has_turns(p)` 1021 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
+  - `_img_of(t)` 1026 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
+  - `_art_exists(p)` 1030
+  - `_flip_of(e)` 1036 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+  - `_span_dir(e)` 1051 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+  - `_draw_bridge_gates(e, at, flip)` 1063 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+  - `_draw_tex(tex, at, flip, mod)` 1097 - A picture at a spot, mirrored (a building turned the other way) if asked.
+  - `sprite_pos(tx, ty, n, tex)` 1108 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `civ_art(slot, path)` 1113
+  - `bdef_or_res(e)` 1130
+  - `_draw_cast_shadow(tex, at, n, like)` 1134
+  - `_bake_shadow(tex, soft, n)` 1151
+  - `_graze_frame(id, frames)` 1224 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
+  - `_work_action(e)` 1235 - Which job animation a unit should show right now ("" = none).
+  - `_draw_fishing_line(e, p, fh)` 1256 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
-## game/game_fx.gd (611 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (669 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, p, fh)` 21
@@ -515,6 +516,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_blizzard(ci)` 545 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
   - `_spawn_sparks(at, n, col)` 579
   - `_draw_sparks()` 587
+  - `_draw_roads(view)` 617
 
 ## game/game_overlay.gd (549 lines) - Part 7: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.

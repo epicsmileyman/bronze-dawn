@@ -663,6 +663,8 @@ func _draw_flood() -> void:   # -> game_fx.gd
 	pass
 func _draw_life(view: Rect2) -> void:   # -> game_fx.gd
 	pass
+func _draw_roads(view: Rect2) -> void:   # -> game_fx.gd
+	pass
 func _draw_scorch(view: Rect2) -> void:   # -> game_fx.gd
 	pass
 func _draw_sparks() -> void:   # -> game_fx.gd

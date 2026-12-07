@@ -153,7 +153,7 @@ func _ready() -> void:
 		print(role, ": DIFF ", diff.replace("\n", " | ").left(300))
 	if OS.get_environment("MARKET") == "1":
 		print(role, ": MARKET sends %d, materials at tick 1000: %s" % [sends, " ".join(at_1000)])
-	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync)
+	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync, " worn ", g.sim.wear.size(), " roads ", g.sim.roads.size(), " paths ", g.sim.players[g.my_slot].techs.has("beaten_paths"))
 	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()
 
@@ -198,6 +198,12 @@ func _features(g, role: String, done: Dictionary) -> void:
 		g.send({"t": "auto_train", "b": bld.town_center.id, "u": "villager"})
 	if step.call("kiln", 130) and bld.has("kiln") and vs.size() > 2:
 		g.send({"t": "work", "ids": [vs[2]], "tgt": bld.kiln.id})
+	if step.call("paths", 50):
+		g.send({"t": "research", "tech": "beaten_paths"})
+	for k in 6:
+		if step.call("tread%d" % k, 140 + k * 60) and vs.size() > 3:
+			var tread: Array = vs.slice(3)
+			g.send({"t": "move", "ids": tread, "x": st.x + (5 if k % 2 == 0 else -5), "y": st.y + 4})
 	if step.call("stance", 300):
 		var mil := []
 		for id in sim.active:

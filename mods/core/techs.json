@@ -306,6 +306,15 @@
     ],
     "description": "Babylonians only. Buildings +2 armour; villagers build 30% faster."
   },
+  "beaten_paths": {
+    "name": "Beaten Paths",
+    "icon": "sprites/icons/tech_paths.png",
+    "cost": {
+      "research": 2
+    },
+    "effects": [],
+    "description": "Where your villagers walk most, the ground wears into roads over time, and your villagers walk 10% faster on them. Roads nobody uses grow over again."
+  },
   "pottery": {
     "name": "Pottery",
     "icon": "sprites/icons/tech_pottery.png",

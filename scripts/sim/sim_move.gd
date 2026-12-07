@@ -46,14 +46,57 @@ func step_move(e: Dictionary) -> bool:
 		e.spd = spd
 	if dx - dy != 0:
 		e.face = 1 if dx - dy > 0 else -1
+	# on a road, with the upgrade: villagers 10% faster
+	if not roads.is_empty() and roads.has(idx(clampi(e.x / M, 0, N - 1), clampi(e.y / M, 0, N - 1))) and _road_user(e):
+		spd = spd * 11 / 10
 	if dist <= spd:
 		e.x = tx
 		e.y = ty
 		e.pi += 1
+		_tread(e, nxt)
 		return e.pi >= e.path.size()
 	e.x += dx * spd / dist
 	e.y += dy * spd / dist
 	return false
+
+
+## A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
+func _road_user(e: Dictionary) -> bool:
+	if e.k != "u" or int(e.owner) < 0:
+		return false
+	var tech := str(D.game.get("road_tech", "beaten_paths"))
+	return players[e.owner].techs.has(tech) and "villager" in udef(e).get("tags", [])
+
+
+## A villager has stepped onto tile t: it gets a little more worn, and may become road.
+func _tread(e: Dictionary, t: Vector2i) -> void:
+	if not _road_user(e):
+		return
+	var i := idx(t.x, t.y)
+	if terrain[i] == 3 or occ[i] != 0:
+		return          # (water, bridges, farms and other buildings don't become road)
+	var w := mini(ROAD_MAX, int(wear.get(i, 0)) + 1)
+	wear[i] = w
+	if w >= ROAD_AT and not roads.has(i):
+		roads[i] = true
+		roads_ver += 1
+
+
+## Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
+func _decay_roads() -> void:
+	var gone := []
+	for i in wear:
+		var w: int = wear[i]
+		w -= maxi(1, w / 8)
+		if w <= 0:
+			gone.append(i)
+		else:
+			wear[i] = w
+		if roads.has(i) and w < ROAD_KEEP:
+			roads.erase(i)
+			roads_ver += 1
+	for i in gone:
+		wear.erase(i)
 
 
 ## The walkable tile next to t that is closest to unit e.

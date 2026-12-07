@@ -1,0 +1,142 @@
+extends "res://tests/kit.gd"
+## Beaten Paths: villagers of a player with the upgrade wear roads where they walk most, and walk 10%
+## faster on them; without the upgrade nothing wears; unused roads grow over. OUT=<prefix> saves a picture.
+
+var peer := 0
+var c := Vector2i.ZERO
+
+
+func _ready() -> void:
+	await start()
+	for p in s.peer_slot:
+		if s.peer_slot[p] == me:
+			peer = p
+	give({"food": 2000, "wood": 2000, "clay": 2000, "metal": 2000, "research": 50})
+	c = _field(8)
+	var st := start_tile()
+	var vs := []
+	for k in 4:
+		vs.append(unit("villager", c.x - st.x - 6, c.y - st.y + k - 1))
+	var ids := vs.map(func(v): return v.id)
+	# without the upgrade: no wear at all
+	_walk(ids, c, 4)
+	check(s.wear.is_empty() and s.roads.is_empty(), "no upgrade: walking wears nothing (%d worn)" % s.wear.size())
+	# the upgrade, from the Upgrades window
+	s.apply_cmd(peer, {"t": "research", "tech": "beaten_paths"})
+	check(s.players[me].techs.has("beaten_paths"), "Beaten Paths researched")
+	_walk(ids, c, 14)
+	var on_line := 0
+	for x in range(c.x - 4, c.x + 5):
+		for y in range(c.y - 2, c.y + 3):
+			if s.roads.has(s.idx(x, y)):
+				on_line += 1
+	check(on_line >= 5, "a road forms along the well-walked way (%d road tiles there, %d in all)" % [on_line, s.roads.size()])
+	var far := 0
+	for i in s.roads:
+		if absi(i % s.N - c.x) > 10 or absi(i / s.N - c.y) > 6:
+			far += 1
+	check(far <= s.roads.size() / 2, "roads are where they walked (%d of %d elsewhere)" % [far, s.roads.size()])
+	# speed on the road: 10% more than the same villager off it
+	var v: Dictionary = vs[0]
+	var road_t := Vector2i(-1, -1)
+	for x in range(c.x - 3, c.x + 4):
+		for y in range(c.y - 2, c.y + 3):
+			if s.roads.has(s.idx(x, y)) and s.roads.has(s.idx(x + 1, y)):
+				road_t = Vector2i(x, y)
+	check(road_t.x >= 0, "two road tiles side by side to test on")
+	if road_t.x >= 0:
+		var on := _step_len(v, road_t)
+		var grass := _grass(c)
+		var off := _step_len(v, grass)
+		check(on * 100 >= off * 108 and on * 100 <= off * 112, "on the road 10%% faster (%d vs %d per tick)" % [on, off])
+		# another player's villager (no upgrade) gets nothing from it
+		var other: Dictionary = unit("villager", road_t.x - st.x, road_t.y - st.y, 1 - me if s.players.size() > 1 else me)
+		if other.owner != me:
+			var o_on := _step_len(other, road_t)
+			var o_off := _step_len(other, grass)
+			check(o_on == o_off, "without the upgrade no bonus on the road (%d vs %d)" % [o_on, o_off])
+	await _shot("roads")
+	# left alone, roads grow over
+	for u in vs:
+		s.apply_cmd(peer, {"t": "stop", "ids": [u.id]})
+	run(Sim.TPS * 2)
+	var had := s.roads.size()
+	var rounds := 0
+	while rounds < 40 and not s.roads.is_empty():
+		s._decay_roads()          # (what happens every ROAD_DECAY seconds)
+		rounds += 1
+	check(had > 0 and s.roads.is_empty(), "unused roads grow over (%d left after %d min)" % [s.roads.size(), rounds * Sim.ROAD_DECAY / 60])
+	check(rounds * Sim.ROAD_DECAY >= 10 * 60, "but not too quickly (%d min)" % [rounds * Sim.ROAD_DECAY / 60])
+	finish("roads_qa")
+
+
+## The villagers walk to and fro across the field n times.
+func _walk(ids: Array, c0: Vector2i, n: int) -> void:
+	for k in n:
+		var dest := c0 + Vector2i(6 if k % 2 == 0 else -6, 0)
+		s.apply_cmd(peer, {"t": "move", "ids": ids, "x": dest.x, "y": dest.y})
+		var t0 := s.tick
+		while s.tick - t0 < Sim.TPS * 30:
+			run(5)
+			var moving := false
+			for id in ids:
+				if str(s.ents[id].get("st", "")) == "move":
+					moving = true
+			if not moving:
+				break
+
+
+## How far unit u moves in one step heading east from the middle of tile t.
+func _step_len(u: Dictionary, t: Vector2i) -> int:
+	u.x = t.x * Sim.M + Sim.M / 2
+	u.y = t.y * Sim.M + Sim.M / 2
+	u.path = [t + Vector2i(1, 0)]
+	u.pi = 0
+	u.spd = 0
+	var x0: int = u.x
+	s.step_move(u)
+	return int(u.x) - x0
+
+
+func _grass(c0: Vector2i) -> Vector2i:
+	for y in range(c0.y + 3, c0.y + 8):
+		for x in range(c0.x - 6, c0.x + 6):
+			if not s.roads.has(s.idx(x, y)) and not s.roads.has(s.idx(x + 1, y)) and s.terrain[s.idx(x, y)] != 3:
+				return Vector2i(x, y)
+	return c0 + Vector2i(0, 6)
+
+
+## Open ground: a spot with land all round it (trees and rocks there are cleared away).
+func _field(n: int) -> Vector2i:
+	var st := start_tile()
+	var best := st
+	for r in range(14, 70):
+		for k in 32:
+			var a := TAU * k / 32.0
+			var cc := st + Vector2i(int(cos(a) * r), int(sin(a) * r))
+			if not (s.inb(cc.x - n, cc.y - n) and s.inb(cc.x + n, cc.y + n)):
+				continue
+			var ok := true
+			for y in range(cc.y - n, cc.y + n + 1):
+				for x in range(cc.x - n, cc.x + n + 1):
+					if s.terrain[s.idx(x, y)] == 3 or (s.occ[s.idx(x, y)] != 0 and s.ents.get(s.occ[s.idx(x, y)], {}).get("k", "") == "b"):
+						ok = false
+			if ok:
+				for y in range(cc.y - n, cc.y + n + 1):
+					for x in range(cc.x - n, cc.x + n + 1):
+						var o: int = s.occ[s.idx(x, y)]
+						if o != 0 and s.ents.has(o) and s.ents[o].k == "r":
+							s.kill(s.ents[o])
+				return cc
+	return best
+
+
+func _shot(name: String) -> void:
+	if OS.get_environment("OUT") == "":
+		return
+	g.cam.position = g.iso(c.x + 0.5, c.y + 0.5)
+	g.zoom_level = 1.6
+	g._apply_zoom()
+	for i in 4:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

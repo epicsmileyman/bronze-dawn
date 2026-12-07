@@ -20,6 +20,7 @@ func _draw() -> void:
 	_draw_stains(_view_rect().grow(60))
 	if sim == null:
 		return
+	_draw_roads(_view_rect().grow(80))
 	_draw_scorch(_view_rect().grow(60))
 	_draw_drops()
 	_draw_decor(_view_rect())

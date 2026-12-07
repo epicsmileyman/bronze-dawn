@@ -524,6 +524,16 @@ def tech_icon(kind):
             P.ell(x + 1, 10, x + 6, 16, SKY)         # its round top
             P.vline(x + 7, 9, 25, STONE_D)
         P.hline(0, 27, 25, STONE_D)
+    elif kind == "paths":
+        # a worn dirt path winding through grass, with footprints
+        P.rect(0, 0, 27, 27, GREEN)
+        for (x, y) in [(2, 3), (22, 5), (4, 20), (24, 22), (20, 14), (6, 11)]:
+            P.p(x, y, GREEN_L); P.p(x + 1, y + 1, GREEN_D)
+        P.poly([(9, 0), (16, 0), (17, 8), (21, 15), (19, 27), (9, 27), (12, 16), (8, 8)], MUD_D)
+        P.poly([(10, 0), (14, 0), (15, 8), (19, 15), (17, 27), (11, 27), (14, 16), (10, 8)], MUD)
+        for (x, y) in [(12, 3), (13, 10), (16, 15), (15, 21)]:
+            P.rect(x, y, x + 1, y + 2, MUD_D)
+            P.rect(x + 2, y + 2, x + 3, y + 4, MUD_D)
     return compose("tech", img)
 
 
@@ -615,7 +625,7 @@ def make_icons(root, save):
     for t in ["bronze_age", "tools", "irrigation", "wheel", "bronze_weapons", "bronze_armor", "fletching", "masonry",
               "walls", "iron", "iron_sword", "bow", "sheaf", "spears", "tablet",
               "pottery", "plough", "axes", "mining", "watch", "drill", "recurve", "medicine",
-              "royalguard", "law", "pyramid", "medjay", "ram", "roads", "gardens", "math",
+              "royalguard", "law", "pyramid", "medjay", "ram", "roads", "paths", "gardens", "math",
               "legion", "testudo", "concrete", "aqueduct"]:
         save(tech_icon(t), f"icons/tech_{t}.png")
     for r in ["food", "wood", "clay", "metal"]:

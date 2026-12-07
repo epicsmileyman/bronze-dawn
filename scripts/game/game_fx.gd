@@ -608,3 +608,61 @@ func _draw_sparks() -> void:
 		for id in _last_hp.keys():
 			if not sim.ents.has(id):
 				_last_hp.erase(id)
+
+
+## Roads worn in by villagers (the Beaten Paths upgrade): a dirt track joining each road tile to the
+## road tiles around it, darker at the edges; ground that's well trodden but not yet road shows faintly.
+const ROAD_EDGE := Color(0.47, 0.36, 0.24, 0.85)
+const ROAD_MID := Color(0.66, 0.53, 0.37, 0.9)
+func _draw_roads(view: Rect2) -> void:
+	if sim.wear.is_empty():
+		return
+	var n: int = sim.N
+	var unit := (iso(1, 0) - iso(0, 0)).length()
+	# trodden ground first (faint)
+	for i in sim.wear:
+		if sim.roads.has(i):
+			continue
+		var w: int = sim.wear[i]
+		if w < Sim.ROAD_AT / 3:
+			continue
+		var c := iso(i % n + 0.5, i / n + 0.5)
+		if view.has_point(c):
+			var a := 0.45 * float(w) / Sim.ROAD_AT
+			draw_set_transform(c, 0, Vector2(1.0, 0.5))
+			draw_circle(Vector2.ZERO, unit * 0.3, Color(ROAD_EDGE, a))
+			draw_set_transform(Vector2.ZERO)
+	if sim.roads.is_empty():
+		return
+	var links := []
+	for i in sim.roads:
+		var x: int = i % n
+		var y: int = i / n
+		var c := iso(x + 0.5, y + 0.5)
+		if not view.has_point(c):
+			continue
+		var joined := false
+		for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(-1, 1)]:
+			var nx: int = x + d.x
+			var ny: int = y + d.y
+			if nx < 0 or ny < 0 or nx >= n or ny >= n or not sim.roads.has(ny * n + nx):
+				continue
+			joined = true
+			# each pair once; diagonals only where the straight way round isn't road too
+			if d.x < 0 or (d.x == 0 and d.y < 0):
+				continue
+			if d.x != 0 and d.y != 0 and (sim.roads.has(y * n + nx) or sim.roads.has(ny * n + x)):
+				continue
+			links.append([c, iso(nx + 0.5, ny + 0.5)])
+		links.append([c, c])
+	for pass_i in 2:
+		var col := ROAD_EDGE if pass_i == 0 else ROAD_MID
+		var wd := unit * (0.78 if pass_i == 0 else 0.56)
+		for l in links:
+			var a: Vector2 = l[0]
+			var b: Vector2 = l[1]
+			if a != b:
+				draw_line(a, b, col, wd * 0.55)
+			draw_set_transform(a, 0, Vector2(1.0, 0.5))
+			draw_circle(Vector2.ZERO, wd * 0.5, col)
+			draw_set_transform(Vector2.ZERO)

@@ -106,6 +106,8 @@ func step() -> void:
 		_check_victory()
 	if tick % (UPKEEP_SECONDS * TPS) == 0:
 		_eat()
+	if tick % (ROAD_DECAY * TPS) == 0 and not wear.is_empty():
+		_decay_roads()
 	if tick % (10 * TPS) == 0:
 		_drift_prices()
 		var keep := int(D.game.get("hunger", {}).get("stain_seconds", 120)) * TPS
@@ -421,4 +423,5 @@ func checksum() -> int:
 	for r in pk:
 		h = (h * 31 + int(prices[r])) & 0x7fffffff
 	h = (h * 31 + int(disaster.get("start", 0)) + int(disaster.get("x", 0)) + int(disaster.get("y", 0)) + disaster.get("burning", {}).size()) & 0x7fffffff
+	h = (h * 31 + roads.size() * 7 + wear.size()) & 0x7fffffff
 	return h
