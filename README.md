@@ -59,6 +59,11 @@ there, grey outlines are free spots. A farm takes one villager (`max_workers` in
 (`"infinite": true`), but fields grow slowly: about 20 food a minute on average soil (`"rate": 0.4` in the
 farm's `resource`), and a farmer brings in 6 food at a time (`"carry": 6`). A villager eats 3 a minute, so one
 farm feeds about 6 people: food is the thing to plan around. Farm upgrades make farms produce faster.
+**Stone Housing** (Upgrades window, 3 research): after that, select a house and click the stone house button to
+rebuild it in stone (25 bricks, 12 s; the house keeps working meanwhile). A stone house holds 10 people instead of 5 and
+is much tougher (600 HP, armour 3). Houses are done one at a time, even with several selected. Stone house pictures
+are the civ's house recoloured to stone (`tools/gen_stone_houses.py`, run by gen_buildings_all.py).
+
 **Beaten Paths** (Upgrades window, 2 research): from then on, ground your villagers walk over a lot wears into a dirt
 road (about 40 villager-steps on a tile), and your villagers walk 10% faster on roads. Roads nobody uses grow over
 again (wear drops by an eighth every 2 minutes; a road worn below 12 goes). Water, bridges, farms and buildings

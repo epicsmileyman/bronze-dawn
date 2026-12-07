@@ -270,6 +270,8 @@ def main():
         print(f"{s}: {n} images in {time.time() - t0:.0f} s", flush=True)
     L.uninstall()
     set_style("")
+    import gen_stone_houses          # the Stone Housing upgrade's houses, made from the new house art
+    gen_stone_houses.main()
 
 
 if __name__ == "__main__":

@@ -1949,8 +1949,10 @@ func _upgrade_button(sim: Sim, parts: Array) -> void:
 		var up: Dictionary = sim.bdef(e).get("upgrade", {})
 		if up.is_empty() or not e.done or e.queue.size() > 0 or not Mods.data.buildings.has(up.get("to", "")):
 			continue
+		if up.get("one_at_a_time", false) and by_to.has(up.to):
+			continue          # (houses: one at a time)
 		if not by_to.has(up.to):
-			by_to[up.to] = {"ids": [], "cost": {}}
+			by_to[up.to] = {"ids": [], "cost": {}, "needs": str(up.get("requires", ""))}
 		by_to[up.to].ids.append(e.id)
 		for r in up.get("cost", {}):
 			by_to[up.to].cost[r] = by_to[up.to].cost.get(r, 0) + int(up.cost[r])
@@ -1961,9 +1963,15 @@ func _upgrade_button(sim: Sim, parts: Array) -> void:
 		var tip := "Upgrade %s to %s\nCost: %s\n%d HP, armour %d" % [
 			"this" if ids.size() == 1 else "all %d" % ids.size(), td.get("name", to), _cost_text(cost),
 			int(td.get("hp", 0)), int(td.get("armor", 0))]
-		if not game.sim.can_afford(game.my_slot, cost):
-			tip += "\nNot enough for all of them: as many as you can afford get upgraded."
-		var b := _add_button(td.get("icon", ""), tip, true, func(): game.send({"t": "upgrade", "ids": ids}))
+		if ids.size() == 1 and int(td.get("pop_provided", 0)) > 0:
+			tip += "\nHouses %d people" % int(td.pop_provided)
+		var needs: String = by_to[to].needs
+		var known: bool = needs == "" or sim.players[game.my_slot].techs.has(needs)
+		if not known:
+			tip += "\nRequires: %s (Upgrades window)" % Mods.data.techs.get(needs, {}).get("name", needs)
+		elif not game.sim.can_afford(game.my_slot, cost):
+			tip += "\nNot enough for all of them: as many as you can afford get upgraded." if ids.size() > 1 else "\nNot enough resources."
+		var b := _add_button(td.get("icon", ""), tip, known, func(): game.send({"t": "upgrade", "ids": ids}))
 		b.modulate = Color(1.1, 1.05, 0.9)
 
 

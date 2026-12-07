@@ -306,6 +306,15 @@
     ],
     "description": "Babylonians only. Buildings +2 armour; villagers build 30% faster."
   },
+  "stone_housing": {
+    "name": "Stone Housing",
+    "icon": "sprites/icons/bld_house.png",
+    "cost": {
+      "research": 3
+    },
+    "effects": [],
+    "description": "Lets you rebuild houses in stone, one house at a time (25 bricks each): a stone house holds 10 people instead of 5."
+  },
   "beaten_paths": {
     "name": "Beaten Paths",
     "icon": "sprites/icons/tech_paths.png",

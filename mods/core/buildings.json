@@ -55,7 +55,39 @@
     },
     "build_time": 14,
     "pop_provided": 5,
-    "description": "+5 population.",
+    "description": "+5 population. With Stone Housing researched, each house can be rebuilt in stone (+10).",
+    "warm": true,
+    "firewood_per_min": 2,
+    "upgrade": {
+      "to": "stone_house",
+      "cost": {
+        "bricks": 25
+      },
+      "time": 12,
+      "requires": "stone_housing",
+      "one_at_a_time": true
+    }
+  },
+  "stone_house": {
+    "name": "Stone House",
+    "hidden": true,
+    "sprites": [
+      "sprites/buildings/stone_house_0.png",
+      "sprites/buildings/stone_house_1.png",
+      "sprites/buildings/stone_house_2.png"
+    ],
+    "icon": "sprites/icons/bld_house.png",
+    "size": 2,
+    "hp": 600,
+    "armor": 3,
+    "cost": {
+      "wood": 30,
+      "clay": 20,
+      "bricks": 25
+    },
+    "build_time": 14,
+    "pop_provided": 10,
+    "description": "+10 population. A house rebuilt in stone: twice the room, much tougher.",
     "warm": true,
     "firewood_per_min": 2
   },
@@ -454,7 +486,16 @@
       "wood": 60,
       "clay": 30
     },
-    "crafts": {"bricks": {"cost": {"clay": 20, "wood": 5}, "amount": 10, "time": 6}},
+    "crafts": {
+      "bricks": {
+        "cost": {
+          "clay": 20,
+          "wood": 5
+        },
+        "amount": 10,
+        "time": 6
+      }
+    },
     "max_workers": 1,
     "description": "Fires clay into bricks: 20 clay + 5 wood makes 10 bricks."
   },

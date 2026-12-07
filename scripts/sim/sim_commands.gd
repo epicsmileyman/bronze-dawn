@@ -89,8 +89,8 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 					u.path = []
 		"build":
 			var bt: String = str(c.get("b", ""))
-			if not D.buildings.has(bt) or D.buildings[bt].has("ruin"):
-				return
+			if not D.buildings.has(bt) or D.buildings[bt].has("ruin") or D.buildings[bt].get("hidden", false):
+				return          # (ruins and stone houses are never built from scratch)
 			var builders := us.filter(func(u): return can_unit_build(u, bt))
 			if builders.is_empty():
 				return
@@ -341,6 +341,11 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				var up: Dictionary = bdef(b).get("upgrade", {})
 				if up.is_empty() or not D.buildings.has(str(up.get("to", ""))):
 					continue
+				# some upgrades need a research first (Stone Housing), and some go one building at a time
+				if str(up.get("requires", "")) != "" and not players[slot].techs.has(str(up.requires)):
+					continue
+				if up.get("one_at_a_time", false) and started > 0:
+					break
 				var ucost: Dictionary = up.get("cost", {})
 				if not can_afford(slot, ucost):
 					emit_event(slot, "Not enough resources to upgrade them all (%d started)." % started)

@@ -170,14 +170,14 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `approach_tile(e, t)` 103 - The walkable tile next to t that is closest to unit e.
   - `_move_near(e, t)` 145
 
-## sim/sim_commands.gd (566 lines) - Player commands (apply_cmd): every action a player or AI can take.
+## sim/sim_commands.gd (571 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5
-  - `_own_units(slot, ids)` 494
-  - `_formation(dest, n)` 505
-  - `_count_units(slot, type)` 522
-  - `tech_buildings(tech)` 540 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
-  - `_research_anywhere(slot, tech)` 548
-  - `_tech_queued(slot, tech)` 560
+  - `_own_units(slot, ids)` 499
+  - `_formation(dest, n)` 510
+  - `_count_units(slot, type)` 527
+  - `tech_buildings(tech)` 545 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
+  - `_research_anywhere(slot, tech)` 553
+  - `_tech_queued(slot, tech)` 565
 
 ## sim/sim_seasons.gd (636 lines) - Seasons, winter cold, eating, famine (hunting, cannibalism) and firewood.
   - `season()` 6 - Spring, summer, autumn, winter, each season_ticks long, round and round. "" when seasons are off.
@@ -540,7 +540,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## hud.gd (2057 lines) - Resource bar, selection panel with build/train/research buttons, messages.
+## hud.gd (2065 lines) - Resource bar, selection panel with build/train/research buttons, messages.
   - `_ready()` 64
   - `toggle_scoreboard()` 440 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
   - `show_scoreboard()` 449 - Everyone's totals for the match, side by side.
@@ -595,9 +595,9 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_demolish_button(sim, parts)` 1890 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
   - `_gate_button(sim, parts)` 1927 - Open / close gates: one button that does the opposite of what the (first) gate is now.
   - `_upgrade_button(sim, parts)` 1939
-  - `_make_hover_tip()` 1984
-  - `_update_hover_tip(delta)` 1997
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 2045
+  - `_make_hover_tip()` 1992
+  - `_update_hover_tip(delta)` 2005
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 2053
 
 ## ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24
