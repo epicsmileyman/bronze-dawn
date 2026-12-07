@@ -99,7 +99,7 @@ static func _entities(s: Sim, out: Array, part: int, parts: int) -> Array:
 				var o := s.occ[s.idx(tx, ty)]
 				var w: Dictionary = s.ents.get(o, {})
 				# (a building still going up can be walked through; a finished bridge is walked on)
-				if not w.is_empty() and w.k == "b" and w.done and not s.bdef(w).get("bridge", false) \
+				if not w.is_empty() and w.k == "b" and w.done and not s.bdef(w).get("bridge", false) and not s.bdef(w).get("walkable", false) \
 						and not (s.bdef(w).get("gate", false) and s.side_of(int(w.owner)) == s.side_of(int(e.owner))):
 					out.append("unit inside building #%d %s: %s at %d,%d (%s)" % [o, w.type, tag, tx, ty, e.st])
 			if int(e.get("carry_n", 0)) < 0:

@@ -106,3 +106,15 @@ func job2() -> void:
 	run(30)
 	var farming := [w1, w2].filter(func(u): return u.st in ["gather", "return"] and int(u.tgt) == f2.id).size()
 	check(farming == 1, "with two builders, one farms it (%d)" % farming)
+	# finished fields can be walked across (not round)
+	check(s.walkable(Vector2i(f.tx, f.ty)) and s.walkable(Vector2i(f.tx + 1, f.ty + 1)), "a finished farm can be walked on")
+	var wk := s.spawn_unit(me, "villager", f.tx - 2, f.ty)
+	for p in s.peer_slot:
+		if s.peer_slot[p] == me:
+			s.apply_cmd(p, {"t": "move", "ids": [wk.id], "x": f.tx + 3, "y": f.ty})
+	var through: bool = wk.path.any(func(t): return t.x >= f.tx and t.x < f.tx + 2 and t.y >= f.ty and t.y < f.ty + 2)
+	check(through and wk.path.size() <= 6, "a villager crosses it in a straight line (%d steps, through it: %s)" % [wk.path.size(), through])
+	var t1 := s.tick
+	while s.tick - t1 < Sim.TPS * 10 and s.tile_of(wk) != Vector2i(f.tx + 3, f.ty):
+		run(5)
+	check(s.tile_of(wk) == Vector2i(f.tx + 3, f.ty), "and gets to the other side")

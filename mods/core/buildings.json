@@ -83,6 +83,7 @@
     "description": "Villagers drop off resources here. Build it near trees, clay and metal."
   },
   "farm": {
+    "walkable": true,
     "flat": true,
     "name": "Farm",
     "sprites": [

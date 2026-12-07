@@ -326,7 +326,7 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 	# it now stands is moved to the nearest free ground (CON-2).
 	var n := size_of(b)
 	_occupy(b.tx, b.ty, n, b.id)
-	if not bdef(b).get("bridge", false):
+	if not bdef(b).get("bridge", false) and not bdef(b).get("walkable", false):
 		_push_out(b)
 	var mate = ents.get(int(b.get("pair", 0)))
 	if mate != null and not mate.done:

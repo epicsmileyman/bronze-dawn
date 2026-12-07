@@ -63,8 +63,9 @@ func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
 				if e.get("locked", false) or side == null:
 					return true
 				return side_of(e.owner) != side
-			if not e.done:
-				return terrain[idx(x, y)] == 3      # a site going up can be walked through (CON-2)
+			if not e.done or d.get("walkable", false):
+				# a site going up can be walked through (CON-2), and so can a field (farm), finished or not
+				return terrain[idx(x, y)] == 3
 			if d.get("gate", false) and side != null and e.owner >= 0 and side_of(e.owner) == side \
 					and not e.get("locked", false) and terrain[idx(x, y)] != 3:
 				return false
