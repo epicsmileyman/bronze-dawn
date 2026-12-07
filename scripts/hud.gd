@@ -57,8 +57,6 @@ var _score_ms := 0            # when the open scoreboard was last refreshed
 var score_box: VBoxContainer
 var _score_shown := false
 
-const BROWN := Color(0.20, 0.15, 0.11, 0.92)
-const EDGE := Color(0.55, 0.42, 0.26)
 
 
 func _ready() -> void:

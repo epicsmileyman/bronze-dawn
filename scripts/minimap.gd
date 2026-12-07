@@ -9,7 +9,6 @@ extends Control
 var game  # game.gd
 var big := false
 var _accum := 0.0
-var _dragging := false
 
 signal want_big
 signal want_close

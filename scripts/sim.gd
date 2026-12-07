@@ -216,7 +216,6 @@ func _update_unit(e: Dictionary) -> void:
 		# fallen in the river: struggling, then under (see _drown_on)
 		if tick - int(e.get("drown_at", tick)) >= DROWN_SECONDS * TPS:
 			splash_fx.append({"x": int(e.x), "y": int(e.y), "tick": tick})
-			e.drowned = true
 			_count_death(e)
 			kill(e)
 		return

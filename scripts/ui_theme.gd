@@ -81,14 +81,6 @@ static func panel_style() -> StyleBoxTexture:
 	return s
 
 
-static func band_style() -> StyleBoxTexture:
-	var s := tex_box("topbar", 0, Vector4(10, 6, 10, 6))
-	s.texture_margin_top = 4
-	s.texture_margin_bottom = 4
-	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	return s
-
-
 static func slot_style(tint := Color.WHITE) -> StyleBoxTexture:
 	return tex_box("slot", 8, Vector4(4, 4, 4, 4), tint)
 

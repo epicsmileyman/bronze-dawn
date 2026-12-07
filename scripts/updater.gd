@@ -224,7 +224,6 @@ func install() -> String:
 	var files := Array(zr.get_files()).filter(func(f): return not str(f).ends_with("/"))
 	# the zip has everything inside one folder (BronzeDawn/...): drop that folder from the paths
 	var prefix := _common_folder(files)
-	var total_bytes := 0
 	# unpack: the first 70% of the bar
 	var rels := []
 	for i in files.size():
@@ -242,7 +241,6 @@ func install() -> String:
 			return message
 		fa.store_buffer(data)
 		fa.close()
-		total_bytes += data.size()
 		rels.append(rel)
 		inst_frac = 0.7 * float(i + 1) / files.size()
 		message = "Unpacking...  %d of %d files" % [i + 1, files.size()]

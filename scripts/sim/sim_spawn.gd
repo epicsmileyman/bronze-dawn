@@ -294,9 +294,6 @@ func _plunder(b: Dictionary) -> void:
 		got[r] = amt
 	if got.is_empty():
 		return
-	var total := 0
-	for r in got:
-		total += int(got[r])
 	var pl: Dictionary = taker.stats.get("plundered", {})
 	for r in got:
 		pl[r] = int(pl.get(r, 0)) + int(got[r])

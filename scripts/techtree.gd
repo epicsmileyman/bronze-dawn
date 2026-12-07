@@ -690,13 +690,6 @@ func _fmt(v: float) -> String:
 	return str(int(v)) if absf(v - round(v)) < 0.05 else "%.1f" % v
 
 
-func _points(cost: Dictionary) -> int:
-	var n := 0
-	for r in cost:
-		n += int(cost[r])
-	return n
-
-
 ## Your finished building that can research this tech and has the shortest queue.
 func _research_building(t: String) -> Dictionary:
 	var sim: Sim = game.sim

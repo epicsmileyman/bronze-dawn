@@ -139,7 +139,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_build_grid()` 290
   - `units_near(c, r)` 345 - Units (by id) within r milli-tiles (square) of a point, from the grid.
 
-## sim/sim_spawn.gd (407 lines) - Creating and removing units and buildings, population, completion effects, the scoreboard.
+## sim/sim_spawn.gd (404 lines) - Creating and removing units and buildings, population, completion effects, the scoreboard.
   - `_add(e)` 5
   - `_cell_of(e)` 15
   - `_index_add(e)` 20
@@ -156,10 +156,10 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `kill(e)` 218
   - `_spawn_gate(slot, type, tiles, done)` 254 - Both halves of a gate: g0 on the first tile, g1 on the second. They're built, upgraded and
   - `_plunder(b)` 273 - A storehouse or Village Center destroyed by an enemy: the enemy carries off its share of the
-  - `_count_death(t)` 315 - The scoreboard: who killed what, who lost what.
-  - `_on_complete(b, announce)` 327
-  - `_push_out(b)` 372 - Units standing inside a building that has just been finished (it was walkable while going up)
-  - `_update_pop()` 389
+  - `_count_death(t)` 312 - The scoreboard: who killed what, who lost what.
+  - `_on_complete(b, announce)` 324
+  - `_push_out(b)` 369 - Units standing inside a building that has just been finished (it was walkable while going up)
+  - `_update_pop()` 386
 
 ## sim/sim_move.gd (209 lines) - Paths and moving along them.
   - `set_path(e, goal)` 5
@@ -268,7 +268,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `demolish(slot, b)` 267 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
   - `_add_paid(b, cost)` 281
 
-## sim.gd (438 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim.gd (437 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
   - `step()` 48
   - `_prof(key, t0)` 123
@@ -278,17 +278,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_regen(e)` 191 - Fed units heal: while their player has food (not starving), every unit slowly gets its health back
   - `regen_active(e)` 205 - Is this unit healing from being fed right now? (also used by the selection panel)
   - `_update_unit(e)` 214
-  - `is_enemy(a, b)` 267 - Teams: players on the same (non-zero) team are allies; team 0 means "on your own".
-  - `side_of(slot)` 277
-  - `is_winner(slot)` 283 - Did this player win (alone or with their team)?
-  - `_villager_types()` 287
-  - `_has_or_can_make_villager(p)` 299 - Has this player a villager (outside or inside a building), one in training, or a way to make one:
-  - `_check_victory()` 346
-  - `remove_peer(peer)` 389
-  - `entity_hashes()` 400 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
-  - `checksum()` 422
+  - `is_enemy(a, b)` 266 - Teams: players on the same (non-zero) team are allies; team 0 means "on your own".
+  - `side_of(slot)` 276
+  - `is_winner(slot)` 282 - Did this player win (alone or with their team)?
+  - `_villager_types()` 286
+  - `_has_or_can_make_villager(p)` 298 - Has this player a villager (outside or inside a building), one in training, or a way to make one:
+  - `_check_victory()` 345
+  - `remove_peer(peer)` 388
+  - `entity_hashes()` 399 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
+  - `checksum()` 421
 
-## game/game_base.gd (689 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## game/game_base.gd (688 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 149
   - `blend_pair(path, base)` 158 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 168 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -302,54 +302,54 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 - **cursor and worker slots** (line 453)
   - `line_tiles(a, b, max_len)` 460 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
 - **drawing** (line 499)
-  - `soil_color(s, alpha)` 582 - Red (poor) through yellow (average) to green (rich).
-  - `_apply_brightness()` 594
-  - `_apply_zoom()` 596
-  - `_on_checksum(peer, t, v)` 598
-  - `_on_cmds(peer, t, cmds)` 600
-  - `_on_hashes(peer, t, theirs)` 602
-  - `_on_peer_left(peer)` 604
-  - `_snapshot_positions()` 606
-  - `_camera_input(delta)` 608
-  - `_update_view_turn(delta)` 610
-  - `is_turning()` 612
-  - `iso(x, y)` 614
-  - `world_to_tile(p)` 616
-  - `_after_tick()` 618
-  - `_event_sound(ev)` 620
-  - `_make_slot_icons()` 622
-  - `_update_cursor()` 624
-  - `_view_rect()` 626
-  - `_view_tiles()` 628
-  - `_art_exists(p)` 630
-  - `_draw()` 632
-  - `_draw_cast_shadow(tex, at, n, like)` 634
-  - `_draw_tex(tex, at, flip, mod)` 636
-  - `_perf(key, t0)` 638
-  - `_work_action(e)` 640
-  - `civ_art(slot, path)` 642
-  - `sprite_pos(tx, ty, n, tex)` 644
-  - `view_tex(path, v)` 646
-  - `_build_decor()` 648
-  - `_cannibal_fx(e, p, fh)` 650
-  - `_draw_bloodied(e, p, fh, foot)` 652
-  - `_draw_body(b, owner)` 654
-  - `_draw_decor(view)` 656
-  - `_draw_disaster_world(view)` 658
-  - `_draw_drops()` 660
-  - `_draw_flood()` 662
-  - `_draw_life(view)` 664
-  - `_draw_roads(view)` 666
-  - `_draw_scorch(view)` 668
-  - `_draw_sparks()` 670
-  - `_draw_stains(view)` 672
-  - `_feast_progress(e)` 674
-  - `_shadow_tex()` 676
-  - `_spawn_blood(at, n, spread)` 678
-  - `_spawn_sparks(at, n, col)` 680
-  - `_building_top(e)` 682
-  - `_hp_bar(e)` 684
-  - `to_screen(world)` 686
+  - `soil_color(s, alpha)` 581 - Red (poor) through yellow (average) to green (rich).
+  - `_apply_brightness()` 593
+  - `_apply_zoom()` 595
+  - `_on_checksum(peer, t, v)` 597
+  - `_on_cmds(peer, t, cmds)` 599
+  - `_on_hashes(peer, t, theirs)` 601
+  - `_on_peer_left(peer)` 603
+  - `_snapshot_positions()` 605
+  - `_camera_input(delta)` 607
+  - `_update_view_turn(delta)` 609
+  - `is_turning()` 611
+  - `iso(x, y)` 613
+  - `world_to_tile(p)` 615
+  - `_after_tick()` 617
+  - `_event_sound(ev)` 619
+  - `_make_slot_icons()` 621
+  - `_update_cursor()` 623
+  - `_view_rect()` 625
+  - `_view_tiles()` 627
+  - `_art_exists(p)` 629
+  - `_draw()` 631
+  - `_draw_cast_shadow(tex, at, n, like)` 633
+  - `_draw_tex(tex, at, flip, mod)` 635
+  - `_perf(key, t0)` 637
+  - `_work_action(e)` 639
+  - `civ_art(slot, path)` 641
+  - `sprite_pos(tx, ty, n, tex)` 643
+  - `view_tex(path, v)` 645
+  - `_build_decor()` 647
+  - `_cannibal_fx(e, p, fh)` 649
+  - `_draw_bloodied(e, p, fh, foot)` 651
+  - `_draw_body(b, owner)` 653
+  - `_draw_decor(view)` 655
+  - `_draw_disaster_world(view)` 657
+  - `_draw_drops()` 659
+  - `_draw_flood()` 661
+  - `_draw_life(view)` 663
+  - `_draw_roads(view)` 665
+  - `_draw_scorch(view)` 667
+  - `_draw_sparks()` 669
+  - `_draw_stains(view)` 671
+  - `_feast_progress(e)` 673
+  - `_shadow_tex()` 675
+  - `_spawn_blood(at, n, spread)` 677
+  - `_spawn_sparks(at, n, col)` 679
+  - `_building_top(e)` 681
+  - `_hp_bar(e)` 683
+  - `to_screen(world)` 685
 
 ## game/game_net.gd (567 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
@@ -498,7 +498,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_work_action(e)` 1279 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 1300 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
-## game/game_fx.gd (669 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (667 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, p, fh)` 21
@@ -546,64 +546,64 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## hud.gd (2069 lines) - Resource bar, selection panel with build/train/research buttons, messages.
-  - `_ready()` 64
-  - `toggle_scoreboard()` 440 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
-  - `show_scoreboard()` 449 - Everyone's totals for the match, side by side.
-  - `score_of(p)` 577 - One number to rank by: what you built up, what you broke, what you learned.
-  - `_num_full(n)` 590
-  - `toggle_menu()` 599
-  - `menu_open()` 606
-  - `settings_open()` 610
-  - `_help_text()` 614
-  - `_on_resign()` 622
-  - `_refresh_players()` 633 - Rows in the menu: colour, name, civilization, status, ping.
-  - `open_big_map()` 704
-  - `close_big_map()` 709
-  - `toggle_big_map()` 713
-  - `toggle_tree()` 720
-  - `_box()` 727
-  - `_on_settings(f)` 739
-  - `_exit_tree()` 744
-  - `_process(delta)` 751
-  - `_process_inner(delta)` 766
-  - `food_rates(sim, p)` 876 - Food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim, slot)` 892
-  - `_res_name(r)` 901
-  - `_res_text(r)` 905
-  - `_update_res_tips(sim, p)` 910 - Hover popups for wood, clay, metal and People (food has its own, with the eating breakdown).
-  - `_update_food(sim, p)` 968
-  - `_num(x)` 1013
-  - `_update_season(sim)` 1019 - A dark recessed plate on the top bar; returns the row to put icon + text in.
-  - `_build_disaster_box(root)` 1064
-  - `_check_disaster(sim, delta)` 1126
-  - `_disaster_show_me()` 1154 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim)` 1180 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 1198
-  - `_plate(parent)` 1216
-  - `_compact_button(b)` 1237 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 1256
-  - `_over_buttons()` 1267 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 1274
-  - `_refresh_selection()` 1281
-  - `villager_job(sim, e)` 1648 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 1666
-  - `_job_label(j)` 1702
-  - `_arms_buttons(sim, sel, everyone)` 1707 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 1741 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 1749
-  - `_count_badge(b, n, size)` 1758 - A small number in the corner of a button.
-  - `_set_page(pg)` 1779
-  - `_wall_panel(sim, sel, mine)` 1785 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_stance_buttons(sim, sel)` 1837 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_badge(b, txt)` 1863 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
-  - `_set_auto(sim, u)` 1880 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 1894 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 1931 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 1943
-  - `_make_hover_tip()` 1996
-  - `_update_hover_tip(delta)` 2009
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 2057
+## hud.gd (2067 lines) - Resource bar, selection panel with build/train/research buttons, messages.
+  - `_ready()` 62
+  - `toggle_scoreboard()` 438 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
+  - `show_scoreboard()` 447 - Everyone's totals for the match, side by side.
+  - `score_of(p)` 575 - One number to rank by: what you built up, what you broke, what you learned.
+  - `_num_full(n)` 588
+  - `toggle_menu()` 597
+  - `menu_open()` 604
+  - `settings_open()` 608
+  - `_help_text()` 612
+  - `_on_resign()` 620
+  - `_refresh_players()` 631 - Rows in the menu: colour, name, civilization, status, ping.
+  - `open_big_map()` 702
+  - `close_big_map()` 707
+  - `toggle_big_map()` 711
+  - `toggle_tree()` 718
+  - `_box()` 725
+  - `_on_settings(f)` 737
+  - `_exit_tree()` 742
+  - `_process(delta)` 749
+  - `_process_inner(delta)` 764
+  - `food_rates(sim, p)` 874 - Food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim, slot)` 890
+  - `_res_name(r)` 899
+  - `_res_text(r)` 903
+  - `_update_res_tips(sim, p)` 908 - Hover popups for wood, clay, metal and People (food has its own, with the eating breakdown).
+  - `_update_food(sim, p)` 966
+  - `_num(x)` 1011
+  - `_update_season(sim)` 1017 - A dark recessed plate on the top bar; returns the row to put icon + text in.
+  - `_build_disaster_box(root)` 1062
+  - `_check_disaster(sim, delta)` 1124
+  - `_disaster_show_me()` 1152 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim)` 1178 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 1196
+  - `_plate(parent)` 1214
+  - `_compact_button(b)` 1235 - Top bar buttons: same see-through chip look, smaller text.
+  - `_hud_label(size)` 1254
+  - `_over_buttons()` 1265 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 1272
+  - `_refresh_selection()` 1279
+  - `villager_job(sim, e)` 1646 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_job_row(sim, sel)` 1664
+  - `_job_label(j)` 1700
+  - `_arms_buttons(sim, sel, everyone)` 1705 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 1739 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 1747
+  - `_count_badge(b, n, size)` 1756 - A small number in the corner of a button.
+  - `_set_page(pg)` 1777
+  - `_wall_panel(sim, sel, mine)` 1783 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
+  - `_stance_buttons(sim, sel)` 1835 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_badge(b, txt)` 1861 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
+  - `_set_auto(sim, u)` 1878 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 1892 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 1929 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 1941
+  - `_make_hover_tip()` 1994
+  - `_update_hover_tip(delta)` 2007
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 2055
 
 ## main.gd (801 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
@@ -645,7 +645,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_spare(sim, cost, type)` 684 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 700
 
-## techtree.gd (710 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
+## techtree.gd (703 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 32
   - `_build_tree()` 114
   - `_section_label(text, pos)` 203
@@ -664,8 +664,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_dl(text, size, color)` 531
   - `_show_details(key)` 543
   - `_fmt(v)` 689
-  - `_points(cost)` 693
-  - `_research_building(t)` 701 - Your finished building that can research this tech and has the shortest queue.
+  - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
 
 ## settings_panel.gd (577 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 36
@@ -806,7 +805,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_see(e)` 328 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 341 - Have I seen any of where this building stands (its corners or middle)?
 
-## updater.gd (346 lines) - Updates the game from GitHub (autoload "Updater").
+## updater.gd (344 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 40
   - `current()` 46
   - `repo()` 50
@@ -822,28 +821,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_process(_d)` 183
   - `_on_downloaded(result, code, _headers, _body)` 194
   - `install()` 209 - Unpacks the zip, swaps the files in and restarts. Returns "" when done, else what went wrong.
-  - `_undo(moved)` 293
-  - `cleanup()` 301 - Deletes the .old files the last update left behind (and a half-unpacked update).
-  - `_remove_old(path, depth)` 307
-  - `_remove_tree(path)` 319
-  - `_common_folder(files)` 330
-  - `_mb(n)` 344
-
-## ui_theme.gd (219 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
-  - `get_theme()` 19
-  - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
-  - `bold_font()` 34
-  - `title_font()` 41 - Titles: Cinzel, carved Roman-style capitals.
-  - `_load_font(path)` 51
-  - `tex_box(name, margin, content, -1, -1, -1)` 61
-  - `panel_style()` 77
-  - `band_style()` 84
-  - `slot_style(tint)` 92
-  - `build()` 96
-  - `title(text, size, color)` 182 - A big title in the carved display font with a dark outline.
-  - `ornament()` 197
-  - `band()` 205
-  - `apply_cursor()` 215
+  - `_undo(moved)` 291
+  - `cleanup()` 299 - Deletes the .old files the last update left behind (and a half-unpacked update).
+  - `_remove_old(path, depth)` 305
+  - `_remove_tree(path)` 317
+  - `_common_folder(files)` 328
+  - `_mb(n)` 342
 
 ## mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
@@ -867,6 +850,21 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `update_view()` 186 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
   - `update_worn(force)` 195 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
 
+## ui_theme.gd (211 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
+  - `get_theme()` 19
+  - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
+  - `bold_font()` 34
+  - `title_font()` 41 - Titles: Cinzel, carved Roman-style capitals.
+  - `_load_font(path)` 51
+  - `tex_box(name, margin, content, -1, -1, -1)` 61
+  - `panel_style()` 77
+  - `slot_style(tint)` 84
+  - `build()` 88
+  - `title(text, size, color)` 174 - A big title in the carved display font with a dark outline.
+  - `ornament()` 189
+  - `band()` 197
+  - `apply_cursor()` 207
+
 ## market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
   - `_init(g)` 28
   - `_ready()` 32
@@ -888,16 +886,16 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_iso(x, y)` 96
   - `_draw()` 100
 
-## minimap.gd (162 lines) - The map: the small one in the corner and the full-screen one share this code.
-  - `_ready()` 18
-  - `_frame()` 24 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
-  - `tile_to_local(x, y)` 35
-  - `local_to_tile(p)` 41
-  - `_process(delta)` 50
-  - `_draw()` 60
-  - `_draw_inner()` 69
-  - `_gui_input(ev)` 139
-  - `_jump(p)` 157
+## minimap.gd (161 lines) - The map: the small one in the corner and the full-screen one share this code.
+  - `_ready()` 17
+  - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
+  - `tile_to_local(x, y)` 34
+  - `local_to_tile(p)` 40
+  - `_process(delta)` 49
+  - `_draw()` 59
+  - `_draw_inner()` 68
+  - `_gui_input(ev)` 138
+  - `_jump(p)` 156
 
 ## replay.gd (166 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
   - `start(seed_value, plist, colors, settings, players, my_peer)` 25

@@ -553,7 +553,6 @@ var _decor_tex: Texture2D
 var _decor_rects: Dictionary = {}     # name -> [Rect2 per frame]
 var _decor_names: Array = []
 var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
-var _decor_tall := {}                 # names drawn bigger / anchored lower
 
 ## Birds, butterflies and fish: little things moving about. How many depends on the Effects quality.
 var _flocks: Array = []        # [start world pos, velocity, birds, start time]

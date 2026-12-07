@@ -641,13 +641,11 @@ func _draw_roads(view: Rect2) -> void:
 		var c := iso(x + 0.5, y + 0.5)
 		if not view.has_point(c):
 			continue
-		var joined := false
 		for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(-1, 1)]:
 			var nx: int = x + d.x
 			var ny: int = y + d.y
 			if nx < 0 or ny < 0 or nx >= n or ny >= n or not sim.roads.has(ny * n + nx):
 				continue
-			joined = true
 			# each pair once; diagonals only where the straight way round isn't road too
 			if d.x < 0 or (d.x == 0 and d.y < 0):
 				continue
