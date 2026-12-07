@@ -282,6 +282,8 @@ func gameplay_checks() -> void:
 			continue   # ruins only come with the map; outposts need one (tests/ruin_qa.gd)
 		if Mods.data.buildings[b].get("bridge", false):
 			continue   # bridges go on water (tests/bridge_qa.gd)
+		if Mods.data.buildings[b].get("hidden", false):
+			continue   # upgrade-only (stone houses: tests/housing_qa.gd)
 		var n := int(Mods.data.buildings[b].get("size", 1))
 		var sp := free_spot(s, Vector2i(vc.tx + 1, vc.ty + 1), n)
 		var before: Dictionary = s.players[me].res.duplicate()
