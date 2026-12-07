@@ -272,6 +272,8 @@ def main():
     set_style("")
     import gen_stone_houses          # the Stone Housing upgrade's houses, made from the new house art
     gen_stone_houses.main()
+    import prune_civ_dupes           # civ copies identical to the standard picture only take up space
+    prune_civ_dupes.main()
 
 
 if __name__ == "__main__":

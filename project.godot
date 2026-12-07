@@ -27,6 +27,8 @@ window/stretch/aspect="expand"
 
 [rendering]
 
+textures/webp_compression/compression_method=6
+textures/webp_compression/lossless_compression_factor=100.0
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
