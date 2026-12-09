@@ -69,6 +69,7 @@ func _draw() -> void:
 	var natural := int(Settings.get_v("ground_style")) == 0 or view_angle != 0.0
 	if ground != null:
 		ground.visible = natural
+		ground.set_turning(is_turning())
 		if natural and Engine.get_frames_drawn() % 30 == 0:
 			ground.update_worn()
 	if terrain_layer != null:

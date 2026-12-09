@@ -22,6 +22,7 @@ uniform sampler2D noise_tex : filter_linear, repeat_enable;
 uniform float n_tiles = 64.0;
 uniform vec2 view_rot = vec2(1.0, 0.0);     // the view's turn (cos, sin) about the map's middle
 uniform bool draw_water = false;             // the tiled water can't turn: with the view turned, water is drawn here
+uniform bool turning = false;                // the view is turning right now (see the speckle below)
 varying vec2 wpos;
 
 void vertex() {
@@ -70,22 +71,28 @@ void fragment() {
 	// the view may be turned: back to map tiles
 	vec2 tc = t - vec2(n_tiles * 0.5);
 	t = vec2(n_tiles * 0.5) + vec2(tc.x * view_rot.x + tc.y * view_rot.y, -tc.x * view_rot.y + tc.y * view_rot.x);
-	float h = hash(px);
+	// the speckle (grass blades, grit, the ragged edges' jitter) is one random value per art pixel on
+	// screen. While the view turns the ground slides under the pixels, and that would be a new random
+	// value everywhere every frame (the whole ground fizzing like static): while turning it is taken
+	// from the spot on the ground instead, so it turns with the land.
+	vec2 hp = turning ? floor(t * 16.0) : px;
+	float h = hash(hp);
 	float n1 = texture(noise_tex, t * 0.11).r - 0.5;
 	float n2 = texture(noise_tex, t * 0.11 + vec2(0.37, 0.71)).r - 0.5;
 	float n3 = texture(noise_tex, t * 0.47 + vec2(0.13, 0.29)).r - 0.5;
 	// ragged borders: where we look in the map is bent by big and small noise, plus a pixel of jitter
-	vec2 tw = t + vec2(n1, n2) * 1.1 + vec2(n3, -n3) * 0.45 + (vec2(h, hash(px + 7.0)) - 0.5) * 0.16;
+	vec2 tw = t + vec2(n1, n2) * 1.1 + vec2(n3, -n3) * 0.45 + (vec2(h, hash(hp + 7.0)) - 0.5) * 0.16;
 	vec4 m = cell(tw);
 	int kind = int(m.r * 255.0 + 0.5);
 	// worn ground round buildings is just dirt (the same as the map's own), with its own ragged edge
-	float worn = cell(t + vec2(n2, n1) * 0.9 + vec2(n3, n3) * 0.4 + (vec2(h, hash(px + 3.0)) - 0.5) * 0.35).a;
+	float worn = cell(t + vec2(n2, n1) * 0.9 + vec2(n3, n3) * 0.4 + (vec2(h, hash(hp + 3.0)) - 0.5) * 0.35).a;
 	if (worn > 0.5 && kind != 3) {
 		kind = 2;
 	}
 	float soil = texture(soil_tex, (t + vec2(n1, n2) * 0.8) / n_tiles).r;
 	float mott = texture(noise_tex, t * 0.23 + vec2(0.5, 0.2)).r;
-	float d = bayer(px);
+	// (the dither between shades of grass: steady while turning, or the bands crawl)
+	float d = turning ? 0.5 : bayer(px);
 	vec3 col;
 	if (kind == 0) {
 		// grass: pale and dry (0) .. deep green (1), in 5 dithered bands
@@ -131,12 +138,12 @@ void fragment() {
 			col = vec3(64.0, 140.0, 168.0) / 255.0;
 			if (min(edge, edge2) < 0.5) {
 				col = vec3(214.0, 236.0, 232.0) / 255.0;
-			} else if (wf > 0.9 && hash(vec2(floor(px.x / 3.0), px.y)) > 0.985) {
+			} else if (wf > 0.9 && hash(turning ? floor(t * vec2(6.0, 16.0)) : vec2(floor(px.x / 3.0), px.y)) > 0.985) {
 				col = vec3(110.0, 186.0, 206.0) / 255.0;
 			}
 		} else if (wf >= 0.36) {
 			col = wf > 0.45 ? vec3(166.0, 140.0, 96.0) / 255.0 : vec3(186.0, 160.0, 112.0) / 255.0;
-		} else if (wf >= 0.28 && mod(px.x + px.y, 2.0) == 0.0) {
+		} else if (wf >= 0.28 && (turning ? h > 0.5 : mod(px.x + px.y, 2.0) == 0.0)) {
 			col = mix(col, vec3(186.0, 160.0, 112.0) / 255.0, 0.6);
 		}
 	}
@@ -180,6 +187,14 @@ func setup(g) -> void:
 
 
 var _game
+
+
+## Is the view turning right now? (The game tells us each frame; only a change reaches the shader.)
+var _turning := false
+func set_turning(on: bool) -> void:
+	if on != _turning:
+		_turning = on
+		(material as ShaderMaterial).set_shader_parameter("turning", on)
 
 
 ## The view was turned: the map's outline moves, and the shader looks up tiles the turned way.

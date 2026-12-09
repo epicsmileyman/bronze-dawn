@@ -458,50 +458,50 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 969
   - `_turn_placing()` 976
 
-## game/game_draw.gd (1451 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (1452 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 7
   - `_draw()` 11
-  - `_draw_wall_ghost()` 340 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 391 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 417
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 456
-  - `_draw_ruin_targets(pt)` 492 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 509 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 521 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 553 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 563 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 579
-  - `_dotted(a, b, col)` 584
-  - `_range_ring(c, r, col)` 592
-  - `_ellipse(c, r, col)` 603
-  - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 611 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
-  - `_draw_unit(e, view)` 650
-  - `_flipped(tex)` 775 - The same picture mirrored left-right, made the first time it's needed and kept.
-  - `_max_hp_of(e)` 791 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-  - `_draw_question(at)` 800
-  - `_draw_hunger(e, at, mad)` 808
-  - `_draw_blood_pool(c, seed, size, alpha)` 827
-  - `_bake_pool(variant, size)` 840
-  - `_draw_static(e, view, shadow_only)` 867
-  - `view_tex(path, v)` 1081
-  - `view_art(path, v)` 1096
-  - `_has_turns(p)` 1122 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
-  - `_img_of(t)` 1127 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
-  - `_art_exists(p)` 1131
-  - `_flip_of(e)` 1137 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
-  - `_span_dir(e)` 1152 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
-  - `_draw_bridge_gates(e, at, flip)` 1164 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
-  - `_build_ratlas()` 1210
-  - `_rc_make(id)` 1249
-  - `_draw_tex(tex, at, flip, mod)` 1270
-  - `sprite_pos(tx, ty, n, tex)` 1281 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `civ_art(slot, path)` 1286
-  - `bdef_or_res(e)` 1303
-  - `_draw_cast_shadow(tex, at, n, like)` 1307
-  - `_bake_shadow(tex, soft, n)` 1324
-  - `_graze_frame(id, frames)` 1397 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
-  - `_work_action(e)` 1408 - Which job animation a unit should show right now ("" = none).
-  - `_draw_fishing_line(e, p, fh)` 1429 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
+  - `_draw_wall_ghost()` 341 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 392 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 418
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 457
+  - `_draw_ruin_targets(pt)` 493 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 510 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 522 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 554 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 564 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 580
+  - `_dotted(a, b, col)` 585
+  - `_range_ring(c, r, col)` 593
+  - `_ellipse(c, r, col)` 604
+  - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 612 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
+  - `_draw_unit(e, view)` 651
+  - `_flipped(tex)` 776 - The same picture mirrored left-right, made the first time it's needed and kept.
+  - `_max_hp_of(e)` 792 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
+  - `_draw_question(at)` 801
+  - `_draw_hunger(e, at, mad)` 809
+  - `_draw_blood_pool(c, seed, size, alpha)` 828
+  - `_bake_pool(variant, size)` 841
+  - `_draw_static(e, view, shadow_only)` 868
+  - `view_tex(path, v)` 1082
+  - `view_art(path, v)` 1097
+  - `_has_turns(p)` 1123 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
+  - `_img_of(t)` 1128 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
+  - `_art_exists(p)` 1132
+  - `_flip_of(e)` 1138 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+  - `_span_dir(e)` 1153 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+  - `_draw_bridge_gates(e, at, flip)` 1165 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+  - `_build_ratlas()` 1211
+  - `_rc_make(id)` 1250
+  - `_draw_tex(tex, at, flip, mod)` 1271
+  - `sprite_pos(tx, ty, n, tex)` 1282 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `civ_art(slot, path)` 1287
+  - `bdef_or_res(e)` 1304
+  - `_draw_cast_shadow(tex, at, n, like)` 1308
+  - `_bake_shadow(tex, soft, n)` 1325
+  - `_graze_frame(id, frames)` 1398 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
+  - `_work_action(e)` 1409 - Which job animation a unit should show right now ("" = none).
+  - `_draw_fishing_line(e, p, fh)` 1430 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
 ## game/game_fx.gd (683 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
@@ -833,6 +833,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_common_folder(files)` 328
   - `_mb(n)` 342
 
+## ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
+  - `setup(g)` 155
+  - `set_turning(on)` 194
+  - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
+  - `update_worn(force)` 210 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
+
 ## mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
   - `load_all()` 30
@@ -849,11 +855,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `palette_color(i)` 280 - Colour number i of the palette players choose from (team_colors in game.json).
   - `palette_size()` 285
   - `palette_name(i)` 289
-
-## ground.gd (227 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
-  - `setup(g)` 148
-  - `update_view()` 186 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
-  - `update_worn(force)` 195 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
 
 ## ui_theme.gd (211 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
   - `get_theme()` 19
