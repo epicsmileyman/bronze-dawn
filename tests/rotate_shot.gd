@@ -33,6 +33,18 @@ func _ready() -> void:
 			break
 	g.zoom_level = float(OS.get_environment("ZOOM")) if OS.get_environment("ZOOM") != "" else 1.2
 	g._apply_zoom()
+	if OS.get_environment("SWEEP") != "":
+		# a steady turn, a picture per frame (for a video): SWEEP=<frames>, STEP=<degrees a frame>
+		var step := float(OS.get_environment("STEP")) if OS.get_environment("STEP") != "" else 1.5
+		for f in int(OS.get_environment("SWEEP")):
+			g.view_target = deg_to_rad(f * step)
+			g.set_view_angle(g.view_target)
+			g.cam.position = g.iso(spot.x, spot.y)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			get_viewport().get_texture().get_image().save_jpg("%s_%03d.jpg" % [OS.get_environment("OUT"), f], 0.95)
+		get_tree().quit()
+		return
 	var angles := OS.get_environment("ANGLES").split(",", false) if OS.get_environment("ANGLES") != "" else PackedStringArray(["0", "2", "10", "45", "90", "200"])
 	for a in angles:
 		g.view_target = deg_to_rad(float(a))
