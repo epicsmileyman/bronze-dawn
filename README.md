@@ -524,6 +524,15 @@ Drawing finds what's on screen from those same 8x8-tile buckets (so zooming out 
 only checks the units near it, left-facing units and turned buildings use mirrored copies of their pictures
 (made once) so sprites stay batched, and zoomed far out the tiny details (seasonal ground specks, loads on
 shoulders, breath in winter) are left out. `tests/render_stress.tscn` measures it (`PAUSED=1`: drawing only).
+**Benchmark** (title screen > Settings > Benchmark; `scripts/benchmark.gd`). Plays mock games by itself at four
+levels: Small (2 players, 400 units), Medium (4 players, 1,600), Large (8 players, 2,400) and Extreme (8 players at
+the 1,000 cap: 8,000 units, 900 buildings). Each is watched close up, at normal zoom, zoomed out and while the view
+turns (5 s each, frame cap and vsync off), then the game's profiler runs for a few seconds and the now-and-then jobs
+are timed. The report (shown at the end, with Copy and Open folder; saved in the game's user folder under
+`benchmarks/`) has the PC and settings, and per view: fps average and frame-time median / 95% / 99% / worst, whether
+the game kept up, the cost of a step, draw calls and memory, script time per part of a frame, what the slowest frame
+was made of, and per kind of game work the ms a step, calls and slowest call. `tests/benchmark_qa` runs a short one
+(`LEVEL=extreme SECS=2` for another level).
 **At the population cap** (8 players x 1000 people, 900 buildings: `CAP=1 SIMTICKS=600 godot --headless --path .
 res://tests/render_stress.tscn`; add `UITIME=1` under xvfb for the top bar's and fog's jobs). A step of the game
 went from 137 ms to about 94 ms on the test machine: "nearest resource to a drop-off", "my drop-offs" and "my

@@ -100,6 +100,7 @@ func _build_menu() -> void:
 	sscroll.add_child(sc)
 	settings_scroll = sscroll
 	settings_panel = SettingsPanel.new()
+	settings_panel.benchmark_requested.connect(run_benchmark)
 	settings_panel.visible = false
 	settings_panel.closed.connect(func(): show_settings(false))
 	sc.add_child(settings_panel)
@@ -790,6 +791,74 @@ func start_replay(rep: Dictionary) -> void:
 	add_child(game)
 	game.setup(0, rep)
 	game.quit_requested.connect(_back_to_menu)
+
+
+## The benchmark (Settings > Benchmark): mock games played by the game itself, then its report.
+var bench: Benchmark
+func run_benchmark(which := "all", secs := 5.0) -> void:
+	if bench != null and is_instance_valid(bench):
+		return
+	Settings.discard_pending()
+	bench = Benchmark.new(self, which, secs)
+	bench.finished.connect(_show_benchmark)
+	add_child(bench)
+
+
+var bench_report: Node
+func _show_benchmark(report: String, path: String) -> void:
+	bench = null
+	var layer := CanvasLayer.new()
+	layer.layer = 110
+	add_child(layer)
+	bench_report = layer
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(shade)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UITheme.panel_style())
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 60
+	panel.offset_right = -60
+	panel.offset_top = 40
+	panel.offset_bottom = -40
+	panel.theme = UITheme.get_theme()
+	layer.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	v.add_child(UITheme.title("BENCHMARK REPORT", 26))
+	var where := Label.new()
+	where.text = "Saved to " + path
+	where.add_theme_font_size_override("font_size", 13)
+	where.add_theme_color_override("font_color", UITheme.MUTED)
+	where.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	v.add_child(where)
+	var text := TextEdit.new()
+	text.text = report
+	text.editable = false
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text.add_theme_font_size_override("font_size", 13)
+	v.add_child(text)
+	(func(): text.scroll_vertical = text.get_line_count()).call_deferred()      # (the summary is at the end)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var copy := Button.new()
+	copy.text = "Copy report"
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(report)
+		copy.text = "Copied")
+	row.add_child(copy)
+	var open := Button.new()
+	open.text = "Open folder"
+	open.pressed.connect(func(): OS.shell_open(path.get_base_dir()))
+	row.add_child(open)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(layer.queue_free)
+	row.add_child(close)
 
 
 func _back_to_menu() -> void:

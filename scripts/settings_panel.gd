@@ -6,7 +6,8 @@ extends PanelContainer
 
 signal closed
 
-const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates"]
+const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates", "Benchmark"]
+signal benchmark_requested(which: String)
 const TAB_KEYS := {
 	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
@@ -31,6 +32,9 @@ var _bottom: HBoxContainer
 var _leave_row: HBoxContainer
 # the Updates tab's live parts (rebuilt with the pages; refreshed whenever the updater moves on)
 var _up := {}
+var _reset_btn: Button
+var bench_go: Button           # the Benchmark tab's Run button and level picker
+var bench_pick: OptionButton
 
 
 func _init(from_game := false) -> void:
@@ -76,10 +80,11 @@ func _ready() -> void:
 	reset.text = "Reset this tab"
 	reset.tooltip_text = "Puts this tab back to how the game came (press Apply to keep it)."
 	reset.pressed.connect(func():
-		Settings.stage_reset(TAB_KEYS[current])
+		Settings.stage_reset(TAB_KEYS.get(current, []))
 		_build_pages()
 		show_tab(current))
 	bottom.add_child(reset)
+	_reset_btn = reset
 	_pending_label = _muted("")
 	_pending_label.custom_minimum_size = Vector2(0, 0)
 	_pending_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -169,6 +174,8 @@ func _refresh_apply() -> void:
 
 func show_tab(name: String) -> void:
 	current = name
+	if _reset_btn:
+		_reset_btn.visible = TAB_KEYS.has(name)       # (the Benchmark tab has no settings to put back)
 	for n in pages:
 		pages[n].visible = n == name
 	for n in tab_buttons:
@@ -340,6 +347,39 @@ func _page_gameplay(g: GridContainer) -> void:
 		"Online games always run at normal speed.")
 	_check(g, "Pause while the menu is open (single player)", "pause_in_menu")
 	_check(g, "Ask before resigning", "confirm_resign")
+
+
+## The benchmark: mock games of growing size, played by the game itself, with a report of where the
+## time goes (scripts/benchmark.gd). From the title screen only.
+func _page_benchmark(g: GridContainer) -> void:
+	g.columns = 1
+	var about := _muted("Plays mock games by itself (buildings, villagers at work, armies on the march) at four sizes, from 400 units up to the population cap of 8,000, watching each close up, at normal zoom, zoomed out and while the view turns.\n\nIt writes a report of frames a second, what each part of a frame costs and where the game's own time goes: send that file along when something runs slowly. Your graphics settings are used as they are; the frame cap and vsync are off while it runs. All four levels take about three minutes (Esc stops it).")
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.custom_minimum_size = Vector2(560, 0)
+	g.add_child(about)
+	if in_game:
+		g.add_child(_muted("Run it from the title screen (not during a match)."))
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var pick := OptionButton.new()
+	pick.add_item("All four levels")
+	for lv in Benchmark.LEVELS:
+		pick.add_item("%s only: %d units" % [lv.name, int(lv.players) * (int(lv.villagers) + int(lv.soldiers))])
+	row.add_child(pick)
+	var go := Button.new()
+	go.text = "Run benchmark"
+	go.pressed.connect(func(): benchmark_requested.emit("all" if pick.selected <= 0 else str(Benchmark.LEVELS[pick.selected - 1].id)))
+	row.add_child(go)
+	var folder := Button.new()
+	folder.text = "Open reports folder"
+	folder.pressed.connect(func():
+		DirAccess.make_dir_recursive_absolute("user://benchmarks")
+		OS.shell_open(ProjectSettings.globalize_path("user://benchmarks")))
+	row.add_child(folder)
+	g.add_child(row)
+	bench_go = go
+	bench_pick = pick
 
 
 func _page_updates(g: GridContainer) -> void:

@@ -619,30 +619,32 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_hover_tip(delta)` 2026
   - `_add_button(icon_path, tip, enabled, cb, parent)` 2074
 
-## main.gd (801 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (870 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 65
-  - `_apply_seed()` 324 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 334
-  - `_build_version_notice(v)` 341 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
-  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 384
-  - `_on_updater()` 391
-  - `_join()` 399
-  - `show_settings(on)` 405
-  - `_slot_color(slot)` 415 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 422 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 443 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 460
-  - `_open_colors(anchor, pid)` 509
-  - `_refresh_codes()` 529
-  - `_unhandled_key_input(ev)` 612 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
-  - `_setting_row(grid, label, key, options)` 620
-  - `_refresh_lobby()` 635
-  - `_update_preview()` 728 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 768
-  - `start_replay(rep)` 782 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `_back_to_menu()` 795
+  - `_apply_seed()` 325 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 335
+  - `_build_version_notice(v)` 342 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 385
+  - `_on_updater()` 392
+  - `_join()` 400
+  - `show_settings(on)` 406
+  - `_slot_color(slot)` 416 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 423 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 444 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 461
+  - `_open_colors(anchor, pid)` 510
+  - `_refresh_codes()` 530
+  - `_unhandled_key_input(ev)` 613 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
+  - `_setting_row(grid, label, key, options)` 621
+  - `_refresh_lobby()` 636
+  - `_update_preview()` 729 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 769
+  - `start_replay(rep)` 783 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+  - `run_benchmark(which, secs)` 798
+  - `_show_benchmark(report, path)` 808
+  - `_back_to_menu()` 864
 
 ## ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24
@@ -680,32 +682,33 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fmt(v)` 689
   - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
 
-## settings_panel.gd (577 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
-  - `_init(from_game)` 36
-  - `_ready()` 40
-  - `close()` 127 - Back / Esc. With changes not applied yet, asks first.
-  - `apply_changes()` 138
-  - `discard_changes()` 148
-  - `_show_leave(on)` 154
-  - `_refresh_apply()` 159
-  - `show_tab(name)` 170
-  - `_build_pages()` 181
-  - `_page_graphics(g)` 205
-  - `_page_audio(g)` 279
-  - `_page_controls(g)` 289
-  - `_page_gameplay(g)` 319
-  - `_page_updates(g)` 345
-  - `_bar()` 390
-  - `_refresh_updates()` 410
-  - `_label(g, text, tip)` 451
-  - `_muted(text)` 460
-  - `_check(g, text, key, tip)` 470
-  - `_option(g, text, key, labels, tip)` 479
-  - `_choice(g, text, key, vals, labels, tip)` 491 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
-  - `_refresh_keys()` 546
-  - `_start_capture(action)` 551
-  - `_input(ev)` 556
-  - `_unhandled_key_input(ev)` 573
+## settings_panel.gd (617 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
+  - `_init(from_game)` 40
+  - `_ready()` 44
+  - `close()` 132 - Back / Esc. With changes not applied yet, asks first.
+  - `apply_changes()` 143
+  - `discard_changes()` 153
+  - `_show_leave(on)` 159
+  - `_refresh_apply()` 164
+  - `show_tab(name)` 175
+  - `_build_pages()` 188
+  - `_page_graphics(g)` 212
+  - `_page_audio(g)` 286
+  - `_page_controls(g)` 296
+  - `_page_gameplay(g)` 326
+  - `_page_benchmark(g)` 354 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
+  - `_page_updates(g)` 385
+  - `_bar()` 430
+  - `_refresh_updates()` 450
+  - `_label(g, text, tip)` 491
+  - `_muted(text)` 500
+  - `_check(g, text, key, tip)` 510
+  - `_option(g, text, key, labels, tip)` 519
+  - `_choice(g, text, key, vals, labels, tip)` 531 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+  - `_refresh_keys()` 586
+  - `_start_capture(action)` 591
+  - `_input(ev)` 596
+  - `_unhandled_key_input(ev)` 613
 
 ## net.gd (736 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
@@ -800,6 +803,21 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bind_key(action, keycode)` 402
   - `apply_keys()` 415
   - `key_name(action)` 430
+
+## benchmark.gd (360 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+  - `_init(main_node, which, secs)` 37 - `which`: a level id ("small", "medium", "large", "extreme"), or "all".
+  - `_ready()` 46
+  - `_input(ev)` 74
+  - `_say(text, done)` 80
+  - `_out(line)` 85
+  - `run()` 89
+  - `_header()` 125
+  - `_run_level(lv, li)` 145
+  - `_populate(lv)` 199 - Fills the game: buildings round each player's start, villagers sent to gather, an army sent to the
+  - `_free_spot(near, n)` 226
+  - `_measure(g, lv, view, st)` 237 - Watches the game in one view for `seconds`: every frame's length, what each part of a frame cost
+  - `_profile_sim(g)` 317 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
+  - `_time_jobs(g)` 340 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
 ## vision.gd (366 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54
