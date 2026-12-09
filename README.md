@@ -524,6 +524,17 @@ Drawing finds what's on screen from those same 8x8-tile buckets (so zooming out 
 only checks the units near it, left-facing units and turned buildings use mirrored copies of their pictures
 (made once) so sprites stay batched, and zoomed far out the tiny details (seasonal ground specks, loads on
 shoulders, breath in winter) are left out. `tests/render_stress.tscn` measures it (`PAUSED=1`: drawing only).
+**At the population cap** (8 players x 1000 people, 900 buildings: `CAP=1 SIMTICKS=600 godot --headless --path .
+res://tests/render_stress.tscn`; add `UITIME=1` under xvfb for the top bar's and fog's jobs). A step of the game
+went from 137 ms to about 94 ms on the test machine: "nearest resource to a drop-off", "my drop-offs" and "my
+fields" are kept until a building or resource changes (sim_base `_bver` / `_rver`); winter warmth is a per-tile map
+instead of every villager against every home; the stuck check runs per unit on its own tick; population and food
+look values up per kind of unit. A heavy step is also **spread over several frames** (Sim.step_begin / step_units /
+step_finish, game_net `_slice_step`: n frames of frame-work + cost/n must fit in 100 ms, never more than ~25 ms a
+frame), with what's drawn easing from the step before, so the game doesn't pause ten times a second;
+`tests/slice_qa` checks a sliced step gives the identical game. The top bar counts your people in one pass
+(`_census`) instead of five, the fog marks each block of cells once, and only units on the move are tracked for
+easing. Tests that run the game by hand set `g.slice_steps = false`.
 **Pathfinding hitches.** A place that can't be reached (walled in, across water) costs one whole-map search; what
 it found (the nearest spot that can be reached) is remembered until a blocked tile opens up somewhere, so units
 retrying every second cost next to nothing. Units ordered a long way in the same tick from the same area share the

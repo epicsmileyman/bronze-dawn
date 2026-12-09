@@ -26,7 +26,9 @@ func _index_add(e: Dictionary) -> void:
 		if not _owned_b.has(e.owner):
 			_owned_b[e.owner] = []
 		_owned_b[e.owner].append(e.id)
+		_bver += 1
 	elif e.k == "r":
+		_rver[e.rtype] = int(_rver.get(e.rtype, 0)) + 1
 		if not _rgrid.has(e.rtype):
 			_rgrid[e.rtype] = {}
 		var key := _cell_of(e)
@@ -42,6 +44,7 @@ func _index_remove(e: Dictionary) -> void:
 			_bgrid[key].erase(e.id)
 		if _owned_b.has(e.owner):
 			_owned_b[e.owner].erase(e.id)
+		_bver += 1
 	elif e.k == "r" and _rgrid.has(e.rtype):
 		var key := _cell_of(e)
 		if _rgrid[e.rtype].has(key):
@@ -63,34 +66,62 @@ func nearest_resource(from: Vector2i, rtype: String, max_tiles: int, pred := Cal
 	var best := {}
 	var best_d := (max_tiles * M) * (max_tiles * M) + 1
 	var max_r := max_tiles / CELL + 1
+	var has_pred := pred.is_valid()
 	for r in range(0, max_r + 1):
 		# once something is found, one more ring can still hold a closer node; stop after that
 		if not best.is_empty() and (r - 1) * CELL * M > isqrt(best_d):
 			break
+		# just the cells on this ring (not the whole square again each time)
 		for gy in range(cy - r, cy + r + 1):
-			for gx in range(cx - r, cx + r + 1):
-				if maxi(absi(gx - cx), absi(gy - cy)) != r:
-					continue
-				for id in cells.get(Vector2i(gx, gy), []):
-					var t: Dictionary = ents.get(id, {})
-					if t.is_empty() or (pred.is_valid() and not pred.call(t)):
-						continue
-					var dx: int = t.tx * M + M / 2 - from.x
-					var dy: int = t.ty * M + M / 2 - from.y
-					var d := dx * dx + dy * dy
-					if d < best_d or (d == best_d and t.id < best.id):
-						best_d = d
-						best = t
+			var edge := gy == cy - r or gy == cy + r
+			var gx := cx - r
+			while gx <= cx + r:
+				var lst = cells.get(Vector2i(gx, gy))
+				if lst != null:
+					for id in lst:
+						var t = ents.get(id)
+						if t == null or (has_pred and not pred.call(t)):
+							continue
+						var dx: int = t.tx * M + M / 2 - from.x
+						var dy: int = t.ty * M + M / 2 - from.y
+						var d := dx * dx + dy * dy
+						if d < best_d or (d == best_d and t.id < best.id):
+							best_d = d
+							best = t
+				gx += 1 if edge or r == 0 else 2 * r
 	return best
 
 
 ## The finished drop-offs (Village Centers, storehouses) of this player that take this material.
+## (Kept until a building changes: see _bver. Don't change the list you get.)
 func dropoffs_for(slot: int, rtype: String) -> Array:
+	if not _drop_cache.has(rtype):
+		_drop_cache[rtype] = {}
+	var by_slot: Dictionary = _drop_cache[rtype]
+	var kept = by_slot.get(slot)
+	if kept != null and kept[0] == _bver:
+		return kept[1]
 	var out := []
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]
 		if b.done and rtype in bdef(b).get("dropoff", []):
 			out.append(b)
+	by_slot[slot] = [_bver, out]
+	return out
+
+
+## This player's buildings that can be gathered from (fields), in the order they were built.
+## (Kept until a building changes. Don't change the list you get.)
+func fields_of(slot: int) -> Array:
+	var kept = _field_cache.get(slot)
+	if kept != null and kept[0] == _bver:
+		return kept[1]
+	var out := []
+	for id in buildings_of(slot):
+		var b: Dictionary = ents[id]
+		if bdef(b).has("resource"):
+			out.append(b)
+	_field_cache[slot] = [_bver, out]
 	return out
 
 
@@ -100,9 +131,21 @@ func dropoffs_for(slot: int, rtype: String) -> Array:
 func resource_near_dropoff(slot: int, rtype: String, from: Vector2i, max_tiles: int) -> Dictionary:
 	var best := {}
 	var best_score := 1 << 62
+	if not _near_cache.has(rtype):
+		_near_cache[rtype] = {}
+	var near: Dictionary = _near_cache[rtype]
+	var rv := int(_rver.get(rtype, 0))
 	for d in dropoffs_for(slot, rtype):
 		var dc := center_milli(d)
-		var t := nearest_resource(dc, rtype, max_tiles)
+		# the nearest one to this drop-off: the same as last time unless it's gone, or one has appeared
+		var t := {}
+		var kept = near.get(d.id)
+		if kept != null and kept[0] == rv and kept[1] == max_tiles and (kept[2] == 0 or ents.has(kept[2])):
+			if kept[2] != 0:
+				t = ents[kept[2]]
+		else:
+			t = nearest_resource(dc, rtype, max_tiles)
+			near[d.id] = [rv, max_tiles, int(t.get("id", 0))]
 		if t.is_empty():
 			continue
 		var home := _dist_pt(dc, t)
@@ -323,6 +366,7 @@ func _count_death(t: Dictionary) -> void:
 
 func _on_complete(b: Dictionary, announce := true) -> void:
 	b.done = true
+	_bver += 1
 	# finished: now it blocks the way (a bridge piece: now it can be walked on). Anyone standing where
 	# it now stands is moved to the nearest free ground (CON-2).
 	var n := size_of(b)
@@ -387,13 +431,23 @@ func _update_pop() -> void:
 	for p in players:
 		p.pop = 0
 		p.pop_cap = 0
+	# (what one of a kind counts for is looked up once per player and kind, not once per unit)
+	var memo := []
+	for p in players:
+		memo.append({})
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.owner < 0:
+		var o: int = e.owner
+		if o < 0:
 			continue
 		if e.k == "u":
-			if not e.get("slave", false):          # (slaves need no house room)
-				players[e.owner].pop += int(stat(e, "pop", 1))
+			if not e.has("slave"):          # (slaves need no house room)
+				var m: Dictionary = memo[o]
+				var v = m.get(e.type)
+				if v == null:
+					v = int(stat(e, "pop", 1))
+					m[e.type] = v
+				players[o].pop += v
 		elif e.k == "b" and e.done:
 			players[e.owner].pop_cap += int(stat(e, "pop_provided", 0))
 			for u in e.get("garrison", []):

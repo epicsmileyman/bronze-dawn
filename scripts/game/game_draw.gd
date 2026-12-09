@@ -211,7 +211,7 @@ func _draw() -> void:
 	_t0 = Time.get_ticks_usec()
 	# arrows / stones
 	for s in sim.shots:
-		var age: float = (sim.tick - s[2] + acc * Sim.TPS) / 4.0
+		var age: float = (tick_f() - s[2]) / 4.0
 		if age > 1.0:
 			continue
 		var a := iso(s[0].x / float(Sim.M), s[0].y / float(Sim.M)) + Vector2(0, -14)

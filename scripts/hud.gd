@@ -905,19 +905,51 @@ func _res_text(r: String) -> String:
 
 
 ## Hover popups for wood, clay, metal and People (food has its own, with the eating breakdown).
-func _update_res_tips(sim: Sim, p: Dictionary) -> void:
+## Everything the top bar counts across your people, in ONE pass over the game's units (there were five,
+## each walking all 8,000 at the population cap, landing together as a 40-60 ms pause twice a second):
+## how many of each kind, villagers and what they're gathering, soldiers, idle villagers, the cold.
+var _cs := {}
+func _census(sim: Sim) -> void:
+	var mine: int = game.my_slot
+	var groups := {}
 	var on := {}
+	var idle := []
 	var vills := 0
+	var soldiers := 0
+	var cold := 0
+	var kinds := {}          # unit type -> [carries things (a villager)?, a soldier?]
+	var ents: Dictionary = sim.ents
 	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k != "u" or e.owner != game.my_slot:
+		var e: Dictionary = ents[id]
+		if e.owner != mine or e.k != "u":
 			continue
-		if sim.udef(e).get("carry", 0) > 0:
+		var ty: String = e.type
+		groups[ty] = groups.get(ty, 0) + 1
+		var kind = kinds.get(ty)
+		if kind == null:
+			kind = [int(sim.udef(e).get("carry", 0)) > 0, sim.is_military(e)]
+			kinds[ty] = kind
+		if kind[0]:
 			vills += 1
-			if e.st in ["gather", "return"]:
+			var st: String = e.st
+			if st == "idle":
+				idle.append(id)
+			elif st == "gather" or st == "return":
 				var t := sim.ent(e.tgt)
 				var rt: String = sim._rtype(t) if not t.is_empty() else str(e.carry_t)
 				on[rt] = on.get(rt, 0) + 1
+		if kind[1]:
+			soldiers += 1
+		if e.get("cold", false):
+			cold += 1
+	_cs = {"groups": groups, "on": on, "idle": idle, "vills": vills, "soldiers": soldiers, "cold": cold}
+
+
+func _update_res_tips(sim: Sim, p: Dictionary) -> void:
+	if _cs.is_empty():
+		_census(sim)
+	var on: Dictionary = _cs.on
+	var vills: int = _cs.vills
 	for r in res_panels:
 		if r == "food":
 			continue
@@ -939,11 +971,7 @@ func _update_res_tips(sim: Sim, p: Dictionary) -> void:
 			res_panels[r].tooltip_text += "\nFirewood for your homes: %s a minute%s" % [_num(sim.firewood_per_min(game.my_slot)),
 				"  - OUT! Your homes are cold." if p.get("no_firewood", false) else ""]
 	_food_gatherers = on.get("food", 0)
-	var soldiers := 0
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == game.my_slot and sim.is_military(e):
-			soldiers += 1
+	var soldiers: int = _cs.soldiers
 	var inside := 0
 	for id in sim.buildings_of(game.my_slot):
 		for u in sim.ents[id].get("garrison", []):
@@ -973,11 +1001,9 @@ func _update_food(sim: Sim, p: Dictionary) -> void:
 		food_rate.text = ("+%d/m" if net >= 0 else "%d/m") % int(round(net))
 		food_rate.add_theme_color_override("font_color", Color8(150, 220, 120) if net >= 0 else Color8(240, 110, 80))
 	# who eats what
-	var groups := {}   # unit type -> count
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == game.my_slot:
-			groups[e.type] = groups.get(e.type, 0) + 1
+	if _cs.is_empty():
+		_census(sim)
+	var groups: Dictionary = (_cs.groups as Dictionary).duplicate()   # unit type -> count
 	# (those inside towers and the Palace eat too)
 	for id in sim.buildings_of(game.my_slot):
 		for u in sim.ents[id].get("garrison", []):
@@ -1039,11 +1065,7 @@ func _update_season(sim: Sim) -> void:
 		return
 	var order_s: Array = Mods.data.game.seasons.order
 	var nxt: String = order_s[(order_s.find(sn) + 1) % order_s.size()]
-	var cold_n := 0
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == game.my_slot and e.get("cold", false):
-			cold_n += 1
+	var cold_n: int = _cs.get("cold", 0)
 	season_panel.tooltip_text = "%s\n\n%s\n\n%s in %d:%02d%s" % [str(sd.get("name", sn)).to_upper(), sd.get("text", ""),
 		Mods.data.game.seasons.list[nxt].get("name", nxt), left / 60, left % 60,
 		("\n\nCold villagers right now: %d" % cold_n) if sd.get("cold", false) else ""]
@@ -1176,11 +1198,8 @@ func _disaster_show_me() -> void:
 
 ## Count the villagers with no job and light the box up when there are any.
 func _update_idle(sim: Sim) -> void:
-	_idle_ids = []
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == game.my_slot and e.st == "idle" and int(sim.udef(e).get("carry", 0)) > 0:
-			_idle_ids.append(id)
+	_census(sim)
+	_idle_ids = _cs.idle
 	var n := _idle_ids.size()
 	if idle_label.text == str(n) and idle_panel.tooltip_text != "":
 		return

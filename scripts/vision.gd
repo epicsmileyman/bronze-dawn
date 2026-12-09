@@ -165,20 +165,39 @@ func update(delta: float) -> void:
 	for p in sim.players:
 		if is_friend(p.slot):
 			friends[p.slot] = true
+	var marked := {}      # (a crowd in one place lights the same cells: each block of cells is marked once)
+	var sight := {}       # unit type -> how far it sees right now (the same for every one of a kind)
+	var ents: Dictionary = sim.ents
+	var m: int = Sim.M
 	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
+		var e: Dictionary = ents[id]
 		if not friends.has(e.owner):
 			continue
-		var r := sight_of(e)
-		if r <= 0:
-			continue
-		var t: Vector2i = sim.tile_of(e) if e.k == "u" else Vector2i(e.tx + sim.size_of(e) / 2, e.ty + sim.size_of(e) / 2)
+		var r := 0
+		var t: Vector2i
+		if e.k == "u":
+			var rr = sight.get(e.type)
+			if rr == null:
+				rr = sight_of(e)
+				sight[e.type] = rr
+			r = rr
+			if r <= 0:
+				continue
+			t = Vector2i(e.x / m, e.y / m)
+		else:
+			r = sight_of(e)
+			if r <= 0:
+				continue
+			t = Vector2i(e.tx + sim.size_of(e) / 2, e.ty + sim.size_of(e) / 2)
 		# what's in sight right now (coarse)
 		var c0 := Vector2i(clampi((t.x - r) / CELL, 0, cells - 1), clampi((t.y - r) / CELL, 0, cells - 1))
 		var c1 := Vector2i(clampi((t.x + r) / CELL, 0, cells - 1), clampi((t.y + r) / CELL, 0, cells - 1))
-		for cy in range(c0.y, c1.y + 1):
-			for cx in range(c0.x, c1.x + 1):
-				seen[cy * cells + cx] = 1
+		var mk := (c0.x << 36) | (c0.y << 24) | (c1.x << 12) | c1.y
+		if not marked.has(mk):
+			marked[mk] = true
+			for cy in range(c0.y, c1.y + 1):
+				for cx in range(c0.x, c1.x + 1):
+					seen[cy * cells + cx] = 1
 		# explore: only when it has moved to a new tile (or got further sight)
 		var key := Vector3i(t.x, t.y, r)
 		if _last_tile.get(id) == key:

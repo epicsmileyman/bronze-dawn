@@ -218,6 +218,7 @@ func _apply_unit_upgrade(slot: int, tech: String) -> void:
 func _retype_unit(e: Dictionary, to: String) -> void:
 	var old_max := maxi(1, max_hp(e))
 	e.type = to
+	_bver += 1
 	e.erase("key")       # cached stat key, speed and military flag belong to the old type
 	e.erase("spd")
 	e.erase("mil")
@@ -230,6 +231,7 @@ func upgrade_to(b: Dictionary, to: String) -> void:
 		return
 	var frac := float(b.hp) / maxf(1.0, max_hp(b))
 	b.type = to
+	_bver += 1
 	b.key = key_of(b)
 	b.hp = maxi(1, int(round(frac * max_hp(b))))
 	var mate = ents.get(int(b.get("pair", 0)))

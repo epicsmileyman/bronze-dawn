@@ -14,6 +14,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().process_frame
 	var g = main.game
+	g.slice_steps = false        # (run by hand below: a step is always done in one go)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id()))
 	for i in 2600:
 		g._process(0.1)

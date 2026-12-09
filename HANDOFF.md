@@ -271,6 +271,11 @@ Dec 7 (local only, not pushed, not in the v1.5 exe): dead code removed; zoom-out
 _pack_tiles, resource sheet _ratlas/_rc); kiln worker inside + fire/smoke (in_kiln, b.ctick, _draw_kiln_fire);
 storage (prune_civ_dupes.py, WebP method 6: pck 82 -> 40 MB; a fresh import takes ~20 min); sim hitches
 (_dead_ends/_grid_ver, _routes/_shared_route in set_path). food_qa's upgrade count allows for an early win.
+Dec 9: v1.6 built and sent (not pushed). After it (local only): ground speckle anchored while turning;
+population-cap work: sim caches (_bver/_rver, dropoffs_for, fields_of, _near_cache, _warm map), per-unit
+_unstick, resumable step + frame slicing (g.slice_steps, _slice_step, _at_begin/_disp_acc/tick_f()), HUD
+_census, vision marking; tests/slice_qa; render_stress CAP=1 / SIMTICKS / UITIME / WINTER modes.
+bugfix_qa sometimes hits its 400 s limit in a full run on a loaded machine (120-145 s alone).
 
 ## Open ideas / loose ends
 

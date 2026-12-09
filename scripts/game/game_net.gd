@@ -305,14 +305,22 @@ func _process_inner(delta: float) -> void:
 		_perf("camera", _tc)
 		queue_redraw()
 		return
-	acc += delta * (1.0 if Net.online else float(Settings.get_v("game_speed")))
+	var speed := 1.0 if Net.online else float(Settings.get_v("game_speed"))
+	acc += delta * speed
+	_disp_acc += delta * speed
+	_frame_base = lerpf(_frame_base, clampf(delta - _slice_last / 1000000.0, 0.002, 0.1), 0.1)
+	_slice_last = 0
 	var dt := 1.0 / Sim.TPS
 	var steps := 0
 	var was_waiting := waiting
 	waiting = false
+	# a step begun in an earlier frame: carry on with it
+	if sim.stepping and _slice_step(speed):
+		_tick_end()
+		steps += 1
 	# at most 2 game ticks in one frame: after a slow frame the game catches up over the next few
 	# frames instead of doing 5 ticks' work at once (a big hitch on a slow PC)
-	while acc >= dt and steps < 2:
+	while not sim.stepping and acc >= dt and steps < 2:
 		var t := sim.tick + 1
 		if replay.is_empty():
 			if not _have_all(t):
@@ -323,10 +331,11 @@ func _process_inner(delta: float) -> void:
 		elif t > int(replay.end_tick):
 			acc = 0.0           # end of the recording: stop there
 			break
-		_snapshot_positions()
-		_tick_once(t)
-		steps += 1
+		_tick_begin(t)
 		acc -= dt
+		if _slice_step(speed):
+			_tick_end()
+			steps += 1
 	acc = minf(acc, dt * 6)      # (a PC that can't keep up plays slower rather than piling up a backlog)
 	if steps == 0 and not waiting and was_waiting:
 		waiting = true          # (no tick was due this frame: still waiting)
@@ -413,6 +422,46 @@ func _net_adapt(delta: float, steps: int) -> void:
 ## One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
 ## recording when watching a replay), then the sim step.
 func _tick_once(t: int) -> void:
+	_tick_begin(t)
+	sim.step_units(0)
+	_tick_end()
+
+
+## Does some (or all) of the step under way. True when it's finished.
+## A light step is done in one go. A heavy one (thousands of units) is spread over the frames there are
+## before the next step is due, so each frame carries a slice of it instead of one frame in six stalling:
+## n frames of (the frame's own work + cost / n) have to fit in a step's 100 ms. Never more than ~25 ms
+## in a frame: a PC that can't keep up plays slower rather than freezing.
+func _slice_step(speed: float) -> bool:
+	var t0 := Time.get_ticks_usec()
+	var deadline := 0
+	if slice_steps and _step_cost >= 6000.0 and replay.is_empty():
+		var n := int((0.09 / maxf(speed, 0.25) - _step_cost / 1000000.0) / _frame_base)
+		n = clampi(maxi(n, ceili(_step_cost / 25000.0)), 1, 10)
+		if n > 1:
+			deadline = t0 + int(_step_cost / n * 1.1) + 300
+	var done := sim.step_units(deadline)
+	var spent := Time.get_ticks_usec() - t0
+	_step_spent += spent
+	_slice_last += spent
+	_step_frames += 1
+	if done:
+		_step_cost = float(_step_spent) if _step_cost <= 0.0 else lerpf(_step_cost, float(_step_spent), 0.25)
+	return done
+
+
+## The start of a simulation tick: everyone's commands for tick t, then the step is begun.
+func _tick_begin(t: int) -> void:
+	# where everyone on the move stands now (what's drawn eases from here to where the step takes them;
+	# those standing still or at work need no easing, and with thousands of units they're most of them)
+	_at_begin = {}
+	var ents: Dictionary = sim.ents
+	for id in sim.active:
+		var e: Dictionary = ents[id]
+		if e.k == "u" and e.pi < e.path.size():
+			_at_begin[id] = Vector2(e.x, e.y)
+	_step_spent = 0
+	_step_frames = 0
 	if replay.is_empty():
 		var row: Dictionary = buffer.get(t, {})
 		var peers: Array = row.keys()
@@ -435,7 +484,17 @@ func _tick_once(t: int) -> void:
 	else:
 		for pc in replay.cmds.get(t, []):
 			sim.apply_cmd(int(pc[0]), pc[1])
-	sim.step()
+	sim.step_begin()
+
+
+## The end of a simulation tick, once every unit has had its turn.
+func _tick_end() -> void:
+	sim.step_finish()
+	# what's drawn eases from where units stood before this step to where they stand now, starting
+	# now (straight on from the last step if this one was done within its frame)
+	prev_pos = _at_begin
+	_disp_acc = acc if _step_frames <= 1 else 0.0
+	_disp_tick = sim.tick
 	_after_tick()
 	if rec:
 		rec.set_end(sim.tick)

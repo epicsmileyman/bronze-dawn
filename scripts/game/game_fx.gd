@@ -158,7 +158,7 @@ func disaster_strength() -> float:
 	var d: Dictionary = sim.disaster
 	if not d.get("active", false):
 		return 0.0
-	var t := float(sim.tick) + acc * Sim.TPS
+	var t := tick_f()
 	return clampf((t - float(d.start)) / 50.0, 0.0, 1.0) * clampf((float(d.end) - t) / 50.0, 0.0, 1.0) \
 		if d.id != "wildfire" else 1.0
 

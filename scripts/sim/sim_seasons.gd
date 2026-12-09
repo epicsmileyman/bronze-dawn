@@ -26,29 +26,51 @@ func _update_cold() -> void:
 	var reach := int(D.game.get("seasons", {}).get("warm_radius", 7))
 	if disaster.get("active", false) and disaster.id == "blizzard":
 		reach = maxi(1, int(round(reach * float(disaster_def().get("warm_radius_mul", 1.0)))))
-	var warm := {}
-	if winter:
+	if not winter:
+		# nobody is cold: only worth saying once (not to every villager every second, all year)
+		if _cold_set:
+			_cold_set = false
+			for id in active:
+				var e: Dictionary = ents[id]
+				if e.k == "u" and e.has("cold"):
+					e.cold = false
+		return
+	_cold_set = true
+	# where it's warm, for each player: every tile within reach of one of their lit homes, as a bit per
+	# player on a map of the land. Made again only when a building changes, the reach does (a blizzard)
+	# or someone's firewood runs out or comes back: checking each villager against each home was
+	# 4,800 x 55 distance sums a second at the population cap.
+	var key := "%d|%d" % [_bver, reach]
+	for p in players:
+		key += "1" if p.get("no_firewood", false) else "0"
+	if key != _warm_key:
+		_warm_key = key
+		_warm.resize(N * N)
+		_warm.fill(0)
 		for p in players:
-			# no firewood: the homes are cold, nobody gets warm
-			warm[p.slot] = [] if p.get("no_firewood", false) else buildings_of(p.slot).filter(func(id): return ents[id].done and bdef(ents[id]).get("warm", false))
+			if p.get("no_firewood", false):
+				continue          # no firewood: the homes are cold, nobody gets warm
+			var bit: int = 1 << int(p.slot)
+			for bid in buildings_of(p.slot):
+				var b: Dictionary = ents[bid]
+				if not b.done or not bdef(b).get("warm", false):
+					continue
+				var n := size_of(b)
+				for y in range(maxi(0, b.ty - reach), mini(N, b.ty + n + reach)):
+					var row := y * N
+					for x in range(maxi(0, b.tx - reach), mini(N, b.tx + n + reach)):
+						_warm[row + x] |= bit
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k != "u" or e.owner < 0 or not "civilian" in udef(e).get("tags", []):
+		if e.k != "u" or e.owner < 0:
 			continue
-		if not winter:
-			e.cold = false
+		var civ = e.get("civ")
+		if civ == null:
+			civ = "civilian" in udef(e).get("tags", [])
+			e.civ = civ
+		if not civ:
 			continue
-		var t := tile_of(e)
-		var near := false
-		for bid in warm.get(e.owner, []):
-			var b: Dictionary = ents[bid]
-			var n := size_of(b)
-			var dx := maxi(maxi(b.tx - t.x, t.x - (b.tx + n - 1)), 0)
-			var dy := maxi(maxi(b.ty - t.y, t.y - (b.ty + n - 1)), 0)
-			if maxi(dx, dy) <= reach:
-				near = true
-				break
-		e.cold = not near
+		e.cold = (_warm[clampi(e.y / M, 0, N - 1) * N + clampi(e.x / M, 0, N - 1)] & (1 << e.owner)) == 0
 
 
 ## How much a cold villager is slowed at something ("gather", "build", "speed"): 1.0 when warm.
@@ -395,10 +417,18 @@ func _eat() -> void:
 	var per_min: Array = []
 	per_min.resize(players.size())
 	per_min.fill(0.0)
+	var memo := []
+	for p in players:
+		memo.append({})
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k == "u" and e.owner >= 0 and not e.get("slave", false):     # (slaves are fed nothing)
-			per_min[e.owner] += stat(e, "upkeep", 0)
+		if e.k == "u" and e.owner >= 0 and not e.has("slave"):     # (slaves are fed nothing)
+			var m: Dictionary = memo[e.owner]
+			var v = m.get(e.type)
+			if v == null:
+				v = stat(e, "upkeep", 0)
+				m[e.type] = v
+			per_min[e.owner] += v
 		elif e.k == "b" and e.owner >= 0:
 			for u in e.get("garrison", []):
 				per_min[e.owner] += stat(u, "upkeep", 0)
@@ -646,5 +676,6 @@ func _freeze_slaves() -> void:
 			continue
 		e.hp -= maxi(1, int(ceil(float(max_hp(e)) / SLAVE_BLIZZARD_SECONDS)))
 		e.cold = true
+		_cold_set = true
 		if e.hp <= 0:
 			dying[id] = true

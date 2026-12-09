@@ -45,7 +45,24 @@ func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dicti
 	_update_pop()
 
 
+## One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
+## frame is a pause ten times a second, so the game can also work through a step over several frames:
+## step_begin(), step_units(deadline) until it returns true, step_finish(). The units are done in the
+## same order either way, and nothing else may touch the game in between (commands wait for the next
+## step), so the result is exactly the same.
 func step() -> void:
+	if not stepping:
+		step_begin()
+	step_units(0)
+	step_finish()
+
+
+var stepping := false          # between step_begin() and step_finish()
+var _step_ids: Array = []
+var _step_i := 0
+
+
+func step_begin() -> void:
 	tick += 1
 	quiet_gone.clear()
 	var ts0 := Time.get_ticks_usec() if profiling else 0
@@ -77,8 +94,25 @@ func step() -> void:
 		_update_beasts()
 	if profiling:
 		_prof("beasts", tb0)
-	var ids := active.duplicate()
-	for id in ids:
+	_step_ids = active.duplicate()
+	_step_i = 0
+	stepping = true
+
+
+## Works through the units and buildings of the step under way, until all are done (returns true) or
+## the clock (Time.get_ticks_usec()) passes `deadline` (returns false: call again). 0 = no deadline.
+func step_units(deadline: int) -> bool:
+	var ids := _step_ids
+	var n := ids.size()
+	var i := _step_i
+	var i0 := i
+	while i < n:
+		# (the clock is looked at every 32, and never before some have been done: a call always gets on)
+		if deadline > 0 and (i & 31) == 0 and i > i0 and Time.get_ticks_usec() >= deadline:
+			_step_i = i
+			return false
+		var id: int = ids[i]
+		i += 1
 		var e = ents.get(id)
 		if e == null:
 			continue
@@ -99,6 +133,13 @@ func step() -> void:
 			_update_unit(e)
 		elif e.k == "b":
 			_update_building(e)
+	_step_i = n
+	return true
+
+
+func step_finish() -> void:
+	stepping = false
+	_step_ids = []
 	for id in dying:
 		var t: Dictionary = ents.get(id, {})
 		if not t.is_empty():
@@ -110,9 +151,6 @@ func step() -> void:
 	dying.clear()
 	var tp0 := Time.get_ticks_usec() if profiling else 0
 	if tick % TPS == 0:
-		_unstick()
-		if profiling:
-			_prof("unstick", tp0)
 		_update_pop()
 		_check_victory()
 	if tick % (UPKEEP_SECONDS * TPS) == 0:
@@ -239,6 +277,7 @@ func _update_unit(e: Dictionary) -> void:
 	if (tick + e.id) % TPS == 0:
 		_heal(e)
 		_regen(e)
+		_unstick(e)
 	match e.st:
 		"idle":
 			# soldiers standing about look around for enemies once a second

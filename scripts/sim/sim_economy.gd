@@ -309,8 +309,7 @@ func _retarget(e: Dictionary, rtype: String) -> bool:
 	for from in origins:
 		best = nearest_resource(from, rtype, RETARGET_RADIUS)
 		var best_d := _dist_pt(from, best) if not best.is_empty() else RETARGET_RADIUS * M
-		for id in buildings_of(e.owner):
-			var t: Dictionary = ents[id]
+		for t in fields_of(e.owner):
 			if _is_gatherable(e, t) and _rtype(t) == rtype:
 				var d := _dist_pt(from, t)
 				if d < best_d:
@@ -347,13 +346,11 @@ func _do_return(e: Dictionary) -> void:
 			return
 		drop = {}
 		var bd := 1 << 60
-		for id in buildings_of(e.owner):
-			var b: Dictionary = ents[id]
-			if b.done and e.carry_t in bdef(b).get("dropoff", []):
-				var d := dist_to(e, b)
-				if d < bd:
-					bd = d
-					drop = b
+		for b in dropoffs_for(e.owner, e.carry_t):
+			var d := dist_to(e, b)
+			if d < bd:
+				bd = d
+				drop = b
 		e.drop = drop.get("id", 0)
 	var best_d := dist_to(e, drop) if not drop.is_empty() else 0
 	if drop.is_empty():

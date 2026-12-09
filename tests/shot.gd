@@ -11,6 +11,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().process_frame
 	var g = main.game
+	g.slice_steps = false        # (run by hand below: a step is always done in one go)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id()))  # let the AI play our side for the picture
 	for i in int(OS.get_environment("SHOT_TICKS") if OS.get_environment("SHOT_TICKS") != "" else "1800"):
 		g._process(0.1)

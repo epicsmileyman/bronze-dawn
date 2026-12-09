@@ -104,6 +104,21 @@ var _routes_tick := -1
 const SHARE_MIN := 30              # routes at least this many tiles long are shared
 const SHARE_NEAR := 6              # ...with units starting and ending within this many tiles of them
 const SHARE_JOIN := 10             # where a unit joins: this many tiles along (and leaves that many from the end)
+# with thousands of villagers, "where do I take this / where's the next tree" was most of a step: every
+# ask walked the player's whole building list and searched the resource grid from each drop-off. Those
+# answers only change when a building is added, finished, upgraded or lost (_bver), or a resource of
+# that kind appears or moves (_rver; one being used up is seen by its id being gone), so they are kept
+# until then. What is kept is exactly what a fresh search would find: asking twice, or from the computer
+# players' code on the host only, changes nothing.
+var _bver := 0
+var _any_paths := false                # has anyone researched the road upgrade? (until then nobody treads paths in)
+var _warm := PackedInt32Array()        # winter: per tile, a bit per player whose lit homes warm it
+var _warm_key := ""
+var _cold_set := false                 # has anyone been marked cold since the last all-clear?
+var _rver: Dictionary = {}             # resource kind -> goes up when one appears or moves
+var _drop_cache: Dictionary = {}       # resource kind -> {player slot -> [_bver, [drop-off buildings]]}
+var _near_cache: Dictionary = {}       # resource kind -> {drop-off id -> [_rver, tiles, resource id or 0]}
+var _field_cache: Dictionary = {}      # player slot -> [_bver, [their buildings that can be gathered from]]
 const DROWN_SECONDS := 3   # a unit that falls in when its bridge goes struggles this long, then drowns
 const STUCK_SECONDS := 15  # a unit that gets nowhere for this long tries another way
 const ROAD_AT := 40       # this worn: a road
@@ -354,6 +369,8 @@ func emit_event(slot: int, msg: String) -> void:
 
 
 func recompute(slot: int) -> void:
+	if not _any_paths and players[slot].techs.has(str(D.game.get("road_tech", "beaten_paths"))):
+		_any_paths = true       # (from now on villagers' steps are counted: see _tread)
 	var p: Dictionary = players[slot]
 	var old: Dictionary = p.cache
 	var c := {}

@@ -169,7 +169,7 @@ func _draw_soil_label(ci: CanvasItem) -> void:
 ## Someone fell in when a bridge went down: rings spreading on the water and a few drops thrown up.
 func _draw_splashes(ci: CanvasItem) -> void:
 	for sf in sim.splash_fx:
-		var age := float(sim.tick - int(sf.tick) + acc * Sim.TPS) / Sim.TPS
+		var age := (tick_f() - int(sf.tick)) / Sim.TPS
 		if age > 1.6 or age < 0.0:
 			continue
 		if vision != null and not vision.reveal_all and not vision.is_explored(int(sf.x) / Sim.M, int(sf.y) / Sim.M):
@@ -200,7 +200,7 @@ func _draw_loot(ci: CanvasItem) -> void:
 		return
 	var f := UITheme.font()
 	for lf in sim.loot_fx:
-		var age := float(sim.tick - int(lf.tick) + acc * Sim.TPS) / Sim.TPS
+		var age := (tick_f() - int(lf.tick)) / Sim.TPS
 		if age > 4.0 or age < 0.0:
 			continue
 		var mine: bool = int(lf.slot) == my_slot

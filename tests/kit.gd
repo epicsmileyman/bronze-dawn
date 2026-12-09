@@ -45,6 +45,7 @@ func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	Net.start_game()
 	await get_tree().process_frame
 	g = main.game
+	g.slice_steps = false        # (tests run the game by hand: a step is always done in one go)
 	s = g.sim
 	me = g.my_slot
 

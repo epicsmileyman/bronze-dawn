@@ -32,6 +32,16 @@ var expected: Array = []     # peers whose commands we wait for
 var buffer: Dictionary = {}  # tick -> {peer: cmds}
 var pending: Array = []
 var acc := 0.0
+# a heavy step of the game is worked through over a few frames (see Sim.step_units, _slice_step):
+var slice_steps := true          # (the tests turn it off: they run the game by hand, step by step)
+var _step_cost := 0.0            # how long a whole step has been taking lately, in usec
+var _step_spent := 0             # ...and this one so far
+var _step_frames := 0            # frames this step has taken so far
+var _frame_base := 0.016         # a frame's length without the game's step in it, lately (s)
+var _slice_last := 0             # usec of step work in the last frame
+var _at_begin: Dictionary = {}   # where every unit stood when the step under way began
+var _disp_acc := 0.0             # time since the last finished step (what's drawn eases from the step before to it)
+var _disp_tick := 0              # the last finished step
 var waiting := false
 var desync := false
 var my_sums: Dictionary = {}

@@ -310,6 +310,7 @@ func _build_grid() -> void:
 	claims = {}
 	mil_count.clear()
 	attackers.clear()
+	var cm := CELL * M
 	for id in active:
 		var e: Dictionary = ents[id]
 		if e.k != "u":
@@ -324,16 +325,19 @@ func _build_grid() -> void:
 				attackers[e.tgt] = int(attackers.get(e.tgt, 0)) + 1
 		# who is working which farm (in the order they got there: see below). Only buildings (fields)
 		# are ever asked about, so trees, bushes and mines aren't recorded (that was most of the cost).
-		if e.st == "gather" or e.st == "return" or e.st == "craft":
+		var st: String = e.st
+		if st == "gather" or st == "return" or st == "craft":
 			var tg = ents.get(e.tgt)
 			if tg != null and tg.k == "b":
 				if not claims.has(e.tgt):
 					claims[e.tgt] = []
 				claims[e.tgt].append(id)
-		var key := Vector2i(e.x / (CELL * M), e.y / (CELL * M))
-		if not _grid.has(key):
-			_grid[key] = []
-		_grid[key].append(id)
+		var key := Vector2i(e.x / cm, e.y / cm)
+		var cell = _grid.get(key)
+		if cell == null:
+			cell = []
+			_grid[key] = cell
+		cell.append(id)
 		_gmask[key] = _gmask.get(key, 0) | (1 << (e.owner + 1))
 	# whoever already had a place at a field keeps it (a farmer off at the drop-off isn't bumped
 	# by a villager sent there meanwhile): earlier claimants first, newcomers after them

@@ -1,6 +1,9 @@
 extends Node
 ## Frame time with a huge late game: 8 players, ~2,400 units, ~500 buildings, while the game runs.
 ##   xvfb-run godot --path . res://tests/render_stress.tscn
+## CAP=1: everyone at the 1000 population cap (8,000 units: 600 villagers at work and 400 soldiers each,
+## the armies meeting in the middle) with 880 buildings.
+## SIMTICKS=<n>: instead of drawing, time n steps of the simulation and print where the time goes.
 var s: Sim
 
 
@@ -43,25 +46,58 @@ func _ready() -> void:
 		for r in s.resources():
 			p.res[r] = 50000
 		var kinds := ["house", "house", "house", "farm", "farm", "storehouse", "barracks", "archery_range", "house", "farm"]
-		for k in 60:
+		var cap := OS.get_environment("CAP") == "1"
+		for k in (110 if cap else 60):
 			var bt: String = kinds[k % kinds.size()]
 			var sp := free_spot(st, int(Mods.data.buildings[bt].get("size", 1)))
 			if sp.x >= 0:
 				s.spawn_building(p.slot, bt, sp.x, sp.y, true)
-		for k in 200:
-			var t := s.nearest_free(st + Vector2i(k % 15 - 7, k / 15 - 7), 20)
+		for k in (600 if cap else 200):
+			var t := s.nearest_free(st + Vector2i(k % 25 - 12, k / 25 - 12), 30)
 			var v := s.spawn_unit(p.slot, "villager", t.x, t.y)
 			var res := s.nearest_resource(Vector2i(v.x, v.y), ["wood", "food", "clay", "metal", "wood"][k % 5], 40)
 			if not res.is_empty():
 				s.apply_cmd(p.peer, {"t": "gather", "ids": [v.id], "tgt": res.id})
 		var army := []
-		for k in 100:
-			var t := s.nearest_free(st + Vector2i(k % 10 + 8, k / 10 + 8), 20)
+		for k in (400 if cap else 100):
+			var t := s.nearest_free(st + Vector2i(k % 20 + 8, k / 20 + 8), 30)
 			army.append(s.spawn_unit(p.slot, ["spearman", "archer", "axeman", "slinger"][k % 4], t.x, t.y).id)
 		s.apply_cmd(p.peer, {"t": "move", "ids": army, "x": s.N / 2, "y": s.N / 2})
 	s._update_pop()
 	var units := s.active.filter(func(id): return s.ents[id].k == "u").size()
 	print("units %d, buildings %d" % [units, s.active.size() - units])
+	if OS.get_environment("SIMTICKS") != "":
+		var n := int(OS.get_environment("SIMTICKS"))
+		g.set_process(false)
+		s.profiling = OS.get_environment("NOPROF") == ""      # (NOPROF=1: the true time, without the profiler's own cost)
+		if OS.get_environment("WINTER") == "1" and s.season_ticks > 0:
+			var order_s: Array = s.D.game.seasons.get("order", [])
+			s.tick = s.season_ticks * order_s.find("winter") + 5     # (the middle of things, but in winter)
+			for p in s.players:
+				p.res.wood = 100000
+			print("season: ", s.season())
+		var worst_t := 0
+		var t00 := Time.get_ticks_usec()
+		var marks := []
+		for i in n:
+			var a := Time.get_ticks_usec()
+			s.step()
+			var d := Time.get_ticks_usec() - a
+			worst_t = maxi(worst_t, d)
+			marks.append(d)
+			if d > 250000:
+				print("  slow step %d (tick %d): %.0f ms" % [i, s.tick, d / 1000.0])
+		var total_ms := (Time.get_ticks_usec() - t00) / 1000.0
+		marks.sort()
+		var u2 := s.active.filter(func(id): return s.ents[id].k == "u").size()
+		print("SIM %d ticks: %.1f ms per tick (median %.1f, 95th %.1f, worst %.1f), %d units left" % [n, total_ms / n, marks[n / 2] / 1000.0, marks[n * 95 / 100] / 1000.0, worst_t / 1000.0, u2])
+		var keys: Array = s.prof.keys()
+		keys.sort_custom(func(a, b): return s.prof[a][0] > s.prof[b][0])
+		for key in keys:
+			var v: Array = s.prof[key]
+			print("  %-14s %7.0f ms (%4.1f%%)  calls %8d  avg %.1f us  slowest %.1f ms" % [key, v[0] / 1000.0, v[0] / 10.0 / total_ms, v[1], float(v[0]) / maxi(1, v[1]), v[2] / 1000.0])
+		get_tree().quit()
+		return
 	var st0: Vector2i = s.start_tiles[g.my_slot]
 	g.cam.position = g.iso(st0.x, st0.y)
 	var mm := InputEventMouseMotion.new()
@@ -73,6 +109,34 @@ func _ready() -> void:
 	# PAUSED=1: the game stands still, so only drawing is measured (the simulation isn't in the numbers)
 	if OS.get_environment("PAUSED") != "":
 		g.paused = true
+	if OS.get_environment("NOSLICE") == "1":
+		g.slice_steps = false
+	if OS.get_environment("UITIME") == "1":
+		# how long each of the now-and-then jobs takes (each is a pause in the frame it lands on)
+		for i in 5:
+			await get_tree().process_frame
+		var hud = g.hud
+		var p: Dictionary = s.players[g.my_slot]
+		var jobs := {
+			"hud: idle count": func(): hud._update_idle(s),
+			"hud: season": func(): hud._update_season(s),
+			"hud: food": func(): hud._update_food(s, p),
+			"hud: resource tips": func(): hud._update_res_tips(s, p),
+			"hud: whole update": func(): hud._process_inner(0.07),
+			"vision: update": func(): g.vision.update(0.5),
+			"cursor": func(): g._update_cursor(),
+			"positions snapshot": func(): g._tick_begin_snapshot() if g.has_method("_tick_begin_snapshot") else g._snapshot_positions(),
+			"sim checksum": func(): s.checksum(),
+		}
+		for name in jobs:
+			var best := 1 << 60
+			for k in 6:
+				var a := Time.get_ticks_usec()
+				jobs[name].call()
+				best = mini(best, Time.get_ticks_usec() - a)
+			print("  %-22s %6.1f ms" % [name, best / 1000.0])
+		get_tree().quit()
+		return
 	for zoom in [2.0, 1.0, 0.6]:
 		g.zoom_level = zoom
 		g._apply_zoom()
@@ -82,10 +146,14 @@ func _ready() -> void:
 		var frames := 90
 		var t0 := Time.get_ticks_usec()
 		var worst := 0
+		var sim_worst := 0
+		var tick0: int = s.tick
 		for i in frames:
 			var a := Time.get_ticks_usec()
 			await get_tree().process_frame
 			worst = maxi(worst, Time.get_ticks_usec() - a)
+			sim_worst = maxi(sim_worst, int(g._slice_last))
+		print("   game steps: %d in %d frames; a whole step costs %.0f ms; the most step work in one frame %.0f ms" % [s.tick - tick0, frames, g._step_cost / 1000.0, sim_worst / 1000.0])
 		var ms := (Time.get_ticks_usec() - t0) / 1000.0 / frames
 		var parts := []
 		for k in g.perf_us:

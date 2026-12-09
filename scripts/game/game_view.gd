@@ -122,10 +122,18 @@ func _update_view_turn(delta: float) -> void:
 
 func unit_screen(e: Dictionary) -> Vector2:
 	var cur := Vector2(e.x, e.y)
+	if sim.stepping:
+		cur = _at_begin.get(e.id, cur)      # (a step is under way: still showing the one before)
 	var pos: Vector2 = cur
 	if prev_pos.has(e.id):
-		pos = (prev_pos[e.id] as Vector2).lerp(cur, clampf(acc * Sim.TPS, 0.0, 1.0))
+		pos = (prev_pos[e.id] as Vector2).lerp(cur, clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
 	return iso(pos.x / Sim.M, pos.y / Sim.M)
+
+
+## The game's clock for things that move between steps (arrows in flight, effects): the last finished
+## step plus the part of a step gone by since.
+func tick_f() -> float:
+	return float(_disp_tick) + _disp_acc * Sim.TPS
 
 
 func mouse_world() -> Vector2:

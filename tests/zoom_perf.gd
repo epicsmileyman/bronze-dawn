@@ -15,6 +15,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().process_frame
 	var g = main.game
+	g.slice_steps = false        # (run by hand below: a step is always done in one go)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 6000
 	while g.sim.tick < ticks:

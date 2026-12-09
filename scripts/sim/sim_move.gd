@@ -77,22 +77,29 @@ func _shared_route(grid: AStarGrid2D, start: Vector2i, goal: Vector2i) -> Array:
 
 ## Moves one tick along the path. Returns true when the path is finished.
 func step_move(e: Dictionary) -> bool:
-	if e.pi >= e.path.size():
+	var path: Array = e.path
+	var pi: int = e.pi
+	if pi >= path.size():
 		return true
-	var nxt: Vector2i = e.path[e.pi]
-	if not walkable_for(e.owner, nxt) and e.pi < e.path.size() - 1:
+	var nxt: Vector2i = path[pi]
+	# (nearly always the next tile is open ground: nothing on it and not water. Only otherwise is the
+	# player's own pathing grid asked: gates, bridges, building sites)
+	var ni := nxt.y * N + nxt.x
+	if (occ[ni] != 0 or terrain[ni] == 3) and not walkable_for(e.owner, nxt) and pi < path.size() - 1:
 		set_path(e, e.goal)
 		return e.path.is_empty()
+	var ex: int = e.x
+	var ey: int = e.y
 	var tx: int = nxt.x * M + M / 2
 	var ty: int = nxt.y * M + M / 2
-	var dx: int = tx - e.x
-	var dy: int = ty - e.y
+	var dx: int = tx - ex
+	var dy: int = ty - ey
 	var dist := isqrt(dx * dx + dy * dy)
 	# walking speed: refreshed once a second (upgrades, hunger, cold change it), not worked out every step
 	var spd: int = e.get("spd", 0)
 	if spd <= 0 or (tick + e.id) % TPS == 0:
 		var wade := 1.0
-		if not flood_mask.is_empty() and flood_mask[idx(clampi(e.x / M, 0, N - 1), clampi(e.y / M, 0, N - 1))] != 0:
+		if not flood_mask.is_empty() and flood_mask[idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))] != 0:
 			wade = float(disaster_def().get("wade_speed", 1.0))
 		spd = maxi(1, int(round(stat(e, "speed", 1) * cold_mul(e, "speed") * wade * M / TPS)))
 		if e.get("slave", false):
@@ -101,44 +108,42 @@ func step_move(e: Dictionary) -> bool:
 	if dx - dy != 0:
 		e.face = 1 if dx - dy > 0 else -1
 	# on a road, with the upgrade: villagers 10% faster
-	if not roads.is_empty() and roads.has(idx(clampi(e.x / M, 0, N - 1), clampi(e.y / M, 0, N - 1))) and _road_user(e):
+	if not roads.is_empty() and roads.has(idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))) and _road_user(e):
 		spd = spd * 11 / 10
 	if dist <= spd:
 		e.x = tx
 		e.y = ty
-		e.pi += 1
-		_tread(e, nxt)
-		return e.pi >= e.path.size()
-	e.x += dx * spd / dist
-	e.y += dy * spd / dist
+		e.pi = pi + 1
+		if _any_paths:
+			_tread(e, nxt)
+		return pi + 1 >= path.size()
+	e.x = ex + dx * spd / dist
+	e.y = ey + dy * spd / dist
 	return false
 
 
 ## Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
 ## STUCK_SECONDS (blocked, or going back and forth) tries another way: a path out to one side first,
 ## then on to where it was going. Each unit keeps its own anchor (sk_x/sk_y where it was, sk_t when).
-func _unstick() -> void:
-	var limit := STUCK_SECONDS * TPS
-	for id in active:
-		var e: Dictionary = ents[id]
-		if e.k != "u" or not e.get("alive", true):
-			continue
-		var path: Array = e.get("path", [])
-		var going: bool = not path.is_empty() and int(e.get("pi", 0)) < path.size()
-		if not going:
+## (Called for each unit on its own once-a-second tick, from _update_unit: checking all of them in one
+## go was a 20 ms pause every second with 8,000 units.)
+func _unstick(e: Dictionary) -> void:
+	var path: Array = e.path
+	if path.is_empty() or e.pi >= path.size():
+		if e.has("sk_t"):
 			e.erase("sk_t")
-			continue
-		var x: int = e.x
-		var y: int = e.y
-		if not e.has("sk_t") or absi(x - int(e.sk_x)) > M or absi(y - int(e.sk_y)) > M:
-			e.sk_x = x
-			e.sk_y = y
-			e.sk_t = tick
-			continue
-		if tick - int(e.sk_t) < limit:
-			continue
+		return
+	var x: int = e.x
+	var y: int = e.y
+	if not e.has("sk_t") or absi(x - int(e.sk_x)) > M or absi(y - int(e.sk_y)) > M:
+		e.sk_x = x
+		e.sk_y = y
 		e.sk_t = tick
-		_detour(e)
+		return
+	if tick - int(e.sk_t) < STUCK_SECONDS * TPS:
+		return
+	e.sk_t = tick
+	_detour(e)
 
 
 ## Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
