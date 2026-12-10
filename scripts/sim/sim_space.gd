@@ -306,6 +306,7 @@ func _build_grid() -> void:
 		for k in _grid:
 			(_grid[k] as Array).clear()
 	_gmask.clear()
+	_grid_tick = tick
 	var old_claims := claims
 	claims = {}
 	mil_count.clear()

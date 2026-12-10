@@ -6,55 +6,91 @@ extends "res://scripts/sim/sim_seasons.gd"
 ## are already on counts as further off (SPREAD a soldier), so a group shares out its targets instead of
 ## all piling onto one (CMB-2).
 func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false) -> Dictionary:
+	if not profiling:
+		return _find_enemy_in(e, radius, units_first, spread)
+	var t0 := Time.get_ticks_usec()
+	var found := _find_enemy_in(e, radius, units_first, spread)
+	_prof("  looking for enemies", t0)
+	return found
+
+
+func _find_enemy_in(e: Dictionary, radius: int, units_first: bool, spread: bool) -> Dictionary:
+	# (in a battle this is most of the game's work, so it is written flat: no helper calls per enemy
+	# looked at, and cells too far off to hold anyone in reach are passed over whole)
 	var best := {}
 	var best_d := radius + 1
+	var best_id := 0
 	var best_b := {}
 	var best_bd := radius + 1
 	var c := center_milli(e)
+	var ex: int = c.x
+	var ey: int = c.y
 	# cells to look in: just enough to cover the radius (plus a building's size) from anywhere in our cell
 	var cs := CELL * M
 	var reach := ceili(float(radius + 2 * M) / cs)
-	var cx := c.x / cs
-	var cy := c.y / cs
+	var cx := ex / cs
+	var cy := ey / cs
 	var em := enemy_mask(e.owner) if e.owner >= 0 else 0
+	if em == 0:
+		return best
+	var far := radius + 2000            # (2 tiles to spare: a building's middle; how far a unit walks between two fillings of the cells)
+	var blds: bool = e.k == "u"         # (towers shoot at units only)
+	var my_tgt: int = int(e.get("tgt", 0)) if spread and e.st == "attack" else 0
 	# ring by ring outward from our own cell: once a unit is found, a ring further out can't hold a closer one
 	for r in reach + 1:
-		if not best.is_empty() and (r - 1) * cs > best_d:
+		if best_id != 0 and (r - 1) * cs > best_d:
 			break
 		for gy in range(cy - r, cy + r + 1):
+			# (how far this row of cells is from us, at its nearest)
+			var y0 := gy * cs
+			if ey - (y0 + cs) > far or y0 - ey > far:
+				continue
+			var edge := absi(gy - cy) == r
 			for gx in range(cx - r, cx + r + 1):
-				if maxi(absi(gx - cx), absi(gy - cy)) != r:
+				if not edge and absi(gx - cx) != r:
+					continue
+				var x0 := gx * cs
+				if ex - (x0 + cs) > far or x0 - ex > far:
 					continue
 				var key := Vector2i(gx, gy)
-				for grid in [_grid, _bgrid]:
-					# a cell with no enemy units in it (just our own crowd): nothing to look at
-					if grid == _grid and (int(_gmask.get(key, 0)) & em) == 0:
-						continue
-					for id in grid.get(key, []):
-						var t: Dictionary = ents.get(id, {})
-						if t.is_empty() or not is_enemy(e.owner, t.owner) or t.hp <= 0 or t.get("st", "") == "drown":
+				# units (a cell with no enemy units in it, just our own crowd: nothing to look at)
+				if (int(_gmask.get(key, 0)) & em) != 0:
+					for id in _grid[key]:
+						var t = ents.get(id)
+						if t == null or (em >> (int(t.owner) + 1)) & 1 == 0 or t.hp <= 0 or t.st == "drown":
 							continue
-						if t.k == "b" and e.k != "u":
+						var dx: int = int(t.x) - ex
+						var dy: int = int(t.y) - ey
+						if dx > radius or dx < -radius or dy > radius or dy < -radius:
 							continue
-						var tc := center_milli(t)
-						if absi(tc.x - c.x) > radius + 2000 or absi(tc.y - c.y) > radius + 2000:
+						var d := isqrt(dx * dx + dy * dy)
+						# (only ranks them: an enemy in reach is never passed over for being busy)
+						if d > radius:
 							continue
-						var d := isqrt((tc.x - c.x) * (tc.x - c.x) + (tc.y - c.y) * (tc.y - c.y))
+						if spread:
+							var on := int(attackers.get(id, 0)) - (1 if my_tgt == id else 0)
+							if on > 0:
+								d += on * SPREAD
 						# ties go to the lower id so every machine picks the same target
-						if t.k == "u":
-							# (only ranks them: an enemy in reach is never passed over for being busy)
-							if d > radius:
+						if best_id == 0 or d < best_d or (d == best_d and id < best_id):
+							best_d = d
+							best = t
+							best_id = id
+				if blds:
+					var bl = _bgrid.get(key)
+					if bl != null:
+						for id in bl:
+							var t: Dictionary = ents.get(id, {})
+							if t.is_empty() or not is_enemy(e.owner, t.owner) or t.hp <= 0:
 								continue
-							if spread:
-								var on := int(attackers.get(t.id, 0)) - (1 if int(e.get("tgt", 0)) == t.id and e.st == "attack" else 0)
-								d += maxi(0, on) * SPREAD
-							if best.is_empty() or d < best_d or (d == best_d and t.id < best.id):
-								best_d = d
-								best = t
-						elif d < best_bd or (d == best_bd and not best_b.is_empty() and t.id < best_b.id):
-							best_bd = d
-							best_b = t
-	if not best.is_empty() or not units_first:
+							var tc := center_milli(t)
+							if absi(tc.x - ex) > far or absi(tc.y - ey) > far:
+								continue
+							var d := isqrt((tc.x - ex) * (tc.x - ex) + (tc.y - ey) * (tc.y - ey))
+							if d < best_bd or (d == best_bd and not best_b.is_empty() and t.id < best_b.id):
+								best_bd = d
+								best_b = t
+	if best_id != 0 or not units_first:
 		return best
 	return best_b
 
@@ -264,11 +300,86 @@ func _back_to_post(e: Dictionary) -> void:
 		set_path(e, gp)
 
 
+## The closest enemy unit within a short way (ties to the lower id), for shooters asking "is someone
+## right on me?" while they reload. In a battle that is asked hundreds of times a step, and the wide
+## cells _find_enemy looks through then hold the whole battle. So these questions get cells of their
+## own, one tile wide, holding only the units where two sides are near each other. They are filled
+## the first time one is asked after the wide cells were (_build_grid); until they are filled again
+## a unit can have walked on a little, so the search looks that much further than it needs.
+const FINE_DRIFT := 350       # the furthest a unit walks in a step (thousandths of a tile), with room to spare
+func _close_enemy_unit(e: Dictionary, radius: int) -> Dictionary:
+	var t0 := Time.get_ticks_usec() if profiling else 0
+	var em := enemy_mask(e.owner) if e.owner >= 0 else 0
+	var best := {}
+	if em == 0:
+		return best
+	if _fine_tick != _grid_tick:
+		_fine_tick = _grid_tick
+		_fine_at = tick
+		_fine.clear()
+		for key in _grid:
+			# (only where this wide cell and the ones round it hold more than one player's units)
+			var around := 0
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					around |= int(_gmask.get(Vector2i(key.x + ox, key.y + oy), 0))
+			if around & (around - 1) == 0:
+				continue
+			for id in _grid[key]:
+				var u = ents.get(id)
+				if u == null:
+					continue
+				var fk: int = (int(u.y) / M) * 4096 + int(u.x) / M
+				var cell = _fine.get(fk)
+				if cell == null:
+					_fine[fk] = [id]
+				else:
+					cell.append(id)
+	if _fine.is_empty():
+		if profiling:
+			_prof("  looking for enemies", t0)
+		return best
+	var ex: int = e.x
+	var ey: int = e.y
+	var far := radius + (tick - _fine_at + 1) * FINE_DRIFT
+	var best_d := radius + 1
+	var best_id := 0
+	for gy in range(maxi(0, ey - far) / M, (ey + far) / M + 1):
+		var row := gy * 4096
+		for gx in range(maxi(0, ex - far) / M, (ex + far) / M + 1):
+			var cell = _fine.get(row + gx)
+			if cell == null:
+				continue
+			for id in cell:
+				var t = ents.get(id)
+				if t == null:
+					continue
+				# (most of those looked at are a tile too far: that is the first thing asked)
+				var dx: int = int(t.x) - ex
+				if dx > radius or dx < -radius:
+					continue
+				var dy: int = int(t.y) - ey
+				if dy > radius or dy < -radius:
+					continue
+				if (em >> (int(t.owner) + 1)) & 1 == 0 or t.hp <= 0 or t.st == "drown":
+					continue
+				var d := isqrt(dx * dx + dy * dy)
+				if d > radius:
+					continue
+				if best_id == 0 or d < best_d or (d == best_d and id < best_id):
+					best_d = d
+					best = t
+					best_id = id
+	if profiling:
+		_prof("  looking for enemies", t0)
+	return best
+
+
 ## A shooter with a hand-to-hand enemy right on it steps two tiles away (once in a while), if the spot
 ## is walkable and its target is still in range from there. True if it stepped.
 func _step_back(e: Dictionary, t: Dictionary, full: int) -> bool:
-	var close := _find_enemy(e, 1500, true)
-	if close.is_empty() or close.k != "u" or stat(close, "range", 1) > 2.0:
+	var close := _close_enemy_unit(e, 1500)
+	if close.is_empty() or stat(close, "range", 1) > 2.0:
 		return false
 	# (whole numbers only: every machine must work out the same step)
 	var c := center_milli(close)

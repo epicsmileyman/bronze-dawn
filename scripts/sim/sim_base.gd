@@ -73,6 +73,10 @@ var ruins: Array = []        # ids of the abandoned buildings on the map
 var stains: Array = []       # blood left where the starving ate: {x, y, tick} (just for drawing)
 var active: Array = []       # ids of units and buildings, in creation order (order minus trees, bushes, rocks...)
 var season_ticks := 0        # how long each season lasts (0 = seasons off)
+var _fine: Dictionary = {}    # small cells of units for close-up searches (sim_combat._close_enemy_unit)
+var _fine_tick := -1          # ...filled for the wide cells of this step
+var _fine_at := 0             # ...at this step
+var _grid_tick := -2          # the step the wide cells (_grid) were last filled
 var season_shift := 0        # the year starts this many seasons on (the benchmark's winter scene; 0 in every real game)
 var max_pop := 150           # population limit per player (lobby option)
 var disasters_on := false    # lobby option: one natural disaster per season, 10% chance each
@@ -549,6 +553,8 @@ func demolish(slot: int, b: Dictionary) -> Dictionary:   # -> sim_buildings.gd
 func _go_awol(slot: int) -> void:   # -> sim.gd
 	pass
 func _heal(e: Dictionary) -> void:   # -> sim.gd
+	pass
+func _prof(key: String, t0: int) -> void:   # -> sim.gd
 	pass
 func _regen(e: Dictionary) -> void:   # -> sim.gd
 	pass

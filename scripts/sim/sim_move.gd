@@ -3,6 +3,15 @@ extends "res://scripts/sim/sim_spawn.gd"
 
 
 func set_path(e: Dictionary, goal: Vector2i) -> bool:
+	if not profiling:
+		return _set_path_in(e, goal)
+	var t0 := Time.get_ticks_usec()
+	var ok := _set_path_in(e, goal)
+	_prof("  finding a way", t0)
+	return ok
+
+
+func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	var start := tile_of(e)
 	var sl: int = e.owner
 	if not walkable_for(sl, start):
