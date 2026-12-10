@@ -9,6 +9,8 @@ func _add(e: Dictionary) -> Dictionary:
 	order.append(e.id)
 	if e.k != "r":
 		active.append(e.id)
+		if e.k == "u":
+			_moved.append(e.id)
 	return e
 
 
@@ -230,6 +232,7 @@ func _nudge_units(tx: int, ty: int, n: int) -> void:
 			e.x = f.x * M + M / 2
 			e.y = f.y * M + M / 2
 			e.path = []
+			_moved.append(id)
 
 
 ## A bridge piece has gone (pulled down or broken): everyone standing on it falls in. They struggle in
@@ -389,7 +392,7 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 		emit_event(b.owner, "Your Outpost claimed the %s: %s." % [bdef(rn).get("name", ""), bdef(rn).ruin.get("bonus", "")])
 	if d.has("resource"):
 		b.amount = int(round(stat(b, "resource_amount", 0)))
-	_update_pop()
+	_update_pop_cap(b.owner)
 	if announce and d.get("bridge", false):
 		# a bridge is announced once, when its last piece is done
 		if _span_done(b):
@@ -411,20 +414,48 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 ## Units standing inside a building that has just been finished (it was walkable while going up)
 ## step out to the nearest free tile.
 func _push_out(b: Dictionary) -> void:
+	# (who might be standing there: the units in the 8x8-tile cells around it, and those that have
+	# appeared or been put somewhere since the cells were last filled. Not every unit on the map: with
+	# thousands of them that was a pause each time a building was finished.)
 	var n := size_of(b)
-	for id in active:
-		var u: Dictionary = ents[id]
-		if u.k != "u" or u.get("garrisoned", false):
+	var near := {}
+	for gy in range((b.ty - 3) / CELL - (1 if b.ty < 3 else 0), (b.ty + n + 3) / CELL + 1):
+		for gx in range((b.tx - 3) / CELL - (1 if b.tx < 3 else 0), (b.tx + n + 3) / CELL + 1):
+			for id in _grid.get(Vector2i(gx, gy), []):
+				near[id] = true
+	for id in _moved:
+		near[id] = true
+	var x0: int = b.tx * M
+	var y0: int = b.ty * M
+	var x1: int = (b.tx + n) * M
+	var y1: int = (b.ty + n) * M
+	for id in near:
+		var u = ents.get(id)
+		if u == null or u.k != "u" or u.get("garrisoned", false):
+			continue
+		if u.x < x0 or u.y < y0 or u.x >= x1 or u.y >= y1:
 			continue
 		var t := tile_of(u)
-		if t.x < b.tx or t.y < b.ty or t.x >= b.tx + n or t.y >= b.ty + n:
-			continue
 		var to := nearest_free(t, 12, u.owner)
 		if to == t:
 			continue
 		u.x = to.x * M + M / 2
 		u.y = to.y * M + M / 2
 		u.path = []
+		_moved.append(id)
+
+
+## A building finished: its owner's house room, counted again from their buildings alone (who lives
+## where hasn't changed; the full count below, of everyone on the map, comes round every second).
+func _update_pop_cap(slot: int) -> void:
+	if slot < 0:
+		return
+	var cap := 0
+	for id in buildings_of(slot):
+		var e = ents.get(id)
+		if e != null and e.done:
+			cap += int(stat(e, "pop_provided", 0))
+	players[slot].pop_cap = mini(cap, max_pop)
 
 
 func _update_pop() -> void:

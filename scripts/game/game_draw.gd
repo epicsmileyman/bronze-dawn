@@ -142,18 +142,39 @@ func _draw() -> void:
 			if ul:
 				cand.append_array(ul)
 	var fog := vision != null and not vision.reveal_all
+	var all_ents: Dictionary = sim.ents
+	var mf := float(Sim.M)
+	var f_turned := _vsin != 0.0 or _vcos != 1.0
+	var f_mid := sim.N * 0.5
+	var friends: Array = []
+	if fog:
+		for pl in sim.players:
+			friends.append(vision.is_friend(pl.slot))
 	for id in cand:
-		if not sim.ents.has(id):
+		var e = all_ents.get(id)
+		if e == null:
 			continue
-		var e: Dictionary = sim.ents[id]
+		if e.k == "u":
+			# (units are most of what there is to find: their sums are done here, not through helpers)
+			if fog and not (e.owner >= 0 and friends[e.owner]) and not vision.can_see(e):
+				continue
+			var ux: float = e.x / mf
+			var uy: float = e.y / mf
+			if f_turned:
+				var dx := ux - f_mid
+				var dy := uy - f_mid
+				ux = f_mid + dx * _vcos - dy * _vsin
+				uy = f_mid + dx * _vsin + dy * _vcos
+			if not big.has_point(Vector2((ux - uy) * HALF_W, (ux + uy) * HALF_H)):
+				continue
+			keys.append(((int(floor((ux + uy) * 256.0)) + 0x40000000) << 32) | int(id))
+			continue
 		# enemies you can't see right now (in the fog) aren't drawn
 		if fog and e.k != "r" and not vision.can_see(e):
 			continue
 		var depth: float
 		if e.k == "u":
-			if not big.has_point(iso(e.x / float(Sim.M), e.y / float(Sim.M))):
-				continue
-			depth = dsum(e.x / float(Sim.M), e.y / float(Sim.M))
+			pass
 		else:
 			var n := sim.size_of(e)
 			if not big.has_point(iso(e.tx + n * 0.5, e.ty + n * 0.5)):
@@ -219,20 +240,35 @@ func _draw() -> void:
 	perf_us["draw:static"] = perf_us.get("draw:static", 0) + Time.get_ticks_usec() - _t1 - _tu
 	_draw_sparks()
 	_perf("ent:draw", _ts)
+	_units_over()
 	_perf("entities", _t0)
 	_t0 = Time.get_ticks_usec()
-	# arrows / stones
+	# arrows / stones (all in one go: a line drawn on its own is an order of its own to the graphics
+	# card, and a battle has hundreds in the air)
+	var shot_pts := PackedVector2Array()
+	var shot_cols := PackedColorArray()
+	var now_f := tick_f()
+	var trail := Color(1, 1, 1, 0.25)
+	var shaft := Color(0.25, 0.18, 0.12)
 	for s in sim.shots:
-		var age: float = (tick_f() - s[2]) / 4.0
+		var age: float = (now_f - s[2]) / 4.0
 		if age > 1.0:
 			continue
 		var a := iso(s[0].x / float(Sim.M), s[0].y / float(Sim.M)) + Vector2(0, -14)
 		var b := iso(s[1].x / float(Sim.M), s[1].y / float(Sim.M)) + Vector2(0, -10)
 		var p := a.lerp(b, age) + Vector2(0, -sin(age * PI) * 14)
+		if not view.has_point(p):
+			continue
 		var dir := (b - a).normalized() * 4
 		if _fx >= 3:
-			draw_line(p - dir * 4.0, p - dir, Color(1, 1, 1, 0.25), 1.0)
-		draw_line(p - dir, p + dir, Color(0.25, 0.18, 0.12), 1.0)
+			shot_pts.append(p - dir * 4.0)
+			shot_pts.append(p - dir)
+			shot_cols.append(trail)
+		shot_pts.append(p - dir)
+		shot_pts.append(p + dir)
+		shot_cols.append(shaft)
+	if not shot_pts.is_empty():
+		_thick_lines(self, shot_pts, shot_cols, 1.0)
 
 	_draw_disaster_world(view)
 	_draw_life(view)
@@ -526,7 +562,7 @@ func _draw_smoke(e: Dictionary) -> void:
 	for k in puffs:
 		var ph := fmod(t * 0.45 + k / float(puffs), 1.0)
 		var p := top + Vector2(sin(ph * 5.0 + e.id) * 3.0 + ph * 8.0, -ph * 26.0)
-		draw_circle(p, 2.0 + ph * 4.0, Color(0.78, 0.78, 0.8, 0.5 * (1.0 - ph)))
+		_disc(p, 2.0 + ph * 4.0, Color(0.78, 0.78, 0.8, 0.5 * (1.0 - ph)))
 
 
 ## A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
@@ -539,27 +575,27 @@ func _draw_kiln_fire(e: Dictionary, at: Vector2, tex: Texture2D) -> void:
 	if view_angle == 0.0:
 		var mouth := at + Vector2(w * 0.365, h * 0.8)
 		var fl := 0.75 + 0.25 * sin(t * 13.0) * sin(t * 7.3)
-		draw_circle(mouth, 9.0, Color(1.0, 0.55, 0.15, 0.16 * fl))
-		draw_circle(mouth, 5.0 * fl, Color(1.0, 0.5, 0.1, 0.8))
-		draw_circle(mouth + Vector2(sin(t * 9.0) * 1.2, -1.0), 3.0 * fl, Color(1.0, 0.85, 0.3, 0.9))
+		_disc(mouth, 9.0, Color(1.0, 0.55, 0.15, 0.16 * fl))
+		_disc(mouth, 5.0 * fl, Color(1.0, 0.5, 0.1, 0.8))
+		_disc(mouth + Vector2(sin(t * 9.0) * 1.2, -1.0), 3.0 * fl, Color(1.0, 0.85, 0.3, 0.9))
 		for k in 3:
 			var ph := fmod(t * 1.7 + k * 0.33, 1.0)
-			draw_circle(mouth + Vector2(sin(k * 2.1 + t * 5.0) * 3.0, -2.0 - ph * 9.0), 2.2 * (1.0 - ph), Color(1.0, 0.6 + 0.3 * ph, 0.15, 0.85 * (1.0 - ph)))
+			_disc(mouth + Vector2(sin(k * 2.1 + t * 5.0) * 3.0, -2.0 - ph * 9.0), 2.2 * (1.0 - ph), Color(1.0, 0.6 + 0.3 * ph, 0.15, 0.85 * (1.0 - ph)))
 	# smoke, darker and thicker than a hearth's, drifting off to one side
 	var puffs: int = [0, 4, 7, 10][clampi(_fx, 0, 3)]
 	for k in puffs:
 		var ph := fmod(t * 0.38 + k / float(puffs), 1.0)
 		var p := top + Vector2(sin(ph * 6.0 + k) * 3.0 + ph * ph * 16.0, -ph * 38.0)
 		var g := 0.32 + 0.3 * ph
-		draw_circle(p, 2.5 + ph * 6.5, Color(g, g, g * 1.03, 0.62 * (1.0 - ph)))
+		_disc(p, 2.5 + ph * 6.5, Color(g, g, g * 1.03, 0.62 * (1.0 - ph)))
 	# flames out of the chimney, and sparks
 	for k in 3:
 		var ph := fmod(t * 2.3 + k * 0.37, 1.0)
-		draw_circle(top + Vector2(sin(k * 1.9 + t * 6.0) * 2.0, 1.0 - ph * 8.0), 2.6 * (1.0 - ph), Color(1.0, 0.55 + 0.35 * ph, 0.12, 0.9 * (1.0 - ph)))
+		_disc(top + Vector2(sin(k * 1.9 + t * 6.0) * 2.0, 1.0 - ph * 8.0), 2.6 * (1.0 - ph), Color(1.0, 0.55 + 0.35 * ph, 0.12, 0.9 * (1.0 - ph)))
 	if _fx >= 2:
 		for k in 4:
 			var ph := fmod(t * 0.9 + k * 0.25, 1.0)
-			draw_circle(top + Vector2(sin(k * 3.3 + ph * 5.0) * 7.0 * ph, -4.0 - ph * 24.0), 0.8, Color(1.0, 0.8, 0.35, 1.0 - ph))
+			_disc(top + Vector2(sin(k * 3.3 + ph * 5.0) * 7.0 * ph, -4.0 - ph * 24.0), 0.8, Color(1.0, 0.8, 0.35, 1.0 - ph))
 
 
 ## A claimed ruin flies a small flag in its holder's colour.
@@ -709,6 +745,48 @@ func _dot_tex() -> Texture2D:
 				img.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - d) * 2.2, 0.0, 1.0)))
 		_dot = ImageTexture.create_from_image(img)
 	return _dot
+
+
+## What goes over the units, drawn once they all are (so the graphics card gets the sprites in one
+## run, not a sprite, a bar, a sprite, a puff...): health bars, and breath in the cold.
+var _discs: Array = []                       # smoke and fire: Vector3(x, y, radius)
+var _disc_cols := PackedColorArray()
+## A soft round blob (smoke, flame), drawn with everything else that goes over the units: a circle
+## drawn on the spot is an order of its own to the graphics card, and breaks up the run of sprites.
+func _disc(at: Vector2, r: float, col: Color) -> void:
+	_discs.append(Vector3(at.x, at.y, r * 1.15))       # (a little wider: the blob fades out at its edge)
+	_disc_cols.append(col)
+
+
+var _bars: Array = []                        # Vector3(left, top, how full)
+var _bar_own := PackedByteArray()            # ...and whose (owner + 1)
+var _puffs: Array = []                       # Vector3(x, y, how far along the puff is)
+func _units_over() -> void:
+	if not _discs.is_empty():
+		var dot0 := _dot_tex()
+		for i in _discs.size():
+			var q: Vector3 = _discs[i]
+			draw_texture_rect(dot0, Rect2(q.x - q.z, q.y - q.z, q.z * 2.0, q.z * 2.0), false, _disc_cols[i])
+		_discs.clear()
+		_disc_cols.clear()
+	if not _bars.is_empty():
+		var back := Color(0, 0, 0, 0.7)
+		for b in _bars:
+			draw_rect(Rect2(b.x, b.y, 16.0, 3.0), back)
+		for i in _bars.size():
+			var b: Vector3 = _bars[i]
+			var o: int = _bar_own[i] - 1
+			var col := Color(0.3, 0.9, 0.3) if o == my_slot else (Color(0.9, 0.3, 0.3) if o < 0 or sim.is_enemy(my_slot, o) \
+				else Color(0.35, 0.65, 0.95))   # allies blue
+			draw_rect(Rect2(b.x + 0.5, b.y + 0.5, 15.0 * b.z, 2.0), col)
+		_bars.clear()
+		_bar_own.clear()
+	if not _puffs.is_empty():
+		var dot := _dot_tex()
+		for q in _puffs:
+			var r: float = 1.5 + q.z * 2.0
+			draw_texture_rect(dot, Rect2(q.x - r, q.y - r, r * 2.0, r * 2.0), false, Color(1, 1, 1, 0.55 * (1.0 - q.z / 0.6)))
+		_puffs.clear()
 
 
 ## One pass over this frame's units (in drawing order): where each stands and faces, then all their
@@ -909,8 +987,7 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 		# breath clouds puffing in the cold
 		var ph := fmod(Time.get_ticks_msec() / 900.0 + e.id * 0.37, 1.0)
 		if ph < 0.6:
-			var bp := p + Vector2(5 * fc + ph * 6 * fc, -fh * 0.8 - ph * 5)
-			draw_circle(bp, 1.5 + ph * 2.0, Color(1, 1, 1, 0.55 * (1.0 - ph / 0.6)))
+			_puffs.append(Vector3(p.x + 5 * fc + ph * 6 * fc, p.y - fh * 0.8 - ph * 5, ph))
 	# carrying a load home: show it on the shoulder
 	if e.carry_n > 0 and act == "" and not _lod and kind[7] != null:
 		var ct: Texture2D = kind[7]
@@ -920,7 +997,8 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 			var bob := 1.0 if ((st == "move" or st == "return" or st == "retire") and int(Time.get_ticks_msec() / 200) % 2 == 0) else 0.0
 			draw_texture_rect_region(ct, Rect2(p.x - cs / 2.0 - 4.0 * fc, p.y - fh * 0.78 + bob, cs, cs), Rect2(ci * cs, 0, cs, cs))
 	if (e.hp < int(kind[9]) or Settings.always_show_health) and not _sel_set.has(id):
-		_hp_bar(e)
+		_bars.append(Vector3(p.x - 8.0, p.y - UNIT_H - 4.0, clampf(float(e.hp) / maxf(1.0, kind[9]), 0.0, 1.0)))
+		_bar_own.append(e.owner + 1)
 	var starving: bool = e.owner >= 0 and _starving[e.owner]
 	if starving:
 		_draw_hunger(e, p + Vector2(0, -fh + foot - 9), mad)

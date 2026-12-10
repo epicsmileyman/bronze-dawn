@@ -176,7 +176,9 @@ func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
 	for cy in range(0, n, DETAIL_CHUNK):
 		for cx in range(0, n, DETAIL_CHUNK):
 			var chunk := DetailChunk.new()
-			var items := []
+			# (the four pictures each in a run of their own: the graphics card takes a run of one picture
+			# as one order, and tile after tile of mixed pictures was thousands of orders a frame)
+			var by_tex := [[], [], [], []]
 			for ty in range(cy, mini(n, cy + DETAIL_CHUNK)):
 				var row: int = ty * n
 				for tx in range(cx, mini(n, cx + DETAIL_CHUNK)):
@@ -186,7 +188,9 @@ func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
 					var h := ((tx * 73856093) ^ (ty * 19349663)) & 0xffff
 					if h % 100 >= dens:
 						continue
-					items.append([texs[(h >> 7) % 4], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H)])
+					var v := (h >> 7) % 4
+					by_tex[v].append([texs[v], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H)])
+			var items: Array = by_tex[0] + by_tex[1] + by_tex[2] + by_tex[3]
 			if items.is_empty():
 				chunk.free()
 				continue
@@ -200,6 +204,7 @@ func _draw_details_now(texs: Array, dens: int, grass_only: bool, amount: float) 
 	if (box[1] - box[0]) * (box[3] - box[2]) > 9000:
 		dens = dens / 2
 	var mod := Color(1, 1, 1, amount)
+	var by_tex := [PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()]
 	for ty in range(box[2], box[3] + 1):
 		var row: int = ty * sim.N
 		for tx in range(box[0], box[1] + 1):
@@ -209,7 +214,10 @@ func _draw_details_now(texs: Array, dens: int, grass_only: bool, amount: float) 
 			var h := ((tx * 73856093) ^ (ty * 19349663)) & 0xffff
 			if h % 100 >= dens:
 				continue
-			draw_texture(texs[(h >> 7) % 4], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H), mod)
+			by_tex[(h >> 7) % 4].append(iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H))
+	for v in 4:
+		for at in by_tex[v]:
+			draw_texture(texs[v], at, mod)
 
 
 ## The tile range covering a rectangle of the world (clamped to the map).
@@ -455,12 +463,14 @@ func _slice_step(speed: float) -> bool:
 func _tick_begin(t: int) -> void:
 	# where everyone on the move stands now (what's drawn eases from here to where the step takes them;
 	# those standing still or at work need no easing, and with thousands of units they're most of them)
+	var _t0 := Time.get_ticks_usec()
 	_at_begin = {}
 	var ents: Dictionary = sim.ents
 	for id in sim.active:
 		var e: Dictionary = ents[id]
 		if e.k == "u" and e.pi < e.path.size():
 			_at_begin[id] = Vector2(e.x, e.y)
+	_perf("tick:where units stand", _t0)
 	_step_spent = 0
 	_step_frames = 0
 	if replay.is_empty():
@@ -502,7 +512,9 @@ func _tick_end() -> void:
 	prev_pos = _at_begin
 	_disp_acc = acc if _step_frames <= 1 else 0.0
 	_disp_tick = sim.tick
+	var _tf := Time.get_ticks_usec()
 	_after_tick()
+	_perf("tick:sounds and alerts", _tf)
 	if rec:
 		rec.set_end(sim.tick)
 	if sim.tick % 50 == 0:

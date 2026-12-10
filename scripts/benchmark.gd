@@ -571,9 +571,11 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	_out("     a frame's %.2f ms: game code %.2f, drawing (processor) %.2f, other / waiting for the graphics card %.2f; graphics card busy %s" % [
 		avg_ms, code_ms / n, draw_cpu_ms / n, other,
 		("%.2f ms (%.0f%% of the frame)" % [gpu_ms / n, 100.0 * gpu_ms / n / avg_ms]) if gpu_ms > 0.0 else "not reported by this renderer"])
-	_out("     draw calls %d, primitives %d, objects %d, nodes %d, memory %.0f MB, video memory %.0f MB" % [draws, prims,
+	# (the engine only counts its own memory in debug builds: the game as shipped reports the video memory alone)
+	var mem := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+	_out("     draw calls %d, primitives %d, objects %d, nodes %d, %svideo memory %.0f MB" % [draws, prims,
 		int(Performance.get_monitor(Performance.OBJECT_COUNT)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
-		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+		("memory %.0f MB, " % mem) if mem > 0.0 else "", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 	var keys: Array = g.perf_us.keys()
 	keys.sort_custom(func(a, b): return g.perf_us[a] > g.perf_us[b])
 	var parts := []

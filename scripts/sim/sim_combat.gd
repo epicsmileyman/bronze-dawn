@@ -495,6 +495,7 @@ func eject(b: Dictionary, who := 0) -> void:
 		# back in creation order (everything that loops over units relies on it, ties go by id)
 		order.insert(order.bsearch(u.id), u.id)
 		active.insert(active.bsearch(u.id), u.id)
+		_moved.append(u.id)
 
 
 ## The nearest enemy wall, gate or tower right next to this unit.

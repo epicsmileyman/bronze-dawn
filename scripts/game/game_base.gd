@@ -737,6 +737,8 @@ func _spawn_blood(at: Vector2, n: int, spread := 1.0) -> void:   # -> game_fx.gd
 	pass
 func _spawn_sparks(at: Vector2, n: int, col: Color) -> void:   # -> game_fx.gd
 	pass
+func _thick_lines(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, width: float) -> void:   # -> game_fx.gd
+	pass
 func _building_top(e: Dictionary) -> Vector2:   # -> game_overlay.gd
 	return Vector2()
 func _hp_bar(e: Dictionary) -> void:   # -> game_overlay.gd

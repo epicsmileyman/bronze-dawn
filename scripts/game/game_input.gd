@@ -439,25 +439,38 @@ func _after_tick() -> void:
 				if e.st == "idle" and was in ["gather", "build", "return"]:
 					went_idle = true
 				_my_st[id] = e.st
-		if e.k != "u":
-			continue
-		var p := unit_screen(e)
-		if not view.has_point(p):
-			continue
-		_on_screen[id] = true
-		if e.act_tick != sim.tick:
-			continue
-		if e.st == "attack" and combat:
-			if sim.stat(e, "range", 1) > 2.0:
-				Sfx.play("arrow", -6.0, 0.15)
-			else:
-				Sfx.play("melee" if (id + sim.tick) % 2 == 0 else "melee2", -5.0, 0.15)
-		elif work and e.st in ["gather", "build", "craft"]:
-			match _work_action(e):
-				"chop", "butcher": Sfx.play("chop", -12.0, 0.15)
-				"mine", "dig": Sfx.play("mine", -13.0, 0.15)
-				"build": Sfx.play("hammer", -11.0, 0.15)
-				"farm", "pick": Sfx.play("farm", -14.0, 0.15)
+	# the units on screen (who can be heard at work or fighting, and missed when they fall): looked up
+	# in the game's 8x8-tile buckets under the view, not by asking every unit on the map where it is
+	var vt := _view_tiles()
+	var cl: int = Sim.CELL
+	var tick: int = sim.tick
+	for gy in range(floori(float(vt.position.y - 2) / cl), floori(float(vt.end.y + 2) / cl) + 1):
+		for gx in range(floori(float(vt.position.x - 2) / cl), floori(float(vt.end.x + 2) / cl) + 1):
+			var ul = sim._grid.get(Vector2i(gx, gy))
+			if ul == null:
+				continue
+			for id in ul:
+				var e = sim.ents.get(id)
+				if e == null or e.k != "u":
+					continue
+				if not view.has_point(unit_screen(e)):
+					continue
+				_on_screen[id] = true
+				if e.act_tick != tick:
+					continue
+				var st: String = e.st
+				if st == "attack":
+					if combat:
+						if sim.stat(e, "range", 1) > 2.0:
+							Sfx.play("arrow", -6.0, 0.15)
+						else:
+							Sfx.play("melee" if (id + tick) % 2 == 0 else "melee2", -5.0, 0.15)
+				elif work and (st == "gather" or st == "build" or st == "craft"):
+					match _work_action(e):
+						"chop", "butcher": Sfx.play("chop", -12.0, 0.15)
+						"mine", "dig": Sfx.play("mine", -13.0, 0.15)
+						"build": Sfx.play("hammer", -11.0, 0.15)
+						"farm", "pick": Sfx.play("farm", -14.0, 0.15)
 	if new_units > 0:
 		Sfx.play("trained", -4.0)
 	if attacked_at != null and Settings.get_v("attack_alerts"):

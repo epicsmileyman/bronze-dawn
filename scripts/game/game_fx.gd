@@ -136,11 +136,12 @@ func _draw_weather(ci: CanvasItem) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	if sn == "winter":
 		var gust := sin(t * 0.25) * 30.0
+		var flake := _dot_tex()       # (a dot from a picture: hundreds of them are one order to the graphics card)
 		for i in int(300 * _fxm):
 			var sx := fposmod(i * 97.13 + sin(t * 0.7 + i) * 18.0 + t * (12.0 + gust), vp.x)
 			var sy := fposmod(i * 53.71 + t * (30.0 + (i % 5) * 11.0), vp.y)
-			var r := 1.0 + (i % 4) * 0.55
-			ci.draw_circle(Vector2(sx, sy), r, Color(1, 1, 1, 0.5 + (i % 3) * 0.15))
+			var r := (1.0 + (i % 4) * 0.55) * 1.35      # (a little wider than the flake: the dot fades out at its edge)
+			ci.draw_texture_rect(flake, Rect2(sx - r, sy - r, r * 2.0, r * 2.0), false, Color(1, 1, 1, 0.5 + (i % 3) * 0.15))
 	elif sn == "autumn":
 		var cols := [Color8(204, 112, 40), Color8(222, 160, 60), Color8(170, 74, 36)]
 		for i in int(45 * _fxm):
@@ -512,7 +513,7 @@ func _draw_fire(view: Rect2) -> void:
 			for k in [0, 2, 3, 5][_fx]:
 				var s := fmod(t * 0.35 + k / 3.0 + ph, 1.0)
 				var p := base + Vector2(sin(s * 4 + ph) * 4 + s * 18, -30 * size - s * 46)
-				draw_circle(p, 4 + s * 9, Color(0.22, 0.2, 0.19, 0.45 * (1.0 - s)))
+				_disc(p, 4 + s * 9, Color(0.22, 0.2, 0.19, 0.45 * (1.0 - s)))
 		# tongues of fire: dark red at the back, yellow at the heart
 		for layer in 3:
 			var col: Color = [Color(0.85, 0.2, 0.06, 0.9), Color(1.0, 0.55, 0.1, 0.92), Color(1.0, 0.88, 0.4, 0.95)][layer]
@@ -578,18 +579,82 @@ func _draw_blizzard(ci: CanvasItem) -> void:
 		return       # effects turned down: just the gloom
 	# driving snow: streaks slanting with the wind, each with a darker edge so it shows against the snow
 	var n := int((650 if int(Settings.get_v("detail_level")) != 0 else 280) * _fxm)
+	# (all the streaks go to the graphics card as two orders, the dark edges and the white, not one
+	# order a line: that was thousands of them a frame)
+	var dark := PackedVector2Array()
+	var white := PackedVector2Array()
+	var whites := PackedColorArray()
+	dark.resize(n * 2)
+	white.resize(n * 2)
+	whites.resize(n)
+	var w3 := [Color(1, 1, 1, f * 0.7), Color(1, 1, 1, f * 0.8), Color(1, 1, 1, f * 0.9)]
+	var wx := vp.x + 100
 	for i in n:
 		var spd := 260.0 + (i % 6) * 70.0
-		var sx := fposmod(i * 97.13 + t * spd * (1.0 + gust), vp.x + 100) - 50
+		var sx := fposmod(i * 97.13 + t * spd * (1.0 + gust), wx) - 50
 		var sy := fposmod(i * 53.71 + t * spd * 0.42, vp.y)
 		var ln := 4.0 + (i % 4) * 2.5 + gust * 4.0
-		var dirv := Vector2(ln, ln * 0.42)
-		ci.draw_line(Vector2(sx, sy) + Vector2(0, 1), Vector2(sx, sy) + dirv + Vector2(0, 1), Color(0.45, 0.52, 0.62, f * 0.35), 1.5)
-		ci.draw_line(Vector2(sx, sy), Vector2(sx, sy) + dirv, Color(1, 1, 1, f * (0.7 + (i % 3) * 0.1)), 1.5)
+		dark[i * 2] = Vector2(sx, sy + 1)
+		dark[i * 2 + 1] = Vector2(sx + ln, sy + ln * 0.42 + 1)
+		white[i * 2] = Vector2(sx, sy)
+		white[i * 2 + 1] = Vector2(sx + ln, sy + ln * 0.42)
+		whites[i] = w3[i % 3]
+	if n > 0:
+		var darks := PackedColorArray()
+		darks.resize(n)
+		darks.fill(Color(0.45, 0.52, 0.62, f * 0.35))
+		_thick_lines(ci, dark, darks, 1.5)
+		_thick_lines(ci, white, whites, 1.5)
+	var gusts := PackedVector2Array()
 	for i in 14:
 		var y := fposmod(i * 61.3 + t * 40.0, vp.y)
 		var x := fposmod(i * 211.7 + t * (600.0 + i * 20.0), vp.x + 400) - 200
-		ci.draw_line(Vector2(x, y), Vector2(x + 140, y + 20), Color(1, 1, 1, f * 0.25 * gust), 2.0)
+		gusts.append(Vector2(x, y))
+		gusts.append(Vector2(x + 140, y + 20))
+	var gcols := PackedColorArray()
+	gcols.resize(14)
+	gcols.fill(Color(1, 1, 1, f * 0.25 * gust))
+	_thick_lines(ci, gusts, gcols, 2.0)
+
+
+## Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
+## graphics card: each line a thin four-cornered strip, all of them in one mesh. (Godot's own
+## draw_line and draw_multiline with a width send an order a line.)
+func _thick_lines(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, width: float) -> void:
+	var n := cols.size()
+	if n == 0:
+		return
+	var vs := PackedVector2Array()
+	var cs := PackedColorArray()
+	var idx := PackedInt32Array()
+	vs.resize(n * 4)
+	cs.resize(n * 4)
+	idx.resize(n * 6)
+	var hw := width * 0.5
+	for i in n:
+		var a: Vector2 = pts[i * 2]
+		var b: Vector2 = pts[i * 2 + 1]
+		var d := b - a
+		var ln := d.length()
+		var nrm := Vector2(-d.y, d.x) * (hw / ln) if ln > 0.0001 else Vector2(0, hw)
+		var k := i * 4
+		vs[k] = a + nrm
+		vs[k + 1] = b + nrm
+		vs[k + 2] = b - nrm
+		vs[k + 3] = a - nrm
+		var c: Color = cols[i]
+		cs[k] = c
+		cs[k + 1] = c
+		cs[k + 2] = c
+		cs[k + 3] = c
+		var q := i * 6
+		idx[q] = k
+		idx[q + 1] = k + 1
+		idx[q + 2] = k + 2
+		idx[q + 3] = k
+		idx[q + 4] = k + 2
+		idx[q + 5] = k + 3
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, vs, cs)
 
 
 func _spawn_sparks(at: Vector2, n: int, col: Color) -> void:
