@@ -87,34 +87,71 @@ func _draw_inner() -> void:
 		draw_polyline(pts, Mods.team_color(cl) if cl >= 0 else Color8(60, 50, 40), 1.0)
 	# units: one dot per spot on the map (thousands of soldiers in a crowd would be thousands of
 	# overlapping dots otherwise)
+	# (thousands of things, several times a second: so each player's colour and side is looked up
+	# once, and the sums are done here in the loop instead of through helper calls)
 	var dots := {}
+	var np: int = sim.players.size()
+	var friends: Array = []
+	var cols: Array = []
+	for o in np:
+		friends.append(v.is_friend(o))
+		cols.append(Mods.team_color(o))
+	var ents: Dictionary = sim.ents
+	var n_map: int = sim.N
+	var nf := float(n_map)
+	var sx := f.size.x / (2.0 * nf)
+	var sy := f.size.y / (2.0 * nf)
+	var ox := f.position.x + nf * sx
+	var oy := f.position.y
+	var m := float(Sim.M)
+	var all: bool = v.reveal_all
+	var keep: bool = v.keep_units
+	var explored: PackedByteArray = v.explored
+	var seen: PackedByteArray = v.seen
+	var cells: int = v.cells
+	var cell: int = Vision.CELL
+	var edge := Color8(30, 20, 14)
+	var tile_px := f.size.x / nf
 	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.owner < 0:
+		var e: Dictionary = ents[id]
+		var o: int = e.owner
+		if o < 0:
 			continue
-		var friend: bool = v.is_friend(e.owner)
-		var col := Mods.team_color(e.owner)
 		if e.k == "b":
 			# enemy buildings: once you've seen where they stand
-			if not friend and not v.building_known(e):
+			if not friends[o] and not v.building_known(e):
 				continue
 			var n := sim.size_of(e)
-			var c := tile_to_local(e.tx + n / 2.0, e.ty + n / 2.0)
-			var s := f.size.x / sim.N * n * 0.5 + 1.0
-			draw_rect(Rect2(c - Vector2(s + 1, s / 2.0 + 1), Vector2(s * 2 + 2, s + 2)), Color8(30, 20, 14))
-			draw_rect(Rect2(c - Vector2(s, s / 2.0), Vector2(s * 2, s)), col)
+			var bx: float = e.tx + n / 2.0
+			var by: float = e.ty + n / 2.0
+			var cx := ox + (bx - by) * sx
+			var cy := oy + (bx + by) * sy
+			var s := tile_px * n * 0.5 + 1.0
+			draw_rect(Rect2(cx - s - 1, cy - s / 2.0 - 1, s * 2 + 2, s + 2), edge)
+			draw_rect(Rect2(cx - s, cy - s / 2.0, s * 2, s), cols[o])
 		else:
-			var t := sim.tile_of(e)
+			var ux: float = e.x / m
+			var uy: float = e.y / m
 			# enemy units: where you've explored, or only while in sight (lobby "Fog of war")
-			if not friend and not (v.is_explored(t.x, t.y) if v.keep_units else v.in_sight(t.x, t.y)):
-				continue
-			var c := tile_to_local(e.x / float(Sim.M), e.y / float(Sim.M))
-			var key := Vector2i(int(c.x / unit_px), int(c.y / unit_px))
+			if not all and not friends[o]:
+				var tx := int(ux)
+				var ty := int(uy)
+				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:
+					continue
+				if keep:
+					if explored[ty * n_map + tx] != 1:
+						continue
+				elif seen[(ty / cell) * cells + tx / cell] != 1:
+					continue
+			var key := int((ox + (ux - uy) * sx) / unit_px) * 8192 + int((oy + (ux + uy) * sy) / unit_px)
 			if not dots.has(key):
-				dots[key] = col
+				dots[key] = o
+	var light: Array = []
+	for o in np:
+		light.append((cols[o] as Color).lightened(0.2))
+	var dot := Vector2(unit_px, unit_px)
 	for key in dots:
-		var c := Vector2(key.x * unit_px, key.y * unit_px)
-		draw_rect(Rect2(c, Vector2(unit_px, unit_px)), (dots[key] as Color).lightened(0.2))
+		draw_rect(Rect2(Vector2((key / 8192) * unit_px, (key % 8192) * unit_px), dot), light[dots[key]])
 	# grey over what you haven't explored
 	if not v.reveal_all:
 		draw_texture_rect(v.fog_tex, f, false)

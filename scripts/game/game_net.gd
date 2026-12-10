@@ -441,6 +441,7 @@ func _slice_step(speed: float) -> bool:
 		if n > 1:
 			deadline = t0 + int(_step_cost / n * 1.1) + 300
 	var done := sim.step_units(deadline)
+	_perf("tick:units", t0)
 	var spent := Time.get_ticks_usec() - t0
 	_step_spent += spent
 	_slice_last += spent
@@ -472,6 +473,7 @@ func _tick_begin(t: int) -> void:
 					if rec: rec.add(t, p, c)
 					sim.apply_cmd(p, c)
 		buffer.erase(t)
+		var _ta := Time.get_ticks_usec()
 		for ai in ais:
 			if (t + ai.slot) % ai.every == 5 % ai.every:
 				for c in ai.think(sim):
@@ -481,15 +483,20 @@ func _tick_begin(t: int) -> void:
 				for c in ai.defend(sim):
 					if rec: rec.add(t, ai.peer, c)
 					sim.apply_cmd(ai.peer, c)
+		_perf("tick:computer players", _ta)
 	else:
 		for pc in replay.cmds.get(t, []):
 			sim.apply_cmd(int(pc[0]), pc[1])
+	var _tb := Time.get_ticks_usec()
 	sim.step_begin()
+	_perf("tick:begin", _tb)
 
 
 ## The end of a simulation tick, once every unit has had its turn.
 func _tick_end() -> void:
+	var _te := Time.get_ticks_usec()
 	sim.step_finish()
+	_perf("tick:finish", _te)
 	# what's drawn eases from where units stood before this step to where they stand now, starting
 	# now (straight on from the last step if this one was done within its frame)
 	prev_pos = _at_begin

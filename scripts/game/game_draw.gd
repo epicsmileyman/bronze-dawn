@@ -79,7 +79,9 @@ func _draw() -> void:
 	_f_shadows = int(Settings.get_v("shadow_quality"))
 	_fx = int(Settings.get_v("fx_quality"))
 	_fxm = [0.0, 0.4, 1.0, 1.6][clampi(_fx, 0, 3)]
-	_bakes_left = 3            # building/tree shadows still to be made: a few a frame, never a hitch
+	# building/tree shadows still to be made: a few a frame, never a hitch (one a frame while the view
+	# turns: each angle shows other pictures, and until its own shadow is made a thing borrows one)
+	_bakes_left = 1 if is_turning() else 3
 	if (_f_shadows >= 3) != (_cast_soft == 1):
 		_cast.clear()
 		_cast_soft = 1 if _f_shadows >= 3 else 0
@@ -184,6 +186,12 @@ func _draw() -> void:
 	_perf("draw:shadows", _ts)
 	var _t1 := Time.get_ticks_usec()
 	var _tu := 0
+	# units: where each stands on screen and which way it faces is worked out once, here, and their
+	# ground shadows and dust go down now, all together (one batch each for the graphics card, instead
+	# of a shadow, two dust puffs and a sprite taking turns unit after unit)
+	_units_under(keys, view)
+	_tu = Time.get_ticks_usec() - _t1
+	var ui := -1
 	last = -1
 	for kk in keys:
 		if kk == last:
@@ -192,8 +200,12 @@ func _draw() -> void:
 		var id := kk & 0xffffffff
 		var e: Dictionary = sim.ents[id]
 		if e.k == "u":
+			ui += 1
+			var up: Vector2 = _u_pos[ui]
+			if up.x == INF:
+				continue          # (off screen, or inside a kiln)
 			var _t2 := Time.get_ticks_usec()
-			_draw_unit(e, view)
+			_draw_unit(e, up, _u_face[ui] - 1)
 			_tu += Time.get_ticks_usec() - _t2
 		elif e.k == "r":
 			var rc = _rc.get(id)
@@ -648,69 +660,211 @@ func _draw_drowning(e: Dictionary, tex: Texture2D, frames: int, fw: int, fh: int
 
 
 const SLAVE_TINT := Color(0.74, 0.7, 0.66)     # slaves: drab and grimy
-func _draw_unit(e: Dictionary, view: Rect2) -> void:
-	if in_kiln(e):
-		return          # (at work inside the kiln)
-	var p := unit_screen(e)
-	if not view.has_point(p):
-		return
-	var d: Dictionary = sim.udef(e)
-	var fc := _face(e)        # (worked out once: with the view turned it takes a couple of projections)
-	var tex := Mods.team_tex_slot(civ_art(e.owner, d.get("sprite", "")), e.owner)
+const CARRY_ORDER := ["food", "wood", "clay", "metal"]
+
+# ---- drawing units. With hundreds on screen this is most of a frame's script time, so:
+# what is the same for every unit of a kind and owner (its sheet and the sheet's measures, its full
+# health, whether it builds) is looked up once and kept (_u_kind, emptied every second: an upgrade
+# shows within that); where each unit stands on screen and which way it faces is worked out in one
+# pass (_units_under), which also lays down every ground shadow and dust puff.
+var _u_kind: Dictionary = {}                 # owner -> {unit type -> [see _unit_kind]}
+var _u_kind_at := -1
+var _u_pos := PackedVector2Array()           # per unit among this frame's sorted things: its feet on screen (x = INF: skip)
+var _u_face := PackedByteArray()             # ...and facing + 1 (0 = left, 2 = right)
+var _starving: Array = []                    # per player this frame
+var _dot: Texture2D
+
+
+## What every unit of this kind and owner shares:
+## [0 sheet, 1 frames, 2 frame width, 3 frame height, 4 foot, 5 job rows, 6 job frames, 7 carry sheet or
+##  null, 8 builds?, 9 full health, 10 the sheet mirrored (made when first needed)]
+func _unit_kind(e: Dictionary) -> Array:
+	var per = _u_kind.get(e.owner)
+	if per == null:
+		per = {}
+		_u_kind[e.owner] = per
+	var k = per.get(e.type)
+	if k == null:
+		var d: Dictionary = sim.udef(e)
+		var tex := Mods.team_tex_slot(civ_art(e.owner, d.get("sprite", "")), e.owner)
+		var frames := maxi(1, int(d.get("frames", 5)))
+		var fw := 0
+		var fh := 0
+		if tex != null:
+			fw = tex.get_width() / frames
+			fh = tex.get_height() / maxi(1, int(d.get("rows", 1)))
+		k = [tex, frames, fw, fh, fh / 10.0, d.get("anim_rows", {}), maxi(1, int(d.get("anim_frames", 4))),
+			Mods.tex(d.carry_sprite) if d.has("carry_sprite") else null, bool(d.get("can_build", false)), sim.max_hp(e), null]
+		per[e.type] = k
+	return k
+
+
+## A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
+func _dot_tex() -> Texture2D:
+	if _dot == null:
+		var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		for y in 16:
+			for x in 16:
+				var d := Vector2(x - 7.5, y - 7.5).length() / 7.5
+				img.set_pixel(x, y, Color(1, 1, 1, clampf((1.0 - d) * 2.2, 0.0, 1.0)))
+		_dot = ImageTexture.create_from_image(img)
+	return _dot
+
+
+## One pass over this frame's units (in drawing order): where each stands and faces, then all their
+## ground shadows, then all the dust under the ones walking (fx on High).
+func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
+	if sim.tick / Sim.TPS != _u_kind_at:
+		_u_kind_at = sim.tick / Sim.TPS
+		_u_kind.clear()
+	_starving.clear()
+	for pl in sim.players:
+		_starving.append(bool(pl.get("starving", false)))
+	_u_pos.clear()
+	_u_face.clear()
+	var ents: Dictionary = sim.ents
+	var m := float(Sim.M)
+	var k := clampf(_disp_acc * Sim.TPS, 0.0, 1.0)
+	var stepping: bool = sim.stepping
+	var turned := _vsin != 0.0 or _vcos != 1.0
+	var mid := sim.N * 0.5
+	var tick: int = sim.tick
+	var dust := PackedVector2Array()          # feet of the walkers, for the dust
+	var dust_f := PackedByteArray()
+	var want_dust := _fx >= 3
+	var last := -1
+	for kk in keys:
+		if kk == last:
+			continue
+		last = kk
+		var id := kk & 0xffffffff
+		var e: Dictionary = ents[id]
+		if e.k != "u":
+			continue
+		var st: String = e.st
+		if st == "craft" and tick - e.act_tick <= 3:
+			_u_pos.append(Vector2(INF, 0))            # at work inside the kiln
+			_u_face.append(1)
+			continue
+		# its feet on screen: eased from where it stood before the last step to where it stands now
+		var ex: float = e.x
+		var ey: float = e.y
+		var cx := ex
+		var cy := ey
+		if stepping:
+			var ab = _at_begin.get(id)
+			if ab != null:
+				cx = ab.x
+				cy = ab.y
+		var pp = prev_pos.get(id)
+		if pp != null:
+			cx = pp.x + (cx - pp.x) * k
+			cy = pp.y + (cy - pp.y) * k
+		var tx := cx / m
+		var ty := cy / m
+		if turned:
+			var dx := tx - mid
+			var dy := ty - mid
+			tx = mid + dx * _vcos - dy * _vsin
+			ty = mid + dx * _vsin + dy * _vcos
+		var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
+		if not view.has_point(p):
+			_u_pos.append(Vector2(INF, 0))
+			_u_face.append(1)
+			continue
+		# which way it faces on screen (with the view turned: the way it last walked across the screen)
+		var fc: int = e.get("face", 1)
+		if turned:
+			if pp != null:
+				var mx: float = (ex - pp.x) / m
+				var my: float = (ey - pp.y) / m
+				var sdx := ((mx * _vcos - my * _vsin) - (mx * _vsin + my * _vcos)) * HALF_W
+				if absf(sdx) > 0.05:
+					_sface[id] = 1 if sdx > 0 else -1
+			fc = int(_sface.get(id, fc * _face_mul))
+		_u_pos.append(p)
+		_u_face.append(fc + 1)
+		if want_dust and e.pi < e.path.size() and (st == "move" or st == "attack" or st == "return" or st == "gather" or st == "build"):
+			dust.append(p)
+			dust_f.append(fc + 1)
+	if _f_shadows >= 1:
+		var sh := _shadow_tex()
+		var off := Vector2(-12, -5)
+		for p in _u_pos:
+			if p.x != INF:
+				draw_texture(sh, p + off)
+	if not dust.is_empty():
+		var dot := _dot_tex()
+		var tt0: float = Time.get_ticks_msec() / 1000.0
+		for i in dust.size():
+			var p: Vector2 = dust[i]
+			var fc := float(dust_f[i]) - 1.0
+			var tt := tt0 + p.x * 0.013          # (each walker's puffs out of step with its neighbours')
+			for n in 2:
+				var ph := fmod(tt * 2.2 + n * 0.5, 1.0)
+				var r := (1.5 + ph * 2.5) * 1.25
+				draw_texture_rect(dot, Rect2(p.x - fc * (4 + ph * 7) - r, p.y - 1 - ph * 3 - r, r * 2, r * 2), false, Color(0.62, 0.52, 0.38, 0.36 * (1.0 - ph)))
+
+
+func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
+	var kind := _unit_kind(e)
+	var tex: Texture2D = kind[0]
 	if tex == null:
 		draw_circle(p + Vector2(0, -6), 5, Mods.team_color(e.owner))
 		return
-	var frames := maxi(1, int(d.get("frames", 5)))
-	var fw := tex.get_width() / frames
-	var fh := tex.get_height() / maxi(1, int(d.get("rows", 1)))
-	var foot := fh / 10.0   # feet sit just above the bottom of the frame
+	var id: int = e.id
+	var st: String = e.st
+	var tick: int = sim.tick
+	var frames: int = kind[1]
+	var fw: int = kind[2]
+	var fh: int = kind[3]
+	var foot: float = kind[4]
+	var moving: bool = e.pi < e.path.size()          # (has somewhere to walk to)
+	var has_path: bool = not e.path.is_empty()
 	var f := 0
-	var since: int = sim.tick - e.act_tick
-	match e.st:
-		"move":
-			f = 1 + int((sim.tick / 2 + e.id) % 2)
-		"attack":
+	var act := ""
+	var row := 0
+	if st == "move":
+		f = 1 + int((tick / 2 + id) % 2)
+	elif st != "idle":
+		var since: int = tick - e.act_tick
+		if st == "attack":
 			if since < 3:
 				f = 3
-			elif not e.path.is_empty():
-				f = 1 + int((sim.tick / 2 + e.id) % 2)
-		"gather", "build", "craft":
+			elif has_path:
+				f = 1 + int((tick / 2 + id) % 2)
+		elif st == "gather" or st == "build" or st == "craft":
 			if since < 2:
-				f = 4 if (sim.tick / 3 + e.id) % 2 == 0 else 0
-			elif not e.path.is_empty():
-				f = 1 + int((sim.tick / 2 + e.id) % 2)
-		"return":
-			if not e.path.is_empty():   # standing still while waiting for a drop-off
-				f = 1 + int((sim.tick / 2 + e.id) % 2)
+				f = 4 if (tick / 3 + id) % 2 == 0 else 0
+			elif has_path:
+				f = 1 + int((tick / 2 + id) % 2)
+		elif st == "return":
+			if has_path:   # standing still while waiting for a drop-off
+				f = 1 + int((tick / 2 + id) % 2)
+		# job animations: farming, chopping, mining, digging, building, picking, hunting, butchering
+		if _f_anim and (since <= 3 or st == "feast" or st == "cannibal"):
+			act = _work_action(e)
 	f = mini(f, frames - 1)
-	var row := 0
-	# job animations: farming, chopping, mining, digging, building, picking, hunting, butchering
-	var act := _work_action(e) if _f_anim else ""
-	var rows: Dictionary = d.get("anim_rows", {})
-	if act == "fish" and rows.has("hunt"):
-		row = int(rows["hunt"])         # holding the rod out (the spear-raised pose)
-		f = 0
-	elif act != "" and rows.has(act):
-		row = int(rows[act])
-		f = int(Time.get_ticks_msec() / 140 + e.id * 3) % maxi(1, int(d.get("anim_frames", 4)))
-	if e.st == "drown":
+	if act != "":
+		var rows: Dictionary = kind[5]
+		if act == "fish" and rows.has("hunt"):
+			row = int(rows["hunt"])         # holding the rod out (the spear-raised pose)
+			f = 0
+		elif rows.has(act):
+			row = int(rows[act])
+			f = int(Time.get_ticks_msec() / 140 + id * 3) % int(kind[6])
+	if st == "drown":
 		_draw_drowning(e, tex, frames, fw, fh, foot, p)
 		return
-	var region := Rect2(f * fw, row * fh, fw, fh)
-	if _f_shadows >= 1:
-		draw_texture(_shadow_tex(), p + Vector2(-12, -5))
-	# effects: a flash and sparks when hit, dust underfoot when walking
+	# effects: a flash and sparks when hit
 	if _fx >= 2:
-		var lh = _last_hp.get(e.id)
-		if lh != null and e.hp < int(lh):
-			_hit_until[e.id] = Time.get_ticks_msec() + 140
-			_spawn_sparks(p + Vector2(0, -fh * 0.45), 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
-		_last_hp[e.id] = e.hp
-	if _fx >= 3 and e.st in ["move", "attack", "return", "gather", "build"] and not e.path.is_empty() and e.pi < e.path.size():
-		var tt: float = Time.get_ticks_msec() / 1000.0 + e.id * 0.37
-		for k in 2:
-			var ph := fmod(tt * 2.2 + k * 0.5, 1.0)
-			draw_circle(p + Vector2(-fc * (4 + ph * 7), -1 - ph * 3), 1.5 + ph * 2.5, Color(0.62, 0.52, 0.38, 0.32 * (1.0 - ph)))
+		var lh = _last_hp.get(id)
+		var hp: int = e.hp
+		if lh != hp:
+			if lh != null and hp < int(lh):
+				_hit_until[id] = Time.get_ticks_msec() + 140
+				_spawn_sparks(p + Vector2(0, -fh * 0.45), 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+			_last_hp[id] = hp
 	var cold: bool = e.get("cold", false)      # (below this also means "tinted": mad or just hit)
 	var breath := cold                          # breath clouds only in the real cold
 	var mad: bool = e.st == "cannibal" or e.st == "feast" or e.get("awol", false)
@@ -730,18 +884,21 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 		cold_tint = Color(0.72, 0.86, 1.25)
 	# facing left: drawn from a mirrored copy of the sheet (made once), so there's no transform switch
 	# between sprites and they stay batched; in the mirrored sheet frame f sits at the other end
-	if _hit_until.has(e.id):
-		if Time.get_ticks_msec() < int(_hit_until[e.id]):
+	if not _hit_until.is_empty() and _hit_until.has(id):
+		if Time.get_ticks_msec() < int(_hit_until[id]):
 			cold = true
 			cold_tint = Color(1.9, 1.5, 1.4)
 		else:
-			_hit_until.erase(e.id)
+			_hit_until.erase(id)
+	var tint := cold_tint if cold else (SLAVE_TINT if e.has("slave") else Color.WHITE)
 	if fc < 0:
-		var ftex := _flipped(tex)
-		var mregion := Rect2(tex.get_width() - (f + 1) * fw, row * fh, fw, fh)
-		draw_texture_rect_region(ftex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), mregion, cold_tint if cold else (SLAVE_TINT if e.get("slave", false) else Color.WHITE))
+		var ftex = kind[10]
+		if ftex == null:
+			ftex = _flipped(tex)
+			kind[10] = ftex
+		draw_texture_rect_region(ftex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), Rect2(tex.get_width() - (f + 1) * fw, row * fh, fw, fh), tint)
 	else:
-		draw_texture_rect_region(tex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), region, cold_tint if cold else (SLAVE_TINT if e.get("slave", false) else Color.WHITE))
+		draw_texture_rect_region(tex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), Rect2(f * fw, row * fh, fw, fh), tint)
 	if _f_blood and (int(e.get("bloody_until", 0)) > sim.tick or e.st == "feast"):
 		_draw_bloodied(e, p, fh, foot)
 	if act == "fish":
@@ -755,20 +912,20 @@ func _draw_unit(e: Dictionary, view: Rect2) -> void:
 			var bp := p + Vector2(5 * fc + ph * 6 * fc, -fh * 0.8 - ph * 5)
 			draw_circle(bp, 1.5 + ph * 2.0, Color(1, 1, 1, 0.55 * (1.0 - ph / 0.6)))
 	# carrying a load home: show it on the shoulder
-	if e.carry_n > 0 and act == "" and not _lod and d.has("carry_sprite"):
-		var ct := Mods.tex(d.carry_sprite)
-		var ci: int = ["food", "wood", "clay", "metal"].find(e.carry_t)
-		if ct and ci >= 0:
+	if e.carry_n > 0 and act == "" and not _lod and kind[7] != null:
+		var ct: Texture2D = kind[7]
+		var ci: int = CARRY_ORDER.find(e.carry_t)
+		if ci >= 0:
 			var cs := ct.get_height()
-			var bob := 1.0 if (e.st in ["move", "return", "retire"] and int(Time.get_ticks_msec() / 200) % 2 == 0) else 0.0
+			var bob := 1.0 if ((st == "move" or st == "return" or st == "retire") and int(Time.get_ticks_msec() / 200) % 2 == 0) else 0.0
 			draw_texture_rect_region(ct, Rect2(p.x - cs / 2.0 - 4.0 * fc, p.y - fh * 0.78 + bob, cs, cs), Rect2(ci * cs, 0, cs, cs))
-	if (Settings.always_show_health or e.hp < _max_hp_of(e)) and not _sel_set.has(e.id):
+	if (e.hp < int(kind[9]) or Settings.always_show_health) and not _sel_set.has(id):
 		_hp_bar(e)
-	var starving: bool = e.owner >= 0 and sim.players[e.owner].get("starving", false)
+	var starving: bool = e.owner >= 0 and _starving[e.owner]
 	if starving:
 		_draw_hunger(e, p + Vector2(0, -fh + foot - 9), mad)
 	# my villagers with nothing to do: a "?" over their heads until they get an order
-	if e.owner == my_slot and e.st == "idle" and d.get("can_build", false) and not e.get("arms", false):
+	if st == "idle" and e.owner == my_slot and kind[8] and not e.get("arms", false):
 		_draw_question(p + Vector2(0, -fh + foot - (20 if starving else 6)))
 
 
@@ -1343,52 +1500,36 @@ func _bake_shadow(tex: Texture2D, soft: bool, n := 1):
 	var run_x := 0.85     # shadow length to the right, per pixel of height
 	var run_y := 0.38     # and up (away from the viewer)
 	var ow := w + int(h * run_x) + 2
-	var a := PackedFloat32Array()
-	a.resize(ow * h)
-	for y in h:
-		for x in w:
-			if img.get_pixel(x, y).a <= 0.5:
+	# (made straight in the picture's bytes, and softened by the engine shrinking the picture and
+	# growing it back: some thirty times quicker than going pixel by pixel, which showed as a stutter
+	# whenever the view turned and every building needed a new shadow)
+	var src := img.get_data()
+	var out := Image.create(ow, h, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0.06, 0.05, 0.03, 0))
+	var dst := out.get_data()
+	var dark := int(255.0 * (0.5 if soft else 0.42))
+	var half := w / 2.0
+	for x in w:
+		var ground_y := top_y + minf(absf(float(x) - half), half_w) * 0.5
+		var y_end := mini(h, int(ceil(ground_y)))
+		var si := x * 4 + 3
+		for y in y_end:
+			if src[si + y * w * 4] <= 127:
 				continue
-			var ground_y := top_y + minf(absf(float(x) - w / 2.0), half_w) * 0.5
 			var hgt := ground_y - y
-			if hgt <= 0.0:
-				continue
 			var sx := int(round(x + hgt * run_x))
 			var sy := int(round(ground_y - hgt * run_y))
-			for dy in 2:
-				for dx in 2:
-					var xx := sx + dx
-					var yy := sy + dy
-					if xx >= 0 and xx < ow and yy >= 0 and yy < h:
-						a[yy * ow + xx] = 1.0
-	if soft:
-		for pass_i in 2:
-			var b := PackedFloat32Array()
-			b.resize(ow * h)
-			for y in h:
-				for x in ow:
-					var sum := 0.0
-					var cnt := 0
-					for dy in range(-1, 2):
-						var yy := y + dy
-						if yy < 0 or yy >= h:
-							continue
-						for dx in range(-1, 2):
-							var xx := x + dx
-							if xx >= 0 and xx < ow:
-								sum += a[yy * ow + xx]
-								cnt += 1
-					b[y * ow + x] = sum / cnt
-			a = b
-	var out := Image.create(ow, h, false, Image.FORMAT_RGBA8)
-	var strength := 0.46 if soft else 0.42
-	var col := Color(0.06, 0.05, 0.03, 0)
-	for y in h:
-		for x in ow:
-			var v := a[y * ow + x]
-			if v > 0.0:
-				col.a = v * strength
-				out.set_pixel(x, y, col)
+			if sx < 0 or sy < 0 or sx + 1 >= ow or sy + 1 >= h:
+				continue
+			var di := (sy * ow + sx) * 4 + 3
+			dst[di] = dark
+			dst[di + 4] = dark
+			dst[di + ow * 4] = dark
+			dst[di + ow * 4 + 4] = dark
+	out = Image.create_from_data(ow, h, false, Image.FORMAT_RGBA8, dst)
+	if soft and ow >= 4 and h >= 4:
+		out.resize(ow / 2, h / 2, Image.INTERPOLATE_BILINEAR)
+		out.resize(ow, h, Image.INTERPOLATE_CUBIC)
 	return ImageTexture.create_from_image(out)
 
 

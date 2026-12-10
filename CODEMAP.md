@@ -356,7 +356,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_hp_bar(e)` 742
   - `to_screen(world)` 744
 
-## game/game_net.gd (626 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (633 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -385,15 +385,15 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_net_adapt(delta, steps)` 376 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
   - `_tick_once(t)` 424 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
   - `_slice_step(speed)` 435 - Does some (or all) of the step under way. True when it's finished.
-  - `_tick_begin(t)` 454 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
-  - `_tick_end()` 491 - The end of a simulation tick, once every unit has had its turn.
-  - `fast_forward(to)` 528 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts)` 538 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note)` 548 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `_session_log()` 576 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 587 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 602 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 620
+  - `_tick_begin(t)` 455 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
+  - `_tick_end()` 496 - The end of a simulation tick, once every unit has had its turn.
+  - `fast_forward(to)` 535 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts)` 545 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note)` 555 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `_session_log()` 583 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 594 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 609 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 627
 
 ## game/game_view.gd (215 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
@@ -466,50 +466,53 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 969
   - `_turn_placing()` 976
 
-## game/game_draw.gd (1452 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (1593 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 7
   - `_draw()` 11
-  - `_draw_wall_ghost()` 341 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 392 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 418
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 457
-  - `_draw_ruin_targets(pt)` 493 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 510 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 522 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 554 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 564 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 580
-  - `_dotted(a, b, col)` 585
-  - `_range_ring(c, r, col)` 593
-  - `_ellipse(c, r, col)` 604
-  - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 612 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
-  - `_draw_unit(e, view)` 651
-  - `_flipped(tex)` 776 - The same picture mirrored left-right, made the first time it's needed and kept.
-  - `_max_hp_of(e)` 792 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-  - `_draw_question(at)` 801
-  - `_draw_hunger(e, at, mad)` 809
-  - `_draw_blood_pool(c, seed, size, alpha)` 828
-  - `_bake_pool(variant, size)` 841
-  - `_draw_static(e, view, shadow_only)` 868
-  - `view_tex(path, v)` 1082
-  - `view_art(path, v)` 1097
-  - `_has_turns(p)` 1123 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
-  - `_img_of(t)` 1128 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
-  - `_art_exists(p)` 1132
-  - `_flip_of(e)` 1138 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
-  - `_span_dir(e)` 1153 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
-  - `_draw_bridge_gates(e, at, flip)` 1165 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
-  - `_build_ratlas()` 1211
-  - `_rc_make(id)` 1250
-  - `_draw_tex(tex, at, flip, mod)` 1271
-  - `sprite_pos(tx, ty, n, tex)` 1282 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `civ_art(slot, path)` 1287
-  - `bdef_or_res(e)` 1304
-  - `_draw_cast_shadow(tex, at, n, like)` 1308
-  - `_bake_shadow(tex, soft, n)` 1325
-  - `_graze_frame(id, frames)` 1398 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
-  - `_work_action(e)` 1409 - Which job animation a unit should show right now ("" = none).
-  - `_draw_fishing_line(e, p, fh)` 1430 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
+  - `_draw_wall_ghost()` 353 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 404 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 430
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 469
+  - `_draw_ruin_targets(pt)` 505 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 522 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 534 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 566 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 576 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 592
+  - `_dotted(a, b, col)` 597
+  - `_range_ring(c, r, col)` 605
+  - `_ellipse(c, r, col)` 616
+  - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 624 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
+  - `_unit_kind(e)` 681 - What every unit of this kind and owner shares:
+  - `_dot_tex()` 703 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
+  - `_units_under(keys, view)` 716 - One pass over this frame's units (in drawing order): where each stands and faces, then all their
+  - `_draw_unit(e, p, fc)` 809
+  - `_flipped(tex)` 933 - The same picture mirrored left-right, made the first time it's needed and kept.
+  - `_max_hp_of(e)` 949 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
+  - `_draw_question(at)` 958
+  - `_draw_hunger(e, at, mad)` 966
+  - `_draw_blood_pool(c, seed, size, alpha)` 985
+  - `_bake_pool(variant, size)` 998
+  - `_draw_static(e, view, shadow_only)` 1025
+  - `view_tex(path, v)` 1239
+  - `view_art(path, v)` 1254
+  - `_has_turns(p)` 1280 - Has this picture its turned versions (a sheet, or loose _a1.. files)?
+  - `_img_of(t)` 1285 - A texture's pixels at its drawn size (sheet frames can't use get_image()).
+  - `_art_exists(p)` 1289
+  - `_flip_of(e)` 1295 - Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+  - `_span_dir(e)` 1310 - A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+  - `_draw_bridge_gates(e, at, flip)` 1322 - A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+  - `_build_ratlas()` 1368
+  - `_rc_make(id)` 1407
+  - `_draw_tex(tex, at, flip, mod)` 1428
+  - `sprite_pos(tx, ty, n, tex)` 1439 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `civ_art(slot, path)` 1444
+  - `bdef_or_res(e)` 1461
+  - `_draw_cast_shadow(tex, at, n, like)` 1465
+  - `_bake_shadow(tex, soft, n)` 1482
+  - `_graze_frame(id, frames)` 1539 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
+  - `_work_action(e)` 1550 - Which job animation a unit should show right now ("" = none).
+  - `_draw_fishing_line(e, p, fh)` 1571 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
 ## game/game_fx.gd (683 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
@@ -898,6 +901,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `band()` 197
   - `apply_cursor()` 207
 
+## minimap.gd (198 lines) - The map: the small one in the corner and the full-screen one share this code.
+  - `_ready()` 17
+  - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
+  - `tile_to_local(x, y)` 34
+  - `local_to_tile(p)` 40
+  - `_process(delta)` 49
+  - `_draw()` 59
+  - `_draw_inner()` 68
+  - `_gui_input(ev)` 175
+  - `_jump(p)` 193
+
 ## market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
   - `_init(g)` 28
   - `_ready()` 32
@@ -918,17 +932,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_is_water(x, y)` 91
   - `_iso(x, y)` 96
   - `_draw()` 100
-
-## minimap.gd (161 lines) - The map: the small one in the corner and the full-screen one share this code.
-  - `_ready()` 17
-  - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
-  - `tile_to_local(x, y)` 34
-  - `local_to_tile(p)` 40
-  - `_process(delta)` 49
-  - `_draw()` 59
-  - `_draw_inner()` 68
-  - `_gui_input(ev)` 138
-  - `_jump(p)` 156
 
 ## replay.gd (166 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
   - `start(seed_value, plist, colors, settings, players, my_peer)` 25

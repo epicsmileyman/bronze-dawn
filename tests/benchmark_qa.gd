@@ -38,6 +38,14 @@ func _ready() -> void:
 	sp.bench_go.pressed.emit()
 	check(got == ["small"], "the button asks for the picked level (%s)" % [got])
 	var fps_cap := Engine.max_fps
+	# (SET=quality=3,detail_level=2,... and SIZE=2558x1598: someone's settings and window, to see what they see)
+	for kv in OS.get_environment("SET").split(",", false):
+		Settings.values[kv.split("=")[0]] = str_to_var(kv.split("=")[1])
+	if OS.get_environment("SET") != "":
+		Settings.apply()
+	if OS.get_environment("SIZE") != "":
+		get_window().size = Vector2i(int(OS.get_environment("SIZE").split("x")[0]), int(OS.get_environment("SIZE").split("x")[1]))
+		await get_tree().process_frame
 	# (LEVEL=extreme SECS=2 ...: try another level by hand)
 	var lv := OS.get_environment("LEVEL") if OS.get_environment("LEVEL") != "" else "small"
 	main.run_benchmark(lv, float(OS.get_environment("SECS")) if OS.get_environment("SECS") != "" else 0.7)
