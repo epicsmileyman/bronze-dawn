@@ -659,6 +659,37 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_show_benchmark(report, path)` 828
   - `_back_to_menu()` 884
 
+## benchmark.gd (783 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+  - `_init(main_node, which, full_run, secs)` 54 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
+  - `level_of(id)` 66
+  - `_ready()` 73
+  - `_input(ev)` 101
+  - `_exit_tree()` 107
+  - `_say(text, done)` 111
+  - `_out(line)` 116
+  - `run()` 120
+  - `_header()` 170
+  - `_progress(part)` 199
+  - `_start(lv, title, online)` 204 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
+  - `_run_level(lv)` 244
+  - `_run_extras(lv)` 267 - The extra scenes of a Full run, all in one more game of this level.
+  - `_start_battle()` 332 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
+  - `_fighting()` 348
+  - `_sweep(g, st, title)` 358 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
+  - `_run_multiplayer(lv)` 384 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
+  - `_sync_checks(g)` 429 - How many times this copy and the other have compared their games so far.
+  - `_stop_client(pid)` 437
+  - `fill(s, level_id)` 445 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
+  - `_free_spot(s, near, n)` 475
+  - `_measure(g, level_name, view)` 490 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
+  - `_storage_line()` 622 - The game's files and saved data on disk, and the room left there.
+  - `_dir_size(dir, deep)` 637 - [bytes, files] under a folder (its subfolders too when `deep`).
+  - `_system_summary(w)` 658 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
+  - `_top_parts(parts, n)` 695
+  - `_compare_with_last()` 706
+  - `_profile_sim(g, what)` 740 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
+  - `_time_jobs(g)` 763 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
+
 ## ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24
   - `think(sim)` 39
@@ -673,33 +704,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `defend(sim)` 623 - Runs every second for every difficulty: if enemies are near the village, send the
   - `_spare(sim, cost, type)` 684 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 700
-
-## benchmark.gd (687 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
-  - `_init(main_node, which, full_run, secs)` 53 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
-  - `level_of(id)` 65
-  - `_ready()` 72
-  - `_input(ev)` 100
-  - `_say(text, done)` 106
-  - `_out(line)` 111
-  - `run()` 115
-  - `_header()` 162
-  - `_progress(part)` 184
-  - `_start(lv, title, online)` 189 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
-  - `_run_level(lv)` 226
-  - `_run_extras(lv)` 249 - The extra scenes of a Full run, all in one more game of this level.
-  - `_start_battle()` 314 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
-  - `_fighting()` 330
-  - `_sweep(g, st, title)` 340 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
-  - `_run_multiplayer(lv)` 366 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
-  - `_sync_checks(g)` 411 - How many times this copy and the other have compared their games so far.
-  - `_stop_client(pid)` 419
-  - `fill(s, level_id)` 427 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
-  - `_free_spot(s, near, n)` 457
-  - `_measure(g, level_name, view)` 472 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
-  - `_top_parts(parts, n)` 599
-  - `_compare_with_last()` 610
-  - `_profile_sim(g, what)` 644 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
-  - `_time_jobs(g)` 667 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
 ## settings_panel.gd (624 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 41
@@ -843,6 +847,18 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bind_key(action, keycode)` 402
   - `apply_keys()` 415
   - `key_name(action)` 430
+
+## sysmon.gd (331 lines) - What the computer is doing while the benchmark runs: the processor (all its threads, the busiest
+  - `start()` 141 - Starts the script beside the game. False (and `why`) when this system has none or it won't start.
+  - `stop()` 178
+  - `trouble()` 185 - What the script said went wrong, if anything (for the report, when no readings arrived).
+  - `facts()` 192 - The one-off facts for the report's heading (power, plan, disks, memory sticks), as lines. Windows only.
+  - `rows()` 214 - The readings so far: one dictionary a line, a field left out where the system gave nothing.
+  - `now_ms()` 235
+  - `window(from_ms, to_ms)` 242 - The readings taken between two moments (now_ms() values), averaged ("<field>") with their highest
+  - `overall()` 256 - The whole run.
+  - `_fold(list)` 260
+  - `describe(w, threads)` 283 - The lines of a report for one span's readings (see window()).
 
 ## vision.gd (366 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54

@@ -44,6 +44,7 @@ var _steps_done := 0
 var cancelled := false
 var lines: PackedStringArray = []
 var summary: Array = []       # [level name, view, avg fps, 1% low fps, game speed %]
+var sysmon := SysMon.new()    # the computer's own load while this runs (processor, graphics card, memory, disk)
 var _label: Label
 var _bar: ProgressBar
 var _s: Sim
@@ -103,6 +104,10 @@ func _input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _exit_tree() -> void:
+	sysmon.stop()        # (whatever ends the benchmark, the readings script goes with it)
+
+
 func _say(text: String, done: float) -> void:
 	_label.text = "BENCHMARK\n" + text
 	_bar.value = done * 100.0
@@ -133,6 +138,8 @@ func run() -> void:
 			await _run_multiplayer(extra_level)
 		_steps_done += 1
 	RenderingServer.viewport_set_measure_render_time(rid, false)
+	var whole := sysmon.overall()
+	sysmon.stop()
 	# back to the title screen, everything as it was
 	Engine.max_fps = was_fps
 	Settings.apply()
@@ -144,6 +151,7 @@ func run() -> void:
 		_out("  %-26s %-22s %6.0f / %5.0f fps   game speed %3.0f%%" % r)
 	if cancelled:
 		_out("  (stopped early with Esc)")
+	_system_summary(whole)
 	_compare_with_last()
 	_out("Took %d s." % ((Time.get_ticks_msec() - t_start) / 1000))
 	var text := "\n".join(lines)
@@ -178,6 +186,13 @@ func _header() -> void:
 	_out("Settings: " + ", ".join(parts))
 	_settings_line = ", ".join(parts)
 	_out("Run:      %s, %.0f s a view" % ["Full (with the extra scenes)" if full else "Quick", seconds])
+	for line in sysmon.facts():
+		_out(line)
+	_out("Storage:  " + _storage_line())
+	if sysmon.start():
+		_out("(The computer's own load is read about once a second while this runs: the 'system' lines.)")
+	else:
+		_out("(No system readings: %s.)" % sysmon.why)
 	_out("(The frame cap and vsync are off during the benchmark.)")
 
 
@@ -190,6 +205,7 @@ func _start(lv: Dictionary, title: String, online := false):
 	_say("%s: setting up..." % title, _progress(0.0))
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
+	var ms0 := SysMon.now_ms()
 	if not online:
 		Net.single_player("Benchmark")
 	for i in int(lv.players) - Net.players.size():
@@ -212,6 +228,8 @@ func _start(lv: Dictionary, title: String, online := false):
 	_out("=== %s: %d players, %s map (%d x %d tiles), %d units, %d buildings, %d resources ===" % [title, lv.players, lv.size, _s.N, _s.N,
 		units, _s.active.size() - units, _s.order.size() - _s.active.size()])
 	_out("  starting and filling the game %d ms" % (Time.get_ticks_msec() - t0))
+	for line in SysMon.describe(sysmon.window(ms0, SysMon.now_ms()), OS.get_processor_count()):
+		_out("     system while starting: " + line)
 	var st: Vector2i = _s.start_tiles[g.my_slot]
 	# let it settle: everyone finds their way, pictures load
 	var settle := Time.get_ticks_msec()
@@ -501,6 +519,7 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	var worst_ms := 0.0
 	var worst_parts := {}
 	var t_begin := Time.get_ticks_usec()
+	var ms_begin := SysMon.now_ms()
 	var last := t_begin
 	var limit := int(float(view.get("secs", seconds)) * 1000000)
 	while last - t_begin < limit and not cancelled:
@@ -543,6 +562,7 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	if n == 0:
 		return {}
 	var total_s := (last - t_begin) / 1000000.0
+	var ms_end := SysMon.now_ms()
 	var sorted := frames.duplicate()
 	sorted.sort()
 	var avg_ms := total_s * 1000.0 / n
@@ -593,7 +613,83 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		stut.sort_custom(func(a, b): return a[0] > b[0])
 		for f in stut.slice(0, 5):
 			_out("       at %.1f s: %.1f ms (%s)" % [f[1], f[0], _top_parts(f[2], 4)])
+	for line in SysMon.describe(sysmon.window(ms_begin, ms_end), OS.get_processor_count()):
+		_out("     system: " + line)
 	return result
+
+
+## The game's files and saved data on disk, and the room left there.
+func _storage_line() -> String:
+	var parts := []
+	var game_dir := OS.get_executable_path().get_base_dir()
+	if OS.has_feature("template"):
+		var game := _dir_size(game_dir, false)
+		parts.append("the game %.0f MB in %d files (%s)" % [game[0] / 1048576.0, game[1], game_dir])
+	var data := _dir_size(OS.get_user_data_dir(), true)
+	parts.append("saved data %.1f MB in %d files (%s)" % [data[0] / 1048576.0, data[1], OS.get_user_data_dir()])
+	var d := DirAccess.open("user://")
+	if d != null:
+		parts.append("%.0f GB free on that disk" % (d.get_space_left() / 1073741824.0))
+	return ", ".join(parts)
+
+
+## [bytes, files] under a folder (its subfolders too when `deep`).
+func _dir_size(dir: String, deep: bool) -> Array:
+	var total := 0
+	var count := 0
+	var d := DirAccess.open(dir)
+	if d == null:
+		return [0, 0]
+	for f in d.get_files():
+		var fa := FileAccess.open(dir.path_join(f), FileAccess.READ)
+		if fa != null:
+			total += fa.get_length()
+			count += 1
+	if deep:
+		for sub in d.get_directories():
+			var r := _dir_size(dir.path_join(sub), true)
+			total += r[0]
+			count += r[1]
+	return [total, count]
+
+
+## The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
+## processor's clock dropping, memory running out, the graphics card running hot).
+func _system_summary(w: Dictionary) -> void:
+	if int(w.get("n", 0)) == 0:
+		if sysmon.why == "":
+			_out()
+			_out("THE COMPUTER OVER THE WHOLE RUN: no readings arrived from the system. %s" % sysmon.trouble())
+		return
+	_out()
+	_out("THE COMPUTER OVER THE WHOLE RUN (%d readings)" % int(w.n))
+	var threads := OS.get_processor_count()
+	if w.has("cpu"):
+		_out("  processor: %.0f%% of all %d threads on average (highest %.0f%%)%s%s" % [w.cpu, threads, w.cpu_hi,
+			(", the game itself %.2f threads' worth (highest %.2f)" % [w.game_cpu / 100.0, w.game_cpu_hi / 100.0]) if w.has("game_cpu") else "",
+			(", busiest thread %.0f%%" % w.cpu_max_hi) if w.has("cpu_max") else ""])
+	elif w.has("game_cpu"):
+		_out("  processor: the game itself %.2f threads' worth (highest %.2f)" % [w.game_cpu / 100.0, w.game_cpu_hi / 100.0])
+	if w.has("cpu_clock"):
+		_out("  processor clock: %.0f%% of its rated speed on average, lowest %.0f%%, highest %.0f%%%s" % [w.cpu_clock, w.cpu_clock_lo, w.cpu_clock_hi,
+			"   <- it slowed down at some point (heat, battery or a power-saving plan)" if w.cpu_clock_lo < 80.0 else ""])
+	if w.has("cpu_temp"):
+		_out("  processor temperature: highest %.0f C" % w.cpu_temp_hi)
+	if w.has("gpu"):
+		_out("  graphics card: %.0f%% busy on average (highest %.0f%%)%s%s%s" % [w.gpu, w.gpu_hi,
+			(", memory in use up to %.0f MB" % w.gpu_mem_hi) if w.has("gpu_mem") else "",
+			(", %.0f to %.0f C" % [w.gpu_temp_lo, w.gpu_temp_hi]) if w.has("gpu_temp") else "",
+			(", %.0f W on average (highest %.0f W)" % [w.gpu_w, w.gpu_w_hi]) if w.has("gpu_w") else ""])
+	elif w.has("gpu_game"):
+		_out("  graphics card: %.0f%% busy with the game on average (highest %.0f%%)" % [w.gpu_game, w.gpu_game_hi])
+	if w.has("game_mb"):
+		_out("  memory: the game %.0f to %.0f MB%s" % [w.game_mb_lo, w.game_mb_hi,
+			(", the system had %.0f MB free at its lowest" % w.free_mb_lo) if w.has("free_mb") else ""])
+	if w.has("disk_read"):
+		_out("  disk: read %.1f MB/s on average (highest %.1f), written %.1f MB/s (highest %.1f)%s%s" % [w.disk_read / 1048576.0, w.disk_read_hi / 1048576.0,
+			w.get("disk_write", 0.0) / 1048576.0, w.get("disk_write_hi", 0.0) / 1048576.0,
+			(", busy %.0f%% (highest %.0f%%)" % [w.disk_busy, w.disk_busy_hi]) if w.has("disk_busy") else "",
+			(", of which the game read %.2f MB/s and wrote %.2f MB/s" % [w.game_read / 1048576.0, w.get("game_write", 0.0) / 1048576.0]) if w.has("game_read") else ""])
 
 
 func _top_parts(parts: Dictionary, n: int) -> String:

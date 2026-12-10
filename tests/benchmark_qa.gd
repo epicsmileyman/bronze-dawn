@@ -88,6 +88,10 @@ func _ready() -> void:
 				check(part in rep, "the full report has: %s" % part)
 			var m := RegEx.create_from_string("(\\d+) fighting when watched").search(rep)
 			check(m != null and int(m.get_string(1)) > 20, "the battle is a battle (%s)" % (m.get_string(0) if m else "?"))
+		for part in ["Storage:  ", "saved data ", "system: processor: ", "the game itself uses ", "threads' worth", "memory: the game ",
+				"free on the system", "system while starting: ", "THE COMPUTER OVER THE WHOLE RUN", "  memory: the game "]:
+			check(part in rep, "the report has the computer's load: %s" % part)
+		check(main.bench == null or main.bench.sysmon.pid < 0, "the readings script is stopped")
 		for part in ["a frame's ", "game code ", "drawing (processor) ", "graphics card busy ", "stutters (frames over "]:
 			check(part in rep, "the report has: %s" % part)
 		check(Settings.values == settings_before, "the settings are as they were")
