@@ -73,6 +73,7 @@ var ruins: Array = []        # ids of the abandoned buildings on the map
 var stains: Array = []       # blood left where the starving ate: {x, y, tick} (just for drawing)
 var active: Array = []       # ids of units and buildings, in creation order (order minus trees, bushes, rocks...)
 var season_ticks := 0        # how long each season lasts (0 = seasons off)
+var season_shift := 0        # the year starts this many seasons on (the benchmark's winter scene; 0 in every real game)
 var max_pop := 150           # population limit per player (lobby option)
 var disasters_on := false    # lobby option: one natural disaster per season, 10% chance each
 var slavery_on := false      # hidden lobby option: Slavers can capture enemy villagers as slaves (see _enslave)

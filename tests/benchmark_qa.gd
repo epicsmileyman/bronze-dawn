@@ -31,12 +31,16 @@ func _ready() -> void:
 	check(sp.bench_go != null and sp.bench_pick.item_count == 1 + Benchmark.LEVELS.size(), "with a Run button and a level picker (all + %d levels)" % Benchmark.LEVELS.size())
 	await _shot("tab")
 	var got := []
-	sp.benchmark_requested.connect(func(which): got.append(which))
+	sp.benchmark_requested.connect(func(which, full): got.append(which); got.append(full))
 	sp.bench_pick.select(1)
 	# (a short run, started the way the button starts it but with less time in each view)
 	main.settings_panel.benchmark_requested.disconnect(main.run_benchmark)
 	sp.bench_go.pressed.emit()
-	check(got == ["small"], "the button asks for the picked level (%s)" % [got])
+	check(got == ["small", false], "the button asks for the picked level, Quick (%s)" % [got])
+	check(sp.bench_kind != null and sp.bench_kind.item_count == 2, "there is a Quick / Full choice")
+	sp.bench_kind.select(1)
+	sp.bench_go.pressed.emit()
+	check(got.slice(2) == ["small", true], "Full asks for the extra scenes")
 	var fps_cap := Engine.max_fps
 	# (SET=quality=3,detail_level=2,... and SIZE=2558x1598: someone's settings and window, to see what they see)
 	for kv in OS.get_environment("SET").split(",", false):
@@ -48,7 +52,11 @@ func _ready() -> void:
 		await get_tree().process_frame
 	# (LEVEL=extreme SECS=2 ...: try another level by hand)
 	var lv := OS.get_environment("LEVEL") if OS.get_environment("LEVEL") != "" else "small"
-	main.run_benchmark(lv, float(OS.get_environment("SECS")) if OS.get_environment("SECS") != "" else 0.7)
+	# (FULL=0: the quick run only)
+	var full := OS.get_environment("FULL") != "0"
+	var settings_before := Settings.values.duplicate(true)
+	var had_last := FileAccess.file_exists("user://benchmarks/last.json")
+	main.run_benchmark(lv, full, float(OS.get_environment("SECS")) if OS.get_environment("SECS") != "" else 0.7)
 	check(main.bench != null, "the benchmark starts")
 	var bench: Benchmark = main.bench
 	var shot_done := false
@@ -67,6 +75,25 @@ func _ready() -> void:
 		for part in ["BRONZE DAWN BENCHMARK", "CPU:", "GPU:", "Settings:", "=== ", " players, ", "close up", "normal zoom", "zoomed out", "view turning",
 				"fps ", "draw calls", "script ms per frame", "the game's own work", "unit:", "now-and-then jobs", "SUMMARY"]:
 			check(part in rep, "the report has: %s" % part)
+		if full:
+			for part in ["Run:      Full", "Extra scenes", "moving across the map", "full map open", "graphics settings, one at a time",
+					"shadow_quality", "fx_quality", "detail_level", "post_quality", "a battle:", "battle, zoomed out",
+					"the game's own work in the battle", "winter storm", "storm blizzard", "the game's own work in winter",
+					"Two-computer game", "the second copy joined", "waiting for the other computer's orders", "in sync with the second copy: yes (compared 1 times"]:
+				# (run beside another test that is hosting a game, the port is taken: the benchmark says so and goes on)
+				if "could not open the game's port" in rep and part in ["Two-computer game", "the second copy joined",
+						"waiting for the other computer's orders", "in sync with the second copy: yes (compared 1 times"]:
+					print("  (skipped, the port was in use: %s)" % part)
+					continue
+				check(part in rep, "the full report has: %s" % part)
+			var m := RegEx.create_from_string("(\\d+) fighting when watched").search(rep)
+			check(m != null and int(m.get_string(1)) > 20, "the battle is a battle (%s)" % (m.get_string(0) if m else "?"))
+		for part in ["a frame's ", "game code ", "drawing (processor) ", "graphics card busy ", "stutters (frames over "]:
+			check(part in rep, "the report has: %s" % part)
+		check(Settings.values == settings_before, "the settings are as they were")
+		check(FileAccess.file_exists("user://benchmarks/last.json"), "the summary is kept for the next run to compare with")
+		if had_last:
+			check("COMPARED WITH THE LAST RUN" in rep and " -> " in rep, "and this run is compared with the last one")
 		check(FileAccess.file_exists(result[1]), "and is saved (%s)" % result[1])
 		check(FileAccess.get_file_as_string(result[1]) == rep, "the file holds the same text")
 		print(rep)

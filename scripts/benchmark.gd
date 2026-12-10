@@ -9,6 +9,12 @@ extends CanvasLayer
 ## simulation, and the now-and-then jobs (the top bar's counting, the fog) are timed one by one.
 ## The frame cap and vsync are off while it runs (put back after), so the numbers are what the PC can do.
 ##
+## A Full run adds, on one more game (the Large level, or the level picked): the camera moving across
+## the map, the full-screen map open, each graphics setting tried at every value, a battle in the middle
+## of the map, a winter storm, and a two-computer game (this PC hosting, with a second copy of the game
+## joined to it in the background). Every view also notes where a frame's time went (game code, drawing
+## on the CPU, the graphics card) and lists its stutters. The report ends by comparing with the last run.
+##
 ## The report goes to user://benchmarks/ as text (the same text is shown at the end, with buttons to
 ## open the folder and copy it). tests/benchmark_qa runs a short one.
 
@@ -20,11 +26,21 @@ const LEVELS := [
 	{"id": "large", "name": "Large", "players": 8, "size": "huge", "villagers": 200, "soldiers": 100, "buildings": 60},
 	{"id": "extreme", "name": "Extreme (population cap)", "players": 8, "size": "huge", "villagers": 600, "soldiers": 400, "buildings": 110},
 ]
-const VIEWS := [["close up", 2.0, false], ["normal zoom", 1.0, false], ["zoomed out", 0.6, false], ["view turning", 1.0, true]]
+const VIEWS := [
+	{"name": "close up", "zoom": 2.0}, {"name": "normal zoom", "zoom": 1.0}, {"name": "zoomed out", "zoom": 0.6},
+	{"name": "view turning", "zoom": 1.0, "turn": true}]
+## The settings a Full run tries one at a time (everything else as the player has it).
+const SWEEP := [["shadow_quality", [0, 1, 2, 3]], ["fx_quality", [0, 1, 2, 3]], ["detail_level", [0, 1, 2]], ["post_quality", [0, 1, 2, 3]]]
+const BATTLE_EACH := 150      # soldiers each player gets in the middle of the map for the battle
+const STUTTER_MS := 25.0      # a frame this long (and twice the usual one) is a stutter
 
 var main: Node
 var levels: Array = []
 var seconds := 5.0            # watched this long in each view (tests use less)
+var full := false             # the extra scenes too
+var extra_level := {}         # the level the extra scenes are played on
+var _steps_total := 1
+var _steps_done := 0
 var cancelled := false
 var lines: PackedStringArray = []
 var summary: Array = []       # [level name, view, avg fps, 1% low fps, game speed %]
@@ -33,14 +49,24 @@ var _bar: ProgressBar
 var _s: Sim
 
 
-## `which`: a level id ("small", "medium", "large", "extreme"), or "all".
-func _init(main_node: Node, which := "all", secs := 5.0) -> void:
+## `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
+func _init(main_node: Node, which := "all", full_run := false, secs := 5.0) -> void:
 	main = main_node
 	seconds = secs
+	full = full_run
 	for lv in LEVELS:
 		if which == "all" or which == lv.id:
 			levels.append(lv)
+	extra_level = level_of("large" if which == "all" else which)
+	_steps_total = levels.size() + (2 if full else 0)
 	layer = 120
+
+
+static func level_of(id: String) -> Dictionary:
+	for lv in LEVELS:
+		if lv.id == id:
+			return lv
+	return {}
 
 
 func _ready() -> void:
@@ -93,10 +119,20 @@ func run() -> void:
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_header()
+	var rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
 	for li in levels.size():
 		if cancelled:
 			break
-		await _run_level(levels[li], li)
+		await _run_level(levels[li])
+		_steps_done += 1
+	if full and not cancelled and not extra_level.is_empty():
+		await _run_extras(extra_level)
+		_steps_done += 1
+		if not cancelled:
+			await _run_multiplayer(extra_level)
+		_steps_done += 1
+	RenderingServer.viewport_set_measure_render_time(rid, false)
 	# back to the title screen, everything as it was
 	Engine.max_fps = was_fps
 	Settings.apply()
@@ -105,9 +141,10 @@ func run() -> void:
 	_out()
 	_out("SUMMARY (frames a second: average / slowest 1%; game speed: 100% = keeping up)")
 	for r in summary:
-		_out("  %-26s %-13s %6.0f / %5.0f fps   game speed %3.0f%%" % r)
+		_out("  %-26s %-22s %6.0f / %5.0f fps   game speed %3.0f%%" % r)
 	if cancelled:
 		_out("  (stopped early with Esc)")
+	_compare_with_last()
 	_out("Took %d s." % ((Time.get_ticks_msec() - t_start) / 1000))
 	var text := "\n".join(lines)
 	var dir := "user://benchmarks"
@@ -139,163 +176,401 @@ func _header() -> void:
 		if Settings.values.has(k):
 			parts.append("%s=%s" % [k, str(Settings.values[k])])
 	_out("Settings: " + ", ".join(parts))
+	_settings_line = ", ".join(parts)
+	_out("Run:      %s, %.0f s a view" % ["Full (with the extra scenes)" if full else "Quick", seconds])
 	_out("(The frame cap and vsync are off during the benchmark.)")
 
 
-func _run_level(lv: Dictionary, li: int) -> void:
-	var base := float(li) / levels.size()
-	var span := 1.0 / levels.size()
-	_say("%s: setting up..." % lv.name, base)
+func _progress(part: float) -> float:
+	return (_steps_done + part) / _steps_total
+
+
+## Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
+func _start(lv: Dictionary, title: String, online := false):
+	_say("%s: setting up..." % title, _progress(0.0))
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
-	Net.single_player("Benchmark")
-	for i in int(lv.players) - 1:
+	if not online:
+		Net.single_player("Benchmark")
+	for i in int(lv.players) - Net.players.size():
 		Net.add_ai()
 	Net.set_setting("size", lv.size)
 	Net.set_setting("pop_limit", "1000")
 	Net.set_setting("seed", 20261209)
 	Net.set_setting("disasters", "off")
+	Net.set_setting("bench", lv.id)
 	Net.start_game()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var g = main.game
 	if g == null:
-		_out("\n%s: the game did not start." % lv.name)
-		return
-	g.rec = null                  # (not a real match: nothing to record)
+		_out("\n%s: the game did not start." % title)
+		return null
 	_s = g.sim
-	var t_start := Time.get_ticks_msec() - t0
-	t0 = Time.get_ticks_msec()
-	_populate(lv)
 	var units := _s.active.filter(func(id): return _s.ents[id].k == "u").size()
 	_out()
-	_out("=== %s: %d players, %s map (%d x %d tiles), %d units, %d buildings, %d resources ===" % [lv.name, lv.players, lv.size, _s.N, _s.N,
+	_out("=== %s: %d players, %s map (%d x %d tiles), %d units, %d buildings, %d resources ===" % [title, lv.players, lv.size, _s.N, _s.N,
 		units, _s.active.size() - units, _s.order.size() - _s.active.size()])
-	_out("  starting the game %d ms, filling it %d ms" % [t_start, Time.get_ticks_msec() - t0])
+	_out("  starting and filling the game %d ms" % (Time.get_ticks_msec() - t0))
 	var st: Vector2i = _s.start_tiles[g.my_slot]
 	# let it settle: everyone finds their way, pictures load
 	var settle := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - settle < int(minf(seconds, 3.0) * 1000) and not cancelled:
 		g.cam.position = g.iso(st.x, st.y)
 		await get_tree().process_frame
+		if not is_instance_valid(g):
+			return null
+	return g
+
+
+func _run_level(lv: Dictionary) -> void:
+	var g = await _start(lv, lv.name)
+	if g == null:
+		return
+	var st := Vector2(_s.start_tiles[g.my_slot])
 	for vi in VIEWS.size():
 		if cancelled or not is_instance_valid(g):
 			return
-		var view: Array = VIEWS[vi]
-		_say("%s: %s" % [lv.name, view[0]], base + span * (0.15 + 0.6 * vi / VIEWS.size()))
-		await _measure(g, lv, view, st)
+		var view: Dictionary = VIEWS[vi].duplicate()
+		view.at = st
+		_say("%s: %s" % [lv.name, view.name], _progress(0.15 + 0.6 * vi / VIEWS.size()))
+		await _measure(g, lv.name, view)
 	if cancelled or not is_instance_valid(g):
 		return
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
-	_say("%s: timing the game's own work" % lv.name, base + span * 0.8)
-	await _profile_sim(g)
+	_say("%s: timing the game's own work" % lv.name, _progress(0.8))
+	await _profile_sim(g, "the game's own work")
 	_time_jobs(g)
 	await get_tree().process_frame
 
 
-## Fills the game: buildings round each player's start, villagers sent to gather, an army sent to the
-## middle of the map. (Straight into the game's state: this is not a match anyone else is in.)
-func _populate(lv: Dictionary) -> void:
-	var kinds := ["house", "house", "house", "farm", "farm", "storehouse", "barracks", "archery_range", "house", "farm"]
+## The extra scenes of a Full run, all in one more game of this level.
+func _run_extras(lv: Dictionary) -> void:
+	var title := "Extra scenes (%s)" % lv.name
+	var g = await _start(lv, title)
+	if g == null:
+		return
+	var st := Vector2(_s.start_tiles[g.my_slot])
+	var mid := Vector2(_s.N / 2.0, _s.N / 2.0)
+	# the camera moving across the map (new ground and scenery coming into view all the time)
+	_say("%s: moving across the map" % title, _progress(0.1))
+	await _measure(g, "Extras", {"name": "moving across the map", "zoom": 1.0, "at": st, "pan": st + (mid - st).limit_length(70.0)})
+	if cancelled or not is_instance_valid(g):
+		return
+	# the full-screen map open
+	_say("%s: the full map open" % title, _progress(0.2))
+	g.hud.open_big_map()
+	await _measure(g, "Extras", {"name": "full map open", "zoom": 1.0, "at": st})
+	if not is_instance_valid(g):
+		return
+	g.hud.close_big_map()
+	# each graphics setting at every value
+	if not cancelled:
+		await _sweep(g, st, title)
+	if cancelled or not is_instance_valid(g):
+		return
+	# a battle: every player's soldiers meet in the middle of the map
+	_say("%s: a battle" % title, _progress(0.6))
+	var n_fighters := _start_battle()
+	var t0 := Time.get_ticks_msec()
+	while _fighting() < n_fighters / 6 and Time.get_ticks_msec() - t0 < 8000 and not cancelled:      # (let them close in)
+		g.cam.position = g.iso(mid.x, mid.y)
+		await get_tree().process_frame
+		if not is_instance_valid(g):
+			return
+	_out("  -- a battle: %d soldiers put in the middle of the map, %d fighting when watched" % [n_fighters, _fighting()])
+	await _measure(g, "Extras", {"name": "battle", "zoom": 1.0, "at": mid})
+	if cancelled or not is_instance_valid(g):
+		return
+	await _measure(g, "Extras", {"name": "battle, zoomed out", "zoom": 0.6, "at": mid})
+	if cancelled or not is_instance_valid(g):
+		return
+	_say("%s: timing the battle's work" % title, _progress(0.75))
+	await _profile_sim(g, "the game's own work in the battle (%d fighting)" % _fighting())
+	if cancelled or not is_instance_valid(g):
+		return
+	# winter, with a storm
+	if _s.season_ticks > 0 and Mods.data.game.get("disasters", {}).get("list", {}).has("winter"):
+		_say("%s: a winter storm" % title, _progress(0.85))
+		var order_s: Array = Mods.data.game.seasons.get("order", [])
+		_s.season_shift = posmod(order_s.find("winter") - (_s.tick / _s.season_ticks), maxi(1, order_s.size()))
+		_s.force_disaster("winter")
+		t0 = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 1500 and not cancelled:      # (the storm rolls in)
+			g.cam.position = g.iso(st.x, st.y)
+			await get_tree().process_frame
+		_out("  -- winter: season %s, storm %s" % [_s.season(), str(_s.disaster.get("id", "none")) if not _s.disaster.is_empty() else "none"])
+		await _measure(g, "Extras", {"name": "winter storm", "zoom": 1.0, "at": st})
+		if cancelled or not is_instance_valid(g):
+			return
+		await _profile_sim(g, "the game's own work in winter")
+	else:
+		_out("  -- winter: seasons (or winter storms) are off in this game's rules: skipped")
+	await get_tree().process_frame
+
+
+## Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
+func _start_battle() -> int:
+	var mid := Vector2i(_s.N / 2, _s.N / 2)
+	var n := 0
 	for p in _s.players:
-		var st: Vector2i = _s.start_tiles[p.slot]
-		for r in _s.resources():
+		# (standing, not marching: soldiers on the march walk past the enemy; standing ones go for
+		# whoever comes in sight, and here that is everyone)
+		var dir := (Vector2(_s.start_tiles[p.slot]) - Vector2(mid)).normalized()
+		var at := mid + Vector2i(dir * 5.0)
+		for k in BATTLE_EACH:
+			var t := _s.nearest_free(at + Vector2i(k % 12 - 6, k / 12 - 6), 30)
+			_s.spawn_unit(p.slot, ["spearman", "archer", "axeman", "slinger"][k % 4], t.x, t.y)
+			n += 1
+	_s._update_pop()
+	return n
+
+
+func _fighting() -> int:
+	var n := 0
+	for id in _s.active:
+		var e: Dictionary = _s.ents[id]
+		if e.k == "u" and e.st == "attack":
+			n += 1
+	return n
+
+
+## Each graphics setting tried at every value (the others as the player has them), at normal zoom.
+func _sweep(g, st: Vector2, title: String) -> void:
+	_out("  -- graphics settings, one at a time (frames a second / script ms a frame; * = your setting):")
+	var secs := clampf(seconds * 0.4, 0.3, 2.0)
+	var k_n := 0
+	for item in SWEEP:
+		var key: String = item[0]
+		var mine = Settings.values.get(key)
+		var parts := []
+		for val in item[1]:
+			if cancelled or not is_instance_valid(g):
+				break
+			_say("%s: %s = %d" % [title, key, val], _progress(0.3 + 0.3 * k_n / SWEEP.size()))
+			Settings.values[key] = val
+			Settings.changed.emit()
+			var r: Dictionary = await _measure(g, "", {"name": key, "zoom": 1.0, "at": st, "quiet": true, "secs": secs})
+			if r.is_empty():
+				break
+			parts.append("%d%s: %.0f fps / %.1f ms" % [val, "*" if val == mine else "", r.fps, r.script_ms])
+		Settings.values[key] = mine
+		Settings.changed.emit()
+		_out("     %-15s %s" % [key, "    ".join(parts)])
+		k_n += 1
+
+
+## A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
+## same PC. Shows what playing online adds: waiting for the other side's orders, and the sync checks.
+func _run_multiplayer(lv: Dictionary) -> void:
+	var title := "Two-computer game (%s)" % lv.name
+	_say("%s: starting a second copy of the game..." % title, _progress(0.0))
+	if main.game != null:
+		main._back_to_menu()
+	await get_tree().process_frame
+	Net.lan_only = true
+	var err := Net.host("Benchmark")
+	Net.lan_only = false
+	if err != OK:
+		_out("\n%s: skipped, could not open the game's port (is another copy hosting?)." % title)
+		return
+	var args := PackedStringArray(["--headless"])
+	if not OS.has_feature("template"):
+		args.append_array(["--path", ProjectSettings.globalize_path("res://")])
+	args.append_array(["--", "--bench-client"])
+	var pid := OS.create_process(OS.get_executable_path(), args)
+	var t0 := Time.get_ticks_msec()
+	while Net.players.size() < 2 and Time.get_ticks_msec() - t0 < 30000 and not cancelled:
+		await get_tree().process_frame
+	if Net.players.size() < 2:
+		_out("\n%s: skipped, the second copy did not join within 30 s." % title)
+		_stop_client(pid)
+		return
+	var joined := Time.get_ticks_msec() - t0
+	var g = await _start(lv, title, true)
+	if g != null and not cancelled:
+		_out("  the second copy joined after %d ms" % joined)
+		var st := Vector2(_s.start_tiles[g.my_slot])
+		_say("%s: playing" % title, _progress(0.5))
+		await _measure(g, "Two computers", {"name": "normal zoom", "zoom": 1.0, "at": st, "net": true})
+		# the two copies compare notes every 50 steps: play on until they have, at least once
+		t0 = Time.get_ticks_msec()
+		while is_instance_valid(g) and _sync_checks(g) < 1 and not g.desync and Time.get_ticks_msec() - t0 < 20000 and not cancelled:
+			await get_tree().process_frame
+		if is_instance_valid(g):
+			_out("     in sync with the second copy: %s (compared %d times, up to step %d), orders take effect %d steps after they are given" % [
+				"NO: a desync report was saved" if g.desync else "yes", _sync_checks(g), _s.tick, int(g.delay)])
+	if main.game != null:
+		main._back_to_menu()          # (leaves the lobby: the second copy closes itself)
+	await get_tree().create_timer(0.5).timeout
+	_stop_client(pid)
+
+
+## How many times this copy and the other have compared their games so far.
+func _sync_checks(g) -> int:
+	var n := 0
+	for k in g.their_sums:
+		if g.my_sums.has(k[1]):
+			n += 1
+	return n
+
+
+func _stop_client(pid: int) -> void:
+	if pid > 0 and OS.is_process_running(pid):
+		OS.kill(pid)
+
+
+## Fills a game just started: buildings round each player's start, villagers sent to gather, an army
+## sent to the middle of the map. Called as the game starts (main.gd), on every computer in it, so in a
+## two-computer game both sides hold the same thing.
+static func fill(s: Sim, level_id: String) -> void:
+	var lv := level_of(level_id)
+	if lv.is_empty():
+		return
+	var kinds := ["house", "house", "house", "farm", "farm", "storehouse", "barracks", "archery_range", "house", "farm"]
+	for p in s.players:
+		var st: Vector2i = s.start_tiles[p.slot]
+		for r in s.resources():
 			p.res[r] = 50000
 		for k in int(lv.buildings):
 			var bt: String = kinds[k % kinds.size()]
 			if not Mods.data.buildings.has(bt):
 				continue
-			var sp := _free_spot(st, int(Mods.data.buildings[bt].get("size", 1)))
+			var sp := _free_spot(s, st, int(Mods.data.buildings[bt].get("size", 1)))
 			if sp.x >= 0:
-				_s.spawn_building(p.slot, bt, sp.x, sp.y, true)
+				s.spawn_building(p.slot, bt, sp.x, sp.y, true)
 		for k in int(lv.villagers):
-			var t := _s.nearest_free(st + Vector2i(k % 25 - 12, k / 25 - 12), 30)
-			var v := _s.spawn_unit(p.slot, "villager", t.x, t.y)
-			var res := _s.nearest_resource(Vector2i(v.x, v.y), ["wood", "food", "clay", "metal", "wood"][k % 5], 40)
+			var t := s.nearest_free(st + Vector2i(k % 25 - 12, k / 25 - 12), 30)
+			var v := s.spawn_unit(p.slot, "villager", t.x, t.y)
+			var res := s.nearest_resource(Vector2i(v.x, v.y), ["wood", "food", "clay", "metal", "wood"][k % 5], 40)
 			if not res.is_empty():
-				_s.apply_cmd(p.peer, {"t": "gather", "ids": [v.id], "tgt": res.id})
+				s.apply_cmd(p.peer, {"t": "gather", "ids": [v.id], "tgt": res.id})
 		var army := []
 		for k in int(lv.soldiers):
-			var t := _s.nearest_free(st + Vector2i(k % 20 + 8, k / 20 + 8), 30)
-			army.append(_s.spawn_unit(p.slot, ["spearman", "archer", "axeman", "slinger"][k % 4], t.x, t.y).id)
-		_s.apply_cmd(p.peer, {"t": "move", "ids": army, "x": _s.N / 2, "y": _s.N / 2})
-	_s._update_pop()
+			var t := s.nearest_free(st + Vector2i(k % 20 + 8, k / 20 + 8), 30)
+			army.append(s.spawn_unit(p.slot, ["spearman", "archer", "axeman", "slinger"][k % 4], t.x, t.y).id)
+		s.apply_cmd(p.peer, {"t": "move", "ids": army, "x": s.N / 2, "y": s.N / 2})
+	s._update_pop()
 
 
-func _free_spot(near: Vector2i, n: int) -> Vector2i:
+static func _free_spot(s: Sim, near: Vector2i, n: int) -> Vector2i:
 	for r in range(2, 60):
 		for dx in range(-r, r + 1):
 			for dy in [-r, r]:
-				if _s.area_free(near.x + dx - 1, near.y + dy - 1, n + 2):
+				if s.area_free(near.x + dx - 1, near.y + dy - 1, n + 2):
 					return Vector2i(near.x + dx, near.y + dy)
 	return Vector2i(-1, -1)
 
 
-## Watches the game in one view for `seconds`: every frame's length, what each part of a frame cost
-## (the game's own per-part timers), draw calls, and whether the game kept up.
-func _measure(g, lv: Dictionary, view: Array, st: Vector2i) -> void:
+## Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
+## per-part timers), where the frame went (game code, drawing, graphics card), its stutters, draw calls,
+## and whether the game kept up.
+## `view`: name, zoom, at (map tile to look at); turn (the view turning), pan (a tile to travel to and
+## back), net (a two-computer game: note the waiting), quiet (no report lines: for the settings sweep),
+## secs (instead of `seconds`). Returns {fps, low, script_ms} ({} when stopped).
+func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
+	var at: Vector2 = view.at
+	var turn: bool = view.get("turn", false)
+	var has_pan: bool = view.has("pan")
+	var quiet: bool = view.get("quiet", false)
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
-	g.zoom_level = view[1]
+	g.zoom_level = view.zoom
 	g._apply_zoom()
-	for i in 6:
-		g.cam.position = g.iso(st.x, st.y)
+	for i in 3 if quiet else 6:
+		g.cam.position = g.iso(at.x, at.y)
 		await get_tree().process_frame
+		if not is_instance_valid(g):
+			return {}
 	g.perf_us.clear()
+	var rid := get_viewport().get_viewport_rid()
 	var frames := PackedFloat32Array()
 	var slice_worst := 0
 	var cost_sum := 0.0
 	var draws := 0
 	var prims := 0
+	var code_ms := 0.0            # the game's code (everything in _process)
+	var draw_cpu_ms := 0.0        # the engine turning the frame into orders for the graphics card
+	var gpu_ms := 0.0             # the graphics card carrying them out
+	var waited := 0               # frames spent waiting for the other computer's orders
 	var tick0: int = _s.tick
 	var angle := 0.0
-	var before := {}              # the per-part timers before this frame (to see what the slowest frame was made of)
+	var before := {}              # the per-part timers before this frame (to see what a slow frame was made of)
+	var slow := []                # [ms, seconds in, {part: us}] for every frame over STUTTER_MS (the first 300)
 	var worst_ms := 0.0
 	var worst_parts := {}
 	var t_begin := Time.get_ticks_usec()
 	var last := t_begin
-	var limit := int(seconds * 1000000)
+	var limit := int(float(view.get("secs", seconds)) * 1000000)
 	while last - t_begin < limit and not cancelled:
-		if view[2]:
+		var along := float(last - t_begin) / limit
+		if turn:
 			# (a steady turn, about a quarter circle every two seconds)
 			angle = 0.8 * (last - t_begin) / 1000000.0
 			g.view_target = angle
 			g.set_view_angle(angle)
-		g.cam.position = g.iso(st.x, st.y)
+		var look := at
+		if has_pan:
+			look = at.lerp(view.pan, 1.0 - absf(along * 2.0 - 1.0))      # there and back
+		g.cam.position = g.iso(look.x, look.y)
 		await get_tree().process_frame
 		if not is_instance_valid(g):
-			return
+			return {}
 		var now := Time.get_ticks_usec()
 		var ms := (now - last) / 1000.0
 		frames.append(ms)
 		last = now
-		if ms > worst_ms:
-			worst_ms = ms
-			worst_parts = {}
+		if ms > worst_ms or (ms > STUTTER_MS and slow.size() < 300):
+			var parts_now := {}
 			for k in g.perf_us:
-				worst_parts[k] = int(g.perf_us[k]) - int(before.get(k, 0))
+				parts_now[k] = int(g.perf_us[k]) - int(before.get(k, 0))
+			if ms > worst_ms:
+				worst_ms = ms
+				worst_parts = parts_now
+			if ms > STUTTER_MS and slow.size() < 300:
+				slow.append([ms, (now - t_begin) / 1000000.0, parts_now])
 		before = g.perf_us.duplicate()
 		slice_worst = maxi(slice_worst, int(g._slice_last))
 		cost_sum += g._step_cost
+		draw_cpu_ms += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
+		gpu_ms += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		if g.waiting:
+			waited += 1
 		draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 		prims = maxi(prims, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	var n := frames.size()
 	if n == 0:
-		return
+		return {}
 	var total_s := (last - t_begin) / 1000000.0
 	var sorted := frames.duplicate()
 	sorted.sort()
 	var avg_ms := total_s * 1000.0 / n
 	var p99: float = sorted[mini(n - 1, n * 99 / 100)]
+	var median: float = sorted[n / 2]
 	var steps: int = _s.tick - tick0
 	var speed := 100.0 * steps / maxf(1.0, total_s * Sim.TPS * float(Settings.get_v("game_speed")))
-	summary.append([lv.name, view[0], 1000.0 / avg_ms, 1000.0 / maxf(p99, 0.001), minf(speed, 100.0)])
-	_out("  -- %s (zoom %.1f): %d frames in %.1f s" % [view[0], view[1], n, total_s])
+	var script_us := 0
+	for k in ["process(sim)", "entities", "ground", "overlay", "hud", "minimap", "rest"]:
+		script_us += int(g.perf_us.get(k, 0))
+	code_ms = script_us / 1000.0          # (the timers that don't sit inside one another: together, the game's code)
+	var result := {"fps": 1000.0 / avg_ms, "low": 1000.0 / maxf(p99, 0.001), "script_ms": script_us / 1000.0 / n}
+	if quiet:
+		return result
+	summary.append([level_name, view.name, result.fps, result.low, minf(speed, 100.0)])
+	_out("  -- %s (zoom %.1f): %d frames in %.1f s" % [view.name, view.zoom, n, total_s])
 	_out("     fps %.1f average   frame ms: average %.2f, median %.2f, 95%% %.2f, 99%% %.2f, worst %.2f" % [
-		1000.0 / avg_ms, avg_ms, sorted[n / 2], sorted[mini(n - 1, n * 95 / 100)], p99, sorted[n - 1]])
+		1000.0 / avg_ms, avg_ms, median, sorted[mini(n - 1, n * 95 / 100)], p99, sorted[n - 1]])
 	_out("     game: %d steps (%.0f%% of full speed), a step costs %.1f ms, most step work in one frame %.1f ms" % [
 		steps, speed, cost_sum / n / 1000.0, slice_worst / 1000.0])
+	if view.get("net", false):
+		_out("     waiting for the other computer's orders: %d of %d frames (%.0f%%)" % [waited, n, 100.0 * waited / n])
+	# where a frame goes: the game's code and the engine's drawing run on the processor, one after the
+	# other; the graphics card works alongside (it is the limit only when its time is near the frame's)
+	var other := maxf(0.0, avg_ms - code_ms / n - draw_cpu_ms / n)
+	_out("     a frame's %.2f ms: game code %.2f, drawing (processor) %.2f, other / waiting for the graphics card %.2f; graphics card busy %s" % [
+		avg_ms, code_ms / n, draw_cpu_ms / n, other,
+		("%.2f ms (%.0f%% of the frame)" % [gpu_ms / n, 100.0 * gpu_ms / n / avg_ms]) if gpu_ms > 0.0 else "not reported by this renderer"])
 	_out("     draw calls %d, primitives %d, objects %d, nodes %d, memory %.0f MB, video memory %.0f MB" % [draws, prims,
 		int(Performance.get_monitor(Performance.OBJECT_COUNT)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
@@ -305,16 +580,66 @@ func _measure(g, lv: Dictionary, view: Array, st: Vector2i) -> void:
 	for k in keys:
 		parts.append("%s %.2f" % [k, g.perf_us[k] / 1000.0 / n])
 	_out("     script ms per frame: " + ", ".join(parts))
-	var wkeys: Array = worst_parts.keys()
-	wkeys.sort_custom(func(a, b): return worst_parts[a] > worst_parts[b])
-	parts = []
-	for k in wkeys.slice(0, 8):
-		parts.append("%s %.2f" % [k, worst_parts[k] / 1000.0])
-	_out("     the slowest frame (%.2f ms) spent: %s" % [worst_ms, ", ".join(parts)])
+	_out("     the slowest frame (%.2f ms) spent: %s" % [worst_ms, _top_parts(worst_parts, 8)])
+	# stutters: frames that took at least STUTTER_MS and twice as long as the usual frame here
+	var bar := maxf(STUTTER_MS, median * 2.0)
+	var stut := slow.filter(func(f): return f[0] >= bar)
+	if stut.is_empty():
+		_out("     stutters (frames over %.0f ms): none" % bar)
+	else:
+		_out("     stutters (frames over %.0f ms): %d%s" % [bar, stut.size(), " or more" if slow.size() >= 300 else ""])
+		stut.sort_custom(func(a, b): return a[0] > b[0])
+		for f in stut.slice(0, 5):
+			_out("       at %.1f s: %.1f ms (%s)" % [f[1], f[0], _top_parts(f[2], 4)])
+	return result
+
+
+func _top_parts(parts: Dictionary, n: int) -> String:
+	var keys: Array = parts.keys()
+	keys.sort_custom(func(a, b): return parts[a] > parts[b])
+	var out := []
+	for k in keys.slice(0, n):
+		out.append("%s %.2f" % [k, parts[k] / 1000.0])
+	return ", ".join(out)
+
+
+## The last run's summary is kept beside the reports; this one is set against it, line by line.
+var _settings_line := ""
+func _compare_with_last() -> void:
+	var path := "user://benchmarks/last.json"
+	var old = null
+	if FileAccess.file_exists(path):
+		old = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var win := get_window()
+	var now := {"version": str(Updater.current()), "when": Time.get_datetime_string_from_system().replace("T", " "),
+		"settings": _settings_line, "window": "%d x %d" % [win.size.x, win.size.y], "seconds": seconds, "rows": {}}
+	for r in summary:
+		now.rows["%s | %s" % [r[0], r[1]]] = [r[2], r[3], r[4]]
+	if old is Dictionary and old.get("rows") is Dictionary:
+		var rows := []
+		for r in summary:
+			var o = old.rows.get("%s | %s" % [r[0], r[1]])
+			if o is Array and o.size() >= 3 and float(o[0]) > 0.0:
+				rows.append("  %-26s %-22s %6.0f -> %5.0f fps (%+.0f%%)   slowest 1%%: %5.0f -> %5.0f   game speed %3.0f%% -> %3.0f%%" % [
+					r[0], r[1], float(o[0]), r[2], 100.0 * (r[2] - float(o[0])) / float(o[0]), float(o[1]), r[3], float(o[2]), r[4]])
+		if not rows.is_empty():
+			_out()
+			_out("COMPARED WITH THE LAST RUN (v%s, %s)" % [str(old.get("version", "?")), str(old.get("when", "?"))])
+			if str(old.get("settings", "")) != _settings_line or str(old.get("window", "")) != now.window:
+				_out("  (the settings or the window size were different then: not a like-for-like comparison)")
+				_out("  then: %s, window %s" % [str(old.get("settings", "")), str(old.get("window", ""))])
+			for line in rows:
+				_out(line)
+	if not cancelled and not summary.is_empty():
+		DirAccess.make_dir_recursive_absolute("user://benchmarks")
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify(now))
+			f.close()
 
 
 ## A few seconds with the game's profiler on: where a step's time goes, by kind of work.
-func _profile_sim(g) -> void:
+func _profile_sim(g, what: String) -> void:
 	_s.prof.clear()
 	_s.profiling = true
 	var tick0: int = _s.tick
@@ -326,7 +651,7 @@ func _profile_sim(g) -> void:
 	_s.profiling = false
 	var steps: int = maxi(1, _s.tick - tick0)
 	var units := _s.active.filter(func(id): return _s.ents[id].k == "u").size()
-	_out("  -- the game's own work: %d steps profiled, %d units alive" % [steps, units])
+	_out("  -- %s: %d steps profiled, %d units alive" % [what, steps, units])
 	var keys: Array = _s.prof.keys()
 	keys.sort_custom(func(a, b): return _s.prof[a][0] > _s.prof[b][0])
 	for k in keys:

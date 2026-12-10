@@ -139,6 +139,7 @@ func single_player(name: String) -> void:
 	lobby_changed.emit()
 
 
+var lan_only := false       # host without asking the router to open the port (the benchmark's two-computer game)
 func host(name: String) -> int:
 	leave()
 	my_name = name
@@ -153,7 +154,8 @@ func host(name: String) -> int:
 	_default_settings()
 	_make_local_codes()
 	status.emit("Lobby open. Share your invite code with friends.")
-	_start_upnp()
+	if not lan_only:
+		_start_upnp()
 	lobby_changed.emit()
 	return OK
 

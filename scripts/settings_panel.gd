@@ -7,7 +7,7 @@ extends PanelContainer
 signal closed
 
 const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates", "Benchmark"]
-signal benchmark_requested(which: String)
+signal benchmark_requested(which: String, full: bool)
 const TAB_KEYS := {
 	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
@@ -35,6 +35,7 @@ var _up := {}
 var _reset_btn: Button
 var bench_go: Button           # the Benchmark tab's Run button and level picker
 var bench_pick: OptionButton
+var bench_kind: OptionButton       # Quick / Full
 
 
 func _init(from_game := false) -> void:
@@ -353,7 +354,7 @@ func _page_gameplay(g: GridContainer) -> void:
 ## time goes (scripts/benchmark.gd). From the title screen only.
 func _page_benchmark(g: GridContainer) -> void:
 	g.columns = 1
-	var about := _muted("Plays mock games by itself (buildings, villagers at work, armies on the march) at four sizes, from 400 units up to the population cap of 8,000, watching each close up, at normal zoom, zoomed out and while the view turns.\n\nIt writes a report of frames a second, what each part of a frame costs and where the game's own time goes: send that file along when something runs slowly. Your graphics settings are used as they are; the frame cap and vsync are off while it runs. All four levels take about three minutes (Esc stops it).")
+	var about := _muted("Plays mock games by itself (buildings, villagers at work, armies on the march) at four sizes, from 400 units up to the population cap of 8,000, watching each close up, at normal zoom, zoomed out and while the view turns.\n\nIt writes a report of frames a second, what each part of a frame costs and where the game's own time goes: send that file along when something runs slowly. Your graphics settings are used as they are; the frame cap and vsync are off while it runs. All four levels take about three minutes (Esc stops it).\n\nFull adds two to three minutes of extra scenes: the camera moving across the map, the full map open, every graphics setting tried in turn, a battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background; Windows may ask once to allow it on the network). Each report ends by comparing with the run before it.")
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(560, 0)
 	g.add_child(about)
@@ -367,9 +368,15 @@ func _page_benchmark(g: GridContainer) -> void:
 	for lv in Benchmark.LEVELS:
 		pick.add_item("%s only: %d units" % [lv.name, int(lv.players) * (int(lv.villagers) + int(lv.soldiers))])
 	row.add_child(pick)
+	var kind := OptionButton.new()
+	kind.add_item("Quick")
+	kind.add_item("Full (extra scenes, 2-3 minutes more)")
+	kind.tooltip_text = "Full adds: the camera moving across the map, the full map open, every graphics setting tried in turn,\na battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background)."
+	row.add_child(kind)
+	bench_kind = kind
 	var go := Button.new()
 	go.text = "Run benchmark"
-	go.pressed.connect(func(): benchmark_requested.emit("all" if pick.selected <= 0 else str(Benchmark.LEVELS[pick.selected - 1].id)))
+	go.pressed.connect(func(): benchmark_requested.emit("all" if pick.selected <= 0 else str(Benchmark.LEVELS[pick.selected - 1].id), kind.selected == 1))
 	row.add_child(go)
 	var folder := Button.new()
 	folder.text = "Open reports folder"

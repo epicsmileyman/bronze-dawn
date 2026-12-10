@@ -60,6 +60,8 @@ func _ready() -> void:
 			_back_to_menu()
 			status_label.text = reason)
 	_build_menu()
+	if "--bench-client" in OS.get_cmdline_user_args():
+		_bench_client()
 
 
 func _build_menu() -> void:
@@ -777,6 +779,11 @@ func _on_game_started(seed_value: int) -> void:
 	add_child(game)
 	game.setup(seed_value)
 	game.quit_requested.connect(_back_to_menu)
+	# a benchmark's mock game: filled as it starts (on every computer in it), and not recorded
+	var bench_level := str(Net.settings.get("bench", ""))
+	if bench_level != "":
+		game.rec = null
+		Benchmark.fill(game.sim, bench_level)
 
 
 ## Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
@@ -793,13 +800,26 @@ func start_replay(rep: Dictionary) -> void:
 	game.quit_requested.connect(_back_to_menu)
 
 
+## The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
+## with --bench-client, no window): joins the game hosted on this PC, plays along, and closes when the
+## host leaves (or after ten minutes, whatever happens).
+func _bench_client() -> void:
+	AudioServer.set_bus_mute(0, true)
+	Net.connection_lost.connect(func(_reason): get_tree().quit())
+	Net.peer_left.connect(func(_peer): get_tree().quit())
+	get_tree().create_timer(600.0).timeout.connect(func(): get_tree().quit())
+	await get_tree().create_timer(0.3).timeout
+	if Net.join("127.0.0.1", "Second copy") != OK:
+		get_tree().quit()
+
+
 ## The benchmark (Settings > Benchmark): mock games played by the game itself, then its report.
 var bench: Benchmark
-func run_benchmark(which := "all", secs := 5.0) -> void:
+func run_benchmark(which := "all", full := false, secs := 5.0) -> void:
 	if bench != null and is_instance_valid(bench):
 		return
 	Settings.discard_pending()
-	bench = Benchmark.new(self, which, secs)
+	bench = Benchmark.new(self, which, full, secs)
 	bench.finished.connect(_show_benchmark)
 	add_child(bench)
 

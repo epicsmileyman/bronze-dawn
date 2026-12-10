@@ -2,79 +2,79 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (561 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
-  - `_base_price(r)` 137
-  - `_price(r)` 144 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `rand(n)` 172
-  - `idx(x, y)` 177
-  - `inb(x, y)` 181
-  - `isqrt(v)` 185
-  - `tile_of(e)` 189
-  - `ent(id)` 193
-  - `udef(e)` 197
-  - `bdef(e)` 201
-  - `key_of(e)` 205
-  - `stat(e, s, dflt)` 209
-  - `pstat(slot, key, s, dflt)` 220
-  - `max_hp(e)` 224
-  - `tags_of(e)` 228
-  - `is_military(e)` 236
-  - `size_of(e)` 240
-  - `center_milli(e)` 248
-  - `dist_to(e, t)` 258 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 274 - Every material in the game (game.json "resources"), in display order.
-  - `resources()` 279
-  - `_empty_res()` 283
-  - `market_value(r)` 291 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 296 - How much of `get_r` you receive for `n` of `give_r`.
-  - `has_market(slot)` 303
-  - `_drift_prices()` 311
-  - `can_afford(slot, cost)` 319
-  - `pay(slot, cost, sign_value)` 326
-  - `has_reqs(slot, reqs)` 333
-  - `can_choose_civ(slot)` 343 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 348
-  - `civ_points_needed()` 352
-  - `unit_for(slot, type)` 358 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 362
-  - `emit_event(slot, msg)` 367
-  - `recompute(slot)` 371
-  - `_raise_hp(x, c, old)` 442
-  - `_matches(target, key)` 449
-  - `_soil_fall(k)` 475
-  - `soil_name(s)` 485
-  - `new_stats()` 491 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 498
-  - `area_free(tx, ty, n)` 500
-  - `nearest_free(from, max_r, slot)` 502
-  - `buildings_of(slot)` 504
-  - `kill(e)` 506
-  - `spawn_building(slot, type, tx, ty, done)` 508
-  - `spawn_resource(type, tx, ty)` 510
-  - `spawn_unit(slot, type, tx, ty)` 512
-  - `cold_mul(e, what)` 514
-  - `disaster_def()` 516
-  - `season_def()` 518
-  - `_back_to_work(e)` 520
-  - `_die_inside(u)` 522
-  - `_find_enemy(e, radius, units_first, spread)` 524
-  - `can_garrison(slot, b)` 526
-  - `eject(b, who)` 528
-  - `unit_fits(b, u)` 530
-  - `_dist_pt(from, t)` 532
-  - `_is_gatherable(e, t)` 534
-  - `_is_site(e, t)` 536
-  - `_job_t(e, fallback)` 538
-  - `_retarget(e, rtype)` 540
-  - `_rtype(t)` 542
-  - `_learn(slot, tech, cost)` 544
-  - `demolish(slot, b)` 546
-  - `_go_awol(slot)` 548
-  - `_heal(e)` 550
-  - `_regen(e)` 552
-  - `is_enemy(a, b)` 554
-  - `side_of(slot)` 556
-  - `step()` 558
+## sim/sim_base.gd (562 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+  - `_base_price(r)` 138
+  - `_price(r)` 145 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
+  - `rand(n)` 173
+  - `idx(x, y)` 178
+  - `inb(x, y)` 182
+  - `isqrt(v)` 186
+  - `tile_of(e)` 190
+  - `ent(id)` 194
+  - `udef(e)` 198
+  - `bdef(e)` 202
+  - `key_of(e)` 206
+  - `stat(e, s, dflt)` 210
+  - `pstat(slot, key, s, dflt)` 221
+  - `max_hp(e)` 225
+  - `tags_of(e)` 229
+  - `is_military(e)` 237
+  - `size_of(e)` 241
+  - `center_milli(e)` 249
+  - `dist_to(e, t)` 259 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 275 - Every material in the game (game.json "resources"), in display order.
+  - `resources()` 280
+  - `_empty_res()` 284
+  - `market_value(r)` 292 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 297 - How much of `get_r` you receive for `n` of `give_r`.
+  - `has_market(slot)` 304
+  - `_drift_prices()` 312
+  - `can_afford(slot, cost)` 320
+  - `pay(slot, cost, sign_value)` 327
+  - `has_reqs(slot, reqs)` 334
+  - `can_choose_civ(slot)` 344 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 349
+  - `civ_points_needed()` 353
+  - `unit_for(slot, type)` 359 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 363
+  - `emit_event(slot, msg)` 368
+  - `recompute(slot)` 372
+  - `_raise_hp(x, c, old)` 443
+  - `_matches(target, key)` 450
+  - `_soil_fall(k)` 476
+  - `soil_name(s)` 486
+  - `new_stats()` 492 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 499
+  - `area_free(tx, ty, n)` 501
+  - `nearest_free(from, max_r, slot)` 503
+  - `buildings_of(slot)` 505
+  - `kill(e)` 507
+  - `spawn_building(slot, type, tx, ty, done)` 509
+  - `spawn_resource(type, tx, ty)` 511
+  - `spawn_unit(slot, type, tx, ty)` 513
+  - `cold_mul(e, what)` 515
+  - `disaster_def()` 517
+  - `season_def()` 519
+  - `_back_to_work(e)` 521
+  - `_die_inside(u)` 523
+  - `_find_enemy(e, radius, units_first, spread)` 525
+  - `can_garrison(slot, b)` 527
+  - `eject(b, who)` 529
+  - `unit_fits(b, u)` 531
+  - `_dist_pt(from, t)` 533
+  - `_is_gatherable(e, t)` 535
+  - `_is_site(e, t)` 537
+  - `_job_t(e, fallback)` 539
+  - `_retarget(e, rtype)` 541
+  - `_rtype(t)` 543
+  - `_learn(slot, tech, cost)` 545
+  - `demolish(slot, b)` 547
+  - `_go_awol(slot)` 549
+  - `_heal(e)` 551
+  - `_regen(e)` 553
+  - `is_enemy(a, b)` 555
+  - `side_of(slot)` 557
+  - `step()` 559
 
 ## sim/sim_map.gd (792 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
@@ -622,32 +622,33 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_hover_tip(delta)` 2026
   - `_add_button(icon_path, tip, enabled, cb, parent)` 2074
 
-## main.gd (870 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (890 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
-  - `_build_menu()` 65
-  - `_apply_seed()` 325 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 335
-  - `_build_version_notice(v)` 342 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
-  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 385
-  - `_on_updater()` 392
-  - `_join()` 400
-  - `show_settings(on)` 406
-  - `_slot_color(slot)` 416 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 423 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 444 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 461
-  - `_open_colors(anchor, pid)` 510
-  - `_refresh_codes()` 530
-  - `_unhandled_key_input(ev)` 613 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
-  - `_setting_row(grid, label, key, options)` 621
-  - `_refresh_lobby()` 636
-  - `_update_preview()` 729 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 769
-  - `start_replay(rep)` 783 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `run_benchmark(which, secs)` 798
-  - `_show_benchmark(report, path)` 808
-  - `_back_to_menu()` 864
+  - `_build_menu()` 67
+  - `_apply_seed()` 327 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 337
+  - `_build_version_notice(v)` 344 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 387
+  - `_on_updater()` 394
+  - `_join()` 402
+  - `show_settings(on)` 408
+  - `_slot_color(slot)` 418 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 425 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 446 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 463
+  - `_open_colors(anchor, pid)` 512
+  - `_refresh_codes()` 532
+  - `_unhandled_key_input(ev)` 615 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
+  - `_setting_row(grid, label, key, options)` 623
+  - `_refresh_lobby()` 638
+  - `_update_preview()` 731 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 771
+  - `start_replay(rep)` 790 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+  - `_bench_client()` 806 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
+  - `run_benchmark(which, full, secs)` 818
+  - `_show_benchmark(report, path)` 828
+  - `_back_to_menu()` 884
 
 ## ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24
@@ -663,6 +664,61 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `defend(sim)` 623 - Runs every second for every difficulty: if enemies are near the village, send the
   - `_spare(sim, cost, type)` 684 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 700
+
+## benchmark.gd (685 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+  - `_init(main_node, which, full_run, secs)` 53 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
+  - `level_of(id)` 65
+  - `_ready()` 72
+  - `_input(ev)` 100
+  - `_say(text, done)` 106
+  - `_out(line)` 111
+  - `run()` 115
+  - `_header()` 162
+  - `_progress(part)` 184
+  - `_start(lv, title, online)` 189 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
+  - `_run_level(lv)` 226
+  - `_run_extras(lv)` 249 - The extra scenes of a Full run, all in one more game of this level.
+  - `_start_battle()` 314 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
+  - `_fighting()` 330
+  - `_sweep(g, st, title)` 340 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
+  - `_run_multiplayer(lv)` 366 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
+  - `_sync_checks(g)` 411 - How many times this copy and the other have compared their games so far.
+  - `_stop_client(pid)` 419
+  - `fill(s, level_id)` 427 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
+  - `_free_spot(s, near, n)` 457
+  - `_measure(g, level_name, view)` 472 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
+  - `_top_parts(parts, n)` 597
+  - `_compare_with_last()` 608
+  - `_profile_sim(g, what)` 642 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
+  - `_time_jobs(g)` 665 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
+
+## settings_panel.gd (624 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
+  - `_init(from_game)` 41
+  - `_ready()` 45
+  - `close()` 133 - Back / Esc. With changes not applied yet, asks first.
+  - `apply_changes()` 144
+  - `discard_changes()` 154
+  - `_show_leave(on)` 160
+  - `_refresh_apply()` 165
+  - `show_tab(name)` 176
+  - `_build_pages()` 189
+  - `_page_graphics(g)` 213
+  - `_page_audio(g)` 287
+  - `_page_controls(g)` 297
+  - `_page_gameplay(g)` 327
+  - `_page_benchmark(g)` 355 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
+  - `_page_updates(g)` 392
+  - `_bar()` 437
+  - `_refresh_updates()` 457
+  - `_label(g, text, tip)` 498
+  - `_muted(text)` 507
+  - `_check(g, text, key, tip)` 517
+  - `_option(g, text, key, labels, tip)` 526
+  - `_choice(g, text, key, vals, labels, tip)` 538 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+  - `_refresh_keys()` 593
+  - `_start_capture(action)` 598
+  - `_input(ev)` 603
+  - `_unhandled_key_input(ev)` 620
 
 ## techtree.gd (703 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 32
@@ -685,35 +741,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fmt(v)` 689
   - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
 
-## settings_panel.gd (617 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
-  - `_init(from_game)` 40
-  - `_ready()` 44
-  - `close()` 132 - Back / Esc. With changes not applied yet, asks first.
-  - `apply_changes()` 143
-  - `discard_changes()` 153
-  - `_show_leave(on)` 159
-  - `_refresh_apply()` 164
-  - `show_tab(name)` 175
-  - `_build_pages()` 188
-  - `_page_graphics(g)` 212
-  - `_page_audio(g)` 286
-  - `_page_controls(g)` 296
-  - `_page_gameplay(g)` 326
-  - `_page_benchmark(g)` 354 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
-  - `_page_updates(g)` 385
-  - `_bar()` 430
-  - `_refresh_updates()` 450
-  - `_label(g, text, tip)` 491
-  - `_muted(text)` 500
-  - `_check(g, text, key, tip)` 510
-  - `_option(g, text, key, labels, tip)` 519
-  - `_choice(g, text, key, vals, labels, tip)` 531 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
-  - `_refresh_keys()` 586
-  - `_start_capture(action)` 591
-  - `_input(ev)` 596
-  - `_unhandled_key_input(ev)` 613
-
-## net.gd (736 lines) - Lobby + lockstep message passing.
+## net.gd (738 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
   - `play_order(a, b)` 68 - Players are ordered: humans by join order (host first), then computers.
   - `slot_order(a, b)` 78
@@ -723,58 +751,58 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `my_id()` 124
   - `is_host()` 128
   - `single_player(name)` 132
-  - `host(name)` 142
-  - `join(code_or_ip, name)` 161
-  - `leave()` 194
-  - `_default_civ()` 213
-  - `_on_connected()` 218
-  - `_on_peer_connected(_id)` 222
-  - `_on_peer_disconnected(id)` 226
-  - `hello(name, mod_hash, ver)` 239
-  - `rejected(reason)` 270
-  - `_newer(a, b)` 287 - Is version a newer than b? (1.10 is newer than 1.9)
-  - `sync_lobby(p, gs)` 299
-  - `set_civ(civ)` 306
-  - `req_civ(civ)` 317
-  - `add_ai()` 325
-  - `remove_ai(id)` 339
-  - `color_index(peer)` 355 - The palette colour this player picked (an index into team_colors).
-  - `color_of(peer)` 359
-  - `color_taken(i, except_peer)` 363
-  - `_free_color()` 370
-  - `set_color(peer, i)` 378 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
-  - `req_color(i)` 388
-  - `team_of(peer)` 399
-  - `set_team(peer, t)` 404 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
-  - `req_team(t)` 416
-  - `teams_problem()` 424 - A game needs at least two sides. Returns why it can't start, or "" if it can.
-  - `set_ai_difficulty(id, diff)` 434
-  - `_default_settings()` 440
-  - `set_setting(key, value)` 445
-  - `reroll_map()` 452
-  - `_broadcast()` 456
-  - `start_game()` 462
-  - `begin(p, gs)` 476
-  - `send_cmds(tick, cmds)` 484
-  - `share_delay(ticks)` 501
-  - `recv_delay(ticks)` 507
-  - `_flush_lagged()` 518
-  - `recv_cmds(tick, cmds)` 527
-  - `send_checksum(tick, value)` 531
-  - `recv_checksum(tick, value)` 537
-  - `send_hashes(peer, tick, hashes)` 543 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
-  - `recv_hashes(tick, hashes)` 549
-  - `encode_code(ip, port)` 554
-  - `decode_code(code)` 577
-  - `_make_local_codes()` 600
-  - `_start_upnp()` 622
-  - `_upnp_work(attempt)` 631
-  - `_upnp_done(r, attempt)` 654
-  - `_is_private(ip)` 681
-  - `_close_port()` 695
-  - `_exit_tree()` 702
-  - `_split_host_port(text)` 711 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
-  - `set_tunnel_address(text)` 725 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
+  - `host(name)` 143
+  - `join(code_or_ip, name)` 163
+  - `leave()` 196
+  - `_default_civ()` 215
+  - `_on_connected()` 220
+  - `_on_peer_connected(_id)` 224
+  - `_on_peer_disconnected(id)` 228
+  - `hello(name, mod_hash, ver)` 241
+  - `rejected(reason)` 272
+  - `_newer(a, b)` 289 - Is version a newer than b? (1.10 is newer than 1.9)
+  - `sync_lobby(p, gs)` 301
+  - `set_civ(civ)` 308
+  - `req_civ(civ)` 319
+  - `add_ai()` 327
+  - `remove_ai(id)` 341
+  - `color_index(peer)` 357 - The palette colour this player picked (an index into team_colors).
+  - `color_of(peer)` 361
+  - `color_taken(i, except_peer)` 365
+  - `_free_color()` 372
+  - `set_color(peer, i)` 380 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
+  - `req_color(i)` 390
+  - `team_of(peer)` 401
+  - `set_team(peer, t)` 406 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
+  - `req_team(t)` 418
+  - `teams_problem()` 426 - A game needs at least two sides. Returns why it can't start, or "" if it can.
+  - `set_ai_difficulty(id, diff)` 436
+  - `_default_settings()` 442
+  - `set_setting(key, value)` 447
+  - `reroll_map()` 454
+  - `_broadcast()` 458
+  - `start_game()` 464
+  - `begin(p, gs)` 478
+  - `send_cmds(tick, cmds)` 486
+  - `share_delay(ticks)` 503
+  - `recv_delay(ticks)` 509
+  - `_flush_lagged()` 520
+  - `recv_cmds(tick, cmds)` 529
+  - `send_checksum(tick, value)` 533
+  - `recv_checksum(tick, value)` 539
+  - `send_hashes(peer, tick, hashes)` 545 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
+  - `recv_hashes(tick, hashes)` 551
+  - `encode_code(ip, port)` 556
+  - `decode_code(code)` 579
+  - `_make_local_codes()` 602
+  - `_start_upnp()` 624
+  - `_upnp_work(attempt)` 633
+  - `_upnp_done(r, attempt)` 656
+  - `_is_private(ip)` 683
+  - `_close_port()` 697
+  - `_exit_tree()` 704
+  - `_split_host_port(text)` 713 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
+  - `set_tunnel_address(text)` 727 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
 ## settings.gd (432 lines) - Player settings, saved to user://settings.cfg.
   - `_ready()` 127
@@ -806,21 +834,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bind_key(action, keycode)` 402
   - `apply_keys()` 415
   - `key_name(action)` 430
-
-## benchmark.gd (360 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
-  - `_init(main_node, which, secs)` 37 - `which`: a level id ("small", "medium", "large", "extreme"), or "all".
-  - `_ready()` 46
-  - `_input(ev)` 74
-  - `_say(text, done)` 80
-  - `_out(line)` 85
-  - `run()` 89
-  - `_header()` 125
-  - `_run_level(lv, li)` 145
-  - `_populate(lv)` 199 - Fills the game: buildings round each player's start, villagers sent to gather, an army sent to the
-  - `_free_spot(near, n)` 226
-  - `_measure(g, lv, view, st)` 237 - Watches the game in one view for `seconds`: every frame's length, what each part of a frame cost
-  - `_profile_sim(g)` 317 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
-  - `_time_jobs(g)` 340 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
 ## vision.gd (366 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54

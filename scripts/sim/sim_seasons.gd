@@ -7,7 +7,7 @@ func season() -> String:
 	if season_ticks <= 0:
 		return ""
 	var order_s: Array = D.game.seasons.get("order", [])
-	return str(order_s[(tick / season_ticks) % order_s.size()]) if order_s.size() else ""
+	return str(order_s[(tick / season_ticks + season_shift) % order_s.size()]) if order_s.size() else ""
 
 
 func season_def() -> Dictionary:
