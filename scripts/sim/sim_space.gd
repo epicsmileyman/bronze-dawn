@@ -14,6 +14,8 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 	for y in range(ty, ty + n):
 		for x in range(tx, tx + n):
 			occ[idx(x, y)] = id
+			if _solid_log != null:
+				_solid_log.append(idx(x, y))
 			var pt := Vector2i(x, y)
 			# (a tile opening up can make a walled-in place reachable: remembered dead ends are dropped.
 			# A tile closing can't; a dead end whose nearest spot got built on is found out in set_path)

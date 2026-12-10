@@ -1,0 +1,72 @@
+extends Node
+## Times the snapshot a multi-core game makes after every step, part by part, and checks the copy
+## made from it is the same game (same checksum). LEVEL=small|medium|large|extreme.
+
+func _ready() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().create_timer(0.5).timeout
+	Net.single_player("Prof")
+	var lv := Benchmark.level_of(OS.get_environment("LEVEL") if OS.get_environment("LEVEL") != "" else "small")
+	for i in int(lv.players) - 1:
+		Net.add_ai()
+	Net.set_setting("size", lv.size)
+	Net.set_setting("pop_limit", "1000")
+	Net.set_setting("seed", 20261209)
+	Net.set_setting("bench", lv.id)
+	Net.start_game()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var g = main.game
+	g.set_process(false)
+	var s: Sim = g.sim
+	for i in 30:
+		s.step()
+	var t0 := Time.get_ticks_usec()
+	var f := s.make_front()
+	print("snap_prof: %d things; making the copy %.1f ms; checksums %d / %d %s" % [s.ents.size(), (Time.get_ticks_usec() - t0) / 1000.0,
+		s.checksum(), f.checksum(), "SAME" if s.checksum() == f.checksum() else "DIFFERENT"])
+	# part by part
+	var costs := []
+	for n in s._snap_names:
+		var v = s.get(n)
+		if typeof(v) == TYPE_DICTIONARY or typeof(v) == TYPE_ARRAY:
+			var t := Time.get_ticks_usec()
+			var c = v.duplicate(true)
+			costs.append([Time.get_ticks_usec() - t, n, v.size()])
+	var te := Time.get_ticks_usec()
+	var es := {}
+	for id in s.ents:
+		var e: Dictionary = s.ents[id]
+		es[id] = e.duplicate(true) if e.k == "b" else e.duplicate()
+	costs.append([Time.get_ticks_usec() - te, "ents", s.ents.size()])
+	costs.sort_custom(func(a, b): return a[0] > b[0])
+	for c in costs.slice(0, 12):
+		print("  %-14s %7.2f ms  (%d entries)" % [c[1], c[0] / 1000.0, c[2]])
+	var total := 0
+	for i in 5:
+		s.step()
+		var t := Time.get_ticks_usec()
+		var snap := s.snapshot()
+		total += Time.get_ticks_usec() - t
+		t = Time.get_ticks_usec()
+		var old := f.adopt(snap)
+		var t_adopt := Time.get_ticks_usec() - t
+		t = Time.get_ticks_usec()
+		old.clear()
+		if i == 4:
+			print("snap_prof: taking over alone %.2f ms; dropping the old copy (done on the second core in the game) %.1f ms" % [t_adopt / 1000.0, (Time.get_ticks_usec() - t) / 1000.0])
+		if i == 4:
+			print("snap_prof: a snapshot %.1f ms, taking it over %.2f ms; after 5 more steps checksums %s" % [total / 5000.0,
+				(Time.get_ticks_usec() - t) / 1000.0, "SAME" if s.checksum() == f.checksum() else "DIFFERENT"])
+	# which fields of a unit or resource hold lists (shared with the copy: must never be changed in place)
+	var held := {}
+	for id in s.ents:
+		var e: Dictionary = s.ents[id]
+		if e.k == "b":
+			continue
+		for k in e:
+			if typeof(e[k]) == TYPE_DICTIONARY or typeof(e[k]) == TYPE_ARRAY:
+				held["%s.%s" % [e.k, k]] = int(held.get("%s.%s" % [e.k, k], 0)) + 1
+	print("snap_prof: lists held by units and resources: ", held)
+	get_tree().quit()

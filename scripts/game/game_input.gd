@@ -23,6 +23,10 @@ func _input(ev: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if _job >= 0:
+		if not _job_waited:
+			WorkerThreadPool.wait_for_task_completion(_job)      # (a step still under way on the second core)
+		_job = -1
 	if rec and sim and sim.tick > 0:
 		rec.save("", true)
 	Cursors.set_cursor("arrow")

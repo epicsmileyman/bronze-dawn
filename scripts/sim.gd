@@ -7,6 +7,8 @@ extends "res://scripts/sim/sim_buildings.gd"
 func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dictionary = {}) -> void:
 	D = data
 	settings = game_settings
+	if seed_value == SHELL and plist.is_empty():
+		return               # (a copy for drawing: everything else comes from the first snapshot)
 	rng_state = (seed_value & 0x7fffffff) | 1
 	map_seed = seed_value & 0x7fffffff
 	N = int(MAP_SIZES.get(str(settings.get("size", "")), int(D.game.get("map_size", 64))))
@@ -485,3 +487,105 @@ func checksum() -> int:
 	h = (h * 31 + int(disaster.get("start", 0)) + int(disaster.get("x", 0)) + int(disaster.get("y", 0)) + disaster.get("burning", {}).size()) & 0x7fffffff
 	h = (h * 31 + roads.size() * 7 + wear.size()) & 0x7fffffff
 	return h
+
+
+# ================================================================ a copy for drawing (the step on a second core)
+# With "multi-core" on, the game steps on a second processor core while the first goes on drawing.
+# The two must never touch the same data at the same moment, so there are two Sims: this one, the real
+# game, stepped on the second core; and a copy for drawing (make_front), which everything on screen
+# reads. After each step the real one makes a snapshot of itself (on the second core), and the copy
+# takes it over between two frames (adopt). The copy is never stepped and never given orders.
+const SHELL := -999
+const SNAP_NONE: Array = []     # the empty list every copied unit with nothing queued shares (never changed)
+## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
+## changed tiles; the rest are things worked out along the way and worked out again when asked for).
+const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "ents", "events"]
+
+
+## Everything the copy needs, as of now. Called on the core that steps, between steps.
+func snapshot() -> Dictionary:
+	if _snap_names.is_empty():
+		for p in get_property_list():
+			if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and p.type != TYPE_OBJECT and not SNAP_SKIP.has(p.name):
+				_snap_names.append(p.name)
+	var out := {}
+	for n in _snap_names:
+		var v = get(n)
+		var ty := typeof(v)
+		out[n] = v.duplicate(true) if ty == TYPE_DICTIONARY or ty == TYPE_ARRAY else v
+	# every unit, building and resource: a copy of its own (buildings through and through: they hold
+	# lists; a unit's or resource's lists are never changed in place, only replaced, so they can be shared)
+	var es := {}
+	for id in ents:
+		var e: Dictionary = ents[id]
+		if e.k == "b":
+			es[id] = e.duplicate(true)
+			continue
+		var c := e.duplicate()
+		if e.k == "u":
+			# (a villager's list of sites still to build is added to in place, and an order set aside
+			# holds one too: those two are the unit's own in the copy)
+			var q = e.get("bq")
+			if q != null:
+				c.bq = SNAP_NONE if q.is_empty() else q.duplicate()
+			var pv = e.get("prev")
+			if pv != null and not pv.is_empty():
+				c.prev = pv.duplicate(true)
+		es[id] = c
+	out["ents"] = es
+	# (what happened, for the messages on screen: handed over, not kept)
+	out["events"] = events
+	events = []
+	out["_solid_log"] = _solid_log if _solid_log != null else []
+	if _solid_log != null:
+		_solid_log = []
+	return out
+
+
+## The copy takes over a snapshot. Called between two frames, on the core that draws.
+## Returns what it held before: thousands of small things whose clearing away takes time, so the game
+## hands them to the second core to drop (game_net.gd), instead of dropping them here between frames.
+func adopt(snap: Dictionary) -> Dictionary:
+	var pending := events
+	var old := {}
+	for n in snap:
+		if n != "_solid_log" and n != "events":
+			old[n] = get(n)
+			set(n, snap[n])
+	events = pending + snap.events
+	# its own route grids follow the tiles that changed
+	for i in snap._solid_log:
+		var x: int = i % N
+		var y: int = i / N
+		var pt := Vector2i(x, y)
+		astar.set_point_solid(pt, _tile_solid(x, y, occ[i]))
+		for side in side_grids:
+			side_grids[side].set_point_solid(pt, _solid_for(side, x, y, occ[i]))
+	# and what it had worked out from the old state is dropped
+	_near_cache.clear()
+	_drop_cache.clear()
+	_field_cache.clear()
+	_dead_ends.clear()
+	_routes.clear()
+	_fine.clear()
+	_fine_tick = -1
+	return old
+
+
+## The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
+func make_front() -> Sim:
+	var f := Sim.new(D, [], SHELL, settings)
+	_solid_log = []
+	f.adopt(snapshot())
+	f.astar.region = astar.region
+	f.astar.cell_size = astar.cell_size
+	f.astar.diagonal_mode = astar.diagonal_mode
+	f.astar.default_compute_heuristic = astar.default_compute_heuristic
+	f.astar.default_estimate_heuristic = astar.default_estimate_heuristic
+	f.astar.update()
+	for y in N:
+		for x in N:
+			if astar.is_point_solid(Vector2i(x, y)):
+				f.astar.set_point_solid(Vector2i(x, y), true)
+	return f

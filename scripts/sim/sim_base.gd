@@ -76,6 +76,8 @@ var season_ticks := 0        # how long each season lasts (0 = seasons off)
 var _fine: Dictionary = {}    # small cells of units for close-up searches (sim_combat._close_enemy_unit)
 var _fine_tick := -1          # ...filled for the wide cells of this step
 var _moved: Array = []         # units that appeared or were put somewhere since the wide cells were filled (_push_out)
+var _solid_log = null         # tiles whose way-through may have changed since the last snapshot (sim.gd, the copy for drawing; null: not kept)
+var _snap_names: Array = []
 var _fine_at := 0             # ...at this step
 var _grid_tick := -2          # the step the wide cells (_grid) were last filled
 var season_shift := 0        # the year starts this many seasons on (the benchmark's winter scene; 0 in every real game)

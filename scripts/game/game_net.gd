@@ -323,12 +323,30 @@ func _process_inner(delta: float) -> void:
 	var was_waiting := waiting
 	waiting = false
 	# a step begun in an earlier frame: carry on with it
-	if sim.stepping and _slice_step(speed):
+	if back == null and sim.stepping and _slice_step(speed):
 		_tick_end()
 		steps += 1
+	# multi-core: turned on or off between two steps
+	var want_mc: bool = multi_core_ok and replay.is_empty() and Settings.get_v("multi_core")
+	if want_mc != (back != null) and not sim.stepping and _job < 0:
+		_set_multi_core(want_mc)
+	if back != null:
+		# the step under way on the second core: taken over once it is done; then the next one is begun
+		if _job >= 0 and (_job_waited or WorkerThreadPool.is_task_completed(_job)):
+			_thread_finish()
+			steps += 1
+		if _job < 0 and acc >= dt:
+			var tt := sim.tick + 1
+			if not _have_all(tt):
+				waiting = true
+				acc = minf(acc, dt * 1.5)
+			else:
+				_send_for_tick(tt)
+				_thread_begin(tt)
+				acc -= dt
 	# at most 2 game ticks in one frame: after a slow frame the game catches up over the next few
 	# frames instead of doing 5 ticks' work at once (a big hitch on a slow PC)
-	while not sim.stepping and acc >= dt and steps < 2:
+	while back == null and not sim.stepping and acc >= dt and steps < 2:
 		var t := sim.tick + 1
 		if replay.is_empty():
 			if not _have_all(t):
@@ -502,11 +520,137 @@ func _tick_begin(t: int) -> void:
 	_perf("tick:begin", _tb)
 
 
+# ================================================================ the step on a second core
+var _job := -1                # the step under way on the second core (a WorkerThreadPool task), or -1
+var _job_waited := false      # ...already waited for (authority())
+var _job_t := 0
+var _job_out := {}            # what it hands back: the snapshot, checksum, the computer players' orders, its timings
+var _trash: Array = []        # what the copy held before the last snapshot: dropped on the second core
+
+
+## Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
+func _set_multi_core(on: bool) -> void:
+	if on:
+		back = sim
+		sim = back.make_front()
+	else:
+		sim = back
+		sim._solid_log = null
+		back = null
+		_trash.clear()
+	if vision != null:
+		vision.sim = sim
+	_at_begin = {}
+
+
+## The real game, safe to read or change right now: waits for a step under way on the second core
+## to end first. (For the benchmark and the tools, which reach into the game directly. What is changed
+## shows on screen after the next step.)
+func authority() -> Sim:
+	if back == null:
+		return sim
+	if _job >= 0 and not _job_waited:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job_waited = true
+	return back
+
+
+## Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
+func _thread_begin(t: int) -> void:
+	var cmds := []
+	var row: Dictionary = buffer.get(t, {})
+	var peers: Array = row.keys()
+	peers.sort()
+	for p in peers:
+		for c in row[p]:
+			if typeof(c) == TYPE_DICTIONARY:
+				if rec: rec.add(t, p, c)
+				cmds.append([p, c])
+	buffer.erase(t)
+	_job_t = t
+	_job_out = {}
+	_job_waited = false
+	var trash := _trash
+	_trash = []
+	_job = WorkerThreadPool.add_task(_thread_step.bind(back, ais, t, cmds, _job_out, Net.online and t % 100 == 0, trash), true)
+
+
+## What the second core does for a step: the orders, the computer players, the step itself, the
+## checksum when one is due, and the snapshot for drawing. Touches nothing but what it is handed.
+static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dictionary, hashes: bool, trash: Array) -> void:
+	trash.clear()                # (the copy's old things: dropped here, off the drawing core)
+	var t0 := Time.get_ticks_usec()
+	for pc in cmds:
+		s.apply_cmd(pc[0], pc[1])
+	var ai_cmds := []
+	for ai in ai_list:
+		if (t + ai.slot) % ai.every == 5 % ai.every:
+			for c in ai.think(s):
+				ai_cmds.append([ai.peer, c])
+				s.apply_cmd(ai.peer, c)
+		if (t + ai.slot) % 10 == 7:
+			for c in ai.defend(s):
+				ai_cmds.append([ai.peer, c])
+				s.apply_cmd(ai.peer, c)
+	var t1 := Time.get_ticks_usec()
+	s.step_begin()
+	s.step_units(0)
+	s.step_finish()
+	var t2 := Time.get_ticks_usec()
+	if s.tick % 50 == 0:
+		out["sum"] = s.checksum()
+		if hashes:
+			out["hashes"] = s.entity_hashes()
+	var t3 := Time.get_ticks_usec()
+	out["snap"] = s.snapshot()
+	out["ai"] = ai_cmds
+	out["us"] = [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_usec() - t3]
+
+
+## The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
+func _thread_finish() -> void:
+	if not _job_waited:
+		WorkerThreadPool.wait_for_task_completion(_job)
+	_job = -1
+	_job_waited = false
+	var out := _job_out
+	_job_out = {}
+	if rec:
+		for pc in out.ai:
+			rec.add(_job_t, pc[0], pc[1])
+	# where everyone on the move stood before this step (what's drawn eases on from there)
+	var _t0 := Time.get_ticks_usec()
+	_at_begin = {}
+	var ents: Dictionary = sim.ents
+	for id in sim.active:
+		var e: Dictionary = ents[id]
+		if e.k == "u" and e.pi < e.path.size():
+			_at_begin[id] = Vector2(e.x, e.y)
+	_perf("tick:where units stand", _t0)
+	_t0 = Time.get_ticks_usec()
+	_trash.append(sim.adopt(out.snap))
+	_trash.append(out)
+	_perf("tick:taking over the step", _t0)
+	var us: Array = out.us
+	for i in 4:
+		thread_us[i] += int(us[i])
+	thread_us[4] += 1
+	_step_cost = float(us[1]) if _step_cost <= 0.0 else lerpf(_step_cost, float(us[1]), 0.25)
+	_step_frames = 2
+	_tick_done(out.get("sum"), out.get("hashes"))
+
+
 ## The end of a simulation tick, once every unit has had its turn.
 func _tick_end() -> void:
 	var _te := Time.get_ticks_usec()
 	sim.step_finish()
 	_perf("tick:finish", _te)
+	_tick_done(null, null)
+
+
+## After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
+## `given_sum`, `given_hashes`: the checksum and per-thing hashes when the second core made them.
+func _tick_done(given_sum, given_hashes) -> void:
 	# what's drawn eases from where units stood before this step to where they stand now, starting
 	# now (straight on from the last step if this one was done within its frame)
 	prev_pos = _at_begin
@@ -518,13 +662,13 @@ func _tick_end() -> void:
 	if rec:
 		rec.set_end(sim.tick)
 	if sim.tick % 50 == 0:
-		var cs := sim.checksum()
+		var cs: int = given_sum if given_sum != null else sim.checksum()
 		if replay.is_empty():
 			my_sums[sim.tick] = cs
 			if rec:
 				rec.sum(sim.tick, cs)     # before the desync check below, so a desync report includes it
 			if Net.online and sim.tick % 100 == 0:
-				_hash_hist[sim.tick] = sim.entity_hashes()
+				_hash_hist[sim.tick] = given_hashes if given_hashes != null else sim.entity_hashes()
 				_hash_hist.erase(sim.tick - 1000)
 				for p in _hashes_owed:
 					Net.send_hashes(p, sim.tick, _hash_hist[sim.tick])

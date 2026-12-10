@@ -33,6 +33,12 @@ var buffer: Dictionary = {}  # tick -> {peer: cmds}
 var pending: Array = []
 var acc := 0.0
 # a heavy step of the game is worked through over a few frames (see Sim.step_units, _slice_step):
+## Multi-core (Settings): the game steps on a second processor core while this one draws. Then `sim`
+## is a copy for drawing, taken over after every step, and `back` is the real game (see sim.gd, "a copy
+## for drawing"). Nothing here may read or change `back` while a step is under way: authority() waits.
+var back: Sim = null
+var multi_core_ok := true        # (the tests turn it off: they step the game by hand)
+var thread_us := [0, 0, 0, 0, 0]    # the second core's work, summed: orders and computer players, the step, checksums, the snapshot; steps
 var slice_steps := true          # (the tests turn it off: they run the game by hand, step by step)
 var _step_cost := 0.0            # how long a whole step has been taking lately, in usec
 var _step_spent := 0             # ...and this one so far

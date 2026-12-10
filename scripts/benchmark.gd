@@ -47,7 +47,17 @@ var summary: Array = []       # [level name, view, avg fps, 1% low fps, game spe
 var sysmon := SysMon.new()    # the computer's own load while this runs (processor, graphics card, memory, disk)
 var _label: Label
 var _bar: ProgressBar
-var _s: Sim
+## The game being watched, as drawn. With multi-core on that is the copy for drawing, a new one
+## whenever it is switched on: so it is asked for each time, never kept. (To change the game, or read
+## what only the real one has, the profiler's figures: g.authority().)
+var _s_fixed: Sim = null          # (the tests set this: a game stepped by hand)
+var _s: Sim:
+	get:
+		if _s_fixed != null:
+			return _s_fixed
+		return main.game.sim if main != null and main.game != null else null
+	set(v):
+		_s_fixed = v
 
 
 ## `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -177,7 +187,7 @@ func _header() -> void:
 	_out("Window:   %d x %d (screen %d x %d at %.0f Hz), mode %d, memory %d MB" % [win.size.x, win.size.y,
 		DisplayServer.screen_get_size().x, DisplayServer.screen_get_size().y, DisplayServer.screen_get_refresh_rate(), win.mode,
 		int(OS.get_memory_info().get("physical", 0) / 1048576)])
-	var keys := ["quality", "detail_level", "shadow_quality", "fx_quality", "post_quality", "ground_style", "scenery", "pixel_filter",
+	var keys := ["multi_core", "quality", "detail_level", "shadow_quality", "fx_quality", "post_quality", "ground_style", "scenery", "pixel_filter",
 		"view_rotation", "ui_scale", "ui_auto", "resolution", "window_mode", "vsync", "fps_cap", "game_speed"]
 	var parts := []
 	for k in keys:
@@ -186,6 +196,7 @@ func _header() -> void:
 	_out("Settings: " + ", ".join(parts))
 	_settings_line = ", ".join(parts)
 	_out("Run:      %s, %.0f s a view" % ["Full (with the extra scenes)" if full else "Quick", seconds])
+	_out("Multi-core: %s" % ("ON (the game steps on a second processor core)" if Settings.get_v("multi_core") else "off"))
 	for line in sysmon.facts():
 		_out(line)
 	_out("Storage:  " + _storage_line())
@@ -222,7 +233,6 @@ func _start(lv: Dictionary, title: String, online := false):
 	if g == null:
 		_out("\n%s: the game did not start." % title)
 		return null
-	_s = g.sim
 	var units := _s.active.filter(func(id): return _s.ents[id].k == "u").size()
 	_out()
 	_out("=== %s: %d players, %s map (%d x %d tiles), %d units, %d buildings, %d resources ===" % [title, lv.players, lv.size, _s.N, _s.N,
@@ -290,7 +300,7 @@ func _run_extras(lv: Dictionary) -> void:
 		return
 	# a battle: every player's soldiers meet in the middle of the map
 	_say("%s: a battle" % title, _progress(0.6))
-	var n_fighters := _start_battle()
+	var n_fighters := _start_battle(g.authority())
 	var t0 := Time.get_ticks_msec()
 	while _fighting() < n_fighters / 6 and Time.get_ticks_msec() - t0 < 8000 and not cancelled:      # (let them close in)
 		g.cam.position = g.iso(mid.x, mid.y)
@@ -312,8 +322,9 @@ func _run_extras(lv: Dictionary) -> void:
 	if _s.season_ticks > 0 and Mods.data.game.get("disasters", {}).get("list", {}).has("winter"):
 		_say("%s: a winter storm" % title, _progress(0.85))
 		var order_s: Array = Mods.data.game.seasons.get("order", [])
-		_s.season_shift = posmod(order_s.find("winter") - (_s.tick / _s.season_ticks), maxi(1, order_s.size()))
-		_s.force_disaster("winter")
+		var real: Sim = g.authority()
+		real.season_shift = posmod(order_s.find("winter") - (real.tick / real.season_ticks), maxi(1, order_s.size()))
+		real.force_disaster("winter")
 		t0 = Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 1500 and not cancelled:      # (the storm rolls in)
 			g.cam.position = g.iso(st.x, st.y)
@@ -329,19 +340,21 @@ func _run_extras(lv: Dictionary) -> void:
 
 
 ## Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
-func _start_battle() -> int:
-	var mid := Vector2i(_s.N / 2, _s.N / 2)
+func _start_battle(s: Sim = null) -> int:
+	if s == null:
+		s = _s
+	var mid := Vector2i(s.N / 2, s.N / 2)
 	var n := 0
-	for p in _s.players:
+	for p in s.players:
 		# (standing, not marching: soldiers on the march walk past the enemy; standing ones go for
 		# whoever comes in sight, and here that is everyone)
-		var dir := (Vector2(_s.start_tiles[p.slot]) - Vector2(mid)).normalized()
+		var dir := (Vector2(s.start_tiles[p.slot]) - Vector2(mid)).normalized()
 		var at := mid + Vector2i(dir * 5.0)
 		for k in BATTLE_EACH:
-			var t := _s.nearest_free(at + Vector2i(k % 12 - 6, k / 12 - 6), 30)
-			_s.spawn_unit(p.slot, ["spearman", "archer", "axeman", "slinger"][k % 4], t.x, t.y)
+			var t := s.nearest_free(at + Vector2i(k % 12 - 6, k / 12 - 6), 30)
+			s.spawn_unit(p.slot, ["spearman", "archer", "axeman", "slinger"][k % 4], t.x, t.y)
 			n += 1
-	_s._update_pop()
+	s._update_pop()
 	return n
 
 
@@ -738,25 +751,35 @@ func _compare_with_last() -> void:
 
 ## A few seconds with the game's profiler on: where a step's time goes, by kind of work.
 func _profile_sim(g, what: String) -> void:
-	_s.prof.clear()
-	_s.profiling = true
+	var real: Sim = g.authority()
+	real.prof.clear()
+	real.profiling = true
 	var tick0: int = _s.tick
+	var th0: Array = g.thread_us.duplicate()
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < int(minf(seconds, 4.0) * 1000) and not cancelled:
 		await get_tree().process_frame
 		if not is_instance_valid(g):
 			return
-	_s.profiling = false
+	real = g.authority()
+	real.profiling = false
+	var prof: Dictionary = real.prof.duplicate(true)
+	real.prof.clear()
 	var steps: int = maxi(1, _s.tick - tick0)
 	var units := _s.active.filter(func(id): return _s.ents[id].k == "u").size()
 	_out("  -- %s: %d steps profiled, %d units alive" % [what, steps, units])
-	var keys: Array = _s.prof.keys()
-	keys.sort_custom(func(a, b): return _s.prof[a][0] > _s.prof[b][0])
+	var keys: Array = prof.keys()
+	keys.sort_custom(func(a, b): return prof[a][0] > prof[b][0])
 	for k in keys:
-		var v: Array = _s.prof[k]
+		var v: Array = prof[k]
 		_out("     %-16s %7.2f ms a step   %8.1f calls a step   %6.1f us each   slowest %6.1f ms" % [k, v[0] / 1000.0 / steps, float(v[1]) / steps,
 			float(v[0]) / maxi(1, v[1]), v[2] / 1000.0])
-	_s.prof.clear()
+	# multi-core: what the second core did for each step (none of it held up a frame)
+	var th_steps: int = int(g.thread_us[4]) - int(th0[4])
+	if th_steps > 0:
+		_out("     on the second core, a step: orders and computer players %.2f ms, the step %.2f ms, checksums %.2f ms, the copy for drawing %.2f ms" % [
+			(g.thread_us[0] - th0[0]) / 1000.0 / th_steps, (g.thread_us[1] - th0[1]) / 1000.0 / th_steps,
+			(g.thread_us[2] - th0[2]) / 1000.0 / th_steps, (g.thread_us[3] - th0[3]) / 1000.0 / th_steps])
 
 
 ## The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.

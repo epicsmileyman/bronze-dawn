@@ -9,7 +9,7 @@ signal closed
 const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates", "Benchmark"]
 signal benchmark_requested(which: String, full: bool)
 const TAB_KEYS := {
-	"Graphics": ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
+	"Graphics": ["window_mode", "resolution", "vsync", "multi_core", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
 		"shadow_quality", "post_quality", "fx_quality", "ground_style", "scenery", "pixel_filter", "smooth_fog", "season_colors", "contrast", "saturation", "vignette"],
 	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
@@ -237,6 +237,7 @@ func _page_graphics(g: GridContainer) -> void:
 		res.append("%d x %d" % [r.x, r.y])
 	_option(g, "Window size", "resolution", res, "Used in windowed mode.")
 	_check(g, "V-Sync", "vsync", "Locks the frame rate to your monitor to stop tearing.")
+	_check(g, "Multi-core (experimental)", "multi_core", "The game's own work (units gathering, moving, fighting, the computer players) runs on a second processor core while this one draws.\nHelps most with thousands of units. The game plays exactly the same; you can turn it on or off at any time, and it is safe in multiplayer whatever the others use.")
 	var caps := []
 	for c in Settings.FPS_CAPS:
 		caps.append("Unlimited" if c == 0 else "%d FPS" % c)
