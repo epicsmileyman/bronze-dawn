@@ -50,8 +50,9 @@ func _face(e: Dictionary) -> int:
 	var f := int(e.get("face", 1))
 	if _vsin == 0.0 and _vcos == 1.0:
 		return f
-	if e.get("k", "") == "u" and prev_pos.has(e.id):
-		var a: Vector2 = prev_pos[e.id]
+	var was = _prev_of(e.id) if e.get("k", "") == "u" else null
+	if was != null:
+		var a: Vector2 = was
 		var dx := (iso(float(e.x) / Sim.M, float(e.y) / Sim.M) - iso(a.x / Sim.M, a.y / Sim.M)).x
 		if absf(dx) > 0.05:
 			_sface[e.id] = 1 if dx > 0 else -1
@@ -125,9 +126,23 @@ func unit_screen(e: Dictionary) -> Vector2:
 	if sim.stepping:
 		cur = _at_begin.get(e.id, cur)      # (a step is under way: still showing the one before)
 	var pos: Vector2 = cur
-	if prev_pos.has(e.id):
-		pos = (prev_pos[e.id] as Vector2).lerp(cur, clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
+	var was = _prev_of(e.id)
+	if was != null:
+		pos = (was as Vector2).lerp(cur, clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
 	return iso(pos.x / Sim.M, pos.y / Sim.M)
+
+
+## Where this unit stood before the last step (what's drawn eases on from there), or null. One core:
+## noted down for everyone on the move as the step begins (prev_pos). Multi-core: looked up, for the
+## few units asked about, in the copy of the game that was on screen before this one (_prev_ents).
+func _prev_of(id: int):
+	var pp = prev_pos.get(id)
+	if pp != null or _prev_ents.is_empty():
+		return pp
+	var pe = _prev_ents.get(id)
+	if pe != null and pe.k == "u":
+		return Vector2(pe.x, pe.y)
+	return null
 
 
 ## The game's clock for things that move between steps (arrows in flight, effects): the last finished

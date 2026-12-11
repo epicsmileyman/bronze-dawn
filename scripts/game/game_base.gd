@@ -53,6 +53,7 @@ var desync := false
 var my_sums: Dictionary = {}
 var their_sums: Dictionary = {}
 var prev_pos: Dictionary = {}
+var _prev_ents: Dictionary = {}  # multi-core: everything as it was on screen before the last step (see _prev_of)
 var ais: Array = []
 var rec: Replay = null          # this match being recorded (live games)
 var replay: Dictionary = {}     # playing back a recorded match (watch only), else empty

@@ -549,6 +549,8 @@ func _set_multi_core(on: bool) -> void:
 		sim = back
 		sim._solid_log = null
 		sim._last_es = {}
+		_trash.append(_prev_ents)
+		_prev_ents = {}
 		back = null
 		_drop_later(_trash)
 		_trash = []
@@ -668,13 +670,6 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 			for c in ai.defend(s):
 				ai_cmds.append([ai.peer, c])
 				s.apply_cmd(ai.peer, c)
-	# where everyone on the move stands before the step (what's drawn eases on from there)
-	var at := {}
-	var all: Dictionary = s.ents
-	for id in s.active:
-		var e: Dictionary = all[id]
-		if e.k == "u" and e.pi < e.path.size():
-			at[id] = Vector2(e.x, e.y)
 	var t1 := Time.get_ticks_usec()
 	s.step_begin()
 	s.step_units(0)
@@ -687,7 +682,6 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 	var t3 := Time.get_ticks_usec()
 	out["snap"] = s.snapshot(helpers)
 	out["ai"] = ai_cmds
-	out["at"] = at
 	out["us"] = [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_usec() - t3]
 
 
@@ -700,9 +694,13 @@ func _thread_finish() -> void:
 	if rec:
 		for pc in out.ai:
 			rec.add(_job_t, pc[0], pc[1])
-	_at_begin = out.at
+	_at_begin = {}
 	var _t0 := Time.get_ticks_usec()
-	_trash.append(sim.adopt(out.snap))
+	var old: Dictionary = sim.adopt(out.snap)
+	# (what was on screen before stays in hand one step more: units ease on from where they stood in it)
+	_trash.append(_prev_ents)
+	_prev_ents = old.get("ents", {})
+	_trash.append(old)
 	_trash.append(out)
 	_perf("tick:taking over the step", _t0)
 	var us: Array = out.us

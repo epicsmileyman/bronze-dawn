@@ -836,6 +836,12 @@ func _auto_bench() -> void:
 			out = a.substr(12)
 		elif a.begins_with("--set="):
 			changes = a.substr(6)
+		elif a.begins_with("--priority=") and OS.get_name() == "Windows":
+			# (a test: does Windows give the game's threads faster cores at a higher priority?)
+			var cls := a.get_slice("=", 1)
+			if cls in ["High", "AboveNormal", "Normal"]:
+				OS.create_process("powershell.exe", PackedStringArray(["-NoProfile", "-NonInteractive", "-Command",
+					"(Get-Process -Id %d).PriorityClass = '%s'" % [OS.get_process_id(), cls]]))
 	if which == "":
 		return
 	for kv in changes.split(",", false):

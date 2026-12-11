@@ -804,6 +804,8 @@ func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
 	var m := float(Sim.M)
 	var k := clampf(_disp_acc * Sim.TPS, 0.0, 1.0)
 	var stepping: bool = sim.stepping
+	var before_ents: Dictionary = _prev_ents          # (multi-core: the copy shown before this one; see _prev_of)
+	var has_before := not before_ents.is_empty()
 	var turned := _vsin != 0.0 or _vcos != 1.0
 	var mid := sim.N * 0.5
 	var tick: int = sim.tick
@@ -835,6 +837,10 @@ func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
 				cx = ab.x
 				cy = ab.y
 		var pp = prev_pos.get(id)
+		if pp == null and has_before:
+			var pe = before_ents.get(id)
+			if pe != null:
+				pp = Vector2(pe.x, pe.y)
 		if pp != null:
 			cx = pp.x + (cx - pp.x) * k
 			cy = pp.y + (cy - pp.y) * k
