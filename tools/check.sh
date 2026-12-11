@@ -65,6 +65,7 @@ run_one() {
   # (the settings sweep times frames, so it runs long when the machine is busy with the other tests)
   local lim=${TEST_TIMEOUT:-400}
   [ "$t" = settings_sweep ] && lim=${TEST_TIMEOUT:-800}
+  [ "$t" = thread_qa ] && lim=${TEST_TIMEOUT:-800}      # (it plays the same game twice, and uses several cores itself)
   timeout $lim xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://$(ls tests/*/"$t".tscn 2>/dev/null | head -1)" > "$LOGS/$t.log" 2>&1
   rc=$?
   verdict=PASS
@@ -147,7 +148,11 @@ net_checks() {
   done
 }
 
-[ "$mode" = all ] && { net_checks > "$LOGS/_net.txt" 2>&1 & netpid=$!; }
+# (on a machine with only two cores the network checks get their turn after the tests: run alongside
+# them there, both sides fall behind the clock and the checks time out; NET_ALONGSIDE=1 or 0 overrides)
+NET_ALONGSIDE=${NET_ALONGSIDE:-$([ "$JOBS" -gt 2 ] && echo 1 || echo 0)}
+netpid=""
+[ "$mode" = all ] && [ "$NET_ALONGSIDE" = 1 ] && { net_checks > "$LOGS/_net.txt" 2>&1 & netpid=$!; }
 
 echo "== tests ($JOBS at a time, logs in $LOGS)"
 t0=$(date +%s)
@@ -156,7 +161,7 @@ cat "$LOGS/_summary.txt"
 fail=$(grep -c "^  FAIL" "$LOGS/_summary.txt")
 
 if [ "$mode" = all ]; then
-  wait $netpid
+  if [ -n "$netpid" ]; then wait $netpid; else net_checks > "$LOGS/_net.txt" 2>&1; fi
   grep -v NETFAIL "$LOGS/_net.txt"
   fail=$((fail + $(grep -c NETFAIL "$LOGS/_net.txt")))
 fi
