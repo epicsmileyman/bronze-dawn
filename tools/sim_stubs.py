@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Keeps the generated stub sections at the end of scripts/sim/sim_base.gd and scripts/game/game_base.gd
-up to date.
+"""Keeps the generated stub sections at the end of scripts/sim/sim_base.gd, scripts/game/game_base.gd and
+scripts/ui/hud_base.gd up to date.
 
 The rules (class Sim) are a chain of files: sim_base -> sim_map -> ... -> sim.gd, each extending the one
-before; the match (game.gd) likewise: game_base -> game_net -> ... -> game.gd. GDScript only lets a file call functions it can see in itself or the files before it, so when
+before; the match (game.gd) likewise: game_base -> game_net -> ... -> game.gd, and the interface: hud_base -> ... -> hud.gd. GDScript only lets a file call functions it can see in itself or the files before it, so when
 a function is used in a file EARLIER in the chain than the one that defines it, the base needs a stub with
 the same signature (the real one overrides it). This script finds those and writes the stubs.
 Run after adding/renaming functions in scripts/sim/ (tools/check.sh runs it automatically).
@@ -117,5 +117,5 @@ def run(top):
     print("%s stubs: %d (chain of %d files)" % (top, len(stubs), len(files)))
 
 
-for top in ("sim/sim.gd", "game/game.gd"):
+for top in ("sim/sim.gd", "game/game.gd", "ui/hud.gd"):
     run(top)

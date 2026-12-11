@@ -616,65 +616,84 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud.gd (2100 lines) - Resource bar, selection panel with build/train/research buttons, messages.
-  - `_ready()` 62
-  - `toggle_scoreboard()` 438 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
-  - `show_scoreboard()` 447 - Everyone's totals for the match, side by side.
-  - `score_of(p)` 575 - One number to rank by: what you built up, what you broke, what you learned.
-  - `_num_full(n)` 588
-  - `toggle_menu()` 597
-  - `menu_open()` 604
-  - `settings_open()` 608
-  - `_help_text()` 612
-  - `_on_resign()` 620
-  - `_refresh_players()` 631 - Rows in the menu: colour, name, civilization, status, ping.
-  - `open_big_map()` 702
-  - `close_big_map()` 707
-  - `toggle_big_map()` 711
-  - `toggle_tree()` 718
-  - `_box()` 725
-  - `_on_settings(f)` 737
-  - `_exit_tree()` 742
-  - `_process(delta)` 749
-  - `_process_inner(delta)` 764
-  - `food_rates(sim, p)` 874 - Food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim, slot)` 890
-  - `_res_name(r)` 899
-  - `_res_text(r)` 903
-  - `_census(sim)` 912
-  - `_update_res_tips(sim, p)` 956
-  - `_update_food(sim, p)` 1002
-  - `_num(x)` 1045
-  - `_update_season(sim)` 1051 - A dark recessed plate on the top bar; returns the row to put icon + text in.
-  - `_build_disaster_box(root)` 1092
-  - `_check_disaster(sim, delta)` 1154
-  - `_disaster_show_me()` 1182 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim)` 1208 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 1223
-  - `_plate(parent)` 1241
-  - `_compact_button(b)` 1262 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 1287
-  - `_over_buttons()` 1298 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 1305
-  - `_refresh_selection()` 1312
-  - `villager_job(sim, e)` 1679 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 1697
-  - `_job_label(j)` 1733
-  - `_arms_buttons(sim, sel, everyone)` 1738 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 1772 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 1780
-  - `_count_badge(b, n, size)` 1789 - A small number in the corner of a button.
-  - `_set_page(pg)` 1810
-  - `_wall_panel(sim, sel, mine)` 1816 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_stance_buttons(sim, sel)` 1868 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_badge(b, txt)` 1894 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
-  - `_set_auto(sim, u)` 1911 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 1925 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 1962 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 1974
-  - `_make_hover_tip()` 2027
-  - `_update_hover_tip(delta)` 2040
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 2088
+## ui/hud_base.gd (557 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+  - `_ready()` 63
+  - `_box()` 438
+  - `_on_settings(f)` 450
+  - `_exit_tree()` 455
+  - `_plate(parent)` 462
+  - `_compact_button(b)` 483 - Top bar buttons: same see-through chip look, smaller text.
+  - `_hud_label(size)` 508
+  - `_over_buttons()` 519 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 526
+  - `_help_text()` 534
+  - `_on_resign()` 536
+  - `_refresh_players()` 538
+  - `close_big_map()` 540
+  - `open_big_map()` 542
+  - `show_scoreboard()` 544
+  - `toggle_menu()` 546
+  - `toggle_tree()` 548
+  - `_build_disaster_box(root)` 550
+  - `_on_idle_click(ev)` 552
+  - `_res_name(r)` 554
+
+## ui/hud_panels.gd (294 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
+  - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
+  - `show_scoreboard()` 18 - Everyone's totals for the match, side by side.
+  - `score_of(p)` 146 - One number to rank by: what you built up, what you broke, what you learned.
+  - `_num_full(n)` 159
+  - `toggle_menu()` 168
+  - `menu_open()` 175
+  - `settings_open()` 179
+  - `_help_text()` 183
+  - `_on_resign()` 191
+  - `_refresh_players()` 202 - Rows in the menu: colour, name, civilization, status, ping.
+  - `open_big_map()` 273
+  - `close_big_map()` 278
+  - `toggle_big_map()` 282
+  - `toggle_tree()` 289
+
+## ui/hud_top.gd (373 lines) - The interface, part 3: the top bar: materials and their hover cards, head count, food, the season,
+  - `food_rates(sim, p)` 9 - Food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim, slot)` 25
+  - `_res_name(r)` 34
+  - `_res_text(r)` 38
+  - `_census(sim)` 47
+  - `_update_res_tips(sim, p)` 91
+  - `_update_food(sim, p)` 137
+  - `_num(x)` 180
+  - `_update_season(sim)` 186 - A dark recessed plate on the top bar; returns the row to put icon + text in.
+  - `_build_disaster_box(root)` 227
+  - `_check_disaster(sim, delta)` 289
+  - `_disaster_show_me()` 317 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim)` 342 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 357
+
+## ui/hud_selection.gd (725 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
+  - `_refresh_selection()` 12
+  - `villager_job(sim, e)` 379 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_job_row(sim, sel)` 397
+  - `_job_label(j)` 433
+  - `_arms_buttons(sim, sel, everyone)` 438 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 472 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 480
+  - `_count_badge(b, n, size)` 489 - A small number in the corner of a button.
+  - `_set_page(pg)` 510
+  - `_wall_panel(sim, sel, mine)` 516 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
+  - `_stance_buttons(sim, sel)` 568 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_badge(b, txt)` 594 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
+  - `_set_auto(sim, u)` 611 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 625 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 662 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 674
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 713
+
+## ui/hud.gd (202 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+  - `_process(delta)` 7
+  - `_process_inner(delta)` 22
+  - `_make_hover_tip()` 143
+  - `_update_hover_tip(delta)` 156
 
 ## main.gd (947 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
