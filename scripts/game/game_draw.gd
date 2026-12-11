@@ -36,14 +36,14 @@ func _draw() -> void:
 		var e: Dictionary = sim.ents.get(id, {})
 		if e.is_empty():
 			continue
-		var col := Color(0.4, 1, 0.4) if e.owner == my_slot else (Color(1, 1, 0.6) if e.owner < 0 \
-			else (Color(1, 0.4, 0.4) if sim.is_enemy(my_slot, e.owner) else Color(0.45, 0.75, 1.0)))
-		if e.k == "u":
+		var col := Color(0.4, 1, 0.4) if e["owner"] == my_slot else (Color(1, 1, 0.6) if e["owner"] < 0 \
+			else (Color(1, 0.4, 0.4) if sim.is_enemy(my_slot, e["owner"]) else Color(0.45, 0.75, 1.0)))
+		if e["k"] == "u":
 			if not in_kiln(e):
 				_ellipse(unit_screen(e), 9, col)
 		else:
 			var n := sim.size_of(e)
-			var pts := PackedVector2Array([iso(e.tx, e.ty), iso(e.tx + n, e.ty), iso(e.tx + n, e.ty + n), iso(e.tx, e.ty + n), iso(e.tx, e.ty)])
+			var pts := PackedVector2Array([iso(e["tx"], e["ty"]), iso(e["tx"] + n, e["ty"]), iso(e["tx"] + n, e["ty"] + n), iso(e["tx"], e["ty"] + n), iso(e["tx"], e["ty"])])
 			draw_polyline(pts, col, 1.0)
 
 	# hover highlight (SEL-1): what a click would select; while dragging a box, the units it will take
@@ -154,12 +154,12 @@ func _draw() -> void:
 		var e = all_ents.get(id)
 		if e == null:
 			continue
-		if e.k == "u":
+		if e["k"] == "u":
 			# (units are most of what there is to find: their sums are done here, not through helpers)
-			if fog and not (e.owner >= 0 and friends[e.owner]) and not vision.can_see(e):
+			if fog and not (e["owner"] >= 0 and friends[e["owner"]]) and not vision.can_see(e):
 				continue
-			var ux: float = e.x / mf
-			var uy: float = e.y / mf
+			var ux: float = e["x"] / mf
+			var uy: float = e["y"] / mf
 			if f_turned:
 				var dx := ux - f_mid
 				var dy := uy - f_mid
@@ -170,20 +170,20 @@ func _draw() -> void:
 			keys.append(((int(floor((ux + uy) * 256.0)) + 0x40000000) << 32) | int(id))
 			continue
 		# enemies you can't see right now (in the fog) aren't drawn
-		if fog and e.k != "r" and not vision.can_see(e):
+		if fog and e["k"] != "r" and not vision.can_see(e):
 			continue
 		var depth: float
-		if e.k == "u":
+		if e["k"] == "u":
 			pass
 		else:
 			var n := sim.size_of(e)
-			if not big.has_point(iso(e.tx + n * 0.5, e.ty + n * 0.5)):
+			if not big.has_point(iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)):
 				continue
-			depth = dsum(e.tx + n * 0.5, e.ty + n * 0.5)
+			depth = dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
 			if e.has("ax"):
-				depth = dsum(float(e.ax) / Sim.M, float(e.ay) / Sim.M)   # a charging animal: where it is now
-			elif e.k == "b" and sim.bdef(e).get("bridge", false):
-				depth = dsum(e.tx + 0.5, e.ty + 0.5) - 1.5      # a bridge is walked on: drawn under whoever's crossing
+				depth = dsum(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M)   # a charging animal: where it is now
+			elif e["k"] == "b" and sim.bdef(e).get("bridge", false):
+				depth = dsum(e["tx"] + 0.5, e["ty"] + 0.5) - 1.5      # a bridge is walked on: drawn under whoever's crossing
 		# depth and id packed into one number (depth in 1/256 tile steps, then id): sorted natively,
 		# with no little arrays made and no script comparisons, every frame
 		keys.append(((int(floor(depth * 256.0)) + 0x40000000) << 32) | int(id))
@@ -202,7 +202,7 @@ func _draw() -> void:
 				continue
 			last = kk
 			var e: Dictionary = sim.ents[kk & 0xffffffff]
-			if e.k != "u":
+			if e["k"] != "u":
 				_draw_static(e, view, true)
 	_perf("draw:shadows", _ts)
 	var _t1 := Time.get_ticks_usec()
@@ -220,7 +220,7 @@ func _draw() -> void:
 		last = kk
 		var id := kk & 0xffffffff
 		var e: Dictionary = sim.ents[id]
-		if e.k == "u":
+		if e["k"] == "u":
 			ui += 1
 			var up: Vector2 = _u_pos[ui]
 			if up.x == INF:
@@ -228,7 +228,7 @@ func _draw() -> void:
 			var _t2 := Time.get_ticks_usec()
 			_draw_unit(e, up, _u_face[ui] - 1)
 			_tu += Time.get_ticks_usec() - _t2
-		elif e.k == "r":
+		elif e["k"] == "r":
 			var rc = _rc.get(id)
 			if rc != null and not rc.is_empty():
 				draw_texture_rect_region(_ratlas, rc[3], rc[2])     # a tree, rock or bush: straight from the cache
@@ -278,12 +278,12 @@ func _draw() -> void:
 
 	for id in selected:
 		var e: Dictionary = sim.ents.get(id, {})
-		if not e.is_empty() and e.k == "b" and e.done and sim.stat(e, "attack", 0) > 0 and selected.size() <= 12:
+		if not e.is_empty() and e["k"] == "b" and e["done"] and sim.stat(e, "attack", 0) > 0 and selected.size() <= 12:
 			var n := sim.size_of(e)
-			_range_ring(Vector2(e.tx + n / 2.0, e.ty + n / 2.0), sim.stat(e, "range", 5), Mods.team_color(e.owner))
+			_range_ring(Vector2(e["tx"] + n / 2.0, e["ty"] + n / 2.0), sim.stat(e, "range", 5), Mods.team_color(e["owner"]))
 	for id in selected:
 		var e: Dictionary = sim.ents.get(id, {})
-		if not e.is_empty() and e.k != "r" and e.owner >= 0:
+		if not e.is_empty() and e["k"] != "r" and e["owner"] >= 0:
 			_hp_bar(e)
 	_draw_spawn_points()
 
@@ -464,7 +464,7 @@ func _roof_of(t: Texture2D, d: Dictionary) -> Array:
 
 
 func _draw_garrison(e: Dictionary, tower_tex: Texture2D, img_pos: Vector2) -> void:
-	var g: Array = e.garrison
+	var g: Array = e["garrison"]
 	var roof := _roof_of(tower_tex, sim.bdef(e))
 	var side_row: float = roof[0]
 	var hw: float = roof[1]
@@ -478,7 +478,7 @@ func _draw_garrison(e: Dictionary, tower_tex: Texture2D, img_pos: Vector2) -> vo
 		var u: Dictionary = g[i]
 		var sp: Array = spots[i % spots.size()]
 		var d: Dictionary = sim.udef(u)
-		var tex := Mods.team_tex_slot(civ_art(u.owner, d.get("sprite", "")), u.owner)
+		var tex := Mods.team_tex_slot(civ_art(u["owner"], d.get("sprite", "")), u["owner"])
 		if tex == null:
 			continue
 		var frames := maxi(1, int(d.get("frames", 5)))
@@ -499,7 +499,7 @@ func _draw_garrison(e: Dictionary, tower_tex: Texture2D, img_pos: Vector2) -> vo
 	# eave, their legs behind the parapet): one picture cut from the tower once, then a single draw
 	var front_tex := _tower_front(tower_tex, sim.bdef(e), front, cx, hw, sink)
 	if front_tex:
-		draw_texture(front_tex, img_pos, team_mod(e.owner))
+		draw_texture(front_tex, img_pos, team_mod(e["owner"]))
 
 
 func _tower_front(tower_tex: Texture2D, bd: Dictionary, front: Callable, cx: float, hw: float, sink: float) -> Texture2D:
@@ -557,18 +557,18 @@ func _draw_ruin_targets(pt: Vector2i) -> void:
 ## Smoke curling up from a heated home in winter.
 func _draw_smoke(e: Dictionary) -> void:
 	var top := _building_top(e) + Vector2(6, 4)
-	var t: float = Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.61
+	var t: float = Time.get_ticks_msec() / 1000.0 + float(e["id"]) * 0.61
 	var puffs: int = [0, 2, 4, 6][clampi(_fx, 0, 3)]
 	for k in puffs:
 		var ph := fmod(t * 0.45 + k / float(puffs), 1.0)
-		var p := top + Vector2(sin(ph * 5.0 + e.id) * 3.0 + ph * 8.0, -ph * 26.0)
+		var p := top + Vector2(sin(ph * 5.0 + e["id"]) * 3.0 + ph * 8.0, -ph * 26.0)
 		_disc(p, 2.0 + ph * 4.0, Color(0.78, 0.78, 0.8, 0.5 * (1.0 - ph)))
 
 
 ## A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
 ## smoke rolling up. (The mouth is only where the picture has it with the view unturned.)
 func _draw_kiln_fire(e: Dictionary, at: Vector2, tex: Texture2D) -> void:
-	var t: float = Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.37
+	var t: float = Time.get_ticks_msec() / 1000.0 + float(e["id"]) * 0.37
 	var w := float(tex.get_width())
 	var h := float(tex.get_height())
 	var top := at + Vector2(w * 0.515, h * 0.33)
@@ -600,8 +600,8 @@ func _draw_kiln_fire(e: Dictionary, at: Vector2, tex: Texture2D) -> void:
 
 ## A claimed ruin flies a small flag in its holder's colour.
 func _draw_claim_flag(e: Dictionary) -> void:
-	var base := iso(e.tx + 0.35, e.ty + 0.35)
-	var col := Mods.team_color(int(e.claim))
+	var base := iso(e["tx"] + 0.35, e["ty"] + 0.35)
+	var col := Mods.team_color(int(e["claim"]))
 	draw_line(base, base + Vector2(0, -30), Color8(70, 48, 30), 2.0)
 	draw_colored_polygon(PackedVector2Array([base + Vector2(1, -30), base + Vector2(14, -26), base + Vector2(1, -21)]), col)
 	draw_polyline(PackedVector2Array([base + Vector2(1, -30), base + Vector2(14, -26), base + Vector2(1, -21)]), Color8(40, 26, 16), 1.0)
@@ -614,14 +614,14 @@ func _draw_spawn_points() -> void:
 	var shown := 0
 	for id in selected:
 		var b: Dictionary = sim.ents.get(id, {})
-		if b.is_empty() or b.k != "b" or b.owner != my_slot or not sim.bdef(b).has("trains"):
+		if b.is_empty() or b["k"] != "b" or b["owner"] != my_slot or not sim.bdef(b).has("trains"):
 			continue
 		var r: Vector2i = b.get("rally", Vector2i(-1, -1))
 		if r.x < 0 or shown >= 12:
 			continue
 		shown += 1
 		var n := sim.size_of(b)
-		_dotted(iso(b.tx + n / 2.0, b.ty + n / 2.0), iso(r.x + 0.5, r.y + 0.5), Color(1, 1, 0.85, 0.75))
+		_dotted(iso(b["tx"] + n / 2.0, b["ty"] + n / 2.0), iso(r.x + 0.5, r.y + 0.5), Color(1, 1, 0.85, 0.75))
 		_flag_at(flag, iso(r.x + 0.5, r.y + 0.5), 1.0)
 
 
@@ -658,7 +658,7 @@ func _ellipse(c: Vector2, r: float, col: Color) -> void:
 ## Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
 ## this way and that, splashing, for most of DROWN_SECONDS; then it slips under, leaving rings.
 func _draw_drowning(e: Dictionary, tex: Texture2D, frames: int, fw: int, fh: int, foot: float, p: Vector2) -> void:
-	var ms := Time.get_ticks_msec() + int(e.id) * 137
+	var ms := Time.get_ticks_msec() + int(e["id"]) * 137
 	var t := clampf(float(sim.tick - int(e.get("drown_at", sim.tick))) / float(Sim.DROWN_SECONDS * Sim.TPS), 0.0, 1.0)
 	var under := smoothstep(0.62, 1.0, t)                  # 0 while struggling, 1 when gone under
 	var water_y := p.y - 1.0
@@ -715,14 +715,14 @@ var _dot: Texture2D
 ## [0 sheet, 1 frames, 2 frame width, 3 frame height, 4 foot, 5 job rows, 6 job frames, 7 carry sheet or
 ##  null, 8 builds?, 9 full health, 10 the sheet mirrored (made when first needed)]
 func _unit_kind(e: Dictionary) -> Array:
-	var per = _u_kind.get(e.owner)
+	var per = _u_kind.get(e["owner"])
 	if per == null:
 		per = {}
-		_u_kind[e.owner] = per
-	var k = per.get(e.type)
+		_u_kind[e["owner"]] = per
+	var k = per.get(e["type"])
 	if k == null:
 		var d: Dictionary = sim.udef(e)
-		var tex := Mods.team_tex_slot(civ_art(e.owner, d.get("sprite", "")), e.owner)
+		var tex := Mods.team_tex_slot(civ_art(e["owner"], d.get("sprite", "")), e["owner"])
 		var frames := maxi(1, int(d.get("frames", 5)))
 		var fw := 0
 		var fh := 0
@@ -731,7 +731,7 @@ func _unit_kind(e: Dictionary) -> Array:
 			fh = tex.get_height() / maxi(1, int(d.get("rows", 1)))
 		k = [tex, frames, fw, fh, fh / 10.0, d.get("anim_rows", {}), maxi(1, int(d.get("anim_frames", 4))),
 			Mods.tex(d.carry_sprite) if d.has("carry_sprite") else null, bool(d.get("can_build", false)), sim.max_hp(e), null]
-		per[e.type] = k
+		per[e["type"]] = k
 	return k
 
 
@@ -817,16 +817,16 @@ func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
 		last = kk
 		var id := kk & 0xffffffff
 		var e: Dictionary = ents[id]
-		if e.k != "u":
+		if e["k"] != "u":
 			continue
-		var st: String = e.st
-		if st == "craft" and tick - e.act_tick <= 3:
+		var st: String = e["st"]
+		if st == "craft" and tick - e["act_tick"] <= 3:
 			_u_pos.append(Vector2(INF, 0))            # at work inside the kiln
 			_u_face.append(1)
 			continue
 		# its feet on screen: eased from where it stood before the last step to where it stands now
-		var ex: float = e.x
-		var ey: float = e.y
+		var ex: float = e["x"]
+		var ey: float = e["y"]
 		var cx := ex
 		var cy := ey
 		if stepping:
@@ -862,7 +862,7 @@ func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
 			fc = int(_sface.get(id, fc * _face_mul))
 		_u_pos.append(p)
 		_u_face.append(fc + 1)
-		if want_dust and e.pi < e.path.size() and (st == "move" or st == "attack" or st == "return" or st == "gather" or st == "build"):
+		if want_dust and e["pi"] < e["path"].size() and (st == "move" or st == "attack" or st == "return" or st == "gather" or st == "build"):
 			dust.append(p)
 			dust_f.append(fc + 1)
 	if _f_shadows >= 1:
@@ -888,24 +888,24 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 	var kind := _unit_kind(e)
 	var tex: Texture2D = kind[0]
 	if tex == null:
-		draw_circle(p + Vector2(0, -6), 5, Mods.team_color(e.owner))
+		draw_circle(p + Vector2(0, -6), 5, Mods.team_color(e["owner"]))
 		return
-	var id: int = e.id
-	var st: String = e.st
+	var id: int = e["id"]
+	var st: String = e["st"]
 	var tick: int = sim.tick
 	var frames: int = kind[1]
 	var fw: int = kind[2]
 	var fh: int = kind[3]
 	var foot: float = kind[4]
-	var moving: bool = e.pi < e.path.size()          # (has somewhere to walk to)
-	var has_path: bool = not e.path.is_empty()
+	var moving: bool = e["pi"] < e["path"].size()          # (has somewhere to walk to)
+	var has_path: bool = not e["path"].is_empty()
 	var f := 0
 	var act := ""
 	var row := 0
 	if st == "move":
 		f = 1 + int((tick / 2 + id) % 2)
 	elif st != "idle":
-		var since: int = tick - e.act_tick
+		var since: int = tick - e["act_tick"]
 		if st == "attack":
 			if since < 3:
 				f = 3
@@ -937,7 +937,7 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 	# effects: a flash and sparks when hit
 	if _fx >= 2:
 		var lh = _last_hp.get(id)
-		var hp: int = e.hp
+		var hp: int = e["hp"]
 		if lh != hp:
 			if lh != null and hp < int(lh):
 				_hit_until[id] = Time.get_ticks_msec() + 140
@@ -945,19 +945,19 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 			_last_hp[id] = hp
 	var cold: bool = e.get("cold", false)      # (below this also means "tinted": mad or just hit)
 	var breath := cold                          # breath clouds only in the real cold
-	var mad: bool = e.st == "cannibal" or e.st == "feast" or e.get("awol", false)
-	if e.st == "feast" and not e.get("body", {}).is_empty():
+	var mad: bool = e["st"] == "cannibal" or e["st"] == "feast" or e.get("awol", false)
+	if e["st"] == "feast" and not e.get("body", {}).is_empty():
 		if Settings.get_v("blood"):
 			var span := maxf(1.0, float(int(e.get("feast_until", 0)) - int(e.get("feast_from", 0))))
 			var grow := clampf(float(sim.tick - int(e.get("feast_from", sim.tick))) / span, 0.0, 1.0)
-			_draw_blood_pool(iso(float(e.body.x) / Sim.M, float(e.body.y) / Sim.M) + Vector2(0, 5), e.id, 0.8 + 0.4 * grow, 1.0)
-		var bd: Dictionary = e.body.duplicate()      # (a copy: drawing never writes into the game state)
+			_draw_blood_pool(iso(float(e["body"].x) / Sim.M, float(e["body"].y) / Sim.M) + Vector2(0, 5), e["id"], 0.8 + 0.4 * grow, 1.0)
+		var bd: Dictionary = e["body"].duplicate()      # (a copy: drawing never writes into the game state)
 		bd["eaten"] = _feast_progress(e)
-		_draw_body(bd, e.owner)
+		_draw_body(bd, e["owner"])
 	if mad:
 		cold = true
 		# wild-eyed and flushed while hunting; only faintly while eating (so the blood shows)
-		cold_tint = Color(1.3, 0.72, 0.68) if e.st == "cannibal" else Color(1.1, 0.92, 0.9)
+		cold_tint = Color(1.3, 0.72, 0.68) if e["st"] == "cannibal" else Color(1.1, 0.92, 0.9)
 	else:
 		cold_tint = Color(0.72, 0.86, 1.25)
 	# facing left: drawn from a mirrored copy of the sheet (made once), so there's no transform switch
@@ -977,33 +977,33 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 		draw_texture_rect_region(ftex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), Rect2(tex.get_width() - (f + 1) * fw, row * fh, fw, fh), tint)
 	else:
 		draw_texture_rect_region(tex, Rect2(p.x - fw / 2.0, p.y - fh + foot, fw, fh), Rect2(f * fw, row * fh, fw, fh), tint)
-	if _f_blood and (int(e.get("bloody_until", 0)) > sim.tick or e.st == "feast"):
+	if _f_blood and (int(e.get("bloody_until", 0)) > sim.tick or e["st"] == "feast"):
 		_draw_bloodied(e, p, fh, foot)
 	if act == "fish":
 		_draw_fishing_line(e, p, fh)
-	if e.st == "cannibal" or e.st == "feast":
+	if e["st"] == "cannibal" or e["st"] == "feast":
 		_cannibal_fx(e, p, fh)
 	if breath and not _lod:
 		# breath clouds puffing in the cold
-		var ph := fmod(Time.get_ticks_msec() / 900.0 + e.id * 0.37, 1.0)
+		var ph := fmod(Time.get_ticks_msec() / 900.0 + e["id"] * 0.37, 1.0)
 		if ph < 0.6:
 			_puffs.append(Vector3(p.x + 5 * fc + ph * 6 * fc, p.y - fh * 0.8 - ph * 5, ph))
 	# carrying a load home: show it on the shoulder
-	if e.carry_n > 0 and act == "" and not _lod and kind[7] != null:
+	if e["carry_n"] > 0 and act == "" and not _lod and kind[7] != null:
 		var ct: Texture2D = kind[7]
-		var ci: int = CARRY_ORDER.find(e.carry_t)
+		var ci: int = CARRY_ORDER.find(e["carry_t"])
 		if ci >= 0:
 			var cs := ct.get_height()
 			var bob := 1.0 if ((st == "move" or st == "return" or st == "retire") and int(Time.get_ticks_msec() / 200) % 2 == 0) else 0.0
 			draw_texture_rect_region(ct, Rect2(p.x - cs / 2.0 - 4.0 * fc, p.y - fh * 0.78 + bob, cs, cs), Rect2(ci * cs, 0, cs, cs))
-	if (e.hp < int(kind[9]) or Settings.always_show_health) and not _sel_set.has(id):
-		_bars.append(Vector3(p.x - 8.0, p.y - UNIT_H - 4.0, clampf(float(e.hp) / maxf(1.0, kind[9]), 0.0, 1.0)))
-		_bar_own.append(e.owner + 1)
-	var starving: bool = e.owner >= 0 and _starving[e.owner]
+	if (e["hp"] < int(kind[9]) or Settings.always_show_health) and not _sel_set.has(id):
+		_bars.append(Vector3(p.x - 8.0, p.y - UNIT_H - 4.0, clampf(float(e["hp"]) / maxf(1.0, kind[9]), 0.0, 1.0)))
+		_bar_own.append(e["owner"] + 1)
+	var starving: bool = e["owner"] >= 0 and _starving[e["owner"]]
 	if starving:
 		_draw_hunger(e, p + Vector2(0, -fh + foot - 9), mad)
 	# my villagers with nothing to do: a "?" over their heads until they get an order
-	if st == "idle" and e.owner == my_slot and kind[8] and not e.get("arms", false):
+	if st == "idle" and e["owner"] == my_slot and kind[8] and not e.get("arms", false):
 		_draw_question(p + Vector2(0, -fh + foot - (20 if starving else 6)))
 
 
@@ -1025,7 +1025,7 @@ func _flipped(tex: Texture2D) -> Texture2D:
 
 ## A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
 func _max_hp_of(e: Dictionary) -> int:
-	var k: int = e.owner * 1000003 + hash(e.type)
+	var k: int = e["owner"] * 1000003 + hash(e["type"])
 	var v = _mhp_cache.get(k)
 	if v == null:
 		v = sim.max_hp(e)
@@ -1044,7 +1044,7 @@ func _draw_question(at: Vector2) -> void:
 func _draw_hunger(e: Dictionary, at: Vector2, mad: bool) -> void:
 	if _food_icon == null:
 		_food_icon = Mods.tex(Mods.data.game.get("resource_icons", {}).get("food", ""))
-	var pl: Dictionary = sim.players[e.owner]
+	var pl: Dictionary = sim.players[e["owner"]]
 	var need := float(Mods.data.game.get("hunger", {}).get("desperate_after", 90)) * Sim.TPS
 	var frac := clampf(float(sim.tick - int(pl.get("starve_since", sim.tick))) / need, 0.0, 1.0)
 	if mad:
@@ -1104,7 +1104,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 	var n := sim.size_of(e)
 	# (the top corner of its footprint, as it would be unturned: from the footprint's middle, so a
 	# turned view still stands it in the right place)
-	var anchor := iso(e.tx + n * 0.5, e.ty + n * 0.5) - Vector2(0, n * HALF_H)
+	var anchor := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5) - Vector2(0, n * HALF_H)
 	if not view.grow(120).has_point(anchor):
 		return
 	var tex: Texture2D
@@ -1113,46 +1113,46 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 	_draw_like = ""
 	_draw_over = null
 	_draw_over_t = 0.0
-	if e.k == "b":
+	if e["k"] == "b":
 		var d: Dictionary = sim.bdef(e)
 		var stage := 2
-		if not e.done:
+		if not e["done"]:
 			var total := sim.stat(e, "build_time", 20) * Sim.TPS * 1000
-			stage = 1 if e.prog * 2 >= total else 0
+			stage = 1 if e["prog"] * 2 >= total else 0
 		var sprites: Array = d.get("sprites", [])
 		if sprites.is_empty():
 			return
 		var spath: String = sprites[mini(stage, sprites.size() - 1)]
 		# a two-tile gate: the front half draws the whole thing, the back half nothing
 		if e.has("pair") and d.has("wide_sprites"):
-			var mate: Dictionary = sim.ents.get(int(e.pair), {})
+			var mate: Dictionary = sim.ents.get(int(e["pair"]), {})
 			# the half nearer the bottom of the screen draws the whole gate (so it sorts in front)
-			var front: bool = e.get("gfront", false) if mate.is_empty() else (dsum(e.tx, e.ty) > dsum(mate.tx, mate.ty) or (dsum(e.tx, e.ty) == dsum(mate.tx, mate.ty) and e.get("gfront", false)))
+			var front: bool = e.get("gfront", false) if mate.is_empty() else (dsum(e["tx"], e["ty"]) > dsum(mate.tx, mate.ty) or (dsum(e["tx"], e["ty"]) == dsum(mate.tx, mate.ty) and e.get("gfront", false)))
 			if not front or shadow_only:
 				return
 			if not mate.is_empty():
 				var ws: Array = d.wide_sprites
 				# a picture from 128 angles about the gate's middle (_c, _c_a1 .. _c_a127): it turns with the view
-				var cpath := civ_art(e.owner, str(ws[mini(stage, ws.size() - 1)]).replace("%d", "c"))
+				var cpath := civ_art(e["owner"], str(ws[mini(stage, ws.size() - 1)]).replace("%d", "c"))
 				if _art_exists(cpath):
 					var gax := int(e.get("gaxis", 0))
 					var gp := blend_pair(cpath, gax * (VIEW_ANGLES / 4))
 					var gt: Texture2D = gp[0][0]
 					if gt:
-						var gmid := Vector2(e.tx + mate.tx + 1, e.ty + mate.ty + 1) / 2.0
+						var gmid := Vector2(e["tx"] + mate.tx + 1, e["ty"] + mate.ty + 1) / 2.0
 						var gat := iso(gmid.x, gmid.y) - Vector2(gt.get_width() / 2.0, gt.get_height() - 2 * HALF_H)
 						if shadow_only:
 							_draw_cast_shadow(gt, gat, 2, cpath)
 						else:
-							_blend_draw(gt, gp[1][0], gp[2], gat, false, team_mod(e.owner))
+							_blend_draw(gt, gp[1][0], gp[2], gat, false, team_mod(e["owner"]))
 					return
 				# which way the gate runs on screen picks the picture; it sits over the middle of its two tiles
 				var axis := int(e.get("gaxis", 0))
-				var adir := iso(e.tx + 0.5 + (1 if axis == 0 else 0), e.ty + 0.5 + (0 if axis == 0 else 1)) - iso(e.tx + 0.5, e.ty + 0.5)
+				var adir := iso(e["tx"] + 0.5 + (1 if axis == 0 else 0), e["ty"] + 0.5 + (0 if axis == 0 else 1)) - iso(e["tx"] + 0.5, e["ty"] + 0.5)
 				var art := 0 if adir.x * adir.y > 0 else 1
-				var wt := Mods.team_tex_slot(civ_art(e.owner, str(ws[mini(stage, ws.size() - 1)]) % art), e.owner)
+				var wt := Mods.team_tex_slot(civ_art(e["owner"], str(ws[mini(stage, ws.size() - 1)]) % art), e["owner"])
 				if wt:
-					var mid := (iso(e.tx + 0.5, e.ty + 0.5) + iso(mate.tx + 0.5, mate.ty + 0.5)) / 2.0
+					var mid := (iso(e["tx"] + 0.5, e["ty"] + 0.5) + iso(mate.tx + 0.5, mate.ty + 0.5)) / 2.0
 					var off := Vector2(-HALF_W / 2.0, HALF_H / 2.0) if art == 0 else Vector2(HALF_W / 2.0, HALF_H / 2.0)
 					var nimg := wt.get_width() / (2.0 * HALF_W)
 					draw_texture(wt, mid + off - Vector2(wt.get_width() / 2.0, wt.get_height() - nimg * HALF_H))
@@ -1166,12 +1166,12 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 		if e.has("soil") and stage >= 1:
 			var ss: Array = d.get("soil_sprites" if stage == 2 else "soil_sprites_building", [])
 			if ss.size() > 0:
-				spath = ss[clampi(int(e.soil) * ss.size() / 101, 0, ss.size() - 1)]
-		var bpath := civ_art(e.owner, spath)
+				spath = ss[clampi(int(e["soil"]) * ss.size() / 101, 0, ss.size() - 1)]
+		var bpath := civ_art(e["owner"], spath)
 		if d.get("bridge", false) and _has_turns(bpath):
 			# bridge pieces: drawn running along x, turned a quarter for pieces along y, plus the view
 			var bb := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
-			_draw_team = team_mod(e.owner)
+			_draw_team = team_mod(e["owner"])
 			_draw_over = bb[1][0]
 			_draw_over_t = bb[2]
 			tex = bb[0][0]
@@ -1195,11 +1195,11 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 					_draw_over_t = bp[2]
 			tex = vv[0]
 			_draw_vflip = 1 if vv[1] else 0
-			_draw_team = team_mod(e.owner)
+			_draw_team = team_mod(e["owner"])
 		elif tex == null:
-			tex = Mods.team_tex_slot(bpath, e.owner)
+			tex = Mods.team_tex_slot(bpath, e["owner"])
 	else:
-		var rd: Dictionary = Mods.data.resources[e.type]
+		var rd: Dictionary = Mods.data.resources[e["type"]]
 		if rd.has("sheet"):
 			# animated resource (animals): grazing frames, last frame = dead
 			var st := Mods.tex(rd.sheet)
@@ -1209,30 +1209,30 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			var fw := st.get_width() / nf
 			var fi := nf - 1
 			if e.get("alive", false):
-				fi = _graze_frame(e.id, nf - 1)
+				fi = _graze_frame(e["id"], nf - 1)
 			var h := st.get_height()
 			# a wild animal out of its spot (charging, or walking back): drawn where it is, smoothed
 			var face := _face(e)
 			if e.has("ax"):
-				var want := iso(float(e.ax) / Sim.M, float(e.ay) / Sim.M) - Vector2(0, HALF_H)
-				var cur: Vector2 = _beast_px.get(e.id, anchor)
+				var want := iso(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M) - Vector2(0, HALF_H)
+				var cur: Vector2 = _beast_px.get(e["id"], anchor)
 				cur = cur.lerp(want, 0.25)
-				_beast_px[e.id] = cur
+				_beast_px[e["id"]] = cur
 				anchor = cur
 				fi = 0                                   # head up, charging
 				if sim.tick - int(e.get("gored", -99)) < 4:
 					anchor += Vector2(4 * face, -2)      # the lunge
 				elif int(Time.get_ticks_msec() / 120) % 2 == 0:
 					anchor.y -= 1.5                      # galloping
-			elif _beast_px.has(e.id):
-				_beast_px.erase(e.id)
+			elif _beast_px.has(e["id"]):
+				_beast_px.erase(e["id"])
 			if shadow_only:
 				draw_texture(_shadow_tex(), anchor + Vector2(-12, 2 * HALF_H - 7))
 				return
-			var lhp = _last_hp.get(e.id)
-			if lhp != null and int(e.hp) < int(lhp) and _fx >= 1:
+			var lhp = _last_hp.get(e["id"])
+			if lhp != null and int(e["hp"]) < int(lhp) and _fx >= 1:
 				_spawn_blood(anchor + Vector2(0, HALF_H), 6)
-			_last_hp[e.id] = int(e.hp)
+			_last_hp[e["id"]] = int(e["hp"])
 			var dst := Rect2(anchor.x - fw / 2.0, anchor.y - (h - 2 * HALF_H), fw, h)
 			if face < 0:
 				dst = Rect2(dst.position.x + fw, dst.position.y, -fw, h)
@@ -1242,11 +1242,11 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			draw_texture_rect_region(st, dst, Rect2(fi * fw, 0, fw, h), tint)
 			# wounded big game: a small health bar
 			var mhp := int(rd.get("hp", 1))
-			if e.get("alive", false) and mhp > 1 and int(e.hp) < mhp:
+			if e.get("alive", false) and mhp > 1 and int(e["hp"]) < mhp:
 				var bw := 22.0
 				var by := anchor.y - (h - 2 * HALF_H) + 10
 				draw_rect(Rect2(anchor.x - bw / 2, by, bw, 3), Color(0, 0, 0, 0.6))
-				draw_rect(Rect2(anchor.x - bw / 2, by, bw * float(e.hp) / mhp, 3), Color(0.85, 0.3, 0.2))
+				draw_rect(Rect2(anchor.x - bw / 2, by, bw * float(e["hp"]) / mhp, 3), Color(0.85, 0.3, 0.2))
 			return
 		if rd.get("water", false):
 			# fish: a shoal drifting under the surface, now and then breaking it
@@ -1256,9 +1256,9 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			var ft := Mods.tex(sp2[int(e.get("var", 0)) % sp2.size()]) if sp2.size() > 0 else null
 			if ft == null:
 				return
-			var tt: float = Time.get_ticks_msec() / 1000.0 + e.id * 1.7
+			var tt: float = Time.get_ticks_msec() / 1000.0 + e["id"] * 1.7
 			var off := Vector2(sin(tt * 0.8) * 5.0, cos(tt * 0.6) * 2.0)
-			var fa := clampf(float(e.amount) / maxf(1.0, float(rd.get("amount", 40))), 0.35, 1.0)
+			var fa := clampf(float(e["amount"]) / maxf(1.0, float(rd.get("amount", 40))), 0.35, 1.0)
 			draw_texture(ft, anchor - Vector2(ft.get_width() / 2.0, ft.get_height() - 2 * HALF_H) + off, Color(1, 1, 1, fa))
 			var ph := fmod(tt * 0.45, 1.0)
 			if ph < 0.3:
@@ -1270,7 +1270,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			return
 		tex = Mods.tex(sp[e.get("var", 0) % sp.size()])
 	if tex:
-		var at := sprite_pos(e.tx, e.ty, n, tex) if e.k == "b" else anchor - Vector2(n * HALF_W, tex.get_height() - n * 2 * HALF_H)
+		var at := sprite_pos(e["tx"], e["ty"], n, tex) if e["k"] == "b" else anchor - Vector2(n * HALF_W, tex.get_height() - n * 2 * HALF_H)
 		var flip := _flip_of(e) if _draw_vflip < 0 else _draw_vflip == 1
 		if shadow_only:
 			# things lying flat on the ground (fields, clay pits: "flat" in the data) cast no shadow:
@@ -1279,15 +1279,15 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				_draw_cast_shadow(tex if not flip else _flipped(tex), at, n, _draw_like)
 			return
 		# a building being hit: puffs of dust and grit
-		if e.k == "b" and _fx >= 2 and e.owner >= 0:
-			var lh = _last_hp.get(e.id)
-			if lh != null and e.hp < int(lh):
+		if e["k"] == "b" and _fx >= 2 and e["owner"] >= 0:
+			var lh = _last_hp.get(e["id"])
+			if lh != null and e["hp"] < int(lh):
 				_spawn_sparks(anchor + Vector2(0, -tex.get_height() * 0.4), 3 if _fx == 2 else 6, Color(0.75, 0.66, 0.52))
-			_last_hp[e.id] = e.hp
+			_last_hp[e["id"]] = e["hp"]
 		if view_angle != 0.0 and bdef_or_res(e).get("flat", false) and not bdef_or_res(e).get("bridge", false):
 			# flat on the ground (fields, clay pits): turned with the ground itself, so the rows and the
 			# edges stay on their tiles at any angle
-			var c := iso(e.tx + n * 0.5, e.ty + n * 0.5)
+			var c := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
 			var pj := Transform2D(Vector2(HALF_W, HALF_H), Vector2(-HALF_W, HALF_H), Vector2.ZERO)
 			var m := pj * Transform2D(view_angle, Vector2.ZERO) * pj.affine_inverse()
 			draw_set_transform_matrix(Transform2D(m.x, m.y, c - m.basis_xform(c)))
@@ -1295,17 +1295,17 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			draw_set_transform_matrix(Transform2D.IDENTITY)
 		else:
 			_blend_draw(tex, _draw_over, _draw_over_t, at, flip, _draw_team)
-		if e.k == "b" and e.done and sim.bdef(e).has("gate_sprites"):
+		if e["k"] == "b" and e["done"] and sim.bdef(e).has("gate_sprites"):
 			_draw_bridge_gates(e, at, flip)
-		if e.k == "b" and int(e.get("claim", -1)) >= 0:
+		if e["k"] == "b" and int(e.get("claim", -1)) >= 0:
 			_draw_claim_flag(e)
-		if e.k == "b" and e.done and e.owner >= 0 and sim.bdef(e).has("firewood_per_min") and sim.season_def().get("cold", false) \
-				and not sim.players[e.owner].get("no_firewood", false):
+		if e["k"] == "b" and e["done"] and e["owner"] >= 0 and sim.bdef(e).has("firewood_per_min") and sim.season_def().get("cold", false) \
+				and not sim.players[e["owner"]].get("no_firewood", false):
 			if Settings.get_v("chimney_smoke") and _fx >= 1:
 				_draw_smoke(e)
-		if e.k == "b" and e.done and _fx >= 1 and sim.tick - int(e.get("ctick", -100)) <= 5:
+		if e["k"] == "b" and e["done"] and _fx >= 1 and sim.tick - int(e.get("ctick", -100)) <= 5:
 			_draw_kiln_fire(e, at, tex)
-		if e.k == "b" and e.get("garrison", []).size() > 0 and "tower" in sim.bdef(e).get("tags", []):
+		if e["k"] == "b" and e.get("garrison", []).size() > 0 and "tower" in sim.bdef(e).get("tags", []):
 			_draw_garrison(e, tex, at)
 
 
@@ -1371,7 +1371,7 @@ func _art_exists(p: String) -> bool:
 ## Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
 ## the view; bridges by which way their span runs on screen.
 func _flip_of(e: Dictionary) -> bool:
-	if e.k != "b":
+	if e["k"] != "b":
 		return false
 	var d: Dictionary = sim.bdef(e)
 	if d.get("bridge", false):
@@ -1387,7 +1387,7 @@ func _flip_of(e: Dictionary) -> bool:
 ## A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
 func _span_dir(e: Dictionary) -> Array:
 	var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
-	var c := Vector2(e.tx + 0.5, e.ty + 0.5)
+	var c := Vector2(e["tx"] + 0.5, e["ty"] + 0.5)
 	var d := iso(c.x + step.x, c.y + step.y) - iso(c.x, c.y)
 	if d.y < 0 or (d.y == 0 and d.x < 0):
 		step = -step
@@ -1405,24 +1405,24 @@ func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 		var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
 		var stt := "closed" if e.get("locked", false) else "open"
 		for end in ["a", "b"]:
-			var t: Vector2i = Vector2i(e.tx, e.ty) + (step if end == "b" else -step)
+			var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
 			if sim.inb(t.x, t.y):
 				var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
-				if not n.is_empty() and n.k == "b" and n.type == e.type and n.owner == e.owner:
+				if not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]:
 					continue
 			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
 			var gt: Texture2D = bp[0][0]
 			if gt:
-				_blend_draw(gt, bp[1][0], bp[2], at, false, team_mod(e.owner))
+				_blend_draw(gt, bp[1][0], bp[2], at, false, team_mod(e["owner"]))
 		return
 	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
 	var st := "closed" if e.get("locked", false) else "open"
 	for end in ["a", "b"]:
-		var t: Vector2i = Vector2i(e.tx, e.ty) + (step if end == "b" else -step)
+		var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
 		var more := false
 		if sim.inb(t.x, t.y):
 			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
-			more = not n.is_empty() and n.k == "b" and n.type == e.type and n.owner == e.owner
+			more = not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]
 		if more:
 			continue
 		var gt := Mods.tex(str(gs.get(end + "_" + st, "")))
@@ -1488,16 +1488,16 @@ func _rc_make(id: int) -> Array:
 	var out := []
 	var e: Dictionary = sim.ents.get(id, {})
 	if not e.is_empty():
-		var rd: Dictionary = Mods.data.resources.get(e.type, {})
+		var rd: Dictionary = Mods.data.resources.get(e["type"], {})
 		var sp: Array = rd.get("sprites", [])
 		if not (rd.has("sheet") or rd.get("water", false) or rd.get("flat", false) or sp.is_empty()):
 			var spath: String = sp[e.get("var", 0) % sp.size()]
 			var reg: Rect2 = _ratlas_at.get(spath, Rect2())
 			if reg.size.x > 0:
 				var n := sim.size_of(e)
-				var mid := iso(e.tx + n * 0.5, e.ty + n * 0.5)
+				var mid := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
 				var anchor := mid - Vector2(0, n * HALF_H)
-				var key := ((int(floor(dsum(e.tx + n * 0.5, e.ty + n * 0.5) * 256.0)) + 0x40000000) << 32) | id
+				var key := ((int(floor(dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5) * 256.0)) + 0x40000000) << 32) | id
 				out = [key, mid, reg, Rect2(anchor - Vector2(n * HALF_W, reg.size.y - n * 2 * HALF_H), reg.size)]
 	_rc[id] = out
 	return out
@@ -1537,7 +1537,7 @@ func civ_art(slot: int, path: String) -> String:
 
 # ---------------------------------------------------------------- shadows and effects
 func bdef_or_res(e: Dictionary) -> Dictionary:
-	return sim.bdef(e) if e.k == "b" else sim.D.resources.get(e.type, {})
+	return sim.bdef(e) if e["k"] == "b" else sim.D.resources.get(e["type"], {})
 
 
 func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
@@ -1626,20 +1626,20 @@ func _graze_frame(id: int, frames: int) -> int:
 
 ## Which job animation a unit should show right now ("" = none).
 func _work_action(e: Dictionary) -> String:
-	if e.st == "feast":
+	if e["st"] == "feast":
 		return "butcher"     # crouched over the body, tearing at it
-	if e.st == "cannibal" and e.path.is_empty() and sim.tick - e.act_tick < 15:
+	if e["st"] == "cannibal" and e["path"].is_empty() and sim.tick - e["act_tick"] < 15:
 		return "chop"        # clubbing the victim, blow after blow
-	if not (e.st in ["gather", "build", "craft"]) or sim.tick - e.act_tick > 3:
+	if not (e["st"] in ["gather", "build", "craft"]) or sim.tick - e["act_tick"] > 3:
 		return ""
-	if e.st == "build" or e.st == "craft":
+	if e["st"] == "build" or e["st"] == "craft":
 		return "build"
-	var t: Dictionary = sim.ents.get(e.tgt, {})
+	var t: Dictionary = sim.ents.get(e["tgt"], {})
 	if t.is_empty():
 		return ""
-	if t.k == "b":
+	if t["k"] == "b":
 		return str(sim.bdef(t).get("gather_action", "farm"))
-	var rd: Dictionary = Mods.data.resources.get(t.type, {})
+	var rd: Dictionary = Mods.data.resources.get(t["type"], {})
 	if rd.get("huntable", false):
 		return "hunt" if t.get("alive", false) else "butcher"
 	return str(rd.get("action", "pick"))
@@ -1647,15 +1647,15 @@ func _work_action(e: Dictionary) -> String:
 
 ## Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 func _draw_fishing_line(e: Dictionary, p: Vector2, fh: float) -> void:
-	var t: Dictionary = sim.ents.get(e.tgt, {})
+	var t: Dictionary = sim.ents.get(e["tgt"], {})
 	if t.is_empty():
 		return
 	var tip := p + Vector2(14 * _face(e), -fh * 0.72)
 	var hand := p + Vector2(4 * _face(e), -fh * 0.42)
 	draw_line(hand, tip, Color(0.42, 0.3, 0.18), 1.5)
-	var tt: float = Time.get_ticks_msec() / 1000.0 + e.id * 0.9
-	var c := iso(float(t.tx) + 0.5, float(t.ty) + 0.5)
-	var bob := c + Vector2(sin(e.id * 1.3) * 8.0, cos(e.id * 0.7) * 4.0)
+	var tt: float = Time.get_ticks_msec() / 1000.0 + e["id"] * 0.9
+	var c := iso(float(t["tx"]) + 0.5, float(t["ty"]) + 0.5)
+	var bob := c + Vector2(sin(e["id"] * 1.3) * 8.0, cos(e["id"] * 0.7) * 4.0)
 	var dip := 2.0 if fmod(tt, 3.1) < 0.35 else sin(tt * 3.0) * 0.6
 	bob.y += dip
 	var mid := (tip + bob) / 2 + Vector2(0, 6)

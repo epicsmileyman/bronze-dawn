@@ -22,15 +22,15 @@ func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:
 	if not _f_blood:
 		return
 	var now := Time.get_ticks_msec()
-	if e.st == "cannibal":
-		_feast_seen.erase(e.id)
-		var t: Dictionary = sim.ents.get(int(e.tgt), {})
+	if e["st"] == "cannibal":
+		_feast_seen.erase(e["id"])
+		var t: Dictionary = sim.ents.get(int(e["tgt"]), {})
 		# each blow: a spray of blood off the victim, and drops on the ground under them
-		if not t.is_empty() and sim.tick - e.act_tick <= 1 and int(_bite_seen.get(e.id, -1)) != e.act_tick:
-			_bite_seen[e.id] = e.act_tick
+		if not t.is_empty() and sim.tick - e["act_tick"] <= 1 and int(_bite_seen.get(e["id"], -1)) != e["act_tick"]:
+			_bite_seen[e["id"]] = e["act_tick"]
 			var tp := unit_screen(t)
 			_spawn_blood(tp + Vector2(0, -fh * 0.5), 10, 1.3)
-			_hit_until[t.id] = now + 160
+			_hit_until[t["id"]] = now + 160
 			for k in 3:
 				_drops.append([tp + Vector2(randf_range(-8, 8), randf_range(-3, 3)), now])
 		return
@@ -39,12 +39,12 @@ func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:
 	if bd.is_empty():
 		return
 	var bp := iso(float(bd.x) / Sim.M, float(bd.y) / Sim.M)
-	if not _feast_seen.has(e.id):
-		_feast_seen[e.id] = true
+	if not _feast_seen.has(e["id"]):
+		_feast_seen[e["id"]] = true
 		_spawn_blood(bp + Vector2(0, -6), 26, 1.8)
 	# eating: bits of blood flung up as they tear at it, every so often
-	if now >= int(_gore_t.get(e.id, 0)):
-		_gore_t[e.id] = now + 260 + randi() % 260
+	if now >= int(_gore_t.get(e["id"], 0)):
+		_gore_t[e["id"]] = now + 260 + randi() % 260
 		_spawn_blood(bp + Vector2(_face(e) * -3, -4), 4 + randi() % 4, 0.8)
 
 
@@ -70,7 +70,7 @@ func _draw_drops() -> void:
 func _draw_bloodied(e: Dictionary, p: Vector2, fh: float, foot: float) -> void:
 	var left := float(int(e.get("bloody_until", 0)) - sim.tick)
 	var a := clampf(left / (30.0 * Sim.TPS), 0.0, 1.0)
-	if e.st == "feast":
+	if e["st"] == "feast":
 		a = clampf(0.35 + _feast_progress(e) * 0.8, 0.0, 1.0)     # bloodier with every mouthful
 	var top := p.y - fh + foot
 	var s: float = float(_face(e))
@@ -250,15 +250,15 @@ func _draw_flooded_fields(view: Rect2) -> void:
 		if e == null:
 			continue
 		var n := sim.size_of(e)
-		var c := iso(e.tx + n * 0.5, e.ty + n * 0.5)
+		var c := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
 		if not view.has_point(c):
 			continue
-		var pts := PackedVector2Array([iso(e.tx, e.ty), iso(e.tx + n, e.ty), iso(e.tx + n, e.ty + n), iso(e.tx, e.ty + n)])
+		var pts := PackedVector2Array([iso(e["tx"], e["ty"]), iso(e["tx"] + n, e["ty"]), iso(e["tx"] + n, e["ty"] + n), iso(e["tx"], e["ty"] + n)])
 		draw_colored_polygon(pts, Color(0.27, 0.56, 0.70, 0.82 * f))
 		if _lod:
 			continue
 		for k in 9:
-			var p := iso(e.tx + 0.4 + (k % 3) * (n - 0.8) / 2.0, e.ty + 0.4 + (k / 3) * (n - 0.8) / 2.0)
+			var p := iso(e["tx"] + 0.4 + (k % 3) * (n - 0.8) / 2.0, e["ty"] + 0.4 + (k / 3) * (n - 0.8) / 2.0)
 			draw_line(p, p + Vector2(0, -3), Color(0.45, 0.65, 0.3, f), 1.0)
 		for k in 4:
 			var ph := fmod(t * 0.4 + k * 0.25 + fid * 0.13, 1.0)
@@ -499,10 +499,10 @@ func _draw_fire(view: Rect2) -> void:
 		var e = sim.ents.get(id)
 		if e == null:
 			continue
-		var base := iso(e.tx + 0.5, e.ty + 0.5)
+		var base := iso(e["tx"] + 0.5, e["ty"] + 0.5)
 		if not view.has_point(base):
 			continue
-		if vision != null and not vision.reveal_all and not vision.is_explored(e.tx, e.ty):
+		if vision != null and not vision.reveal_all and not vision.is_explored(e["tx"], e["ty"]):
 			continue
 		var age := clampf((float(sim.tick) - float(sim.disaster.burning[id])) / burn, 0.0, 1.0)
 		var size := 0.6 + 0.6 * sin(minf(age * 1.6, 1.0) * PI * 0.5) * (1.0 - maxf(0.0, age - 0.75) * 2.5)

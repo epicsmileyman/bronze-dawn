@@ -169,7 +169,7 @@ func next_idle_villager() -> bool:
 	var idle := []
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == my_slot and e.st == "idle" and int(sim.udef(e).get("carry", 0)) > 0:
+		if e["k"] == "u" and e["owner"] == my_slot and e["st"] == "idle" and int(sim.udef(e).get("carry", 0)) > 0:
 			idle.append(id)
 	if idle.is_empty():
 		return false
@@ -185,13 +185,13 @@ func next_idle_villager() -> bool:
 func _go_capital() -> void:
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k == "b" and e.owner == my_slot and sim.bdef(e).get("is_capital", false):
+		if e["k"] == "b" and e["owner"] == my_slot and sim.bdef(e).get("is_capital", false):
 			selected = [id]
-			cam.position = iso(e.tx + 1.5, e.ty + 1.5)
+			cam.position = iso(e["tx"] + 1.5, e["ty"] + 1.5)
 			return
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == my_slot and "leader" in sim.udef(e).get("tags", []):
+		if e["k"] == "u" and e["owner"] == my_slot and "leader" in sim.udef(e).get("tags", []):
 			selected = [id]
 			cam.position = unit_screen(e)
 			return
@@ -199,8 +199,8 @@ func _go_capital() -> void:
 
 # ================================================================ sounds and alerts
 func _event_sound(ev: Dictionary) -> void:
-	var m: String = ev.msg
-	if ev.slot != my_slot and not m.contains("founded"):
+	var m: String = ev["msg"]
+	if ev["slot"] != my_slot and not m.contains("founded"):
 		return
 	if m.ends_with(" finished."):
 		Sfx.play("build_done")
@@ -221,7 +221,7 @@ func _update_cursor() -> void:
 	if _over_world and placing == "" and not dragging and not hud.menu_open() and not hud.tree.visible:
 		var tg := pick(mouse_world())
 		if not tg.is_empty():
-			hover_id = tg.id
+			hover_id = tg["id"]
 			var units := _my_selected_units()
 			if units.size() > 0:
 				want = cursor_for(units, tg)
@@ -231,20 +231,20 @@ func _update_cursor() -> void:
 ## Which tool cursor to show for these units over this target.
 func cursor_for(units: Array, tg: Dictionary) -> String:
 	var ud := units.map(func(id): return sim.udef(sim.ents[id]))
-	if tg.owner >= 0 and sim.is_enemy(my_slot, tg.owner):
+	if tg["owner"] >= 0 and sim.is_enemy(my_slot, tg["owner"]):
 		return "sword" if ud.any(func(d): return float(d.get("attack", 0)) > 0) else "arrow"
 	var can_gather: bool = ud.any(func(d): return int(d.get("carry", 0)) > 0)
 	var can_build: bool = ud.any(func(d): return d.get("can_build", false))
-	if tg.k == "r" and can_gather:
-		var rd: Dictionary = Mods.data.resources.get(tg.type, {})
+	if tg["k"] == "r" and can_gather:
+		var rd: Dictionary = Mods.data.resources.get(tg["type"], {})
 		if rd.get("huntable", false):
 			return "spear"
 		return TOOL_CURSORS.get(str(rd.get("action", "pick")), "sickle")
-	if tg.k == "b" and tg.owner == my_slot:
+	if tg["k"] == "b" and tg["owner"] == my_slot:
 		var bd: Dictionary = sim.bdef(tg)
-		if not tg.done and can_build:
+		if not tg["done"] and can_build:
 			return "hammer"
-		if tg.done and bd.has("resource") and can_gather:
+		if tg["done"] and bd.has("resource") and can_gather:
 			return TOOL_CURSORS.get(str(bd.get("gather_action", "farm")), "sickle")
 	return "arrow"
 
@@ -284,7 +284,7 @@ func _make_slot_icons() -> void:
 ## building site a sensible crew size (more builders can still help; they show as extra figures).
 func worker_slots(b: Dictionary) -> Array:
 	var bd: Dictionary = sim.bdef(b)
-	if b.done:
+	if b["done"]:
 		var mw := int(bd.get("max_workers", 0))
 		if mw > 0 and bd.has("crafts"):
 			return [mw, sim.workers_at(b).size(), "Workers"]       # the kiln
@@ -297,14 +297,14 @@ func worker_slots(b: Dictionary) -> Array:
 
 func _draw_worker_slots(ci: CanvasItem) -> void:
 	var b: Dictionary = sim.ents.get(hover_id, {})
-	if b.is_empty() or b.k != "b" or b.owner != my_slot or _slot_full == null:
+	if b.is_empty() or b["k"] != "b" or b["owner"] != my_slot or _slot_full == null:
 		return
 	var info := worker_slots(b)
 	if info.is_empty():
 		return
 	var slots: int = info[0]
 	var filled: int = info[1]
-	var top := to_screen(_building_top(b)) + Vector2(0, -44 if not b.done or b.queue.size() > 0 else -14)
+	var top := to_screen(_building_top(b)) + Vector2(0, -44 if not b["done"] or b["queue"].size() > 0 else -14)
 	var iw := float(_slot_full.get_width())
 	var ih := float(_slot_full.get_height())
 	var gap := 2.0
@@ -312,13 +312,13 @@ func _draw_worker_slots(ci: CanvasItem) -> void:
 	var x0 := top.x - total / 2.0
 	var y0 := top.y - ih
 	var f := UITheme.font()
-	var label := "%s %d / %d" % [info[2], filled, slots] if b.done else "%s: %d" % [info[2], filled]
+	var label := "%s %d / %d" % [info[2], filled, slots] if b["done"] else "%s: %d" % [info[2], filled]
 	if b.has("soil"):
-		label += "   Soil %d%%" % int(b.soil)
+		label += "   Soil %d%%" % int(b["soil"])
 	# a workshop (the kiln): how far the batch has got, or what it's waiting for
 	var bar := -1.0
 	var bd: Dictionary = sim.bdef(b)
-	if b.done and bd.has("crafts"):
+	if b["done"] and bd.has("crafts"):
 		var what: String = str(bd.crafts.keys()[0])
 		var cd: Dictionary = bd.crafts[what]
 		var nm := str(Mods.data.game.get("resource_info", {}).get(what, {}).get("name", what))
@@ -354,9 +354,9 @@ func _draw_build_lists(ci: CanvasItem) -> void:
 	var f := UITheme.font()
 	for id in selected:
 		var u: Dictionary = sim.ents.get(id, {})
-		if u.is_empty() or u.k != "u" or u.owner != my_slot or u.st != "build":
+		if u.is_empty() or u["k"] != "u" or u["owner"] != my_slot or u["st"] != "build":
 			continue
-		var chain := [u.tgt]
+		var chain := [u["tgt"]]
 		chain.append_array(u.get("bq", []))
 		if chain.size() < 2:
 			continue
@@ -368,11 +368,11 @@ func _draw_build_lists(ci: CanvasItem) -> void:
 		var n := 0
 		for bid in chain:
 			var b: Dictionary = sim.ents.get(bid, {})
-			if b.is_empty() or b.done:
+			if b.is_empty() or b["done"]:
 				continue
 			n += 1
 			var s := sim.size_of(b)
-			var c := to_screen(iso(b.tx + s / 2.0, b.ty + s / 2.0))
+			var c := to_screen(iso(b["tx"] + s / 2.0, b["ty"] + s / 2.0))
 			ci.draw_dashed_line(prev, c, Color(1, 0.86, 0.45, 0.85), 2.0, 8.0)
 			ci.draw_circle(c, 11, Color8(46, 28, 16))
 			ci.draw_circle(c, 9, Color8(240, 196, 100))
@@ -447,21 +447,21 @@ func _after_tick() -> void:
 	var tick_now: int = sim.tick
 	for id in _mine:
 		var e = all.get(id)
-		if e == null or e.owner != my_slot:
+		if e == null or e["owner"] != my_slot:
 			continue
-		var hp: int = e.hp
+		var hp: int = e["hp"]
 		var old: int = _my_hp.get(id, hp)
 		# (only blows from someone: hunger, fire and floods have their own messages)
 		if hp < old and attacked_at == null and int(e.get("hurt", -100)) >= tick_now - 2:
-			attacked_at = unit_screen(e) if e.k == "u" else iso(e.tx + 1, e.ty + 1)
+			attacked_at = unit_screen(e) if e["k"] == "u" else iso(e["tx"] + 1, e["ty"] + 1)
 		_my_hp[id] = hp
-		if e.k == "u":
-			var builds = _builder_types.get(e.type)
+		if e["k"] == "u":
+			var builds = _builder_types.get(e["type"])
 			if builds == null:
 				builds = bool(sim.udef(e).get("can_build", false))
-				_builder_types[e.type] = builds
+				_builder_types[e["type"]] = builds
 			if builds:
-				var st: String = e.st
+				var st: String = e["st"]
 				var was: String = _my_st.get(id, st)
 				if st == "idle" and (was == "gather" or was == "build" or was == "return"):
 					went_idle = true
@@ -478,14 +478,14 @@ func _after_tick() -> void:
 				continue
 			for id in ul:
 				var e = sim.ents.get(id)
-				if e == null or e.k != "u":
+				if e == null or e["k"] != "u":
 					continue
 				if not view.has_point(unit_screen(e)):
 					continue
 				_on_screen[id] = true
-				if e.act_tick != tick:
+				if e["act_tick"] != tick:
 					continue
-				var st: String = e.st
+				var st: String = e["st"]
 				if st == "attack":
 					if combat:
 						if sim.stat(e, "range", 1) > 2.0:
@@ -536,7 +536,7 @@ func pick(world: Vector2) -> Dictionary:
 				continue
 			for id in ul:
 				var e: Dictionary = sim.ents.get(id, {})
-				if e.is_empty() or e.k != "u" or in_kiln(e):
+				if e.is_empty() or e["k"] != "u" or in_kiln(e):
 					continue
 				if fog and not vision.can_see(e):
 					continue
@@ -567,16 +567,16 @@ func _finish_select(add: bool) -> void:
 	if r.size.length() < 6:
 		var e := pick(b)
 		if not e.is_empty():
-			picked = [e.id]
-			if _dbl and e.k == "b" and e.owner == my_slot and sim.bdef(e).get("wall", false):
+			picked = [e["id"]]
+			if _dbl and e["k"] == "b" and e["owner"] == my_slot and sim.bdef(e).get("wall", false):
 				picked = connected_wall(e)
 			# double-click a unit: every one of that kind on screen
-			elif _dbl and e.k == "u" and e.owner == my_slot:
+			elif _dbl and e["k"] == "u" and e["owner"] == my_slot:
 				var view := _view_rect()
 				picked = []
 				for id in sim.active:
 					var u: Dictionary = sim.ents[id]
-					if u.k == "u" and u.owner == my_slot and u.type == e.type and view.has_point(unit_screen(u)):
+					if u["k"] == "u" and u["owner"] == my_slot and u["type"] == e["type"] and view.has_point(unit_screen(u)):
 						picked.append(id)
 	else:
 		picked = box_units(r)
@@ -606,7 +606,7 @@ func unit_hit_distance(e: Dictionary, world: Vector2) -> float:
 ## A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
 ## worker badge selects it). It steps back out the moment it stops.
 func in_kiln(e: Dictionary) -> bool:
-	return e.st == "craft" and sim.tick - e.act_tick <= 3
+	return e["st"] == "craft" and sim.tick - e["act_tick"] <= 3
 
 
 ## The screen box a unit's picture takes up.
@@ -621,7 +621,7 @@ func box_units(r: Rect2) -> Array:
 	var out := []
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == my_slot and not in_kiln(e) and r.intersects(unit_rect(e)):
+		if e["k"] == "u" and e["owner"] == my_slot and not in_kiln(e) and r.intersects(unit_rect(e)):
 			out.append(id)
 	return out
 
@@ -634,8 +634,8 @@ func connected_wall(start: Dictionary) -> Array:
 	while todo.size() > 0 and out.size() < 800:
 		var e: Dictionary = todo.pop_back()
 		for o in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
-			var x: int = e.tx + o.x
-			var y: int = e.ty + o.y
+			var x: int = e["tx"] + o.x
+			var y: int = e["ty"] + o.y
 			if not sim.inb(x, y):
 				continue
 			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(x, y)], {})
@@ -660,7 +660,7 @@ func _context_command() -> void:
 		# a selected own building: set rally point
 		for id in selected:
 			var b: Dictionary = sim.ents.get(id, {})
-			if not b.is_empty() and b.k == "b" and b.owner == my_slot and sim.bdef(b).has("trains"):
+			if not b.is_empty() and b["k"] == "b" and b["owner"] == my_slot and sim.bdef(b).has("trains"):
 				send({"t": "rally", "b": id, "x": ti.x, "y": ti.y})
 				click_marks.append([w, Time.get_ticks_msec()])
 		return
@@ -668,16 +668,16 @@ func _context_command() -> void:
 	click_marks.append([w, Time.get_ticks_msec()])
 	Sfx.play("ui_command")
 	if not tg.is_empty():
-		if tg.owner >= 0 and sim.is_enemy(my_slot, tg.owner):
-			send({"t": "attack", "ids": units, "tgt": tg.id})
+		if tg["owner"] >= 0 and sim.is_enemy(my_slot, tg["owner"]):
+			send({"t": "attack", "ids": units, "tgt": tg["id"]})
 			return
 		var gatherers := units.filter(func(id): return sim.udef(sim.ents[id]).get("carry", 0) > 0)
 		var builders := units.filter(func(id): return sim.udef(sim.ents[id]).get("can_build", false))
 		var others := units.filter(func(id): return not id in gatherers)
-		if tg.k == "r" or (tg.k == "b" and tg.owner == my_slot and tg.done and sim.bdef(tg).has("resource")):
-			var mw := int(sim.bdef(tg).get("max_workers", 0)) if tg.k == "b" else 0
+		if tg["k"] == "r" or (tg["k"] == "b" and tg["owner"] == my_slot and tg["done"] and sim.bdef(tg).has("resource")):
+			var mw := int(sim.bdef(tg).get("max_workers", 0)) if tg["k"] == "b" else 0
 			if mw > 0 and gatherers.size() > 0:
-				var there: Array = sim.claims.get(tg.id, [])
+				var there: Array = sim.claims.get(tg["id"], [])
 				var room := mw - there.filter(func(id): return not id in gatherers).size()
 				if room <= 0:
 					messages.append(["This %s is full (%s)." % [sim.bdef(tg).get("name", "farm").to_lower(),
@@ -691,12 +691,12 @@ func _context_command() -> void:
 					gatherers = gatherers.filter(func(id): return id in there) + nf.slice(0, room)
 					others = others.filter(func(id): return not id in nf.slice(room))
 			if gatherers.size() > 0:
-				send({"t": "gather", "ids": gatherers, "tgt": tg.id})
+				send({"t": "gather", "ids": gatherers, "tgt": tg["id"]})
 			if others.size() > 0:
 				send({"t": "move", "ids": others, "x": ti.x, "y": ti.y})
 			return
 		# archers into a tower
-		if tg.k == "b" and tg.owner == my_slot and tg.done and int(sim.bdef(tg).get("garrison", 0)) > 0:
+		if tg["k"] == "b" and tg["owner"] == my_slot and tg["done"] and int(sim.bdef(tg).get("garrison", 0)) > 0:
 			var fits := units.filter(func(id): return sim.unit_fits(tg, sim.ents[id]))
 			if fits.size() > 0:
 				var room: int = int(sim.bdef(tg).get("garrison", 0)) - tg.get("garrison", []).size()
@@ -704,7 +704,7 @@ func _context_command() -> void:
 					messages.append(["This %s is full (%d inside)." % [str(sim.bdef(tg).get("name", "tower")).to_lower(), int(sim.bdef(tg).garrison)], Time.get_ticks_msec()])
 					Sfx.play("ui_error")
 					return
-				send({"t": "garrison", "ids": fits.slice(0, room), "tgt": tg.id})
+				send({"t": "garrison", "ids": fits.slice(0, room), "tgt": tg["id"]})
 				if fits.size() > room:
 					messages.append(["Only %d more fit in this %s." % [room, str(sim.bdef(tg).get("name", "tower")).to_lower()], Time.get_ticks_msec()])
 				var rest := units.filter(func(id): return not id in fits.slice(0, room))
@@ -712,17 +712,17 @@ func _context_command() -> void:
 					send({"t": "move", "ids": rest, "x": ti.x, "y": ti.y})
 				return
 		# a finished workshop of ours (the kiln): villagers go and work it (JOB-1)
-		if tg.k == "b" and tg.owner == my_slot and tg.done and sim.bdef(tg).has("crafts") and gatherers.size() > 0:
+		if tg["k"] == "b" and tg["owner"] == my_slot and tg["done"] and sim.bdef(tg).has("crafts") and gatherers.size() > 0:
 			var mw := int(sim.bdef(tg).get("max_workers", 1))
-			var there: Array = sim.claims.get(tg.id, [])
+			var there: Array = sim.claims.get(tg["id"], [])
 			if there.filter(func(id): return not id in gatherers).size() >= mw:
 				messages.append(["The %s already has its worker." % str(sim.bdef(tg).get("name", "kiln")).to_lower(), Time.get_ticks_msec()])
 				Sfx.play("ui_error")
 				return
-			send({"t": "work", "ids": gatherers, "tgt": tg.id})
+			send({"t": "work", "ids": gatherers, "tgt": tg["id"]})
 			return
-		if tg.k == "b" and tg.owner == my_slot and not tg.done and builders.size() > 0:
-			send({"t": "work", "ids": builders, "tgt": tg.id})
+		if tg["k"] == "b" and tg["owner"] == my_slot and not tg["done"] and builders.size() > 0:
+			send({"t": "work", "ids": builders, "tgt": tg["id"]})
 			var rest := units.filter(func(id): return not id in builders)
 			if rest.size() > 0:
 				send({"t": "move", "ids": rest, "x": ti.x, "y": ti.y})
@@ -784,12 +784,12 @@ func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
 func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> bool:
 	if not pattern.contains("%d"):
 		return false
-	var post := civ_art(e.owner, pattern.replace("%d", "post"))
+	var post := civ_art(e["owner"], pattern.replace("%d", "post"))
 	if not _art_exists(post):
 		return false
 	if shadow_only:
 		return true          # (thin walls: their parts' shadows made a row of dark teeth)
-	var arm := civ_art(e.owner, pattern.replace("%d", "arm"))
+	var arm := civ_art(e["owner"], pattern.replace("%d", "arm"))
 	var m := _wall_mask_of(e)
 	if _vq != 0:
 		m = ((m >> _vq) | (m << (4 - _vq))) & 15      # (back to the map's own directions)
@@ -801,13 +801,13 @@ func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> boo
 			parts.append([depth, arm, (k - 1) * (VIEW_ANGLES / 4)])
 	parts.append([0.0, post, 0])
 	parts.sort_custom(func(a, b): return a[0] < b[0])
-	var col := team_mod(e.owner)
+	var col := team_mod(e["owner"])
 	for pt in parts:
 		var vv := view_tex(str(pt[1]), int(pt[2]) + _va)
 		var t: Texture2D = vv[0]
 		if t == null:
 			continue
-		var at := sprite_pos(e.tx, e.ty, 1, t)
+		var at := sprite_pos(e["tx"], e["ty"], 1, t)
 		if shadow_only:
 			_draw_cast_shadow(t, at, 1, str(pt[1]) + str(pt[2]))
 		else:
@@ -820,10 +820,10 @@ func _wall_mask_of(e: Dictionary) -> int:
 	if key != _wmask_key:
 		_wmask_key = key
 		_wmask.clear()
-	var m = _wmask.get(e.id)
+	var m = _wmask.get(e["id"])
 	if m == null:
-		m = wall_mask(e.tx, e.ty, e.owner)
-		_wmask[e.id] = m
+		m = wall_mask(e["tx"], e["ty"], e["owner"])
+		_wmask[e["id"]] = m
 	return m
 
 
@@ -987,12 +987,12 @@ func _shortage_alerts(now: int) -> void:
 		var b: Dictionary = sim.ents[id]
 		var w := str(b.get("auto_wait", ""))
 		if str(b.get("auto", "")) != "" and w != "" and Mods.data.game.get("resource_info", {}).has(w):
-			have["auto:" + w] = "%s can't auto-train: out of %s." % [sim.bdef(b).get("name", b.type), _res_label(w)]
+			have["auto:" + w] = "%s can't auto-train: out of %s." % [sim.bdef(b).get("name", b["type"]), _res_label(w)]
 		if b.get("cwait", false) and not sim.claims.get(id, []).is_empty() and sim.bdef(b).has("crafts"):
 			var cost: Dictionary = sim.bdef(b).crafts.values()[0].get("cost", {})
 			for r in cost:
 				if int(p.res.get(r, 0)) < int(cost[r]):
-					have["craft:" + r] = "The %s has run out of %s." % [str(sim.bdef(b).get("name", b.type)).to_lower(), _res_label(r)]
+					have["craft:" + r] = "The %s has run out of %s." % [str(sim.bdef(b).get("name", b["type"])).to_lower(), _res_label(r)]
 	for k in have:
 		if not _alerting.has(k) and now - int(_alert_ms.get(k, -100000)) > 30000:
 			_alert_ms[k] = now

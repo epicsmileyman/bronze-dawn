@@ -131,7 +131,7 @@ func _generate_map() -> void:
 	var ring := 4 * L
 	var offset := rand(ring)
 	for p in players:
-		var t: int = (offset + p.slot * ring / players.size()) % ring
+		var t: int = (offset + p["slot"] * ring / players.size()) % ring
 		var side := t / L
 		var d := t % L
 		var sx: int
@@ -180,42 +180,42 @@ func _generate_map() -> void:
 		"mountains": {"palm": 0.4, "cedar": 1.7, "bush": 1.0, "clay": 0.8, "metal": 1.8, "fish": 0.7, "deer": 1.3, "boar": 1.3},
 	}.get(map_type, {})
 
-	var g: Dictionary = D.game
+	var g: Dictionary = D["game"]
 	for p in players:
-		var st: Vector2i = start_tiles[p.slot]
+		var st: Vector2i = start_tiles[p["slot"]]
 		for b in g.get("start_buildings", ["town_center"]):
-			if D.buildings.has(b):
-				spawn_building(p.slot, b, st.x - 1, st.y - 1, true)
+			if D["buildings"].has(b):
+				spawn_building(p["slot"], b, st.x - 1, st.y - 1, true)
 		# (tests: BD_TEST_START_BUILDINGS=market,... gives every player these too, finished, next to the
 		# start; set the same on every machine of a network test, so their games stay alike)
 		for b in OS.get_environment("BD_TEST_START_BUILDINGS").split(",", false):
-			if D.buildings.has(b):
-				var sz := int(D.buildings[b].get("size", 2))
+			if D["buildings"].has(b):
+				var sz := int(D["buildings"][b].get("size", 2))
 				for k in 40:
 					var t := st + Vector2i(4 + (k % 8) * 2, -4 + (k / 8) * 3)
 					if area_free(t.x, t.y, sz):
-						spawn_building(p.slot, b, t.x, t.y, true)
+						spawn_building(p["slot"], b, t.x, t.y, true)
 						break
 		var su: Dictionary = g.get("start_units", {"villager": 3})
 		for u in su:
-			if D.units.has(u):
+			if D["units"].has(u):
 				for i in int(su[u]):
 					var spots8 := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
 						Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]
 					var placed_n: int = 0
 					for q in order:
-						if ents[q].k == "u" and ents[q].owner == p.slot:
+						if ents[q]["k"] == "u" and ents[q]["owner"] == p["slot"]:
 							placed_n += 1
 					var off: Vector2i = spots8[placed_n % spots8.size()] * (1 + placed_n / spots8.size())
 					var t := nearest_free(st + off, 6)
-					spawn_unit(p.slot, u, t.x, t.y)
+					spawn_unit(p["slot"], u, t.x, t.y)
 		var near: Dictionary = g.get("map_resources", {}).get("near_start", {})
 		var dirs := [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
 		var used_dirs := []
 		for r in near:
-			if not D.resources.has(r) or not _lives_here(r):
+			if not D["resources"].has(r) or not _lives_here(r):
 				continue
-			if D.resources[r].get("water", false):
+			if D["resources"][r].get("water", false):
 				_place_fish(r, int(near[r]), st, 16)
 				continue
 			var cnt := int(near[r])
@@ -244,9 +244,9 @@ func _generate_map() -> void:
 					placed += 1
 	var sc: Dictionary = g.get("map_resources", {}).get("scattered", {})
 	for r in sc:
-		if not D.resources.has(r) or not _lives_here(r):
+		if not D["resources"].has(r) or not _lives_here(r):
 			continue
-		if D.resources[r].get("water", false):
+		if D["resources"][r].get("water", false):
 			_place_fish(r, int(round(float(sc[r]) * N * N / 4096.0 * rich[0] * float(type_mul.get(r, 1.0)))))
 			continue
 		var cnt := int(round(float(sc[r]) * N * N / 4096.0 * rich[0] * float(type_mul.get(r, 1.0))))
@@ -264,7 +264,7 @@ func _generate_map() -> void:
 			spawn_resource(r, x, y)
 			placed += 1
 			# animals come in herds: the rest graze around the first
-			var herd := int(D.resources[r].get("herd", 1))
+			var herd := int(D["resources"][r].get("herd", 1))
 			var hn := 1
 			var htries := 0
 			while hn < herd and htries < herd * 8:
@@ -275,7 +275,7 @@ func _generate_map() -> void:
 					spawn_resource(r, hx, hy)
 					hn += 1
 					placed += 1
-			if D.resources[r].type == "wood":
+			if D["resources"][r]["type"] == "wood":
 				for k in 3:
 					var x2 := x + rand(3) - 1
 					var y2 := y + rand(3) - 1
@@ -288,10 +288,10 @@ func _generate_map() -> void:
 ## Abandoned buildings: every kind once per 64x64 of map, away from the start points and from each
 ## other, each with clear ground around it so an Outpost can go right beside it.
 func _place_ruins() -> void:
-	var cfg: Dictionary = D.game.get("ruins", {})
+	var cfg: Dictionary = D["game"].get("ruins", {})
 	var kinds := []
-	for b in D.buildings:
-		if D.buildings[b].has("ruin"):
+	for b in D["buildings"]:
+		if D["buildings"][b].has("ruin"):
 			kinds.append(b)
 	if kinds.is_empty():
 		return
@@ -325,9 +325,9 @@ func _place_ruins() -> void:
 					continue
 				var r := spawn_building(-1, kind, x, y, true)
 				if not r.is_empty():
-					r.claim = -1
-					r.site = 0
-					ruins.append(r.id)
+					r["claim"] = -1
+					r["site"] = 0
+					ruins.append(r["id"])
 					spots.append(Vector2i(x, y))
 					placed = true
 				break
@@ -337,7 +337,7 @@ func _place_ruins() -> void:
 
 ## The ruin an Outpost on this tile would claim: the nearest one within reach with no outpost yet.
 func ruin_for_outpost(tx: int, ty: int) -> Dictionary:
-	var reach := int(D.game.get("ruins", {}).get("claim_range", 2))
+	var reach := int(D["game"].get("ruins", {}).get("claim_range", 2))
 	var best := {}
 	var bd := 1 << 30
 	for id in ruins:
@@ -345,8 +345,8 @@ func ruin_for_outpost(tx: int, ty: int) -> Dictionary:
 		if r.is_empty() or not ent(int(r.get("site", 0))).is_empty():
 			continue
 		var n := size_of(r)
-		var dx := maxi(maxi(r.tx - tx, tx - (r.tx + n - 1)), 0)
-		var dy := maxi(maxi(r.ty - ty, ty - (r.ty + n - 1)), 0)
+		var dx := maxi(maxi(r["tx"] - tx, tx - (r["tx"] + n - 1)), 0)
+		var dy := maxi(maxi(r["ty"] - ty, ty - (r["ty"] + n - 1)), 0)
 		var d := maxi(dx, dy)
 		if d <= reach and d < bd:
 			bd = d
@@ -395,7 +395,7 @@ func _ensure_connected() -> void:
 					continue
 				# a mountain in the way: a pass is cut through it
 				var o: int = occ[idx(t.x, t.y)]
-				if o != 0 and ents.has(o) and D.resources.get(ents[o].get("type", ""), {}).get("obstacle", false):
+				if o != 0 and ents.has(o) and D["resources"].get(ents[o].get("type", ""), {}).get("obstacle", false):
 					kill(ents[o])
 				if terrain[idx(t.x, t.y)] == 3:
 					terrain[idx(t.x, t.y)] = 2
@@ -738,7 +738,7 @@ func _water_near(x: int, y: int, r: int) -> bool:
 
 ## Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
 func _lives_here(r: String) -> bool:
-	var maps: Array = D.resources[r].get("maps", [])
+	var maps: Array = D["resources"][r].get("maps", [])
 	return maps.is_empty() or map_type in maps
 
 

@@ -367,8 +367,8 @@ func _process_inner(delta: float) -> void:
 		waiting = true          # (no tick was due this frame: still waiting)
 	_net_adapt(delta, steps)
 	for ev in sim.events:
-		if ev.slot == -1 or ev.slot == my_slot:
-			messages.append([ev.msg, Time.get_ticks_msec()])
+		if ev["slot"] == -1 or ev["slot"] == my_slot:
+			messages.append([ev["msg"], Time.get_ticks_msec()])
 			_event_sound(ev)
 	sim.events.clear()
 	if sim.winner != -2 and not _end_played:
@@ -496,8 +496,8 @@ func _tick_begin(t: int) -> void:
 				continue
 			for id in ul:
 				var e = ents.get(id)
-				if e != null and e.k == "u" and e.pi < e.path.size():
-					_at_begin[id] = Vector2(e.x, e.y)
+				if e != null and e["k"] == "u" and e["pi"] < e["path"].size():
+					_at_begin[id] = Vector2(e["x"], e["y"])
 	_perf("tick:where units stand", _t0)
 	_step_spent = 0
 	_step_frames = 0
@@ -861,5 +861,5 @@ func _snapshot_positions() -> void:
 	prev_pos.clear()
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k == "u":
-			prev_pos[id] = Vector2(e.x, e.y)
+		if e["k"] == "u":
+			prev_pos[id] = Vector2(e["x"], e["y"])

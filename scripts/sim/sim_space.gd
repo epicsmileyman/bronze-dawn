@@ -40,18 +40,18 @@ func _solid_for(side, x: int, y: int, id: int) -> bool:
 
 ## Every piece of the bridge this piece belongs to (joined pieces of the same kind and owner) is done?
 func _span_done(b: Dictionary) -> bool:
-	var seen := {b.id: true}
+	var seen := {b["id"]: true}
 	var todo := [b]
 	while not todo.is_empty():
 		var g: Dictionary = todo.pop_back()
-		if not g.done:
+		if not g["done"]:
 			return false
 		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var t: Vector2i = Vector2i(g.tx, g.ty) + o
+			var t: Vector2i = Vector2i(g["tx"], g["ty"]) + o
 			if inb(t.x, t.y):
 				var n := ent(occ[idx(t.x, t.y)])
-				if not n.is_empty() and n.k == "b" and n.type == b.type and n.owner == b.owner and not seen.has(n.id):
-					seen[n.id] = true
+				if not n.is_empty() and n["k"] == "b" and n["type"] == b["type"] and n["owner"] == b["owner"] and not seen.has(n["id"]):
+					seen[n["id"]] = true
 					todo.append(n)
 	return true
 
@@ -59,7 +59,7 @@ func _span_done(b: Dictionary) -> bool:
 ## A fish shoal on this tile (a bridge can go over it: the fish move off)?
 func _fish_at(tx: int, ty: int) -> bool:
 	var o: int = occ[idx(tx, ty)]
-	return o != 0 and ents.has(o) and ents[o].k == "r" and D.resources.get(ents[o].type, {}).get("water", false)
+	return o != 0 and ents.has(o) and ents[o]["k"] == "r" and D["resources"].get(ents[o]["type"], {}).get("water", false)
 
 
 ## Can't be walked through? Water and anything standing on a tile block it, except: a finished
@@ -68,20 +68,20 @@ func _fish_at(tx: int, ty: int) -> bool:
 func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
 	if id != 0:
 		var e: Dictionary = ents.get(id, {})
-		if not e.is_empty() and e.k == "b":
+		if not e.is_empty() and e["k"] == "b":
 			var d: Dictionary = bdef(e)
 			if d.get("bridge", false):
-				if not e.done:
+				if not e["done"]:
 					return true          # (a bridge going up is still water underneath)
 				if not d.get("gate", false):
 					return false
 				if e.get("locked", false) or side == null:
 					return true
-				return side_of(e.owner) != side
-			if not e.done or d.get("walkable", false):
+				return side_of(e["owner"]) != side
+			if not e["done"] or d.get("walkable", false):
 				# a site going up can be walked through (CON-2), and so can a field (farm), finished or not
 				return terrain[idx(x, y)] == 3
-			if d.get("gate", false) and side != null and e.owner >= 0 and side_of(e.owner) == side \
+			if d.get("gate", false) and side != null and e["owner"] >= 0 and side_of(e["owner"]) == side \
 					and not e.get("locked", false) and terrain[idx(x, y)] != 3:
 				return false
 		return true
@@ -90,11 +90,11 @@ func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
 
 func _new_side_grid(side) -> void:
 	var g := AStarGrid2D.new()
-	g.region = astar.region
-	g.cell_size = astar.cell_size
-	g.diagonal_mode = astar.diagonal_mode
-	g.default_compute_heuristic = astar.default_compute_heuristic
-	g.default_estimate_heuristic = astar.default_estimate_heuristic
+	g["region"] = astar.region
+	g["cell_size"] = astar.cell_size
+	g["diagonal_mode"] = astar.diagonal_mode
+	g["default_compute_heuristic"] = astar.default_compute_heuristic
+	g["default_estimate_heuristic"] = astar.default_estimate_heuristic
 	g.update()
 	for y in N:
 		for x in N:
@@ -146,11 +146,11 @@ func can_unit_build(u: Dictionary, type: String) -> bool:
 	var ud: Dictionary = udef(u)
 	if not ud.get("can_build", false):
 		return false
-	if ud.has("builds") and not type in ud.builds:
+	if ud.has("builds") and not type in ud["builds"]:
 		return false
-	var bd: Dictionary = D.buildings.get(type, {})
+	var bd: Dictionary = D["buildings"].get(type, {})
 	if bd.has("built_by"):
-		for tag in bd.built_by:
+		for tag in bd["built_by"]:
 			if tag in ud.get("tags", []):
 				return true
 		return false
@@ -160,14 +160,14 @@ func can_unit_build(u: Dictionary, type: String) -> bool:
 func stat_add(slot: int, key: String, n := 1) -> void:
 	if slot < 0 or slot >= players.size():
 		return
-	var st: Dictionary = players[slot].stats
+	var st: Dictionary = players[slot]["stats"]
 	st[key] = int(st.get(key, 0)) + n
 
 
 func stat_res(slot: int, key: String, r: String, n: int) -> void:
 	if slot < 0 or slot >= players.size() or n <= 0:
 		return
-	var d: Dictionary = players[slot].stats[key]
+	var d: Dictionary = players[slot]["stats"][key]
 	d[r] = int(d.get(r, 0)) + n
 
 
@@ -180,7 +180,7 @@ func has_capital(slot: int) -> bool:
 
 ## Cost to place a building now (a building marked first_free costs nothing until you own one).
 func build_cost(slot: int, type: String) -> Dictionary:
-	var bd: Dictionary = D.buildings.get(type, {})
+	var bd: Dictionary = D["buildings"].get(type, {})
 	if bd.get("first_free", false) and bd.get("is_capital", false) and not has_capital(slot):
 		return {}
 	return _scaled(bd.get("cost", {}), pstat(slot, "building:" + type, "cost_mul", 1.0))
@@ -190,7 +190,7 @@ func build_cost(slot: int, type: String) -> Dictionary:
 ## What training `type` costs this player (for the Elite version once upgraded).
 func unit_cost(slot: int, type: String) -> Dictionary:
 	type = unit_for(slot, type)
-	return _scaled(D.units.get(type, {}).get("cost", {}), pstat(slot, "unit:" + type, "cost_mul", 1.0))
+	return _scaled(D["units"].get(type, {}).get("cost", {}), pstat(slot, "unit:" + type, "cost_mul", 1.0))
 
 
 func _scaled(cost: Dictionary, mul: float) -> Dictionary:
@@ -203,12 +203,12 @@ func _scaled(cost: Dictionary, mul: float) -> Dictionary:
 
 
 func can_place(slot: int, type: String, tx: int, ty: int) -> bool:
-	if not D.buildings.has(type):
+	if not D["buildings"].has(type):
 		return false
-	var d: Dictionary = D.buildings[type]
+	var d: Dictionary = D["buildings"][type]
 	if not has_reqs(slot, d.get("requires", [])):
 		return false
-	if d.has("limit") and slot >= 0 and count_of(slot, type) >= int(d.limit):
+	if d.has("limit") and slot >= 0 and count_of(slot, type) >= int(d["limit"]):
 		return false
 	# bridges: on open water, one piece at a time
 	if d.get("bridge", false):
@@ -227,7 +227,7 @@ func can_place(slot: int, type: String, tx: int, ty: int) -> bool:
 
 ## Research this building writes per minute (finished buildings only).
 func research_rate(b: Dictionary) -> float:
-	if b.k != "b" or not b.done:
+	if b["k"] != "b" or not b["done"]:
 		return 0.0
 	var d: Dictionary = bdef(b)
 	return float(d.get("research_per_min", 0.0)) + float(d.get("research_per_worker", 0.0)) * b.get("garrison", []).size()
@@ -243,7 +243,7 @@ func research_per_min(slot: int) -> float:
 
 ## How many of this building a player has (finished or going up).
 func count_of(slot: int, type: String) -> int:
-	return buildings_of(slot).filter(func(id): return ents[id].type == type).size()
+	return buildings_of(slot).filter(func(id): return ents[id]["type"] == type).size()
 
 
 ## The two tiles a gate placed at (tx, ty) would take, in order (or [] if it doesn't fit). On a wall it
@@ -278,7 +278,7 @@ func wall_at_any(slot: int, tx: int, ty: int) -> bool:
 	if not inb(tx, ty):
 		return false
 	var w := ent(occ[idx(tx, ty)])
-	return not w.is_empty() and w.k == "b" and w.owner == slot and bdef(w).get("wall", false)
+	return not w.is_empty() and w["k"] == "b" and w["owner"] == slot and bdef(w).get("wall", false)
 
 
 ## A plain wall piece (not a gate or tower) of this player's on this tile, or {}.
@@ -286,7 +286,7 @@ func wall_piece_at(slot: int, tx: int, ty: int) -> Dictionary:
 	if not inb(tx, ty):
 		return {}
 	var w := ent(occ[idx(tx, ty)])
-	if w.is_empty() or w.k != "b" or w.owner != slot or not bdef(w).get("line", false):
+	if w.is_empty() or w["k"] != "b" or w["owner"] != slot or not bdef(w).get("line", false):
 		return {}
 	return w
 
@@ -296,8 +296,8 @@ func enemy_mask(slot: int) -> int:
 	if m == null:
 		m = 0
 		for p in players:
-			if is_enemy(slot, p.slot):
-				m |= 1 << (p.slot + 1)
+			if is_enemy(slot, p["slot"]):
+				m |= 1 << (p["slot"] + 1)
 		_emask[slot] = m
 	return m
 
@@ -320,32 +320,32 @@ func _build_grid() -> void:
 	var cm := CELL * M
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k != "u":
+		if e["k"] != "u":
 			continue
 		var m = e.get("mil")
 		if m == null:
 			m = is_military(e)
-			e.mil = m
+			e["mil"] = m
 		if m:
-			mil_count[e.owner] = mil_count.get(e.owner, 0) + 1
-			if e.st == "attack":
-				attackers[e.tgt] = int(attackers.get(e.tgt, 0)) + 1
+			mil_count[e["owner"]] = mil_count.get(e["owner"], 0) + 1
+			if e["st"] == "attack":
+				attackers[e["tgt"]] = int(attackers.get(e["tgt"], 0)) + 1
 		# who is working which farm (in the order they got there: see below). Only buildings (fields)
 		# are ever asked about, so trees, bushes and mines aren't recorded (that was most of the cost).
-		var st: String = e.st
+		var st: String = e["st"]
 		if st == "gather" or st == "return" or st == "craft":
-			var tg = ents.get(e.tgt)
-			if tg != null and tg.k == "b":
-				if not claims.has(e.tgt):
-					claims[e.tgt] = []
-				claims[e.tgt].append(id)
-		var key := Vector2i(e.x / cm, e.y / cm)
+			var tg = ents.get(e["tgt"])
+			if tg != null and tg["k"] == "b":
+				if not claims.has(e["tgt"]):
+					claims[e["tgt"]] = []
+				claims[e["tgt"]].append(id)
+		var key := Vector2i(e["x"] / cm, e["y"] / cm)
 		var cell = _grid.get(key)
 		if cell == null:
 			cell = []
 			_grid[key] = cell
 		cell.append(id)
-		_gmask[key] = _gmask.get(key, 0) | (1 << (e.owner + 1))
+		_gmask[key] = _gmask.get(key, 0) | (1 << (e["owner"] + 1))
 	# whoever already had a place at a field keeps it (a farmer off at the drop-off isn't bumped
 	# by a villager sent there meanwhile): earlier claimants first, newcomers after them
 	for tgt in claims:

@@ -6,13 +6,13 @@ extends "res://scripts/sim/sim_commands.gd"
 func season() -> String:
 	if season_ticks <= 0:
 		return ""
-	var order_s: Array = D.game.seasons.get("order", [])
+	var order_s: Array = D["game"]["seasons"].get("order", [])
 	return str(order_s[(tick / season_ticks + season_shift) % order_s.size()]) if order_s.size() else ""
 
 
 func season_def() -> Dictionary:
 	var sn := season()
-	return {} if sn == "" else D.game.seasons.list.get(sn, {})
+	return {} if sn == "" else D["game"]["seasons"]["list"].get(sn, {})
 
 
 ## Ticks until the next season.
@@ -23,8 +23,8 @@ func season_left() -> int:
 ## Winter: villagers far from a Village Center, house or Palace of their own get cold.
 func _update_cold() -> void:
 	var winter: bool = season_def().get("cold", false)
-	var reach := int(D.game.get("seasons", {}).get("warm_radius", 7))
-	if disaster.get("active", false) and disaster.id == "blizzard":
+	var reach := int(D["game"].get("seasons", {}).get("warm_radius", 7))
+	if disaster.get("active", false) and disaster["id"] == "blizzard":
 		reach = maxi(1, int(round(reach * float(disaster_def().get("warm_radius_mul", 1.0)))))
 	if not winter:
 		# nobody is cold: only worth saying once (not to every villager every second, all year)
@@ -32,8 +32,8 @@ func _update_cold() -> void:
 			_cold_set = false
 			for id in active:
 				var e: Dictionary = ents[id]
-				if e.k == "u" and e.has("cold"):
-					e.cold = false
+				if e["k"] == "u" and e.has("cold"):
+					e["cold"] = false
 		return
 	_cold_set = true
 	# where it's warm, for each player: every tile within reach of one of their lit homes, as a bit per
@@ -50,34 +50,34 @@ func _update_cold() -> void:
 		for p in players:
 			if p.get("no_firewood", false):
 				continue          # no firewood: the homes are cold, nobody gets warm
-			var bit: int = 1 << int(p.slot)
-			for bid in buildings_of(p.slot):
+			var bit: int = 1 << int(p["slot"])
+			for bid in buildings_of(p["slot"]):
 				var b: Dictionary = ents[bid]
-				if not b.done or not bdef(b).get("warm", false):
+				if not b["done"] or not bdef(b).get("warm", false):
 					continue
 				var n := size_of(b)
-				for y in range(maxi(0, b.ty - reach), mini(N, b.ty + n + reach)):
+				for y in range(maxi(0, b["ty"] - reach), mini(N, b["ty"] + n + reach)):
 					var row := y * N
-					for x in range(maxi(0, b.tx - reach), mini(N, b.tx + n + reach)):
+					for x in range(maxi(0, b["tx"] - reach), mini(N, b["tx"] + n + reach)):
 						_warm[row + x] |= bit
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k != "u" or e.owner < 0:
+		if e["k"] != "u" or e["owner"] < 0:
 			continue
 		var civ = e.get("civ")
 		if civ == null:
 			civ = "civilian" in udef(e).get("tags", [])
-			e.civ = civ
+			e["civ"] = civ
 		if not civ:
 			continue
-		e.cold = (_warm[clampi(e.y / M, 0, N - 1) * N + clampi(e.x / M, 0, N - 1)] & (1 << e.owner)) == 0
+		e["cold"] = (_warm[clampi(e["y"] / M, 0, N - 1) * N + clampi(e["x"] / M, 0, N - 1)] & (1 << e["owner"])) == 0
 
 
 ## How much a cold villager is slowed at something ("gather", "build", "speed"): 1.0 when warm.
 func cold_mul(e: Dictionary, what: String) -> float:
 	if not e.get("cold", false):
 		return 1.0
-	return float(D.game.get("seasons", {}).get("cold", {}).get(what, 1.0))
+	return float(D["game"].get("seasons", {}).get("cold", {}).get(what, 1.0))
 
 
 ## Lobby option. At the start of every season (not the first spring) there's a 10% chance
@@ -87,40 +87,40 @@ func cold_mul(e: Dictionary, what: String) -> float:
 func disaster_def() -> Dictionary:
 	if disaster.is_empty():
 		return {}
-	return D.game.get("disasters", {}).get("list", {}).get(str(disaster.season), {})
+	return D["game"].get("disasters", {}).get("list", {}).get(str(disaster["season"]), {})
 
 
 func _roll_disaster() -> void:
 	if not disaster.is_empty():
 		return
 	var sn := season()
-	var dd: Dictionary = D.game.disasters.get("list", {}).get(sn, {})
+	var dd: Dictionary = D["game"]["disasters"].get("list", {}).get(sn, {})
 	if dd.is_empty():
 		return
-	if rand(100) >= int(D.game.disasters.get("chance", 10)):
+	if rand(100) >= int(D["game"]["disasters"].get("chance", 10)):
 		return
 	# with short seasons (1 or 5 minutes) a disaster is cut down to fit inside its season
 	var dur := mini(int(dd.get("duration", 60)) * TPS, season_ticks * 7 / 10)
 	var start := tick + season_ticks * (15 + rand(40)) / 100
 	start = clampi(start, tick + 1, maxi(tick + 1, tick + season_ticks - dur - TPS))
-	disaster = {"id": str(dd.id), "season": sn, "start": start, "end": start + dur, "active": false}
+	disaster = {"id": str(dd["id"]), "season": sn, "start": start, "end": start + dur, "active": false}
 
 
 ## Start one right away (tests; the "always" lobby value isn't offered).
 func force_disaster(sn: String) -> void:
-	var dd: Dictionary = D.game.disasters.list[sn]
-	disaster = {"id": str(dd.id), "season": sn, "start": tick + 1, "end": tick + 1 + int(dd.get("duration", 60)) * TPS, "active": false}
+	var dd: Dictionary = D["game"]["disasters"]["list"][sn]
+	disaster = {"id": str(dd["id"]), "season": sn, "start": tick + 1, "end": tick + 1 + int(dd.get("duration", 60)) * TPS, "active": false}
 
 
 func _update_disaster() -> void:
-	if not disaster.active:
-		if tick >= int(disaster.start):
+	if not disaster["active"]:
+		if tick >= int(disaster["start"]):
 			_start_disaster()
 		return
-	if tick >= int(disaster.end) or (disaster.id == "wildfire" and disaster.burning.is_empty()):
+	if tick >= int(disaster["end"]) or (disaster["id"] == "wildfire" and disaster["burning"].is_empty()):
 		_end_disaster()
 		return
-	match disaster.id:
+	match disaster["id"]:
 		"wildfire":
 			if tick % TPS == 0:
 				_fire_tick()
@@ -133,10 +133,10 @@ func _update_disaster() -> void:
 
 func _start_disaster() -> void:
 	var dd := disaster_def()
-	disaster.active = true
+	disaster["active"] = true
 	disaster_n += 1
-	disaster.n = disaster_n
-	match disaster.id:
+	disaster["n"] = disaster_n
+	match disaster["id"]:
 		"flood":
 			_start_flood(dd)
 		"wildfire":
@@ -146,17 +146,17 @@ func _start_disaster() -> void:
 		"locusts":
 			_start_locusts()
 		"blizzard":
-			disaster.x = N * M / 2
-			disaster.y = N * M / 2
+			disaster["x"] = N * M / 2
+			disaster["y"] = N * M / 2
 	for p in players:
-		recompute(p.slot)
-		emit_event(p.slot, "%s! %s" % [dd.get("name", ""), str(dd.get("text", "")).split("\n")[0]])
+		recompute(p["slot"])
+		emit_event(p["slot"], "%s! %s" % [dd.get("name", ""), str(dd.get("text", "")).split("\n")[0]])
 	_update_cold()
 
 
 func _end_disaster() -> void:
 	var dd := disaster_def()
-	var id: String = disaster.id
+	var id: String = disaster["id"]
 	var msg := "The %s is over." % str(dd.get("name", "")).to_lower()
 	match id:
 		"flood":
@@ -177,8 +177,8 @@ func _end_disaster() -> void:
 			msg = "The blizzard blows over."
 	disaster = {}
 	for p in players:
-		recompute(p.slot)
-		emit_event(p.slot, msg)
+		recompute(p["slot"])
+		emit_event(p["slot"], msg)
 	_update_cold()
 
 
@@ -220,28 +220,28 @@ func _start_flood(dd: Dictionary) -> void:
 			if any < 0 or (i * 7919) % 101 == 0:
 				any = i
 	if any >= 0:
-		disaster.x = (any % N) * M + M / 2
-		disaster.y = (any / N) * M + M / 2
+		disaster["x"] = (any % N) * M + M / 2
+		disaster["y"] = (any / N) * M + M / 2
 	var fields := []
 	var pct := int(dd.get("damage_pct", 0))
 	for id in active:
 		var b: Dictionary = ents[id]
-		if b.k != "b" or b.owner < 0:
+		if b["k"] != "b" or b["owner"] < 0:
 			continue
 		var n := size_of(b)
 		var wet := false
-		for yy in range(b.ty, b.ty + n):
-			for xx in range(b.tx, b.tx + n):
+		for yy in range(b["ty"], b["ty"] + n):
+			for xx in range(b["tx"], b["tx"] + n):
 				if inb(xx, yy) and flood_mask[idx(xx, yy)] != 0:
 					wet = true
 		if not wet:
 			continue
 		if bdef(b).has("resource"):
-			b.dz = int(disaster.end)
+			b["dz"] = int(disaster["end"])
 			fields.append(id)
-		elif b.done and pct > 0:
-			b.hp = maxi(1, b.hp - max_hp(b) * pct / 100)
-	disaster.fields = fields
+		elif b["done"] and pct > 0:
+			b["hp"] = maxi(1, b["hp"] - max_hp(b) * pct / 100)
+	disaster["fields"] = fields
 
 
 func flooded(tx: int, ty: int) -> bool:
@@ -256,7 +256,7 @@ func _trees_near(tx: int, ty: int, r: int) -> Array:
 		for gx in range(floori(float(tx - r) / CELL), floori(float(tx + r) / CELL) + 1):
 			for id in cells.get(Vector2i(gx, gy), []):
 				var t = ents.get(id)
-				if t != null and absi(t.tx - tx) <= r and absi(t.ty - ty) <= r:
+				if t != null and absi(t["tx"] - tx) <= r and absi(t["ty"] - ty) <= r:
 					out.append(id)
 	return out
 
@@ -272,22 +272,22 @@ func _start_fire() -> bool:
 	for k in 24:
 		var cell: Array = cells[keys[rand(keys.size())]]
 		var t: Dictionary = ents[cell[rand(cell.size())]]
-		var n := _trees_near(t.tx, t.ty, 2).size()
+		var n := _trees_near(t["tx"], t["ty"], 2).size()
 		if n > best_n:
 			best_n = n
-			best = t.id
+			best = t["id"]
 	var first: Dictionary = ents[best]
-	disaster.burning = {best: tick}
-	disaster.lit = 1
-	disaster.x = first.tx * M + M / 2
-	disaster.y = first.ty * M + M / 2
+	disaster["burning"] = {best: tick}
+	disaster["lit"] = 1
+	disaster["x"] = first["tx"] * M + M / 2
+	disaster["y"] = first["ty"] * M + M / 2
 	return true
 
 
 func _fire_tick() -> void:
 	var dd := disaster_def()
 	var burn := int(dd.get("burn_seconds", 14)) * TPS
-	var burning: Dictionary = disaster.burning
+	var burning: Dictionary = disaster["burning"]
 	var bdps := int(dd.get("building_dps", 5))
 	var udps := int(dd.get("unit_dps", 3))
 	var spread := tick % (2 * TPS) == 0
@@ -299,37 +299,37 @@ func _fire_tick() -> void:
 			continue
 		if tick - int(burning[id]) >= burn:
 			burning.erase(id)
-			scorch.append({"x": t.tx, "y": t.ty, "tick": tick})
+			scorch.append({"x": t["tx"], "y": t["ty"], "tick": tick})
 			kill(t)
 			continue
 		# heat: buildings right next to it, anyone standing in it
-		var key := Vector2i(t.tx / CELL, t.ty / CELL)
+		var key := Vector2i(t["tx"] / CELL, t["ty"] / CELL)
 		for gy in range(key.y - 1, key.y + 2):
 			for gx in range(key.x - 1, key.x + 2):
 				for bid in _bgrid.get(Vector2i(gx, gy), []):
 					var b = ents.get(bid)
-					if b == null or b.owner < 0 or dying.has(bid):
+					if b == null or b["owner"] < 0 or dying.has(bid):
 						continue
 					var n := size_of(b)
-					if t.tx >= b.tx - 1 and t.tx <= b.tx + n and t.ty >= b.ty - 1 and t.ty <= b.ty + n:
-						b.hp -= bdps
-						if b.hp <= 0:
+					if t["tx"] >= b["tx"] - 1 and t["tx"] <= b["tx"] + n and t["ty"] >= b["ty"] - 1 and t["ty"] <= b["ty"] + n:
+						b["hp"] -= bdps
+						if b["hp"] <= 0:
 							dying[bid] = true
 				for uid in _grid.get(Vector2i(gx, gy), []):
 					var u = ents.get(uid)
 					if u == null or dying.has(uid):
 						continue
-					if absi(u.x - (t.tx * M + M / 2)) <= M and absi(u.y - (t.ty * M + M / 2)) <= M:
-						u.hp -= udps
-						if u.hp <= 0:
+					if absi(u["x"] - (t["tx"] * M + M / 2)) <= M and absi(u["y"] - (t["ty"] * M + M / 2)) <= M:
+						u["hp"] -= udps
+						if u["hp"] <= 0:
 							dying[uid] = true
-		if spread and int(disaster.lit) < int(dd.get("max_trees", 70)) and rand(100) < int(dd.get("spread_chance", 30)):
-			var near := _trees_near(t.tx, t.ty, int(dd.get("spread_range", 2))).filter(func(n): return not burning.has(n) and not new_fire.has(n))
+		if spread and int(disaster["lit"]) < int(dd.get("max_trees", 70)) and rand(100) < int(dd.get("spread_chance", 30)):
+			var near := _trees_near(t["tx"], t["ty"], int(dd.get("spread_range", 2))).filter(func(n): return not burning.has(n) and not new_fire.has(n))
 			if near.size() > 0:
 				new_fire.append(near[rand(near.size())])
 	for id in new_fire:
 		burning[id] = tick
-		disaster.lit = int(disaster.lit) + 1
+		disaster["lit"] = int(disaster["lit"]) + 1
 
 
 # ---- autumn: locusts. A swarm flies from field to field and strips them.
@@ -338,28 +338,28 @@ func _start_locusts() -> void:
 	var side := rand(4)
 	var along := rand(N) * M
 	var edge: Vector2i = [Vector2i(along, 0), Vector2i(N * M - 1, along), Vector2i(along, N * M - 1), Vector2i(0, along)][side]
-	disaster.x = edge.x
-	disaster.y = edge.y
-	disaster.hover = 0
-	disaster.visited = []
+	disaster["x"] = edge.x
+	disaster["y"] = edge.y
+	disaster["hover"] = 0
+	disaster["visited"] = []
 	_locust_target()
 
 
 func _locust_target() -> void:
 	var fields := []
 	for p in players:
-		if not p.alive:
+		if not p["alive"]:
 			continue
-		for id in buildings_of(p.slot):
+		for id in buildings_of(p["slot"]):
 			var b: Dictionary = ents[id]
-			if b.done and bdef(b).has("resource") and not disaster.visited.has(id):
+			if b["done"] and bdef(b).has("resource") and not disaster["visited"].has(id):
 				fields.append(id)
 	if fields.is_empty():
-		disaster.tx = rand(N) * M
-		disaster.ty = rand(N) * M
+		disaster["tx"] = rand(N) * M
+		disaster["ty"] = rand(N) * M
 		return
 	# the closest few fields, one of them at random
-	var here := Vector2i(int(disaster.x), int(disaster.y))
+	var here := Vector2i(int(disaster["x"]), int(disaster["y"]))
 	fields.sort_custom(func(a, b):
 		var ca := center_milli(ents[a])
 		var cb := center_milli(ents[b])
@@ -367,43 +367,43 @@ func _locust_target() -> void:
 		var db: int = (cb.x - here.x) * (cb.x - here.x) / M + (cb.y - here.y) * (cb.y - here.y) / M
 		return da < db or (da == db and a < b))
 	var pick: int = fields[rand(mini(3, fields.size()))]
-	disaster.visited.append(pick)
+	disaster["visited"].append(pick)
 	var c := center_milli(ents[pick])
-	disaster.tx = c.x
-	disaster.ty = c.y
+	disaster["tx"] = c.x
+	disaster["ty"] = c.y
 
 
 func _locust_tick() -> void:
 	var dd := disaster_def()
-	var dx: int = int(disaster.tx) - int(disaster.x)
-	var dy: int = int(disaster.ty) - int(disaster.y)
+	var dx: int = int(disaster["tx"]) - int(disaster["x"])
+	var dy: int = int(disaster["ty"]) - int(disaster["y"])
 	var dist := isqrt(dx * dx + dy * dy)
 	var spd := int(float(dd.get("speed", 2.0)) * M / TPS)
 	if dist > spd:
-		disaster.x = int(disaster.x) + dx * spd / dist
-		disaster.y = int(disaster.y) + dy * spd / dist
+		disaster["x"] = int(disaster["x"]) + dx * spd / dist
+		disaster["y"] = int(disaster["y"]) + dy * spd / dist
 	else:
-		disaster.x = int(disaster.tx)
-		disaster.y = int(disaster.ty)
-		disaster.hover = int(disaster.hover) + 1
-		if int(disaster.hover) >= int(dd.get("hover_seconds", 12)) * TPS:
-			disaster.hover = 0
+		disaster["x"] = int(disaster["tx"])
+		disaster["y"] = int(disaster["ty"])
+		disaster["hover"] = int(disaster["hover"]) + 1
+		if int(disaster["hover"]) >= int(dd.get("hover_seconds", 12)) * TPS:
+			disaster["hover"] = 0
 			_locust_target()
 	if tick % TPS != 0:
 		return
 	# eating: fields under the swarm grow nothing, bushes get stripped
 	var r := int(dd.get("radius", 7))
-	var cx := int(disaster.x) / M
-	var cy := int(disaster.y) / M
+	var cx := int(disaster["x"]) / M
+	var cy := int(disaster["y"]) / M
 	for gy in range(floori(float(cy - r) / CELL), floori(float(cy + r) / CELL) + 1):
 		for gx in range(floori(float(cx - r) / CELL), floori(float(cx + r) / CELL) + 1):
 			for bid in _bgrid.get(Vector2i(gx, gy), []):
 				var b = ents.get(bid)
-				if b != null and bdef(b).has("resource") and absi(b.tx - cx) <= r and absi(b.ty - cy) <= r:
-					b.dz = tick + 2 * TPS
+				if b != null and bdef(b).has("resource") and absi(b["tx"] - cx) <= r and absi(b["ty"] - cy) <= r:
+					b["dz"] = tick + 2 * TPS
 			for rid in _rgrid.get("food", {}).get(Vector2i(gx, gy), []).duplicate():
 				var f = ents.get(rid)
-				if f == null or D.resources.get(f.type, {}).get("huntable", false) or D.resources.get(f.type, {}).get("water", false) or absi(f.tx - cx) > r or absi(f.ty - cy) > r:
+				if f == null or D["resources"].get(f.type, {}).get("huntable", false) or D["resources"].get(f.type, {}).get("water", false) or absi(f.tx - cx) > r or absi(f.ty - cy) > r:
 					continue
 				f.amount -= int(dd.get("bush_eat", 2))
 				if f.amount <= 0:
@@ -422,49 +422,49 @@ func _eat() -> void:
 		memo.append({})
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k == "u" and e.owner >= 0 and not e.has("slave"):     # (slaves are fed nothing)
-			var m: Dictionary = memo[e.owner]
-			var v = m.get(e.type)
+		if e["k"] == "u" and e["owner"] >= 0 and not e.has("slave"):     # (slaves are fed nothing)
+			var m: Dictionary = memo[e["owner"]]
+			var v = m.get(e["type"])
 			if v == null:
 				v = stat(e, "upkeep", 0)
-				m[e.type] = v
-			per_min[e.owner] += v
-		elif e.k == "b" and e.owner >= 0:
+				m[e["type"]] = v
+			per_min[e["owner"]] += v
+		elif e["k"] == "b" and e["owner"] >= 0:
 			for u in e.get("garrison", []):
-				per_min[e.owner] += stat(u, "upkeep", 0)
+				per_min[e["owner"]] += stat(u, "upkeep", 0)
 	for p in players:
-		if not p.alive:
+		if not p["alive"]:
 			continue
-		var rate: float = per_min[p.slot]
-		p.upkeep_rate = rate
-		p.upkeep_acc += int(round(rate * 100.0 * UPKEEP_SECONDS / 60.0))
-		var due: int = p.upkeep_acc / 100
-		p.upkeep_acc -= due * 100
-		var have: int = p.res.get("food", 0)
+		var rate: float = per_min[p["slot"]]
+		p["upkeep_rate"] = rate
+		p["upkeep_acc"] += int(round(rate * 100.0 * UPKEEP_SECONDS / 60.0))
+		var due: int = p["upkeep_acc"] / 100
+		p["upkeep_acc"] -= due * 100
+		var have: int = p["res"].get("food", 0)
 		# out of food (even in a cycle where the bill rounds down to nothing) = starving
 		var starving: bool = have < due or (have <= 0 and rate > 0.0)
 		var eaten := mini(have, due)
-		p.res.food = have - eaten
-		p.food_eaten += eaten
-		if starving != p.starving:
-			p.starving = starving
-			p.starve_since = tick if starving else -1
-			recompute(p.slot)
+		p["res"]["food"] = have - eaten
+		p["food_eaten"] += eaten
+		if starving != p["starving"]:
+			p["starving"] = starving
+			p["starve_since"] = tick if starving else -1
+			recompute(p["slot"])
 			if starving:
-				emit_event(p.slot, "Your people are starving! Gather more food or build farms - or they will die.")
+				emit_event(p["slot"], "Your people are starving! Gather more food or build farms - or they will die.")
 			else:
-				emit_event(p.slot, "Your people have food again.")
+				emit_event(p["slot"], "Your people have food again.")
 		if starving:
 			# how much of the bill went unpaid decides how many go hungry
 			var short := 1.0 if due <= 0 else float(due - eaten) / float(due)
-			var food0 := int(p.res.get("food", 0))
+			var food0 := int(p["res"].get("food", 0))
 			_starve(p, clampf(short, 0.1, 1.0))
 			# (if the dead were just eaten there's food: no one goes hunting the living this time)
-			if int(p.res.get("food", 0)) <= food0:
+			if int(p["res"].get("food", 0)) <= food0:
 				_maybe_hunt(p)
-		if int(p.get("despair_until", 0)) > 0 and tick >= int(p.despair_until):
-			p.despair_until = 0
-			recompute(p.slot)
+		if int(p.get("despair_until", 0)) > 0 and tick >= int(p["despair_until"]):
+			p["despair_until"] = 0
+			recompute(p["slot"])
 		_burn_firewood(p)
 
 
@@ -474,17 +474,17 @@ func _eat() -> void:
 ## deserts first) instead of every villager dying in the same minute. After a long famine the survivors, desperate, eat the dead: a little food, but it shakes them
 ## (they work slower for a while).
 func _starve(p: Dictionary, short := 1.0) -> void:
-	var hg: Dictionary = D.game.get("hunger", {})
+	var hg: Dictionary = D["game"].get("hunger", {})
 	var dmg := int(hg.get("damage", 2))
 	var dead := 0
 	var mine := []
 	for id in active:
 		var e: Dictionary = ents.get(id, {})
 		# (one driven to hunt the others, or eating its kill, is getting its food another way)
-		if not e.is_empty() and e.k == "u" and e.owner == p.slot and not (e.st in ["cannibal", "feast"]):
+		if not e.is_empty() and e["k"] == "u" and e["owner"] == p["slot"] and not (e["st"] in ["cannibal", "feast"]):
 			mine.append(e)
 		# (those inside a tower or palace go hungry too)
-		elif not e.is_empty() and e.k == "b" and e.owner == p.slot:
+		elif not e.is_empty() and e["k"] == "b" and e["owner"] == p["slot"]:
 			mine.append_array(e.get("garrison", []))
 	if mine.is_empty():
 		return
@@ -494,22 +494,22 @@ func _starve(p: Dictionary, short := 1.0) -> void:
 		var vb: int = 1 if udef(b).get("can_build", false) else 0
 		if va != vb:
 			return va < vb
-		if int(a.hp) != int(b.hp):
-			return int(a.hp) < int(b.hp)
-		return int(a.id) < int(b.id))
+		if int(a["hp"]) != int(b["hp"]):
+			return int(a["hp"]) < int(b["hp"])
+		return int(a["id"]) < int(b["id"]))
 	# the hunger falls on as few as it can: soldiers first (an unpaid army deserts), then villagers,
 	# so those still working the fields keep their strength as long as possible
 	var budget := maxi(dmg, int(ceil(mine.size() * short)) * dmg)
 	for e in mine:
 		if budget <= 0:
 			break
-		var hit := mini(mini(budget, int(e.hp)), dmg * 3)     # (no one wastes away in a single meal-time)
+		var hit := mini(mini(budget, int(e["hp"])), dmg * 3)     # (no one wastes away in a single meal-time)
 		budget -= hit
-		e.hp -= hit
-		if e.hp <= 0:
-			stat_add(p.slot, "units_lost")
-			stat_add(p.slot, "starved")
-			if ents.has(e.id):
+		e["hp"] -= hit
+		if e["hp"] <= 0:
+			stat_add(p["slot"], "units_lost")
+			stat_add(p["slot"], "starved")
+			if ents.has(e["id"]):
 				kill(e)
 			else:
 				_die_inside(e)
@@ -517,39 +517,39 @@ func _starve(p: Dictionary, short := 1.0) -> void:
 	if dead == 0:
 		return
 	_update_pop()
-	emit_event(p.slot, "%d of your people starved to death." % dead if dead > 1 else "One of your people starved to death.")
+	emit_event(p["slot"], "%d of your people starved to death." % dead if dead > 1 else "One of your people starved to death.")
 	if tick - int(p.get("starve_since", tick)) >= int(hg.get("desperate_after", 90)) * TPS:
 		var food := dead * int(hg.get("flesh_food", 20))
-		p.res.food = p.res.get("food", 0) + food
+		p["res"]["food"] = p["res"].get("food", 0) + food
 		var was := int(p.get("despair_until", 0)) > tick
-		p.despair_until = tick + int(hg.get("despair_seconds", 180)) * TPS
+		p["despair_until"] = tick + int(hg.get("despair_seconds", 180)) * TPS
 		if not was:
-			recompute(p.slot)
-		emit_event(p.slot, "Starving for so long, your people ate the dead to survive (+%d food). They are shaken: working 15%% slower for a while." % food)
+			recompute(p["slot"])
+		emit_event(p["slot"], "Starving for so long, your people ate the dead to survive (+%d food). They are shaken: working 15%% slower for a while." % food)
 
 
 ## Deep in a famine (past "desperate_after"), every so often the weakest starving villager turns on
 ## the nearest other villager: chases them down, kills them and eats.
 func is_desperate(slot: int) -> bool:
 	var p: Dictionary = players[slot]
-	return p.get("starving", false) and tick - int(p.get("starve_since", tick)) >= int(D.game.get("hunger", {}).get("desperate_after", 90)) * TPS
+	return p.get("starving", false) and tick - int(p.get("starve_since", tick)) >= int(D["game"].get("hunger", {}).get("desperate_after", 90)) * TPS
 
 
 func _is_villager(e: Dictionary) -> bool:
-	return e.k == "u" and "civilian" in udef(e).get("tags", []) and int(udef(e).get("carry", 0)) > 0
+	return e["k"] == "u" and "civilian" in udef(e).get("tags", []) and int(udef(e).get("carry", 0)) > 0
 
 
 func _maybe_hunt(p: Dictionary) -> void:
-	if not is_desperate(p.slot) or tick < int(p.get("next_hunt", 0)):
+	if not is_desperate(p["slot"]) or tick < int(p.get("next_hunt", 0)):
 		return
-	var hg: Dictionary = D.game.get("hunger", {})
+	var hg: Dictionary = D["game"].get("hunger", {})
 	# the hunter: the hungriest (weakest) villager not already hunting or feasting
 	var hunter := {}
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.owner != p.slot or not _is_villager(e) or e.st in ["cannibal", "feast"] or e.get("slave", false):
+		if e["owner"] != p["slot"] or not _is_villager(e) or e["st"] in ["cannibal", "feast"] or e.get("slave", false):
 			continue
-		if hunter.is_empty() or e.hp < hunter.hp:
+		if hunter.is_empty() or e["hp"] < hunter["hp"]:
 			hunter = e
 	if hunter.is_empty():
 		return
@@ -558,7 +558,7 @@ func _maybe_hunt(p: Dictionary) -> void:
 	var bd := 1 << 60
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.owner != p.slot or e.id == hunter.id or not _is_villager(e) or e.st in ["cannibal", "feast"]:
+		if e["owner"] != p["slot"] or e["id"] == hunter["id"] or not _is_villager(e) or e["st"] in ["cannibal", "feast"]:
 			continue
 		var d := dist_to(hunter, e)
 		if d < bd:
@@ -566,96 +566,96 @@ func _maybe_hunt(p: Dictionary) -> void:
 			prey = e
 	if prey.is_empty():
 		return
-	hunter.st = "cannibal"
-	hunter.tgt = prey.id
-	hunter.path = []
-	hunter.prev = {}
-	hunter.bq = []
-	p.next_hunt = tick + int(hg.get("hunt_every", 25)) * TPS
-	emit_event(p.slot, "Mad with hunger, one of your villagers has turned on another!")
+	hunter["st"] = "cannibal"
+	hunter["tgt"] = prey["id"]
+	hunter["path"] = []
+	hunter["prev"] = {}
+	hunter["bq"] = []
+	p["next_hunt"] = tick + int(hg.get("hunt_every", 25)) * TPS
+	emit_event(p["slot"], "Mad with hunger, one of your villagers has turned on another!")
 
 
 func _do_cannibal(e: Dictionary) -> void:
-	var t := ent(e.tgt)
+	var t := ent(e["tgt"])
 	# fed again, or the prey is gone: they come to their senses
-	if not players[e.owner].get("starving", false) or t.is_empty() or t.k != "u":
-		e.st = "idle"
-		e.path = []
+	if not players[e["owner"]].get("starving", false) or t.is_empty() or t["k"] != "u":
+		e["st"] = "idle"
+		e["path"] = []
 		return
 	if dist_to(e, t) > REACH:
-		if e.path.is_empty() or e.pi >= e.path.size() or (tick + e.id) % 8 == 0:
+		if e["path"].is_empty() or e["pi"] >= e["path"].size() or (tick + e["id"]) % 8 == 0:
 			set_path(e, tile_of(t))
 		step_move(e)
 		return
-	e.path = []
+	e["path"] = []
 	var tc := center_milli(t)
-	if (tc.x - e.x) - (tc.y - e.y) != 0:
-		e.face = 1 if (tc.x - e.x) - (tc.y - e.y) > 0 else -1
-	if e.cd > 0:
+	if (tc.x - e["x"]) - (tc.y - e["y"]) != 0:
+		e["face"] = 1 if (tc.x - e["x"]) - (tc.y - e["y"]) > 0 else -1
+	if e["cd"] > 0:
 		return
-	e.cd = maxi(1, int(round(stat(e, "attack_cooldown", 1.5) * TPS)))
-	e.act_tick = tick
-	t.hp -= int(D.game.get("hunger", {}).get("hunt_damage", 4))
-	t.hurt = tick
-	if t.hp <= 0:
+	e["cd"] = maxi(1, int(round(stat(e, "attack_cooldown", 1.5) * TPS)))
+	e["act_tick"] = tick
+	t["hp"] -= int(D["game"].get("hunger", {}).get("hunt_damage", 4))
+	t["hurt"] = tick
+	if t["hp"] <= 0:
 		# where the body lies (drawn under the feast), then crouch right over it to eat
-		e.body = {"x": t.x, "y": t.y, "type": t.type, "face": t.get("face", 1)}
-		var dx: int = e.x - t.x
-		var dy: int = e.y - t.y
+		e["body"] = {"x": t["x"], "y": t["y"], "type": t["type"], "face": t.get("face", 1)}
+		var dx: int = e["x"] - t["x"]
+		var dy: int = e["y"] - t["y"]
 		var ln := maxi(1, isqrt(dx * dx + dy * dy))
-		e.x = t.x + dx * (M * 50 / 100) / ln
-		e.y = t.y + dy * (M * 50 / 100) / ln
-		if (t.x - e.x) - (t.y - e.y) != 0:
-			e.face = 1 if (t.x - e.x) - (t.y - e.y) > 0 else -1
-		stat_add(t.owner, "units_lost")
-		stat_add(t.owner, "eaten")
+		e["x"] = t["x"] + dx * (M * 50 / 100) / ln
+		e["y"] = t["y"] + dy * (M * 50 / 100) / ln
+		if (t["x"] - e["x"]) - (t["y"] - e["y"]) != 0:
+			e["face"] = 1 if (t["x"] - e["x"]) - (t["y"] - e["y"]) > 0 else -1
+		stat_add(t["owner"], "units_lost")
+		stat_add(t["owner"], "eaten")
 		kill(t)
 		_update_pop()
-		e.st = "feast"
-		e.tgt = 0
-		e.feast_from = tick
-		e.feast_until = tick + int(D.game.get("hunger", {}).get("feast_seconds", 8)) * TPS
-		e.bloody_until = e.feast_until + int(D.game.get("hunger", {}).get("bloody_seconds", 120)) * TPS
+		e["st"] = "feast"
+		e["tgt"] = 0
+		e["feast_from"] = tick
+		e["feast_until"] = tick + int(D["game"].get("hunger", {}).get("feast_seconds", 8)) * TPS
+		e["bloody_until"] = e["feast_until"] + int(D["game"].get("hunger", {}).get("bloody_seconds", 120)) * TPS
 
 
 func _do_feast(e: Dictionary) -> void:
-	e.act_tick = tick
+	e["act_tick"] = tick
 	if tick < int(e.get("feast_until", 0)):
 		return
-	var hg: Dictionary = D.game.get("hunger", {})
-	var p: Dictionary = players[e.owner]
+	var hg: Dictionary = D["game"].get("hunger", {})
+	var p: Dictionary = players[e["owner"]]
 	var food := int(hg.get("feast_food", 25))
-	p.res.food = p.res.get("food", 0) + food
-	e.hp = mini(max_hp(e), e.hp + 10)
+	p["res"]["food"] = p["res"].get("food", 0) + food
+	e["hp"] = mini(max_hp(e), e["hp"] + 10)
 	var bd: Dictionary = e.get("body", {})
 	if not bd.is_empty():
-		stains.append({"x": int(bd.x), "y": int(bd.y), "tick": tick, "seed": e.id})
-	e.body = {}
-	e.bloody_until = tick + int(hg.get("bloody_seconds", 120)) * TPS
-	e.st = "idle"
+		stains.append({"x": int(bd.x), "y": int(bd.y), "tick": tick, "seed": e["id"]})
+	e["body"] = {}
+	e["bloody_until"] = tick + int(hg.get("bloody_seconds", 120)) * TPS
+	e["st"] = "idle"
 	var was := int(p.get("despair_until", 0)) > tick
-	p.despair_until = tick + int(hg.get("despair_seconds", 180)) * TPS
+	p["despair_until"] = tick + int(hg.get("despair_seconds", 180)) * TPS
 	if not was:
-		recompute(e.owner)
-	emit_event(e.owner, "A villager ate one of their own (+%d food). Your people are shaken." % food)
+		recompute(e["owner"])
+	emit_event(e["owner"], "A villager ate one of their own (+%d food). Your people are shaken." % food)
 
 
 ## Winter: homes burn firewood. Paid from wood like food is from food; when it runs out, the homes go cold.
 func _burn_firewood(p: Dictionary) -> void:
 	if not season_def().get("cold", false):
 		if p.get("no_firewood", false):
-			p.no_firewood = false
+			p["no_firewood"] = false
 		return
-	var rate := firewood_per_min(p.slot)
-	p.fire_acc = int(p.get("fire_acc", 0)) + int(round(rate * 100.0 * UPKEEP_SECONDS / 60.0))
-	var due: int = p.fire_acc / 100
-	p.fire_acc -= due * 100
-	var have: int = p.res.get("wood", 0)
+	var rate := firewood_per_min(p["slot"])
+	p["fire_acc"] = int(p.get("fire_acc", 0)) + int(round(rate * 100.0 * UPKEEP_SECONDS / 60.0))
+	var due: int = p["fire_acc"] / 100
+	p["fire_acc"] -= due * 100
+	var have: int = p["res"].get("wood", 0)
 	var out := rate > 0.0 and (have < due or have <= 0)
-	p.res.wood = have - mini(have, due)
+	p["res"]["wood"] = have - mini(have, due)
 	if out != p.get("no_firewood", false):
-		p.no_firewood = out
-		emit_event(p.slot, "Out of firewood! Your homes are cold - gather wood." if out else "The fires are lit again: your homes are warm.")
+		p["no_firewood"] = out
+		emit_event(p["slot"], "Out of firewood! Your homes are cold - gather wood." if out else "The fires are lit again: your homes are warm.")
 
 
 ## Wood a minute this player's homes burn in winter.
@@ -663,7 +663,7 @@ func firewood_per_min(slot: int) -> float:
 	var t := 0.0
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]
-		if b.done:
+		if b["done"]:
 			t += float(bdef(b).get("firewood_per_min", 0))
 	return t
 
@@ -672,10 +672,10 @@ func firewood_per_min(slot: int) -> float:
 func _freeze_slaves() -> void:
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e.k != "u" or not e.get("slave", false) or dying.has(id):
+		if e["k"] != "u" or not e.get("slave", false) or dying.has(id):
 			continue
-		e.hp -= maxi(1, int(ceil(float(max_hp(e)) / SLAVE_BLIZZARD_SECONDS)))
-		e.cold = true
+		e["hp"] -= maxi(1, int(ceil(float(max_hp(e)) / SLAVE_BLIZZARD_SECONDS)))
+		e["cold"] = true
 		_cold_set = true
-		if e.hp <= 0:
+		if e["hp"] <= 0:
 			dying[id] = true

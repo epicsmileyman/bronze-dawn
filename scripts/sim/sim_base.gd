@@ -147,7 +147,7 @@ var prices: Dictionary = {}
 
 
 func _base_price(r: String) -> int:
-	return int(round(float(D.game.get("market", {}).get("values", {}).get(r, 1.0)) * 1000.0))
+	return int(round(float(D["game"].get("market", {}).get("values", {}).get(r, 1.0)) * 1000.0))
 
 
 ## (Read-only: the market window asks for prices on one player's machine only, so asking must never
@@ -207,30 +207,30 @@ func ent(id) -> Dictionary:
 
 
 func udef(e: Dictionary) -> Dictionary:
-	return D.units[e.type]
+	return D["units"][e["type"]]
 
 
 func bdef(e: Dictionary) -> Dictionary:
-	return D.buildings[e.type]
+	return D["buildings"][e["type"]]
 
 
 func key_of(e: Dictionary) -> String:
-	return ("unit:" if e.k == "u" else "building:") + e.type
+	return ("unit:" if e["k"] == "u" else "building:") + e["type"]
 
 
 func stat(e: Dictionary, s: String, dflt := 0.0) -> float:
-	if e.owner < 0:
+	if e["owner"] < 0:
 		return dflt
 	var k = e.get("key")
 	if k == null:
 		k = key_of(e)      # built once per entity (making the string every call was slow with thousands of units)
-		e.key = k
-	var c: Dictionary = players[e.owner].cache.get(k, {})
+		e["key"] = k
+	var c: Dictionary = players[e["owner"]]["cache"].get(k, {})
 	return float(c.get(s, dflt))
 
 
 func pstat(slot: int, key: String, s: String, dflt := 0.0) -> float:
-	return float(players[slot].cache.get(key, {}).get(s, dflt))
+	return float(players[slot]["cache"].get(key, {}).get(s, dflt))
 
 
 func max_hp(e: Dictionary) -> int:
@@ -238,44 +238,44 @@ func max_hp(e: Dictionary) -> int:
 
 
 func tags_of(e: Dictionary) -> Array:
-	if e.k == "u":
+	if e["k"] == "u":
 		return udef(e).get("tags", [])
-	if e.k == "b":
+	if e["k"] == "b":
 		return ["building"]
 	return []
 
 
 func is_military(e: Dictionary) -> bool:
-	return e.k == "u" and not ("civilian" in tags_of(e))
+	return e["k"] == "u" and not ("civilian" in tags_of(e))
 
 
 func size_of(e: Dictionary) -> int:
-	if e.k == "b":
+	if e["k"] == "b":
 		return int(bdef(e).get("size", 1))
-	if e.k == "r":
-		return int(D.resources.get(e.type, {}).get("size", 1))     # mountains are 1-3 tiles
+	if e["k"] == "r":
+		return int(D["resources"].get(e["type"], {}).get("size", 1))     # mountains are 1-3 tiles
 	return 1
 
 
 func center_milli(e: Dictionary) -> Vector2i:
-	if e.k == "u":
-		return Vector2i(e.x, e.y)
+	if e["k"] == "u":
+		return Vector2i(e["x"], e["y"])
 	if e.has("ax"):
-		return Vector2i(e.ax, e.ay)     # a wild animal out of its spot (charging a hunter)
+		return Vector2i(e["ax"], e["ay"])     # a wild animal out of its spot (charging a hunter)
 	var n := size_of(e)
-	return Vector2i(e.tx * M + n * M / 2, e.ty * M + n * M / 2)
+	return Vector2i(e["tx"] * M + n * M / 2, e["ty"] * M + n * M / 2)
 
 
 ## Distance in milli-tiles from unit e to the nearest point of target t.
 func dist_to(e: Dictionary, t: Dictionary) -> int:
-	if t.k == "u" or t.has("ax"):
+	if t["k"] == "u" or t.has("ax"):
 		var c := center_milli(t)
 		var dx: int = c.x - e.x
 		var dy: int = c.y - e.y
 		return isqrt(dx * dx + dy * dy)
 	var n := size_of(t)
-	var px: int = clampi(e.x, t.tx * M, (t.tx + n) * M)
-	var py: int = clampi(e.y, t.ty * M, (t.ty + n) * M)
+	var px: int = clampi(e.x, t["tx"] * M, (t["tx"] + n) * M)
+	var py: int = clampi(e.y, t["ty"] * M, (t["ty"] + n) * M)
 	var ex: int = px - e.x
 	var ey: int = py - e.y
 	return isqrt(ex * ex + ey * ey)
@@ -284,12 +284,12 @@ func dist_to(e: Dictionary, t: Dictionary) -> int:
 ## Every material in the game (game.json "resources"), in display order.
 ## Materials the market deals in (research can't be bought, sold or given away).
 func tradeable() -> Array:
-	var vals: Dictionary = D.game.get("market", {}).get("values", {})
+	var vals: Dictionary = D["game"].get("market", {}).get("values", {})
 	return resources().filter(func(r): return vals.has(r))
 
 
 func resources() -> Array:
-	return D.game.get("resources", ["food", "wood", "clay", "metal"])
+	return D["game"].get("resources", ["food", "wood", "clay", "metal"])
 
 
 func _empty_res() -> Dictionary:
@@ -308,14 +308,14 @@ func market_value(r: String) -> float:
 func trade_quote(give_r: String, get_r: String, n: int) -> int:
 	if give_r == get_r or n <= 0:
 		return 0
-	var keep := int(round(float(D.game.get("market", {}).get("keep", 0.75)) * 1000.0))
+	var keep := int(round(float(D["game"].get("market", {}).get("keep", 0.75)) * 1000.0))
 	return n * _price(give_r) * keep / (_price(get_r) * 1000)
 
 
 func has_market(slot: int) -> bool:
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]
-		if b.done and bdef(b).get("market", false):
+		if b["done"] and bdef(b).get("market", false):
 			return true
 	return false
 
@@ -330,23 +330,23 @@ func _drift_prices() -> void:
 
 func can_afford(slot: int, cost: Dictionary) -> bool:
 	for r in cost:
-		if players[slot].res.get(r, 0) < int(cost[r]):
+		if players[slot]["res"].get(r, 0) < int(cost[r]):
 			return false
 	return true
 
 
 func pay(slot: int, cost: Dictionary, sign_value := 1) -> void:
 	for r in cost:
-		players[slot].res[r] = players[slot].res.get(r, 0) - sign_value * int(cost[r])
+		players[slot]["res"][r] = players[slot]["res"].get(r, 0) - sign_value * int(cost[r])
 	if cost.has("food"):
-		players[slot].food_spent += sign_value * int(cost.food)
+		players[slot]["food_spent"] += sign_value * int(cost["food"])
 
 
 func has_reqs(slot: int, reqs) -> bool:
 	if reqs == null:
 		return true
 	for r in reqs:
-		if not players[slot].techs.has(r):
+		if not players[slot]["techs"].has(r):
 			return false
 	return true
 
@@ -354,15 +354,15 @@ func has_reqs(slot: int, reqs) -> bool:
 ## Can this player still pick a civilization, and have they earned enough points?
 func can_choose_civ(slot: int) -> bool:
 	var p: Dictionary = players[slot]
-	return p.civ == str(D.game.get("start_civ", "")) and p.tech_points >= civ_points_needed()
+	return p["civ"] == str(D["game"].get("start_civ", "")) and p["tech_points"] >= civ_points_needed()
 
 
 func is_wanderer(slot: int) -> bool:
-	return players[slot].civ == str(D.game.get("start_civ", ""))
+	return players[slot]["civ"] == str(D["game"].get("start_civ", ""))
 
 
 func civ_points_needed() -> int:
-	return int(D.game.get("civ_unlock_points", 500))
+	return int(D["game"].get("civ_unlock_points", 500))
 
 
 ## Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
@@ -372,8 +372,8 @@ func unit_for(slot: int, type: String) -> String:
 
 
 func tech_allowed(slot: int, tech: String) -> bool:
-	var td: Dictionary = D.techs.get(tech, {})
-	return not td.has("civ") or td.civ == players[slot].civ
+	var td: Dictionary = D["techs"].get(tech, {})
+	return not td.has("civ") or td["civ"] == players[slot]["civ"]
 
 
 func emit_event(slot: int, msg: String) -> void:
@@ -381,13 +381,13 @@ func emit_event(slot: int, msg: String) -> void:
 
 
 func recompute(slot: int) -> void:
-	if not _any_paths and players[slot].techs.has(str(D.game.get("road_tech", "beaten_paths"))):
+	if not _any_paths and players[slot]["techs"].has(str(D["game"].get("road_tech", "beaten_paths"))):
 		_any_paths = true       # (from now on villagers' steps are counted: see _tread)
 	var p: Dictionary = players[slot]
-	var old: Dictionary = p.cache
+	var old: Dictionary = p["cache"]
 	var c := {}
-	for t in D.units:
-		var d: Dictionary = D.units[t]
+	for t in D["units"]:
+		var d: Dictionary = D["units"][t]
 		c["unit:" + t] = {
 			"hp": float(d.get("hp", 10)), "attack": float(d.get("attack", 0)), "armor": float(d.get("armor", 0)),
 			"range": float(d.get("range", 1)), "speed": float(d.get("speed", 1)),
@@ -397,8 +397,8 @@ func recompute(slot: int) -> void:
 			"heal_per_second": float(d.get("heal_per_second", 0)), "pop": float(d.get("pop", 1)),
 			"cost_mul": 1.0, "upkeep": float(d.get("upkeep", 0)),
 		}
-	for t in D.buildings:
-		var d: Dictionary = D.buildings[t]
+	for t in D["buildings"]:
+		var d: Dictionary = D["buildings"][t]
 		c["building:" + t] = {
 			"hp": float(d.get("hp", 100)), "armor": float(d.get("armor", 0)), "attack": float(d.get("attack", 0)),
 			"range": float(d.get("range", 0)), "attack_cooldown": float(d.get("attack_cooldown", 2)),
@@ -408,20 +408,20 @@ func recompute(slot: int) -> void:
 			"cost_mul": 1.0,
 		}
 	var effs: Array = []
-	if D.civs.has(p.civ):
-		effs.append_array(D.civs[p.civ].get("effects", []))
+	if D["civs"].has(p["civ"]):
+		effs.append_array(D["civs"][p["civ"]].get("effects", []))
 	var tier2 := {}
-	for tech in p.techs:
-		if D.techs.has(tech):
-			effs.append_array(D.techs[tech].get("effects", []))
-			var up: Dictionary = D.techs[tech].get("upgrades_unit", {})
-			if up.has("from") and D.units.has(str(up.get("to", ""))):
-				tier2[str(up.from)] = str(up.to)
-	p.tier2 = tier2
+	for tech in p["techs"]:
+		if D["techs"].has(tech):
+			effs.append_array(D["techs"][tech].get("effects", []))
+			var up: Dictionary = D["techs"][tech].get("upgrades_unit", {})
+			if up.has("from") and D["units"].has(str(up.get("to", ""))):
+				tier2[str(up["from"])] = str(up["to"])
+	p["tier2"] = tier2
 	if p.get("starving", false):
-		effs.append_array(D.game.get("starving_effects", []))
+		effs.append_array(D["game"].get("starving_effects", []))
 	if int(p.get("despair_until", 0)) > tick:
-		effs.append_array(D.game.get("hunger", {}).get("despair_effects", []))
+		effs.append_array(D["game"].get("hunger", {}).get("despair_effects", []))
 	var sd := season_def()
 	if not sd.is_empty():
 		effs.append_array(sd.get("effects", []))
@@ -436,15 +436,15 @@ func recompute(slot: int) -> void:
 			if _matches(target, k):
 				var v: float = float(c[k].get(s, 0.0 if e.has("add") else 1.0))
 				if e.has("add"):
-					v += float(e.add)
+					v += float(e["add"])
 				if e.has("mul"):
-					v *= float(e.mul)
+					v *= float(e["mul"])
 				c[k][s] = v
-	p.cache = c
+	p["cache"] = c
 	if old.size() > 0:
 		for id in active:
 			var x: Dictionary = ents[id]
-			if x.owner == slot and x.k != "r":
+			if x["owner"] == slot and x["k"] != "r":
 				_raise_hp(x, c, old)
 				# (and the troops inside)
 				for u in x.get("garrison", []):
@@ -453,18 +453,18 @@ func recompute(slot: int) -> void:
 
 func _raise_hp(x: Dictionary, c: Dictionary, old: Dictionary) -> void:
 	var k := key_of(x)
-	var dh := int(round(c[k].hp)) - int(round(old[k].hp))
+	var dh := int(round(c[k]["hp"])) - int(round(old[k]["hp"]))
 	if dh > 0:
-		x.hp += dh
+		x["hp"] += dh
 
 
 func _matches(target: String, key: String) -> bool:
 	if target.begins_with("tag:"):
 		if key.begins_with("building:"):
-			return target.substr(4) in D.buildings.get(key.substr(9), {}).get("tags", [])
+			return target.substr(4) in D["buildings"].get(key.substr(9), {}).get("tags", [])
 		if not key.begins_with("unit:"):
 			return false
-		return target.substr(4) in D.units[key.substr(5)].get("tags", [])
+		return target.substr(4) in D["units"][key.substr(5)].get("tags", [])
 	if target == "unit:*":
 		return key.begins_with("unit:")
 	if target == "building:*":
@@ -473,7 +473,7 @@ func _matches(target: String, key: String) -> bool:
 		return true
 	# an upgrade for a unit also counts for its Elite version ("upgraded_from")
 	return target.begins_with("unit:") and key.begins_with("unit:") and \
-		str(D.units.get(key.substr(5), {}).get("upgraded_from", "")) == target.substr(5)
+		str(D["units"].get(key.substr(5), {}).get("upgraded_from", "")) == target.substr(5)
 
 
 ## Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases

@@ -131,10 +131,10 @@ func _refresh_base(full := true) -> void:
 	var rc := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
 	for id in sim.order:
 		var e: Dictionary = sim.ents[id]
-		if e.k != "r":
+		if e["k"] != "r":
 			continue
-		var p := _px(e.tx, e.ty)
-		var c: Color = rc.get(e.rtype, Color.WHITE)
+		var p := _px(e["tx"], e["ty"])
+		var c: Color = rc.get(e["rtype"], Color.WHITE)
 		base_img.set_pixel(p.x, p.y, c)
 		base_img.set_pixel(p.x + 1, p.y, c)
 		_base_px[id] = p
@@ -143,10 +143,10 @@ func _refresh_base(full := true) -> void:
 
 func sight_of(e: Dictionary) -> int:
 	var r := 0
-	if e.k == "u":
+	if e["k"] == "u":
 		r = int(sim.udef(e).get("sight", 7))
-	elif e.k == "b":
-		r = 0 if not e.done else int(sim.bdef(e).get("sight", 6))     # a site going up sees nothing (CON-1)
+	elif e["k"] == "b":
+		r = 0 if not e["done"] else int(sim.bdef(e).get("sight", 6))     # a site going up sees nothing (CON-1)
 	# a blizzard: everyone sees less far
 	if r > 0 and sim.disaster.get("active", false) and sim.disaster.id == "blizzard":
 		r = maxi(2, int(round(r * float(sim.disaster_def().get("sight_mul", 1.0)))))
@@ -191,24 +191,24 @@ func update(delta: float) -> void:
 	var m: int = Sim.M
 	for id in sim.active:
 		var e: Dictionary = ents[id]
-		if not friends.has(e.owner):
+		if not friends.has(e["owner"]):
 			continue
 		var r := 0
 		var t: Vector2i
-		if e.k == "u":
-			var rr = sight.get(e.type)
+		if e["k"] == "u":
+			var rr = sight.get(e["type"])
 			if rr == null:
 				rr = sight_of(e)
-				sight[e.type] = rr
+				sight[e["type"]] = rr
 			r = rr
 			if r <= 0:
 				continue
-			t = Vector2i(e.x / m, e.y / m)
+			t = Vector2i(e["x"] / m, e["y"] / m)
 		else:
 			r = sight_of(e)
 			if r <= 0:
 				continue
-			t = Vector2i(e.tx + sim.size_of(e) / 2, e.ty + sim.size_of(e) / 2)
+			t = Vector2i(e["tx"] + sim.size_of(e) / 2, e["ty"] + sim.size_of(e) / 2)
 		# what's in sight right now (coarse)
 		var c0 := Vector2i(clampi((t.x - r) / CELL, 0, cells - 1), clampi((t.y - r) / CELL, 0, cells - 1))
 		var c1 := Vector2i(clampi((t.x + r) / CELL, 0, cells - 1), clampi((t.y + r) / CELL, 0, cells - 1))
@@ -297,14 +297,14 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 		for gx in range((x0 - reach) / cs - 1, (x1 + reach) / cs + 2):
 			for id in sim._grid.get(Vector2i(gx, gy), []):
 				var e = sim.ents.get(id)
-				if e != null and friends.has(e.owner):
+				if e != null and friends.has(e["owner"]):
 					var t: Vector2i = sim.tile_of(e)
 					srcs[Vector3i(t.x, t.y, sight_of(e))] = true
 	for slot in friends:
 		for id in sim.buildings_of(slot):
 			var b: Dictionary = sim.ents[id]
 			var m := sim.size_of(b)
-			srcs[Vector3i(b.tx + m / 2, b.ty + m / 2, sight_of(b))] = true
+			srcs[Vector3i(b["tx"] + m / 2, b["ty"] + m / 2, sight_of(b))] = true
 	# nothing of ours moved (or changed how far it sees) and the view is where it was: the same as last
 	# time, so no redrawing the fog and no new picture for the graphics card
 	var rect := Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
@@ -367,9 +367,9 @@ func unit_shown(x: int, y: int) -> bool:
 func can_see(e: Dictionary) -> bool:
 	if reveal_all or e.is_empty():
 		return true
-	if e.k == "r" or is_friend(e.owner):
+	if e["k"] == "r" or is_friend(e["owner"]):
 		return true
-	if e.k == "u":
+	if e["k"] == "u":
 		var t: Vector2i = sim.tile_of(e)
 		return unit_shown(t.x, t.y)
 	# buildings: once you've seen where they stand
@@ -381,5 +381,5 @@ func building_known(e: Dictionary) -> bool:
 	if reveal_all:
 		return true
 	var n := sim.size_of(e) - 1
-	return is_explored(e.tx + n / 2, e.ty + n / 2) or is_explored(e.tx, e.ty) or is_explored(e.tx + n, e.ty) \
-		or is_explored(e.tx, e.ty + n) or is_explored(e.tx + n, e.ty + n)
+	return is_explored(e["tx"] + n / 2, e["ty"] + n / 2) or is_explored(e["tx"], e["ty"]) or is_explored(e["tx"] + n, e["ty"]) \
+		or is_explored(e["tx"], e["ty"] + n) or is_explored(e["tx"] + n, e["ty"] + n)

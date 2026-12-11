@@ -50,13 +50,13 @@ func _face(e: Dictionary) -> int:
 	var f := int(e.get("face", 1))
 	if _vsin == 0.0 and _vcos == 1.0:
 		return f
-	var was = _prev_of(e.id) if e.get("k", "") == "u" else null
+	var was = _prev_of(e["id"]) if e.get("k", "") == "u" else null
 	if was != null:
 		var a: Vector2 = was
-		var dx := (iso(float(e.x) / Sim.M, float(e.y) / Sim.M) - iso(a.x / Sim.M, a.y / Sim.M)).x
+		var dx := (iso(float(e["x"]) / Sim.M, float(e["y"]) / Sim.M) - iso(a.x / Sim.M, a.y / Sim.M)).x
 		if absf(dx) > 0.05:
-			_sface[e.id] = 1 if dx > 0 else -1
-	return int(_sface.get(e.id, f * _face_mul))
+			_sface[e["id"]] = 1 if dx > 0 else -1
+	return int(_sface.get(e["id"], f * _face_mul))
 
 
 ## Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
@@ -122,11 +122,11 @@ func _update_view_turn(delta: float) -> void:
 
 
 func unit_screen(e: Dictionary) -> Vector2:
-	var cur := Vector2(e.x, e.y)
+	var cur := Vector2(e["x"], e["y"])
 	if sim.stepping:
-		cur = _at_begin.get(e.id, cur)      # (a step is under way: still showing the one before)
+		cur = _at_begin.get(e["id"], cur)      # (a step is under way: still showing the one before)
 	var pos: Vector2 = cur
-	var was = _prev_of(e.id)
+	var was = _prev_of(e["id"])
 	if was != null:
 		pos = (was as Vector2).lerp(cur, clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
 	return iso(pos.x / Sim.M, pos.y / Sim.M)

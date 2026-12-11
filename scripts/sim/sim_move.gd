@@ -15,15 +15,15 @@ func set_path(e: Dictionary, goal: Vector2i) -> bool:
 
 func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	var start := tile_of(e)
-	var sl: int = e.owner
+	var sl: int = e["owner"]
 	if not walkable_for(sl, start):
 		start = nearest_free(start, 4, sl)
 	if not walkable_for(sl, goal):
 		goal = nearest_free(goal, 8, sl)
-	e.goal = goal
+	e["goal"] = goal
 	if start == goal:
-		e.path = [goal]
-		e.pi = 0
+		e["path"] = [goal]
+		e["pi"] = 0
 		return true
 	var grid := grid_for(sl)
 	# Places found to be out of reach are remembered (with the nearest spot that could be reached), so
@@ -58,8 +58,8 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	if near != null:
 		# this place couldn't be reached last time: go straight to the nearest spot that could
 		if start == near:
-			e.path = [start]
-			e.pi = 0
+			e["path"] = [start]
+			e["pi"] = 0
 			return true
 		p = grid.get_id_path(start, near, true)
 		if p.is_empty() or p[-1] != near:
@@ -78,10 +78,10 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 		elif p.size() >= SHARE_MIN and _routes.size() < 12:
 			_routes.append([grid, p])
 	if p.is_empty():
-		e.path = []
+		e["path"] = []
 		return false
-	e.path = p
-	e.pi = 1
+	e["path"] = p
+	e["pi"] = 1
 	return true
 
 
@@ -111,19 +111,19 @@ func _shared_route(grid: AStarGrid2D, start: Vector2i, goal: Vector2i) -> Array:
 
 ## Moves one tick along the path. Returns true when the path is finished.
 func step_move(e: Dictionary) -> bool:
-	var path: Array = e.path
-	var pi: int = e.pi
+	var path: Array = e["path"]
+	var pi: int = e["pi"]
 	if pi >= path.size():
 		return true
 	var nxt: Vector2i = path[pi]
 	# (nearly always the next tile is open ground: nothing on it and not water. Only otherwise is the
 	# player's own pathing grid asked: gates, bridges, building sites)
 	var ni := nxt.y * N + nxt.x
-	if (occ[ni] != 0 or terrain[ni] == 3) and not walkable_for(e.owner, nxt) and pi < path.size() - 1:
-		set_path(e, e.goal)
-		return e.path.is_empty()
-	var ex: int = e.x
-	var ey: int = e.y
+	if (occ[ni] != 0 or terrain[ni] == 3) and not walkable_for(e["owner"], nxt) and pi < path.size() - 1:
+		set_path(e, e["goal"])
+		return e["path"].is_empty()
+	var ex: int = e["x"]
+	var ey: int = e["y"]
 	var tx: int = nxt.x * M + M / 2
 	var ty: int = nxt.y * M + M / 2
 	var dx: int = tx - ex
@@ -131,28 +131,28 @@ func step_move(e: Dictionary) -> bool:
 	var dist := isqrt(dx * dx + dy * dy)
 	# walking speed: refreshed once a second (upgrades, hunger, cold change it), not worked out every step
 	var spd: int = e.get("spd", 0)
-	if spd <= 0 or (tick + e.id) % TPS == 0:
+	if spd <= 0 or (tick + e["id"]) % TPS == 0:
 		var wade := 1.0
 		if not flood_mask.is_empty() and flood_mask[idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))] != 0:
 			wade = float(disaster_def().get("wade_speed", 1.0))
 		spd = maxi(1, int(round(stat(e, "speed", 1) * cold_mul(e, "speed") * wade * M / TPS)))
 		if e.get("slave", false):
 			spd = maxi(1, spd * SLAVE_SPEED / 100)
-		e.spd = spd
+		e["spd"] = spd
 	if dx - dy != 0:
-		e.face = 1 if dx - dy > 0 else -1
+		e["face"] = 1 if dx - dy > 0 else -1
 	# on a road, with the upgrade: villagers 10% faster
 	if not roads.is_empty() and roads.has(idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))) and _road_user(e):
 		spd = spd * 11 / 10
 	if dist <= spd:
-		e.x = tx
-		e.y = ty
-		e.pi = pi + 1
+		e["x"] = tx
+		e["y"] = ty
+		e["pi"] = pi + 1
 		if _any_paths:
 			_tread(e, nxt)
 		return pi + 1 >= path.size()
-	e.x = ex + dx * spd / dist
-	e.y = ey + dy * spd / dist
+	e["x"] = ex + dx * spd / dist
+	e["y"] = ey + dy * spd / dist
 	return false
 
 
@@ -162,21 +162,21 @@ func step_move(e: Dictionary) -> bool:
 ## (Called for each unit on its own once-a-second tick, from _update_unit: checking all of them in one
 ## go was a 20 ms pause every second with 8,000 units.)
 func _unstick(e: Dictionary) -> void:
-	var path: Array = e.path
-	if path.is_empty() or e.pi >= path.size():
+	var path: Array = e["path"]
+	if path.is_empty() or e["pi"] >= path.size():
 		if e.has("sk_t"):
 			e.erase("sk_t")
 		return
-	var x: int = e.x
-	var y: int = e.y
-	if not e.has("sk_t") or absi(x - int(e.sk_x)) > M or absi(y - int(e.sk_y)) > M:
-		e.sk_x = x
-		e.sk_y = y
-		e.sk_t = tick
+	var x: int = e["x"]
+	var y: int = e["y"]
+	if not e.has("sk_t") or absi(x - int(e["sk_x"])) > M or absi(y - int(e["sk_y"])) > M:
+		e["sk_x"] = x
+		e["sk_y"] = y
+		e["sk_t"] = tick
 		return
-	if tick - int(e.sk_t) < STUCK_SECONDS * TPS:
+	if tick - int(e["sk_t"]) < STUCK_SECONDS * TPS:
 		return
-	e.sk_t = tick
+	e["sk_t"] = tick
 	_detour(e)
 
 
@@ -191,29 +191,29 @@ func _detour(e: Dictionary) -> void:
 	var n := maxi(absi(side.x), absi(side.y))
 	var tries := []
 	for r in [4, 6, 3]:
-		for sgn in ([1, -1] if (int(e.id) + tick / TPS) % 2 == 0 else [-1, 1]):
+		for sgn in ([1, -1] if (int(e["id"]) + tick / TPS) % 2 == 0 else [-1, 1]):
 			tries.append(from + Vector2i(side.x * r * sgn / n, side.y * r * sgn / n))
-	var grid := grid_for(e.owner)
+	var grid := grid_for(e["owner"])
 	for w in tries:
-		if not inb(w.x, w.y) or not walkable_for(e.owner, w):
+		if not inb(w.x, w.y) or not walkable_for(e["owner"], w):
 			continue
-		var a: Array = grid.get_id_path(from if walkable_for(e.owner, from) else nearest_free(from, 4, e.owner), w, false)
+		var a: Array = grid.get_id_path(from if walkable_for(e["owner"], from) else nearest_free(from, 4, e["owner"]), w, false)
 		var b: Array = grid.get_id_path(w, goal, true)
 		if a.size() < 2 or b.is_empty():
 			continue
-		e.path = a + b.slice(1)
-		e.pi = 1
-		e.detours = int(e.get("detours", 0)) + 1
+		e["path"] = a + b.slice(1)
+		e["pi"] = 1
+		e["detours"] = int(e.get("detours", 0)) + 1
 		return
 	set_path(e, goal)
 
 
 ## A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
 func _road_user(e: Dictionary) -> bool:
-	if e.k != "u" or int(e.owner) < 0:
+	if e["k"] != "u" or int(e["owner"]) < 0:
 		return false
-	var tech := str(D.game.get("road_tech", "beaten_paths"))
-	return players[e.owner].techs.has(tech) and "villager" in udef(e).get("tags", [])
+	var tech := str(D["game"].get("road_tech", "beaten_paths"))
+	return players[e["owner"]]["techs"].has(tech) and "villager" in udef(e).get("tags", [])
 
 
 ## A villager has stepped onto tile t: it gets a little more worn, and may become road.
@@ -249,7 +249,7 @@ func _decay_roads() -> void:
 
 ## The walkable tile next to t that is closest to unit e.
 func approach_tile(e: Dictionary, t: Dictionary) -> Vector2i:
-	if t.k == "u":
+	if t["k"] == "u":
 		return tile_of(t)
 	var n := size_of(t)
 	var best := Vector2i(-1, -1)
@@ -257,26 +257,26 @@ func approach_tile(e: Dictionary, t: Dictionary) -> Vector2i:
 	# troops attacking a building spread out around it: the building remembers which spot each
 	# attacker picked (t.spots: unit id -> tile), and a taken spot counts as two tiles further away
 	var crowd := {}
-	var sieging: bool = e.st == "attack" and t.k == "b"
+	var sieging: bool = e["st"] == "attack" and t["k"] == "b"
 	if sieging:
 		if not t.has("spots"):
-			t.spots = {}
-		var spots: Dictionary = t.spots
+			t["spots"] = {}
+		var spots: Dictionary = t["spots"]
 		for uid in spots.keys():
 			var o = ents.get(uid)
-			if o == null or uid == e.id or o.st != "attack" or int(o.get("tgt", 0)) != t.id:
+			if o == null or uid == e["id"] or o["st"] != "attack" or int(o.get("tgt", 0)) != t["id"]:
 				spots.erase(uid)
 			else:
 				crowd[spots[uid]] = int(crowd.get(spots[uid], 0)) + 1
-	for y in range(t.ty - 1, t.ty + n + 1):
-		for x in range(t.tx - 1, t.tx + n + 1):
-			if x >= t.tx and x < t.tx + n and y >= t.ty and y < t.ty + n:
+	for y in range(t["ty"] - 1, t["ty"] + n + 1):
+		for x in range(t["tx"] - 1, t["tx"] + n + 1):
+			if x >= t["tx"] and x < t["tx"] + n and y >= t["ty"] and y < t["ty"] + n:
 				continue
 			var c := Vector2i(x, y)
-			if not walkable_for(e.owner, c):
+			if not walkable_for(e["owner"], c):
 				continue
-			var dx: int = x * M + M / 2 - e.x
-			var dy: int = y * M + M / 2 - e.y
+			var dx: int = x * M + M / 2 - e["x"]
+			var dy: int = y * M + M / 2 - e["y"]
 			var dd := dx * dx + dy * dy
 			if sieging:
 				dd = isqrt(dd) + int(crowd.get(c, 0)) * 2 * M     # straight distance + 2 tiles per attacker there
@@ -284,16 +284,16 @@ func approach_tile(e: Dictionary, t: Dictionary) -> Vector2i:
 				best_d = dd
 				best = c
 	if best.x < 0:
-		return nearest_free(Vector2i(t.tx, t.ty), 6)
+		return nearest_free(Vector2i(t["tx"], t["ty"]), 6)
 	if sieging:
-		t.spots[e.id] = best
+		t["spots"][e["id"]] = best
 	return best
 
 
 func _move_near(e: Dictionary, t: Dictionary) -> void:
 	# the target stands still: plan the route once. Only plan again if the route ran out or failed,
 	# and then no more than once a second (a blocked route is re-planned by step_move as it walks).
-	if (e.path.is_empty() or e.pi >= e.path.size()) and tick >= int(e.get("repath_at", 0)):
+	if (e["path"].is_empty() or e["pi"] >= e["path"].size()) and tick >= int(e.get("repath_at", 0)):
 		set_path(e, approach_tile(e, t))
-		e.repath_at = tick + TPS
+		e["repath_at"] = tick + TPS
 	step_move(e)

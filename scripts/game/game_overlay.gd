@@ -42,22 +42,22 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 		if sim.bdef(e).get("line", false) and not (id in selected):
 			continue
 		# nothing to show, or nowhere near the screen: skip before the costlier work
-		if e.done and (e.owner != my_slot or e.queue.is_empty()):
+		if e["done"] and (e["owner"] != my_slot or e["queue"].is_empty()):
 			continue
 		if vision != null and not vision.reveal_all and not vision.can_see(e):
 			continue
-		if not view.has_point(to_screen(iso(e.tx, e.ty))):
+		if not view.has_point(to_screen(iso(e["tx"], e["ty"]))):
 			continue
 		var n := sim.size_of(e)
 		var top := to_screen(_building_top(e))
 		if not view.has_point(top):
 			continue
-		if not e.done:
+		if not e["done"]:
 			var total := sim.stat(e, "build_time", 20) * Sim.TPS * 1000
-			var frac := clampf(float(e.prog) / maxf(total, 1.0), 0.0, 1.0)
+			var frac := clampf(float(e["prog"]) / maxf(total, 1.0), 0.0, 1.0)
 			_progress_bar(ci, top + Vector2(0, -16), 64.0 + n * 16.0, frac, Color8(240, 196, 100), "%d%%" % int(frac * 100), null)
-		elif e.owner == my_slot and e.queue.size() > 0:
-			var q: Dictionary = e.queue[0]
+		elif e["owner"] == my_slot and e["queue"].size() > 0:
+			var q: Dictionary = e["queue"][0]
 			var need := 1.0
 			var icon_path := ""
 			if q.k == "u":
@@ -72,8 +72,8 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 			else:
 				need = float(Mods.data.techs.get(q.id, {}).get("time", 20)) * Sim.TPS
 				icon_path = Mods.data.techs.get(q.id, {}).get("icon", "")
-			var frac2 := clampf(float(e.qprog) / maxf(need, 1.0), 0.0, 1.0)
-			var label := "+%d" % (e.queue.size() - 1) if e.queue.size() > 1 else ""
+			var frac2 := clampf(float(e["qprog"]) / maxf(need, 1.0), 0.0, 1.0)
+			var label := "+%d" % (e["queue"].size() - 1) if e["queue"].size() > 1 else ""
 			_progress_bar(ci, top + Vector2(10, -14), 48.0 + n * 12.0, frac2, Color8(110, 190, 210), label,
 				Mods.team_tex(icon_path, Mods.team_color(my_slot)) if icon_path != "" else null)
 
@@ -239,29 +239,29 @@ func _draw_hover_card(ci: CanvasItem) -> void:
 	var stat := ""
 	var desc := ""
 	var col := UITheme.TEXT
-	if e.k == "r":
-		var rd: Dictionary = sim.D.resources.get(e.type, {})
-		title = str(rd.get("name", e.type))
+	if e["k"] == "r":
+		var rd: Dictionary = sim.D.resources.get(e["type"], {})
+		title = str(rd.get("name", e["type"]))
 		desc = str(rd.get("desc", ""))
 		if rd.get("obstacle", false):
 			sub = "Impassable"
 		elif rd.get("huntable", false) and e.get("alive", false):
 			sub = "Wild animal" + ("  -  fights back when hurt" if rd.has("aggressive") else "")
-			stat = "%d food  -  takes %d spear%s" % [int(e.amount), int(rd.get("hp", 1)), "" if int(rd.get("hp", 1)) == 1 else "s"]
+			stat = "%d food  -  takes %d spear%s" % [int(e["amount"]), int(rd.get("hp", 1)), "" if int(rd.get("hp", 1)) == 1 else "s"]
 		else:
-			stat = "%d %s left" % [int(e.amount), str(rd.get("type", ""))]
+			stat = "%d %s left" % [int(e["amount"]), str(rd.get("type", ""))]
 	else:
-		var d: Dictionary = sim.udef(e) if e.k == "u" else sim.bdef(e)
-		title = str(d.get("name", e.type))
+		var d: Dictionary = sim.udef(e) if e["k"] == "u" else sim.bdef(e)
+		title = str(d.get("name", e["type"]))
 		desc = str(d.get("description", ""))
-		if e.owner >= 0 and e.owner < sim.players.size():
-			var p: Dictionary = sim.players[e.owner]
-			sub = "Yours" if e.owner == my_slot else (str(p.name) + ("  (ally)" if not sim.is_enemy(my_slot, e.owner) else "  (enemy)"))
-			col = Mods.team_color(e.owner).lightened(0.35)
-		stat = "HP %d/%d" % [int(e.hp), int(sim.max_hp(e))]
-		if e.k == "b" and not e.done:
+		if e["owner"] >= 0 and e["owner"] < sim.players.size():
+			var p: Dictionary = sim.players[e["owner"]]
+			sub = "Yours" if e["owner"] == my_slot else (str(p.name) + ("  (ally)" if not sim.is_enemy(my_slot, e["owner"]) else "  (enemy)"))
+			col = Mods.team_color(e["owner"]).lightened(0.35)
+		stat = "HP %d/%d" % [int(e["hp"]), int(sim.max_hp(e))]
+		if e["k"] == "b" and not e["done"]:
 			stat += "  -  being built"
-		if e.k == "b" and e.get("locked", false):
+		if e["k"] == "b" and e.get("locked", false):
 			stat += "  -  gates closed"
 	var f := UITheme.font()
 	var w := 330.0
@@ -321,7 +321,7 @@ func _draw_debug(ci: CanvasItem) -> void:
 		var e: Dictionary = sim.ents[id]
 		if vision != null and not vision.reveal_all and not vision.can_see(e):
 			continue
-		var at: Vector2 = to_screen(unit_screen(e)) + Vector2(0, 16) if e.k == "u" else to_screen(_building_top(e)) + Vector2(0, -30)
+		var at: Vector2 = to_screen(unit_screen(e)) + Vector2(0, 16) if e["k"] == "u" else to_screen(_building_top(e)) + Vector2(0, -30)
 		if not view.has_point(at):
 			continue
 		var txt := "#%d %s" % [id, _debug_line(e)]
@@ -351,20 +351,20 @@ func _draw_debug(ci: CanvasItem) -> void:
 
 
 func _debug_line(e: Dictionary) -> String:
-	if e.k == "u":
-		var s := "%s %s" % [e.type, e.st]
+	if e["k"] == "u":
+		var s := "%s %s" % [e["type"], e["st"]]
 		if int(e.get("tgt", 0)) != 0:
-			s += ">%d" % int(e.tgt)
+			s += ">%d" % int(e["tgt"])
 		if int(e.get("carry_n", 0)) > 0:
-			s += " %d%s" % [int(e.carry_n), str(e.carry_t).left(1)]
+			s += " %d%s" % [int(e["carry_n"]), str(e["carry_t"]).left(1)]
 		if int(e.get("claim", -1)) >= 0:
-			s += " c%d" % int(e.claim)
+			s += " c%d" % int(e["claim"])
 		return s
-	var b := "%s %d/%d" % [e.type, int(e.hp), int(sim.max_hp(e))]
+	var b := "%s %d/%d" % [e["type"], int(e["hp"]), int(sim.max_hp(e))]
 	if not e.get("done", true):
 		b += " building"
 	if e.get("queue", []).size() > 0:
-		b += " q%d" % e.queue.size()
+		b += " q%d" % e["queue"].size()
 	return b
 
 
@@ -379,20 +379,20 @@ func _draw_building_health(ci: CanvasItem) -> void:
 	for p in sim.players:
 		for id in sim.buildings_of(p.slot):
 			var e: Dictionary = sim.ents.get(id, {})
-			if e.is_empty() or not e.done:
+			if e.is_empty() or not e["done"]:
 				continue
 			var mx := sim.max_hp(e)
 			var hit: bool = sim.tick - int(e.get("hurt", -100000)) < recent
-			if not (hit or (always and e.hp < mx) or (id in selected and e.hp < mx)):
+			if not (hit or (always and e["hp"] < mx) or (id in selected and e["hp"] < mx)):
 				continue
-			if not view.has_point(to_screen(iso(e.tx, e.ty))):
+			if not view.has_point(to_screen(iso(e["tx"], e["ty"]))):
 				continue
 			if fog and not vision.can_see(e):
 				continue
 			var n := sim.size_of(e)
 			var wall: bool = sim.bdef(e).get("line", false)
-			var top := to_screen(_building_top(e)) + Vector2(0, -34 if not e.queue.is_empty() and e.owner == my_slot else -16)
-			var frac := clampf(float(e.hp) / maxf(1.0, mx), 0.0, 1.0)
+			var top := to_screen(_building_top(e)) + Vector2(0, -34 if not e["queue"].is_empty() and e["owner"] == my_slot else -16)
+			var frac := clampf(float(e["hp"]) / maxf(1.0, mx), 0.0, 1.0)
 			var col := Color8(90, 200, 80) if frac > 0.6 else (Color8(230, 190, 60) if frac > 0.3 else Color8(220, 70, 50))
 			var w := (30.0 if wall else 56.0 + n * 14.0) * cam.zoom.x / 1.5
 			w = clampf(w, 24.0, 160.0)
@@ -407,7 +407,7 @@ func _draw_building_health(ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(r.position, Vector2(w * frac, 2)), col.lightened(0.3))
 			if not wall and w >= 60.0:
 				var f := UITheme.font()
-				var txt := "%d / %d" % [maxi(e.hp, 0), int(mx)]
+				var txt := "%d / %d" % [maxi(e["hp"], 0), int(mx)]
 				var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 				ci.draw_string_outline(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color8(30, 20, 14))
 				ci.draw_string(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color8(250, 236, 200))
@@ -476,17 +476,17 @@ func _building_top(e: Dictionary) -> Vector2:
 	var h := 40.0
 	if sprites.size() > 0:
 		var stage := 2
-		if not e.done:
+		if not e["done"]:
 			var total := sim.stat(e, "build_time", 20) * Sim.TPS * 1000
-			stage = 1 if e.prog * 2 >= total else 0
-		var t := Mods.tex(civ_art(e.owner, sprites[mini(stage, sprites.size() - 1)]))
+			stage = 1 if e["prog"] * 2 >= total else 0
+		var t := Mods.tex(civ_art(e["owner"], sprites[mini(stage, sprites.size() - 1)]))
 		if t == null:
 			t = Mods.tex(sprites[mini(stage, sprites.size() - 1)])
 		if t:
 			# from the footprint's top corner up to the first painted row of the picture
 			var nimg := t.get_width() / (2.0 * HALF_W)
 			h = t.get_height() - nimg * HALF_H - n * HALF_H - _opaque_top(t)
-	return iso(e.tx, e.ty) - Vector2(0, h)
+	return iso(e["tx"], e["ty"]) - Vector2(0, h)
 
 
 ## First non-transparent row of a sprite (so bars sit right on the roof, not on empty space).
@@ -533,16 +533,16 @@ func _progress_bar(ci: CanvasItem, center: Vector2, w: float, frac: float, fill:
 
 func _hp_bar(e: Dictionary) -> void:
 	var mx := sim.max_hp(e)
-	var frac := clampf(float(e.hp) / maxf(1.0, mx), 0, 1)
+	var frac := clampf(float(e["hp"]) / maxf(1.0, mx), 0, 1)
 	var p: Vector2
 	var w := 16.0
-	if e.k == "u":
+	if e["k"] == "u":
 		p = unit_screen(e) + Vector2(-8, -UNIT_H - 4)
 	else:
 		var n := sim.size_of(e)
-		p = iso(e.tx, e.ty) + Vector2(-n * 10, -18)
+		p = iso(e["tx"], e["ty"]) + Vector2(-n * 10, -18)
 		w = n * 20.0
 	draw_rect(Rect2(p, Vector2(w, 3)), Color(0, 0, 0, 0.7))
-	var col := Color(0.3, 0.9, 0.3) if e.owner == my_slot else (Color(0.9, 0.3, 0.3) if e.owner < 0 or sim.is_enemy(my_slot, e.owner) \
+	var col := Color(0.3, 0.9, 0.3) if e["owner"] == my_slot else (Color(0.9, 0.3, 0.3) if e["owner"] < 0 or sim.is_enemy(my_slot, e["owner"]) \
 		else Color(0.35, 0.65, 0.95))   # allies blue
 	draw_rect(Rect2(p + Vector2(0.5, 0.5), Vector2((w - 1) * frac, 2)), col)

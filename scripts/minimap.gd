@@ -113,20 +113,20 @@ func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 		var e = ents.get(act[i])
 		if e == null:
 			continue
-		var o: int = e.owner
+		var o: int = e["owner"]
 		if o < 0:
 			continue
-		if e.k == "b":
+		if e["k"] == "b":
 			# enemy buildings: once you've seen where they stand
 			if not friends[o] and not v.building_known(e):
 				continue
 			var n := sim.size_of(e)
-			var bx: float = e.tx + n / 2.0
-			var by: float = e.ty + n / 2.0
+			var bx: float = e["tx"] + n / 2.0
+			var by: float = e["ty"] + n / 2.0
 			blds.append([ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * n * 0.5 + 1.0, o])
 		else:
-			var ux: float = e.x / m
-			var uy: float = e.y / m
+			var ux: float = e["x"] / m
+			var uy: float = e["y"] / m
 			# enemy units: where you've explored, or only while in sight (lobby "Fog of war")
 			if not all and not friends[o]:
 				var tx := int(ux)
@@ -218,16 +218,16 @@ func _draw_inner() -> void:
 
 
 func _gui_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+	if ev is InputEventMouseButton and ev["button_index"] == MOUSE_BUTTON_LEFT and ev["pressed"]:
 		if big:
-			_jump(ev.position)
+			_jump(ev["position"])
 			want_close.emit()
 		else:
 			want_big.emit()
 		accept_event()
-	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
+	elif ev is InputEventMouseButton and ev["button_index"] == MOUSE_BUTTON_RIGHT and ev["pressed"]:
 		# right-click sends selected units there
-		var t := local_to_tile(ev.position)
+		var t := local_to_tile(ev["position"])
 		var ids: Array = game._my_selected_units()
 		if ids.size() > 0 and game.sim.inb(floori(t.x), floori(t.y)):
 			game.send({"t": "move", "ids": ids, "x": floori(t.x), "y": floori(t.y)})
