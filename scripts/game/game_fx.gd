@@ -124,8 +124,19 @@ func _draw_body(b: Dictionary, owner: int) -> void:
 
 ## Snow falling in winter, a few leaves drifting down in autumn (screen space, purely for looks).
 func _draw_weather(ci: CanvasItem) -> void:
+	var _t0 := Time.get_ticks_usec()
+	_draw_weather_inner(ci)
+	_perf("weather", _t0)
+
+
+func _draw_weather_inner(ci: CanvasItem) -> void:
 	if sim == null or sim.season_ticks <= 0:
 		return
+	if Settings.get_v("gpu_weather"):
+		if _gpu_weather(ci):
+			return
+	elif _gw_item.is_valid():
+		RenderingServer.canvas_item_set_visible(_gw_item, false)
 	if sim.disaster.get("active", false) and sim.disaster.id == "blizzard":
 		_draw_blizzard(ci)
 		return
@@ -151,6 +162,174 @@ func _draw_weather(ci: CanvasItem) -> void:
 			var d := Vector2(cos(a), sin(a) * 0.5) * 3.0
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(sx, sy) - d, Vector2(sx, sy) + Vector2(-d.y, d.x) * 0.6, Vector2(sx, sy) + d,
 				Vector2(sx, sy) - Vector2(-d.y, d.x) * 0.6]), cols[i % 3])
+
+
+# ---------------------------------------------------------------- weather on the graphics card
+## (setting gpu_weather) Winter snow and the blizzard as one fixed mesh under the overlay: every flake
+## or streak is a quad whose place the shader works out from the time, with the same sums as
+## _draw_weather / _draw_blizzard. The script only sets a few numbers a frame. Returns true when it
+## drew (or rightly drew nothing); false to fall back to the old path (autumn leaves).
+var _gw_item := RID()
+var _gw_parent := RID()
+var _gw_mat: ShaderMaterial
+var _gw_key := ""
+var _gw_mesh: ArrayMesh
+
+const _GW_SHADER := """
+shader_type canvas_item;
+uniform float t;
+uniform vec2 vp;
+uniform float f;
+uniform float gust;
+uniform int mode;
+void vertex() {
+	float fi = VERTEX.x;
+	int code = int(VERTEX.y + 0.5);
+	int corner = code % 4;
+	int kind = code / 4;
+	vec2 c = vec2((corner == 1 || corner == 2) ? 1.0 : -1.0, corner >= 2 ? 1.0 : -1.0);
+	if (mode == 0) {
+		float g = sin(t * 0.25) * 30.0;
+		float sx = mod(fi * 97.13 + sin(t * 0.7 + fi) * 18.0 + t * (12.0 + g), vp.x);
+		float sy = mod(fi * 53.71 + t * (30.0 + mod(fi, 5.0) * 11.0), vp.y);
+		float r = (1.0 + mod(fi, 4.0) * 0.55) * 1.35;
+		VERTEX = vec2(sx, sy) + c * r;
+		UV = c * 0.5 + 0.5;
+		COLOR = vec4(1.0, 1.0, 1.0, 0.5 + mod(fi, 3.0) * 0.15);
+	} else if (kind == 3) {
+		// the gloom: 0 all over, 1..24 the edges (6 bands x 4 sides), 25 the white-out
+		int i = int(fi + 0.5);
+		vec2 p0 = vec2(0.0);
+		vec2 p1 = vp;
+		COLOR = vec4(0.55, 0.62, 0.72, f * 0.28);
+		if (i >= 1 && i <= 24) {
+			int k = (i - 1) / 4;
+			int side = (i - 1) % 4;
+			float g = 140.0 * (1.0 - float(k) / 6.0);
+			COLOR = vec4(0.82, 0.86, 0.93, f * 0.09);
+			if (side == 0) { p1 = vec2(vp.x, g); }
+			else if (side == 1) { p0 = vec2(0.0, vp.y - g); }
+			else if (side == 2) { p1 = vec2(g, vp.y); }
+			else { p0 = vec2(vp.x - g, 0.0); }
+		} else if (i == 25) {
+			COLOR = vec4(0.93, 0.96, 1.0, f * 0.22 * gust);
+		}
+		VERTEX = mix(p0, p1, c * 0.5 + 0.5);
+	} else {
+		vec2 a;
+		vec2 b;
+		float w;
+		if (kind == 2) {
+			float y = mod(fi * 61.3 + t * 40.0, vp.y);
+			float x = mod(fi * 211.7 + t * (600.0 + fi * 20.0), vp.x + 400.0) - 200.0;
+			a = vec2(x, y);
+			b = a + vec2(140.0, 20.0);
+			w = 2.0;
+			COLOR = vec4(1.0, 1.0, 1.0, f * 0.25 * gust);
+		} else {
+			float spd = 260.0 + mod(fi, 6.0) * 70.0;
+			float sx = mod(fi * 97.13 + t * spd * (1.0 + gust), vp.x + 100.0) - 50.0;
+			float sy = mod(fi * 53.71 + t * spd * 0.42, vp.y);
+			float ln = 4.0 + mod(fi, 4.0) * 2.5 + gust * 4.0;
+			a = vec2(sx, sy);
+			b = a + vec2(ln, ln * 0.42);
+			w = 1.5;
+			if (kind == 0) {
+				a.y += 1.0;
+				b.y += 1.0;
+				COLOR = vec4(0.45, 0.52, 0.62, f * 0.35);
+			} else {
+				COLOR = vec4(1.0, 1.0, 1.0, f * (0.7 + 0.1 * mod(fi, 3.0)));
+			}
+		}
+		vec2 d = b - a;
+		vec2 nrm = vec2(-d.y, d.x) * (w * 0.5 / max(length(d), 0.0001));
+		// corners as in _thick_lines: a+n, b+n, b-n, a-n
+		vec2 p = (corner == 0 || corner == 3) ? a : b;
+		VERTEX = p + ((corner <= 1) ? nrm : -nrm);
+	}
+}
+"""
+
+
+## One quad per entry of kinds: [kind, count] in drawing order; the shader reads (index, corner + 4 kind).
+func _gw_build(kinds: Array) -> ArrayMesh:
+	var vs := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for kc in kinds:
+		for i in int(kc[1]):
+			var k := vs.size()
+			for corner in 4:
+				vs.append(Vector2(i, corner + 4 * int(kc[0])))
+				uv.append(Vector2(1 if corner == 1 or corner == 2 else 0, 1 if corner >= 2 else 0))
+			idx.append_array([k, k + 1, k + 2, k, k + 2, k + 3])
+	if vs.is_empty():
+		return null
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+func _gpu_weather(ci: CanvasItem) -> bool:
+	var blizzard: bool = sim.disaster.get("active", false) and sim.disaster.id == "blizzard"
+	var on: bool = Settings.get_v("weather") and _fx != 0
+	var key := ""
+	if blizzard:
+		var n := int((650 if int(Settings.get_v("detail_level")) != 0 else 280) * _fxm) if on else 0
+		key = "b%d" % n
+	elif on and sim.season() == "winter":
+		key = "s%d" % int(300 * _fxm)
+	elif on and sim.season() == "autumn":
+		if _gw_item.is_valid():
+			RenderingServer.canvas_item_set_visible(_gw_item, false)
+		return false        # (the autumn leaves: 45 of them, left to the old path)
+	if key == "":
+		if _gw_item.is_valid():
+			RenderingServer.canvas_item_set_visible(_gw_item, false)
+		return true
+	var prid := ci.get_canvas_item()
+	if not _gw_item.is_valid() or _gw_parent != prid:
+		if _gw_item.is_valid():
+			RenderingServer.free_rid(_gw_item)
+		_gw_item = RenderingServer.canvas_item_create()
+		_gw_parent = prid
+		RenderingServer.canvas_item_set_parent(_gw_item, prid)
+		# under the rest of the overlay, as the old path drew the weather first
+		RenderingServer.canvas_item_set_draw_behind_parent(_gw_item, true)
+		RenderingServer.canvas_item_set_custom_rect(_gw_item, true, Rect2(-100000, -100000, 200000, 200000))
+		if _gw_mat == null:
+			var sh := Shader.new()
+			sh.code = _GW_SHADER
+			_gw_mat = ShaderMaterial.new()
+			_gw_mat.shader = sh
+		RenderingServer.canvas_item_set_material(_gw_item, _gw_mat.get_rid())
+		_gw_key = ""
+	if key != _gw_key:
+		_gw_key = key
+		RenderingServer.canvas_item_clear(_gw_item)
+		var n := int(key.substr(1))
+		if blizzard:
+			_gw_mesh = _gw_build([[3, 26], [0, n], [1, n], [2, 14 if n > 0 else 0]])
+		else:
+			_gw_mesh = _gw_build([[0, n]])
+		if _gw_mesh != null:
+			RenderingServer.canvas_item_add_mesh(_gw_item, _gw_mesh.get_rid(), Transform2D(),
+				Color.WHITE, RID() if blizzard else _dot_tex().get_rid())
+	RenderingServer.canvas_item_set_visible(_gw_item, true)
+	var t := Time.get_ticks_msec() / 1000.0
+	_gw_mat.set_shader_parameter("t", t)
+	_gw_mat.set_shader_parameter("vp", get_viewport_rect().size)
+	_gw_mat.set_shader_parameter("mode", 1 if blizzard else 0)
+	if blizzard:
+		_gw_mat.set_shader_parameter("f", disaster_strength())
+		_gw_mat.set_shader_parameter("gust", 0.5 + 0.5 * sin(t * 0.6) * sin(t * 0.23 + 1.0))
+	return true
 
 
 # ---------------------------------------------------------------- natural disasters (drawing)

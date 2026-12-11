@@ -540,7 +540,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_work_action(e)` 1628 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 1649 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
 
-## game/game_fx.gd (748 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (927 lines) - Part 6: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, p, fh)` 21
@@ -549,23 +549,26 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_stains(view)` 84 - Old blood where someone was eaten: fades away over a couple of minutes.
   - `_draw_body(b, owner)` 97 - The fallen villager a hunger-mad one is eating: lying on the ground, greyed (no gore).
   - `_draw_weather(ci)` 126 - Snow falling in winter, a few leaves drifting down in autumn (screen space, purely for looks).
-  - `disaster_strength()` 158 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
-  - `_draw_flood()` 167
-  - `_draw_scorch(view)` 210
-  - `_ellipse_fill(c, rx, ry, col)` 223
-  - `_draw_disaster_world(view)` 231
-  - `_draw_flooded_fields(view)` 245 - Flooded fields: the water over the rows, a few green tips poking out.
-  - `_shadow_tex()` 270 - A soft round shadow for under a unit's feet (made once).
-  - `_build_decor()` 283
-  - `_draw_decor(view)` 371
-  - `_draw_life(view)` 414
-  - `_draw_fire(view)` 495 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
-  - `_draw_locusts(view)` 534 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
-  - `_draw_blizzard(ci)` 562 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
-  - `_thick_lines(ci, pts, cols, width)` 623 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
-  - `_spawn_sparks(at, n, col)` 660
-  - `_draw_sparks()` 668
-  - `_draw_roads(view)` 698
+  - `_draw_weather_inner(ci)` 132
+  - `_gw_build(kinds)` 256 - One quad per entry of kinds: [kind, count] in drawing order; the shader reads (index, corner + 4 kind).
+  - `_gpu_weather(ci)` 279
+  - `disaster_strength()` 337 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
+  - `_draw_flood()` 346
+  - `_draw_scorch(view)` 389
+  - `_ellipse_fill(c, rx, ry, col)` 402
+  - `_draw_disaster_world(view)` 410
+  - `_draw_flooded_fields(view)` 424 - Flooded fields: the water over the rows, a few green tips poking out.
+  - `_shadow_tex()` 449 - A soft round shadow for under a unit's feet (made once).
+  - `_build_decor()` 462
+  - `_draw_decor(view)` 550
+  - `_draw_life(view)` 593
+  - `_draw_fire(view)` 674 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
+  - `_draw_locusts(view)` 713 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
+  - `_draw_blizzard(ci)` 741 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
+  - `_thick_lines(ci, pts, cols, width)` 802 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
+  - `_spawn_sparks(at, n, col)` 839
+  - `_draw_sparks()` 847
+  - `_draw_roads(view)` 877
 
 ## game/game_overlay.gd (549 lines) - Part 7: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.
