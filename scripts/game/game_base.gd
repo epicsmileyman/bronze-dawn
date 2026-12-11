@@ -581,7 +581,6 @@ var _flip_cache := {}
 var _f_anim := true
 var _lod := false
 var _f_blood := true
-var _mhp_cache := {}
 var _sel_set := {}
 
 ## Hunger above a starving unit's head: a bread icon and a bar that fills as the famine drags on

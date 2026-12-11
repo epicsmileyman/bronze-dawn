@@ -371,16 +371,6 @@ func _flipped(tex: Texture2D) -> Texture2D:
 	return t
 
 
-## A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-func _max_hp_of(e: Dictionary) -> int:
-	var k: int = e["owner"] * 1000003 + hash(e["type"])
-	var v = _mhp_cache.get(k)
-	if v == null:
-		v = sim.max_hp(e)
-		_mhp_cache[k] = v
-	return v
-
-
 func _draw_question(at: Vector2) -> void:
 	var f := UITheme.bold_font()
 	var bob := sin(Time.get_ticks_msec() / 260.0) * 1.5 if Settings.get_v("unit_animations") else 0.0

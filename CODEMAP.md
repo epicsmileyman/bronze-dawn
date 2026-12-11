@@ -303,7 +303,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `adopt(snap)` 587 - The copy takes over a snapshot. Called between two frames, on the core that draws.
   - `make_front()` 615 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
-## game/game_base.gd (788 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## game/game_base.gd (787 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 170
   - `blend_pair(path, base)` 179 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 189 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -317,68 +317,68 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 - **cursor and worker slots** (line 521)
   - `line_tiles(a, b, max_len)` 528 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
 - **drawing** (line 567)
-  - `soil_color(s, alpha)` 653 - Red (poor) through yellow (average) to green (rich).
-  - `_apply_brightness()` 665
-  - `_apply_zoom()` 667
-  - `_on_checksum(peer, t, v)` 669
-  - `_on_cmds(peer, t, cmds)` 671
-  - `_on_hashes(peer, t, theirs)` 673
-  - `_on_peer_left(peer)` 675
-  - `_snapshot_positions()` 677
-  - `_camera_input(delta)` 679
-  - `_update_view_turn(delta)` 681
-  - `is_turning()` 683
-  - `iso(x, y)` 685
-  - `world_to_tile(p)` 687
-  - `_after_tick()` 689
-  - `_event_sound(ev)` 691
-  - `_make_slot_icons()` 693
-  - `_update_cursor()` 695
-  - `_view_rect()` 697
-  - `_view_tiles()` 699
-  - `_draw()` 701
-  - `_perf(key, t0)` 703
-  - `_art_exists(p)` 705
-  - `_draw_cast_shadow(tex, at, n, like)` 707
-  - `_draw_static(e, view, shadow_only)` 709
-  - `_draw_tex(tex, at, flip, mod)` 711
-  - `_img_of(t)` 713
-  - `_rc_make(id)` 715
-  - `_span_dir(e)` 717
-  - `civ_art(slot, path)` 719
-  - `sprite_pos(tx, ty, n, tex)` 721
-  - `view_art(path, v)` 723
-  - `view_tex(path, v)` 725
-  - `_disc(at, r, col)` 727
-  - `_draw_unit(e, p, fc)` 729
-  - `_flipped(tex)` 731
-  - `_graze_frame(id, frames)` 733
-  - `_gu_emit(bi, view)` 735
-  - `_gu_prepare()` 737
-  - `_units_over()` 739
-  - `_units_under(keys, view)` 741
-  - `_work_action(e)` 743
-  - `_build_decor()` 745
-  - `_cannibal_fx(e, p, fh)` 747
-  - `_draw_bloodied(e, p, fh, foot)` 749
-  - `_draw_body(b, owner)` 751
-  - `_draw_decor(view)` 753
-  - `_draw_disaster_world(view)` 755
-  - `_draw_drops()` 757
-  - `_draw_flood()` 759
-  - `_draw_life(view)` 761
-  - `_draw_roads(view)` 763
-  - `_draw_scorch(view)` 765
-  - `_draw_sparks()` 767
-  - `_draw_stains(view)` 769
-  - `_feast_progress(e)` 771
-  - `_shadow_tex()` 773
-  - `_spawn_blood(at, n, spread)` 775
-  - `_spawn_sparks(at, n, col)` 777
-  - `_thick_lines(ci, pts, cols, width)` 779
-  - `_building_top(e)` 781
-  - `_hp_bar(e)` 783
-  - `to_screen(world)` 785
+  - `soil_color(s, alpha)` 652 - Red (poor) through yellow (average) to green (rich).
+  - `_apply_brightness()` 664
+  - `_apply_zoom()` 666
+  - `_on_checksum(peer, t, v)` 668
+  - `_on_cmds(peer, t, cmds)` 670
+  - `_on_hashes(peer, t, theirs)` 672
+  - `_on_peer_left(peer)` 674
+  - `_snapshot_positions()` 676
+  - `_camera_input(delta)` 678
+  - `_update_view_turn(delta)` 680
+  - `is_turning()` 682
+  - `iso(x, y)` 684
+  - `world_to_tile(p)` 686
+  - `_after_tick()` 688
+  - `_event_sound(ev)` 690
+  - `_make_slot_icons()` 692
+  - `_update_cursor()` 694
+  - `_view_rect()` 696
+  - `_view_tiles()` 698
+  - `_draw()` 700
+  - `_perf(key, t0)` 702
+  - `_art_exists(p)` 704
+  - `_draw_cast_shadow(tex, at, n, like)` 706
+  - `_draw_static(e, view, shadow_only)` 708
+  - `_draw_tex(tex, at, flip, mod)` 710
+  - `_img_of(t)` 712
+  - `_rc_make(id)` 714
+  - `_span_dir(e)` 716
+  - `civ_art(slot, path)` 718
+  - `sprite_pos(tx, ty, n, tex)` 720
+  - `view_art(path, v)` 722
+  - `view_tex(path, v)` 724
+  - `_disc(at, r, col)` 726
+  - `_draw_unit(e, p, fc)` 728
+  - `_flipped(tex)` 730
+  - `_graze_frame(id, frames)` 732
+  - `_gu_emit(bi, view)` 734
+  - `_gu_prepare()` 736
+  - `_units_over()` 738
+  - `_units_under(keys, view)` 740
+  - `_work_action(e)` 742
+  - `_build_decor()` 744
+  - `_cannibal_fx(e, p, fh)` 746
+  - `_draw_bloodied(e, p, fh, foot)` 748
+  - `_draw_body(b, owner)` 750
+  - `_draw_decor(view)` 752
+  - `_draw_disaster_world(view)` 754
+  - `_draw_drops()` 756
+  - `_draw_flood()` 758
+  - `_draw_life(view)` 760
+  - `_draw_roads(view)` 762
+  - `_draw_scorch(view)` 764
+  - `_draw_sparks()` 766
+  - `_draw_stains(view)` 768
+  - `_feast_progress(e)` 770
+  - `_shadow_tex()` 772
+  - `_spawn_blood(at, n, spread)` 774
+  - `_spawn_sparks(at, n, col)` 776
+  - `_thick_lines(ci, pts, cols, width)` 778
+  - `_building_top(e)` 780
+  - `_hp_bar(e)` 782
+  - `to_screen(world)` 784
 
 ## game/game_net.gd (871 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
@@ -502,22 +502,22 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 1009
   - `_turn_placing()` 1016
 
-## game/game_draw.gd (698 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (697 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 18
   - `_draw()` 22
-  - `_draw_wall_ghost()` 431 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 482 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 508
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 547
-  - `_draw_ruin_targets(pt)` 583 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 600 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 612 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 644 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 654 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 670
-  - `_dotted(a, b, col)` 675
-  - `_range_ring(c, r, col)` 683
-  - `_ellipse(c, r, col)` 694
+  - `_draw_wall_ghost()` 430 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 481 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 507
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 546
+  - `_draw_ruin_targets(pt)` 582 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 599 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 611 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 643 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 653 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 669
+  - `_dotted(a, b, col)` 674
+  - `_range_ring(c, r, col)` 682
+  - `_ellipse(c, r, col)` 693
 
 ## game/game_static.gd (514 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
@@ -538,7 +538,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_cast_shadow(tex, at, n, like)` 445
   - `_bake_shadow(tex, soft, n)` 462
 
-## game/game_units.gd (814 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (804 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -547,21 +547,20 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_units_under(keys, view)` 142 - One pass over this frame's units (in drawing order): where each stands and faces, then all their
   - `_draw_unit(e, p, fc)` 235
   - `_flipped(tex)` 359 - The same picture mirrored left-right, made the first time it's needed and kept.
-  - `_max_hp_of(e)` 375 - A unit's full health: the same for every unit of a type and owner, so worked out once a frame.
-  - `_draw_question(at)` 384
-  - `_draw_hunger(e, at, mad)` 392
-  - `_draw_blood_pool(c, seed, size, alpha)` 411
-  - `_bake_pool(variant, size)` 424
-  - `_graze_frame(id, frames)` 454 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
-  - `_work_action(e)` 465 - Which job animation a unit should show right now ("" = none).
-  - `_draw_fishing_line(e, p, fh)` 486 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
-  - `_gu_shader_code()` 528
-  - `_gu_new_mm()` 547
-  - `_gu_fill(mm, buf)` 565
-  - `_gu_prepare()` 575 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_plain(e, kind)` 605 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-  - `_gu_build(area)` 629
-  - `_gu_emit(bi, view)` 807 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_draw_question(at)` 374
+  - `_draw_hunger(e, at, mad)` 382
+  - `_draw_blood_pool(c, seed, size, alpha)` 401
+  - `_bake_pool(variant, size)` 414
+  - `_graze_frame(id, frames)` 444 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
+  - `_work_action(e)` 455 - Which job animation a unit should show right now ("" = none).
+  - `_draw_fishing_line(e, p, fh)` 476 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
+  - `_gu_shader_code()` 518
+  - `_gu_new_mm()` 537
+  - `_gu_fill(mm, buf)` 555
+  - `_gu_prepare()` 565 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+  - `_gu_plain(e, kind)` 595 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+  - `_gu_build(area)` 619
+  - `_gu_emit(bi, view)` 797 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
 
 ## game/game_fx.gd (927 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
@@ -695,34 +694,34 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_make_hover_tip()` 143
   - `_update_hover_tip(delta)` 156
 
-## main.gd (947 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (948 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 68
-  - `_apply_seed()` 328 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 338
-  - `_build_version_notice(v)` 345 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
-  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 388
-  - `_on_updater()` 395
-  - `_join()` 403
-  - `show_settings(on)` 409
-  - `_slot_color(slot)` 419 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 426 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 447 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 464
-  - `_open_colors(anchor, pid)` 513
-  - `_refresh_codes()` 533
-  - `_unhandled_key_input(ev)` 616 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
-  - `_setting_row(grid, label, key, options)` 624
-  - `_refresh_lobby()` 639
-  - `_update_preview()` 732 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 772
-  - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
-  - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
-  - `_auto_bench()` 822 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `run_benchmark(which, full, secs)` 875
-  - `_show_benchmark(report, path)` 885
-  - `_back_to_menu()` 941
+  - `_apply_seed()` 329 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 339
+  - `_build_version_notice(v)` 346 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 389
+  - `_on_updater()` 396
+  - `_join()` 404
+  - `show_settings(on)` 410
+  - `_slot_color(slot)` 420 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 427 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 448 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 465
+  - `_open_colors(anchor, pid)` 514
+  - `_refresh_codes()` 534
+  - `_unhandled_key_input(ev)` 617 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
+  - `_setting_row(grid, label, key, options)` 625
+  - `_refresh_lobby()` 640
+  - `_update_preview()` 733 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 773
+  - `start_replay(rep)` 792 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
+  - `_bench_client()` 808 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
+  - `_auto_bench()` 823 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
+  - `run_benchmark(which, full, secs)` 876
+  - `_show_benchmark(report, path)` 886
+  - `_back_to_menu()` 942
 
 ## bench/benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 64 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.

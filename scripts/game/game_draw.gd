@@ -119,7 +119,6 @@ func _draw() -> void:
 		_rc_angle = view_angle
 	_f_blood = Settings.get_v("blood")
 	var gpu := _gu_prepare()
-	_mhp_cache.clear()
 	_sel_set.clear()
 	for sid in selected:
 		_sel_set[sid] = true
