@@ -136,7 +136,8 @@ func _build_menu() -> void:
 		show_settings(true)
 		settings_panel.show_tab("Updates"))
 	v.add_child(update_btn)
-	Updater.changed.connect(_on_updater)
+	if not Updater.changed.is_connected(_on_updater):     # (the menu is rebuilt when the interface size changes)
+		Updater.changed.connect(_on_updater)
 	if bool(Settings.get_v("update_check")) and not Updater.checked_once and Updater.repo() != "" \
 			and OS.get_environment("BD_TEST") == "" and not OS.has_feature("editor"):
 		Updater.check()
