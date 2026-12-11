@@ -108,6 +108,7 @@ func _draw() -> void:
 		_rc.clear()                 # (the view turned: everything sits somewhere else on screen)
 		_rc_angle = view_angle
 	_f_blood = Settings.get_v("blood")
+	var gpu := _gu_prepare()
 	_mhp_cache.clear()
 	_sel_set.clear()
 	for sid in selected:
@@ -152,9 +153,12 @@ func _draw() -> void:
 							cand.append(rid)          # (animals, fish, clay pits: the full way)
 						elif big.has_point(rc[1]):
 							keys.append(rc[0])
-			var ul = sim._grid.get(key)
-			if ul:
-				cand.append_array(ul)
+			if not gpu:
+				var ul = sim._grid.get(key)
+				if ul:
+					cand.append_array(ul)
+	if gpu:
+		cand.append_array(_gu_special)      # ("gpu_units": the plain ones are in the band meshes)
 	var fog := vision != null and not vision.reveal_all
 	var all_ents: Dictionary = sim.ents
 	var mf := float(Sim.M)
@@ -225,7 +229,11 @@ func _draw() -> void:
 	# ground shadows and dust go down now, all together (one batch each for the graphics card, instead
 	# of a shadow, two dust puffs and a sprite taking turns unit after unit)
 	_units_under(keys, view)
+	if gpu and _f_shadows >= 1 and _gu_shadow_n > 0:
+		draw_multimesh(_gu_shadow_mm, _shadow_tex())
 	_tu = Time.get_ticks_usec() - _t1
+	var bi := 0
+	var nb := _gu_bands.size() if gpu else 0
 	var ui := -1
 	last = -1
 	for kk in keys:
@@ -242,7 +250,14 @@ func _draw() -> void:
 			var _t2 := Time.get_ticks_usec()
 			_draw_unit(e, up, _u_face[ui] - 1)
 			_tu += Time.get_ticks_usec() - _t2
-		elif e["k"] == "r":
+			continue
+		if bi < nb:
+			# the band meshes of plain units standing further back than this thing
+			var kd := (kk >> 32) - 0x40000000
+			while bi < nb and _gu_bands[bi][0] <= kd:
+				_gu_emit(bi, view)
+				bi += 1
+		if e["k"] == "r":
 			var rc = _rc.get(id)
 			if rc != null and not rc.is_empty():
 				draw_texture_rect_region(_ratlas, rc[3], rc[2])     # a tree, rock or bush: straight from the cache
@@ -250,6 +265,9 @@ func _draw() -> void:
 				_draw_static(e, view)
 		else:
 			_draw_static(e, view)
+	while bi < nb:
+		_gu_emit(bi, view)
+		bi += 1
 	perf_us["draw:units"] = perf_us.get("draw:units", 0) + _tu
 	perf_us["draw:static"] = perf_us.get("draw:static", 0) + Time.get_ticks_usec() - _t1 - _tu
 	_draw_sparks()
@@ -1682,3 +1700,311 @@ func _draw_fishing_line(e: Dictionary, p: Vector2, fh: float) -> void:
 	draw_circle(bob + Vector2(0, -1), 1.0, Color(1, 1, 1))
 	if dip > 1.0:
 		draw_arc(bob + Vector2(0, 1), 5.0, 0, TAU, 12, Color(0.9, 0.96, 1.0, 0.5), 1.0)
+
+
+# ---- "gpu_units": plain units (walking, standing, working without a job animation, nothing over their
+# heads) drawn by the graphics card. Once a game step every plain unit in (and around) the view goes
+# into the mesh of its depth band (one diagonal row of tiles: tx + ty after turning the view) and its
+# sheet; the sorted pass in _draw() draws each band's meshes just before the first thing standing in
+# front of that band. Each instance carries where it stands now (transform) and how far back it stood
+# a step ago (colour r, g, in quad units): the node's shader eases it by gu_k, set once a frame. Everything else
+# (special units: see _gu_plain) stays on the old per-unit path, found and drawn each frame as before.
+const GU_FLOATS := 16                         # per instance: 2D transform (8), colour (4), custom (4)
+var _gu_tick := -1
+var _gu_sim = null
+var _gu_area := Rect2()                       # the part of the world the bands were filled for
+var _gu_special: Array = []                   # ids of the units in that area that take the old path
+var _gu_bands: Array = []                     # [depth threshold (1/256 tiles), screen y, [[MultiMesh, sheet], ...]], back to front
+var _gu_pool: Array = []                      # MultiMeshes to reuse
+var _gu_shadow_mm: MultiMesh
+var _gu_shadow_n := 0
+var _gu_quad: ArrayMesh
+var _gu_mat: ShaderMaterial
+var _gu_old_mat: Material
+var _gu_on := false
+
+
+func _gu_shader_code() -> String:
+	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;").replace(
+		"void vertex() {\n\tvcol = COLOR;\n}", """void vertex() {
+	if (INSTANCE_CUSTOM.w > 0.0) {
+		VERTEX += COLOR.rg * (1.0 - gu_k);
+		vec2 uv = UV;
+		if (INSTANCE_CUSTOM.z < 0.0) {
+			uv.x = 1.0 - uv.x;
+		}
+		UV = INSTANCE_CUSTOM.xy + uv * abs(INSTANCE_CUSTOM.zw);
+		vcol = COLOR.b > 0.5 ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0);
+	} else {
+		vcol = COLOR;
+	}
+}""")
+
+
+func _gu_new_mm() -> MultiMesh:
+	if _gu_quad == null:
+		_gu_quad = ArrayMesh.new()
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		arr[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		arr[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		_gu_quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_2D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = _gu_quad
+	return mm
+
+
+func _gu_fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:
+	var n := buf.size() / GU_FLOATS
+	if mm.instance_count != n:
+		mm.instance_count = n
+	if n > 0:
+		mm.buffer = buf
+
+
+## Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+## (filling the bands again when a new step has arrived or the view left the filled area).
+func _gu_prepare() -> bool:
+	var want: bool = Settings.get_v("gpu_units") and not is_turning() and not Settings.always_show_health
+	if want != _gu_on:
+		_gu_on = want
+		if want:
+			if _gu_mat == null:
+				var sh := Shader.new()
+				sh.code = _gu_shader_code()
+				_gu_mat = ShaderMaterial.new()
+				_gu_mat.shader = sh
+			_gu_old_mat = material
+			material = _gu_mat
+		else:
+			material = _gu_old_mat
+			_gu_tick = -1
+	if not want:
+		return false
+	var vp := get_viewport_rect().size / cam.zoom
+	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
+	if not sim.stepping and (sim.tick != _gu_tick or _gu_sim != sim or not _gu_area.encloses(view)):
+		var _t := Time.get_ticks_usec()
+		_gu_build(view.grow(maxf(300.0, vp.x * 0.25)))
+		_perf("gpu:build", _t)
+	if _gu_tick < 0:
+		return false              # (nothing filled yet: a step under way)
+	_gu_mat.set_shader_parameter("gu_k", clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
+	return true
+
+
+## Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+func _gu_plain(e: Dictionary, kind: Array) -> bool:
+	if kind[0] == null:
+		return false
+	var st: String = e["st"]
+	if st == "drown" or st == "feast" or st == "cannibal" or st == "craft" or st == "retire":
+		return false
+	if e["hp"] < int(kind[9]) or e.get("cold", false) or e.get("awol", false):
+		return false
+	if e["carry_n"] > 0 and kind[7] != null:
+		return false
+	if int(e.get("bloody_until", 0)) > sim.tick:
+		return false
+	var o: int = e["owner"]
+	if o >= 0 and _starving[o]:
+		return false
+	if st == "idle" and o == my_slot and kind[8] and not e.get("arms", false):
+		return false              # (the "?" over its head)
+	if _hit_until.has(e["id"]):
+		return false
+	if st != "idle" and st != "move" and _f_anim and sim.tick - e["act_tick"] <= 3 and _work_action(e) != "":
+		return false              # (a job animation)
+	return true
+
+
+func _gu_build(area: Rect2) -> void:
+	_gu_tick = sim.tick
+	_gu_sim = sim
+	_gu_area = area
+	_gu_special.clear()
+	if sim.tick / Sim.TPS != _u_kind_at:
+		_u_kind_at = sim.tick / Sim.TPS
+		_u_kind.clear()
+	_starving.clear()
+	for pl in sim.players:
+		_starving.append(bool(pl.get("starving", false)))
+	var fog := vision != null and not vision.reveal_all
+	var friends: Array = []
+	if fog:
+		for pl in sim.players:
+			friends.append(vision.is_friend(pl.slot))
+	# the grid buckets under the area
+	var c0: Vector2 = world_to_tile(area.position)
+	var c1: Vector2 = world_to_tile(area.position + Vector2(area.size.x, 0))
+	var c2: Vector2 = world_to_tile(area.end)
+	var c3: Vector2 = world_to_tile(area.position + Vector2(0, area.size.y))
+	var cellf := float(Sim.CELL)
+	var gx0 := floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1
+	var gx1 := floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), 0, sim.N - 1) / cellf) + 1
+	var gy0 := floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1
+	var gy1 := floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1
+	var ents: Dictionary = sim.ents
+	var m := float(Sim.M)
+	var turned := _vsin != 0.0 or _vcos != 1.0
+	var mid := sim.N * 0.5
+	var tick: int = sim.tick
+	var seen := {}
+	var bands := {}               # diagonal row -> {sheet -> PackedFloat32Array}
+	var shadow := PackedFloat32Array()
+	var inst := PackedFloat32Array()
+	inst.resize(GU_FLOATS)
+	for gy in range(gy0, gy1 + 1):
+		for gx in range(gx0, gx1 + 1):
+			var ul = sim._grid.get(Vector2i(gx, gy))
+			if not ul:
+				continue
+			for id in ul:
+				if seen.has(id):
+					continue
+				seen[id] = true
+				var e = ents.get(id)
+				if e == null or e["k"] != "u":
+					continue
+				var kind := _unit_kind(e)
+				if not _gu_plain(e, kind):
+					_gu_special.append(id)
+					continue
+				if fog and not (e["owner"] >= 0 and friends[e["owner"]]) and not vision.can_see(e):
+					continue
+				var ex: float = e["x"]
+				var ey: float = e["y"]
+				var tx := ex / m
+				var ty := ey / m
+				var px := tx
+				var py := ty
+				var pp = prev_pos.get(id)
+				if pp != null:
+					px = pp.x / m
+					py = pp.y / m
+				if turned:
+					var dx := tx - mid
+					var dy := ty - mid
+					tx = mid + dx * _vcos - dy * _vsin
+					ty = mid + dx * _vsin + dy * _vcos
+					dx = px - mid
+					dy = py - mid
+					px = mid + dx * _vcos - dy * _vsin
+					py = mid + dx * _vsin + dy * _vcos
+				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
+				if not area.has_point(p):
+					continue
+				var fc: int = e.get("face", 1)
+				if turned:
+					if pp != null:
+						var mx: float = (ex - pp.x) / m
+						var my: float = (ey - pp.y) / m
+						var sdx := ((mx * _vcos - my * _vsin) - (mx * _vsin + my * _vcos)) * HALF_W
+						if absf(sdx) > 0.05:
+							_sface[id] = 1 if sdx > 0 else -1
+					fc = int(_sface.get(id, fc * _face_mul))
+				var ddx := (px - py) * HALF_W - p.x       # how far back it stood (eased away by the shader)
+				var ddy := (px + py) * HALF_H - p.y
+				# its frame, as _draw_unit picks it (without job rows: those units take the old path)
+				var st: String = e["st"]
+				var has_path: bool = not e["path"].is_empty()
+				var f := 0
+				if st == "move":
+					f = 1 + int((tick / 2 + id) % 2)
+				elif st != "idle":
+					var since: int = tick - e["act_tick"]
+					if st == "attack":
+						if since < 3:
+							f = 3
+						elif has_path:
+							f = 1 + int((tick / 2 + id) % 2)
+					elif st == "gather" or st == "build":
+						if since < 2:
+							f = 4 if (tick / 3 + id) % 2 == 0 else 0
+						elif has_path:
+							f = 1 + int((tick / 2 + id) % 2)
+					elif st == "return":
+						if has_path:
+							f = 1 + int((tick / 2 + id) % 2)
+				var frames: int = kind[1]
+				f = mini(f, frames - 1)
+				var tex: Texture2D = kind[0]
+				var fw: int = kind[2]
+				var fh: int = kind[3]
+				var rows := float(tex.get_height()) / float(fh)
+				inst[0] = fw
+				inst[3] = p.x - fw / 2.0
+				inst[5] = fh
+				inst[7] = p.y - fh + float(kind[4])
+				inst[8] = ddx / fw            # (in the quad's own units: the instance's scale is applied after the shader)
+				inst[9] = ddy / fh
+				inst[10] = 1.0 if e.has("slave") else 0.0
+				inst[11] = 1.0
+				inst[12] = float(f) / frames
+				inst[13] = 0.0
+				inst[14] = (-1.0 if fc < 0 else 1.0) / frames
+				inst[15] = 1.0 / rows
+				var band := int(floor(tx + ty))
+				var per = bands.get(band)
+				if per == null:
+					per = {}
+					bands[band] = per
+				var buf = per.get(tex)
+				if buf == null:
+					per[tex] = inst.duplicate()
+				else:
+					# (packed arrays are copied on write: take it out of the dictionary, grow it, put it back)
+					per[tex] = PackedFloat32Array()
+					var pb: PackedFloat32Array = buf
+					buf = null
+					pb.append_array(inst)
+					per[tex] = pb
+				# its ground shadow (24 x 10, under its feet)
+				inst[0] = 24.0
+				inst[3] = p.x - 12.0
+				inst[5] = 10.0
+				inst[7] = p.y - 5.0
+				inst[8] = ddx / 24.0
+				inst[9] = ddy / 10.0
+				inst[10] = 0.0
+				inst[12] = 0.0
+				inst[14] = 1.0
+				inst[15] = 1.0
+				shadow.append_array(inst)
+	# into the meshes, back to front
+	var order := bands.keys()
+	order.sort()
+	var used := 0
+	_gu_bands.clear()
+	for band in order:
+		var list: Array = []
+		var per: Dictionary = bands[band]
+		for tex in per:
+			if used >= _gu_pool.size():
+				_gu_pool.append(_gu_new_mm())
+			var mm: MultiMesh = _gu_pool[used]
+			used += 1
+			_gu_fill(mm, per[tex])
+			list.append([mm, tex])
+		_gu_bands.append([(int(band) + 1) * 256, (int(band) + 1) * HALF_H, list])
+	for i in range(used, _gu_pool.size()):
+		_gu_fill(_gu_pool[i], PackedFloat32Array())
+	if _gu_shadow_mm == null:
+		_gu_shadow_mm = _gu_new_mm()
+	_gu_fill(_gu_shadow_mm, shadow)
+	_gu_shadow_n = shadow.size() / GU_FLOATS
+
+
+## Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+func _gu_emit(bi: int, view: Rect2) -> void:
+	var b: Array = _gu_bands[bi]
+	var y: float = b[1]
+	if y < view.position.y - HALF_H * 2.0 or y - 120.0 > view.end.y:
+		return
+	for mt in b[2]:
+		draw_multimesh(mt[0], mt[1])
