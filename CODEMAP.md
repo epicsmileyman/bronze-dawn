@@ -2,80 +2,80 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (574 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
-  - `_base_price(r)` 148
-  - `_price(r)` 155 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `rand(n)` 183
-  - `idx(x, y)` 188
-  - `inb(x, y)` 192
-  - `isqrt(v)` 196
-  - `tile_of(e)` 200
-  - `ent(id)` 204
-  - `udef(e)` 208
-  - `bdef(e)` 212
-  - `key_of(e)` 216
-  - `stat(e, s, dflt)` 220
-  - `pstat(slot, key, s, dflt)` 231
-  - `max_hp(e)` 235
-  - `tags_of(e)` 239
-  - `is_military(e)` 247
-  - `size_of(e)` 251
-  - `center_milli(e)` 259
-  - `dist_to(e, t)` 269 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 285 - Every material in the game (game.json "resources"), in display order.
-  - `resources()` 290
-  - `_empty_res()` 294
-  - `market_value(r)` 302 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 307 - How much of `get_r` you receive for `n` of `give_r`.
-  - `has_market(slot)` 314
-  - `_drift_prices()` 322
-  - `can_afford(slot, cost)` 330
-  - `pay(slot, cost, sign_value)` 337
-  - `has_reqs(slot, reqs)` 344
-  - `can_choose_civ(slot)` 354 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 359
-  - `civ_points_needed()` 363
-  - `unit_for(slot, type)` 369 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 373
-  - `emit_event(slot, msg)` 378
-  - `recompute(slot)` 382
-  - `_raise_hp(x, c, old)` 453
-  - `_matches(target, key)` 460
-  - `_soil_fall(k)` 486
-  - `soil_name(s)` 496
-  - `new_stats()` 502 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 509
-  - `area_free(tx, ty, n)` 511
-  - `nearest_free(from, max_r, slot)` 513
-  - `buildings_of(slot)` 515
-  - `kill(e)` 517
-  - `spawn_building(slot, type, tx, ty, done)` 519
-  - `spawn_resource(type, tx, ty)` 521
-  - `spawn_unit(slot, type, tx, ty)` 523
-  - `cold_mul(e, what)` 525
-  - `disaster_def()` 527
-  - `season_def()` 529
-  - `_back_to_work(e)` 531
-  - `_die_inside(u)` 533
-  - `_find_enemy(e, radius, units_first, spread)` 535
-  - `can_garrison(slot, b)` 537
-  - `eject(b, who)` 539
-  - `unit_fits(b, u)` 541
-  - `_dist_pt(from, t)` 543
-  - `_is_gatherable(e, t)` 545
-  - `_is_site(e, t)` 547
-  - `_job_t(e, fallback)` 549
-  - `_retarget(e, rtype)` 551
-  - `_rtype(t)` 553
-  - `_learn(slot, tech, cost)` 555
-  - `demolish(slot, b)` 557
-  - `_go_awol(slot)` 559
-  - `_heal(e)` 561
-  - `_prof(key, t0)` 563
-  - `_regen(e)` 565
-  - `is_enemy(a, b)` 567
-  - `side_of(slot)` 569
-  - `step()` 571
+## sim/sim_base.gd (575 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+  - `_base_price(r)` 149
+  - `_price(r)` 156 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
+  - `rand(n)` 184
+  - `idx(x, y)` 189
+  - `inb(x, y)` 193
+  - `isqrt(v)` 197
+  - `tile_of(e)` 201
+  - `ent(id)` 205
+  - `udef(e)` 209
+  - `bdef(e)` 213
+  - `key_of(e)` 217
+  - `stat(e, s, dflt)` 221
+  - `pstat(slot, key, s, dflt)` 232
+  - `max_hp(e)` 236
+  - `tags_of(e)` 240
+  - `is_military(e)` 248
+  - `size_of(e)` 252
+  - `center_milli(e)` 260
+  - `dist_to(e, t)` 270 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 286 - Every material in the game (game.json "resources"), in display order.
+  - `resources()` 291
+  - `_empty_res()` 295
+  - `market_value(r)` 303 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 308 - How much of `get_r` you receive for `n` of `give_r`.
+  - `has_market(slot)` 315
+  - `_drift_prices()` 323
+  - `can_afford(slot, cost)` 331
+  - `pay(slot, cost, sign_value)` 338
+  - `has_reqs(slot, reqs)` 345
+  - `can_choose_civ(slot)` 355 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 360
+  - `civ_points_needed()` 364
+  - `unit_for(slot, type)` 370 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 374
+  - `emit_event(slot, msg)` 379
+  - `recompute(slot)` 383
+  - `_raise_hp(x, c, old)` 454
+  - `_matches(target, key)` 461
+  - `_soil_fall(k)` 487
+  - `soil_name(s)` 497
+  - `new_stats()` 503 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 510
+  - `area_free(tx, ty, n)` 512
+  - `nearest_free(from, max_r, slot)` 514
+  - `buildings_of(slot)` 516
+  - `kill(e)` 518
+  - `spawn_building(slot, type, tx, ty, done)` 520
+  - `spawn_resource(type, tx, ty)` 522
+  - `spawn_unit(slot, type, tx, ty)` 524
+  - `cold_mul(e, what)` 526
+  - `disaster_def()` 528
+  - `season_def()` 530
+  - `_back_to_work(e)` 532
+  - `_die_inside(u)` 534
+  - `_find_enemy(e, radius, units_first, spread)` 536
+  - `can_garrison(slot, b)` 538
+  - `eject(b, who)` 540
+  - `unit_fits(b, u)` 542
+  - `_dist_pt(from, t)` 544
+  - `_is_gatherable(e, t)` 546
+  - `_is_site(e, t)` 548
+  - `_job_t(e, fallback)` 550
+  - `_retarget(e, rtype)` 552
+  - `_rtype(t)` 554
+  - `_learn(slot, tech, cost)` 556
+  - `demolish(slot, b)` 558
+  - `_go_awol(slot)` 560
+  - `_heal(e)` 562
+  - `_prof(key, t0)` 564
+  - `_regen(e)` 566
+  - `is_enemy(a, b)` 568
+  - `side_of(slot)` 570
+  - `step()` 572
 
 ## sim/sim_map.gd (793 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
@@ -164,18 +164,18 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_pop_cap(slot)` 450 - A building finished: its owner's house room, counted again from their buildings alone (who lives
   - `_update_pop()` 461
 
-## sim/sim_move.gd (294 lines) - Paths and moving along them.
+## sim/sim_move.gd (300 lines) - Paths and moving along them.
   - `set_path(e, goal)` 7
   - `_set_path_in(e, goal)` 16
-  - `_shared_route(grid, start, goal)` 84 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
-  - `step_move(e)` 107 - Moves one tick along the path. Returns true when the path is finished.
-  - `_unstick(e)` 158 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
-  - `_detour(e)` 178 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
-  - `_road_user(e)` 206 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
-  - `_tread(e, t)` 214 - A villager has stepped onto tile t: it gets a little more worn, and may become road.
-  - `_decay_roads()` 228 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
-  - `approach_tile(e, t)` 245 - The walkable tile next to t that is closest to unit e.
-  - `_move_near(e, t)` 287
+  - `_shared_route(grid, start, goal)` 90 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
+  - `step_move(e)` 113 - Moves one tick along the path. Returns true when the path is finished.
+  - `_unstick(e)` 164 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
+  - `_detour(e)` 184 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
+  - `_road_user(e)` 212 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
+  - `_tread(e, t)` 220 - A villager has stepped onto tile t: it gets a little more worn, and may become road.
+  - `_decay_roads()` 234 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
+  - `approach_tile(e, t)` 251 - The walkable tile next to t that is closest to unit e.
+  - `_move_near(e, t)` 293
 
 ## sim/sim_commands.gd (582 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5
@@ -275,7 +275,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `demolish(slot, b)` 269 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
   - `_add_paid(b, cost)` 283
 
-## sim.gd (630 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim.gd (673 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
   - `step()` 55 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
   - `step_begin()` 67
@@ -298,10 +298,11 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `entity_hashes()` 452 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
   - `checksum()` 474
 - **a copy for drawing (the step on a second core)** (line 492)
-  - `snapshot(helpers)` 509 - Everything the copy needs, as of now. Called on the core that steps, between steps.
-  - `_copy_ents(ids, from, to, into, moved)` 555 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
-  - `adopt(snap)` 587 - The copy takes over a snapshot. Called between two frames, on the core that draws.
-  - `make_front()` 615 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
+  - `snapshot(helpers)` 511 - Everything the copy needs, as of now. Called on the core that steps, between steps.
+  - `_copy_ents(ids, from, to, into, moved, own, missed, flags)` 571 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
+  - `_learn_words(words)` 617 - Words the copiers met and had no copy of: a copy of each is made for the copies to hold.
+  - `adopt(snap)` 626 - The copy takes over a snapshot. Called between two frames, on the core that draws.
+  - `make_front()` 654 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
 ## game/game_base.gd (758 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 168
@@ -648,7 +649,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_hover_tip(delta)` 2026
   - `_add_button(icon_path, tip, enabled, cb, parent)` 2074
 
-## main.gd (939 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (941 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 68
@@ -673,9 +674,9 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
   - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
   - `_auto_bench()` 822 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `run_benchmark(which, full, secs)` 867
-  - `_show_benchmark(report, path)` 877
-  - `_back_to_menu()` 933
+  - `run_benchmark(which, full, secs)` 869
+  - `_show_benchmark(report, path)` 879
+  - `_back_to_menu()` 935
 
 ## benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 64 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.

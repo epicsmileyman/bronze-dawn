@@ -81,6 +81,7 @@ func _ready() -> void:
 	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 260
 	var a: Dictionary = await _play(main, false, ticks)
 	check(a.tick >= ticks and not a.multi and a.sums.size() >= ticks / 50, "one core: played %d steps, %d checksums" % [a.tick, a.sums.size()])
+	Sim.mc_own = int(OS.get_environment("MC_OWN")) if OS.get_environment("MC_OWN") != "" else 7
 	var b: Dictionary = await _play(main, true, ticks)
 	check(a.moved > 5 and b.moved == a.moved, "the order given at step 40 was carried out either way (%d and %d of 20 units on their way)" % [a.moved, b.moved])
 	check(b.tick >= ticks and b.multi and b.steps > ticks / 2, "two cores: played %d steps, %d of them on the second core" % [b.tick, b.steps])

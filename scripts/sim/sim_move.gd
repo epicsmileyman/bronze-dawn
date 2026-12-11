@@ -29,15 +29,15 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	# Places found to be out of reach are remembered (with the nearest spot that could be reached), so
 	# the next one to ask doesn't search the whole map for a way again: that search is the slowest
 	# single thing a step can hold (16 ms on a huge map). A remembered dead end is dropped when a tile
-	# opens up within DEAD_NEAR tiles of it (a tree felled, a wall down, a gate opened), and after
-	# DEAD_KEEP steps whatever happens (a way round opened further off is found then).
+	# opens up within DEAD_NEAR tiles of it (a tree felled, a wall down, a gate opened) or DEAD_KEEP
+	# steps have passed, it is checked again, cheaply (below), and dropped if there is a way now.
 	if not _opened.is_empty():
 		for g in _dead_ends:
 			var kn: Dictionary = _dead_ends[g]
 			for dg in kn.keys():
 				for o in _opened:
 					if absi(o.x - dg.x) <= DEAD_NEAR and absi(o.y - dg.y) <= DEAD_NEAR:
-						kn.erase(dg)
+						kn[dg][1] = -1000000          # (to be looked at again when next asked for)
 						break
 		_opened.clear()
 	var known: Dictionary = _dead_ends.get(grid, {})
@@ -45,10 +45,16 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	var near = null
 	var rec = known.get(goal)
 	if rec != null:
+		near = rec[0]
 		if tick - int(rec[1]) > DEAD_KEEP:
-			known.erase(goal)
-		else:
-			near = rec[0]
+			# Still out of reach? Asked from the far end: a search from the walled-in place towards us
+			# has only that place to look through before it gives up, where a search from here would
+			# look through the whole map first.
+			if grid.is_point_solid(goal) or grid.get_id_path(goal, start).is_empty():
+				rec[1] = tick
+			else:
+				known.erase(goal)
+				near = null
 	if near != null:
 		# this place couldn't be reached last time: go straight to the nearest spot that could
 		if start == near:

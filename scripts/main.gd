@@ -836,6 +836,8 @@ func _auto_bench() -> void:
 			out = a.substr(12)
 		elif a.begins_with("--set="):
 			changes = a.substr(6)
+		elif a.begins_with("--mc-own="):
+			Sim.mc_own = a.get_slice("=", 1).to_int()       # (a test: what the two cores keep apart)
 		elif a.begins_with("--priority=") and OS.get_name() == "Windows":
 			# (a test: does Windows give the game's threads faster cores at a higher priority?)
 			var cls := a.get_slice("=", 1)

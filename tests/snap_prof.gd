@@ -84,4 +84,17 @@ func _ready() -> void:
 			if typeof(e[k]) == TYPE_DICTIONARY or typeof(e[k]) == TYPE_ARRAY:
 				held["%s.%s" % [e.k, k]] = int(held.get("%s.%s" % [e.k, k], 0)) + 1
 	print("snap_prof: lists held by units and resources: ", held)
+	var strs := {}
+	for id in s.ents:
+		var e: Dictionary = s.ents[id]
+		for k in e:
+			if typeof(e[k]) == TYPE_STRING or typeof(e[k]) == TYPE_STRING_NAME:
+				strs["%s.%s" % [e.k, k]] = int(strs.get("%s.%s" % [e.k, k], 0)) + 1
+	print("snap_prof: text held: ", strs)
+	var u: Dictionary = {}
+	for id in s.active:
+		if s.ents[id].k == "u":
+			u = s.ents[id]
+			break
+	print("snap_prof: a unit has %d fields: %s" % [u.size(), u.keys()])
 	get_tree().quit()

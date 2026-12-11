@@ -78,6 +78,7 @@ var _fine_tick := -1          # ...filled for the wide cells of this step
 var _moved: Array = []         # units that appeared or were put somewhere since the wide cells were filled (_push_out)
 var _solid_log = null         # tiles whose way-through may have changed since the last snapshot (sim.gd, the copy for drawing; null: not kept)
 var _snap_names: Array = []
+var _own_words: Dictionary = {}   # word -> the copy of it that the copies for drawing hold (sim.gd _copy_ents)
 var _opened: Array = []       # tiles that became walkable since the dead ends were last looked over (sim_move.set_path)
 var _last_es: Dictionary = {}  # the copies of everything made for the last snapshot (what is unchanged is not copied again)
 var snap_split_min := 2000    # fewer things than this: one core copies them all (the tests set 0)
