@@ -3,7 +3,10 @@ extends Node2D
 ## bushes) drawn once into cached canvas items under the world, instead of by script every frame.
 ## A chunk is only redrawn when what it shows changed (buildings placed or gone, worn ground, the
 ## season, the zoom detail level, the view's angle); Godot re-sends the cached drawing each frame and
-## leaves out chunks off screen. (Wind sway of the grass is not shown on this path.)
+## leaves out chunks off screen. The grass's wind sway is a tiny shader on the chunks (both frames are
+## cached, the shader shows the one the old path would pick). After a change of season, zoom detail or
+## angle the chunks are redrawn a few a frame, nearest the view first; until the ones on screen are
+## done, refresh() returns false and the game draws the old way that frame.
 
 const CHUNK := 32
 
@@ -13,12 +16,59 @@ var roads: Node2D
 var chunks := {}             # Vector2i -> Chunk
 var _key := ""
 var _tick := -1
-var _occ_h := 0
-var _worn_h := 0
+var _occ_copy := PackedInt32Array()
+var _worn_copy := PackedByteArray()
 var _sig := {}               # Vector2i -> int
 var _roads_n := -1
 var _wear_h := 0
 var _roads_tick := -1000
+var _pending: Array = []     # chunks still to redraw after a rebuild (nearest the view first)
+var _mat: ShaderMaterial
+const PER_FRAME := 2         # chunks off screen redrawn a frame while catching up
+const ON_SCREEN_PER_FRAME := 3   # chunks on screen redrawn a frame (more: the old path draws meanwhile)
+const SWAY_SHADER := """
+shader_type canvas_item;
+uniform float t;
+varying float ph;
+varying float mode;
+void vertex() {
+	ph = COLOR.r * 6.2831853;
+	mode = COLOR.g;
+	COLOR = vec4(1.0);
+}
+void fragment() {
+	if (mode > 0.25) {
+		bool gust = sin(t * 1.6 - ph) > 0.35;
+		if ((mode > 0.75) != gust) {
+			discard;
+		}
+	}
+}
+"""
+## (timing: the cached layers' own script work in a frame, the worst frame printed when over 2 ms)
+static var _cost_frame := -1
+static var _cost_us := 0
+static var _cost_parts := {}
+static var worst_us := 0
+
+
+static func note(t0: int, what: String) -> void:
+	var f := Engine.get_process_frames()
+	if f != _cost_frame:
+		if _cost_us > worst_us:
+			worst_us = _cost_us
+			if worst_us > 2000:
+				var parts := ""
+				for k in _cost_parts:
+					parts += "%s %.2f  " % [k, _cost_parts[k] / 1000.0]
+				print("STATIC_LAYER worst frame so far: %.2f ms (%s)" % [worst_us / 1000.0, parts])
+		_cost_frame = f
+		_cost_us = 0
+		_cost_parts = {}
+	var us := Time.get_ticks_usec() - t0
+	if what != "step-check":      # (a part of "refresh")
+		_cost_us += us
+	_cost_parts[what] = _cost_parts.get(what, 0) + us
 
 
 class Snow extends Node2D:
@@ -32,6 +82,11 @@ class Roads extends Node2D:
 	const ROAD_MID := Color(0.66, 0.53, 0.37, 0.9)
 
 	func _draw() -> void:
+		var _t0 := Time.get_ticks_usec()
+		_draw_roads()
+		get_parent().note(_t0, "roads")
+
+	func _draw_roads() -> void:
 		var sim = game.sim
 		if sim == null or sim.wear.is_empty():
 			return
@@ -85,6 +140,11 @@ class Chunk extends Node2D:
 	var cy := 0
 
 	func _draw() -> void:
+		var _t0 := Time.get_ticks_usec()
+		_draw_chunk()
+		get_parent().note(_t0, "chunk")
+
+	func _draw_chunk() -> void:
 		var sim = game.sim
 		if sim == null or game._decor.is_empty() or game._decor_tex == null:
 			return
@@ -113,10 +173,19 @@ class Chunk extends Node2D:
 					continue
 				if has_worn and worn[i] != 0:
 					continue
-				var r: Rect2 = frames_of[di][0]
+				var frames: Array = frames_of[di]
 				var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
 				var c: Vector2 = game.iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
-				draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
+				var r: Rect2 = frames[0]
+				if frames.size() > 1:
+					# the wind's gust: both frames drawn, the shader shows the one the old path would pick
+					# (sin(t * 1.6 - (tx + ty) * 0.45) > 0.35), its phase passed in the colour's red
+					var ph := fposmod((tx + ty) * 0.45, TAU) / TAU
+					draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r, Color(ph, 0.5, 1.0))
+					var r1: Rect2 = frames[1]
+					draw_texture_rect_region(tex, Rect2(c - Vector2(r1.size.x / 2.0, r1.size.y - 4.0), r1.size), r1, Color(ph, 1.0, 1.0))
+				else:
+					draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r, Color(0.0, 0.0, 1.0))
 
 
 func setup(g) -> void:
@@ -130,12 +199,22 @@ func setup(g) -> void:
 
 
 ## Called once a frame from the game's _draw (cheap unless something changed this step).
-func refresh(snow_amt: float) -> void:
+## Returns false while chunks on screen are still being redrawn (the game then draws the old way).
+func refresh(snow_amt: float) -> bool:
+	var _t0 := Time.get_ticks_usec()
+	var ok := _refresh(snow_amt)
+	note(_t0, "refresh")
+	return ok
+
+
+func _refresh(snow_amt: float) -> bool:
 	var sim = game.sim
 	snow.visible = snow_amt > 0.0
 	snow.modulate = Color(1, 1, 1, snow_amt)
 	if sim == null:
-		return
+		return true
+	if _mat != null:
+		_mat.set_shader_parameter("t", Time.get_ticks_msec() / 1000.0)
 	# roads: rebuilt when a road is laid, and at most once a second for the trodden ground fading in
 	if sim.roads.size() != _roads_n or (sim.tick - _roads_tick >= Sim.TPS and sim.wear.hash() != _wear_h):
 		_roads_n = sim.roads.size()
@@ -143,10 +222,13 @@ func refresh(snow_amt: float) -> void:
 		_roads_tick = sim.tick
 		roads.queue_redraw()
 	var scen: bool = Settings.get_v("scenery") and not game._decor.is_empty() and game._decor_tex != null
-	for c in chunks.values():
-		c.visible = scen
 	if not scen:
-		return
+		if _key != "":
+			_key = ""
+			_pending = []
+			for c in chunks.values():
+				c.visible = false
+		return true
 	var sn: String = sim.season() if sim.season_ticks > 0 else "summer"
 	var key := "%s|%s|%.4f|%d" % [sn, game._lod, game.view_angle, sim.N]
 	var n: int = sim.N
@@ -154,22 +236,76 @@ func refresh(snow_amt: float) -> void:
 		_key = key
 		_tick = sim.tick
 		_rebuild_all()
-		return
-	if sim.tick == _tick:
-		return
-	_tick = sim.tick
-	var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
-	var oh: int = hash(sim.occ)
-	var wh: int = hash(worn)
-	if oh == _occ_h and wh == _worn_h:
-		return
-	_occ_h = oh
-	_worn_h = wh
-	for k in chunks:
-		var s := _chunk_sig(k, n, worn)
-		if s != _sig.get(k, 0):
-			_sig[k] = s
-			chunks[k].queue_redraw()
+	elif sim.tick != _tick:
+		var _th := Time.get_ticks_usec()
+		_tick = sim.tick
+		var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
+		# (a plain compare with last step's copy; only the bands of 32 rows that differ are looked into)
+		var occ: PackedInt32Array = sim.occ
+		if occ != _occ_copy or worn != _worn_copy:
+			for by in range(0, n, CHUNK):
+				var a := by * n
+				var b := mini(n, by + CHUNK) * n
+				if occ.slice(a, b) == _occ_copy.slice(a, b) and (worn.is_empty() or worn.slice(a, b) == _worn_copy.slice(a, b)):
+					continue
+				for bx in range(0, n, CHUNK):
+					var k := Vector2i(bx, by)
+					if not chunks.has(k) or not chunks[k].visible:
+						continue      # (still waiting for its redraw)
+					var s := _chunk_sig(k, n, worn)
+					if s != _sig.get(k, 0):
+						_sig[k] = s
+						chunks[k].queue_redraw()
+			_occ_copy = occ.duplicate()
+			_worn_copy = worn.duplicate()
+		note(_th, "step-check")
+	if _pending.is_empty():
+		return true
+	# catching up after a rebuild: the chunks on screen first, then a few more a frame
+	var view: Rect2 = game._view_rect().grow(96)
+	var worn2: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
+	var left := []
+	var done := 0
+	var on_screen_left := false
+	var off_screen := []
+	for k in _pending:
+		if view.intersects(_chunk_rect(k)):
+			if done < ON_SCREEN_PER_FRAME:
+				_redraw_chunk(k, n, worn2)
+				done += 1
+			else:
+				on_screen_left = true
+				left.append(k)
+		else:
+			off_screen.append(k)
+	for k in off_screen:
+		if not on_screen_left and done < PER_FRAME:
+			_redraw_chunk(k, n, worn2)
+			done += 1
+		else:
+			left.append(k)
+	_pending = left
+	return not on_screen_left
+
+
+func _redraw_chunk(k: Vector2i, n: int, worn: PackedByteArray) -> void:
+	_sig[k] = _chunk_sig(k, n, worn)
+	chunks[k].visible = true      # (becoming visible redraws it)
+	chunks[k].queue_redraw()
+
+
+## Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
+func show_layer(on: bool) -> void:
+	RenderingServer.canvas_item_set_visible(get_canvas_item(), on)
+
+
+## A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
+func _chunk_rect(k: Vector2i) -> Rect2:
+	var r := Rect2(game.iso(k.x, k.y), Vector2.ZERO)
+	r = r.expand(game.iso(k.x + CHUNK, k.y))
+	r = r.expand(game.iso(k.x, k.y + CHUNK))
+	r = r.expand(game.iso(k.x + CHUNK, k.y + CHUNK))
+	return r.grow_individual(16, 48, 16, 8)
 
 
 func _chunk_sig(k: Vector2i, n: int, worn: PackedByteArray) -> int:
@@ -187,8 +323,15 @@ func _rebuild_all() -> void:
 	var sim = game.sim
 	var n: int = sim.N
 	var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
-	_occ_h = hash(sim.occ)
-	_worn_h = hash(worn)
+	_occ_copy = sim.occ.duplicate()
+	_worn_copy = worn.duplicate()
+	if _mat == null:
+		var sh := Shader.new()
+		sh.code = SWAY_SHADER
+		_mat = ShaderMaterial.new()
+		_mat.shader = sh
+		_mat.set_shader_parameter("t", Time.get_ticks_msec() / 1000.0)
+	_pending = []
 	for cy in range(0, n, CHUNK):
 		for cx in range(0, n, CHUNK):
 			var k := Vector2i(cx, cy)
@@ -198,8 +341,13 @@ func _rebuild_all() -> void:
 				c.game = game
 				c.cx = cx
 				c.cy = cy
+				c.material = _mat
 				add_child(c)
 				chunks[k] = c
-			_sig[k] = _chunk_sig(k, n, worn)
-			c.queue_redraw()
+			# (hidden until redrawn: an old drawing may be from another angle)
+			c.visible = false
+			_pending.append(k)
+	# nearest the middle of the view first
+	var mid: Vector2 = game.world_to_tile(game.cam.position) if game.cam != null else Vector2(n / 2.0, n / 2.0)
+	_pending.sort_custom(func(a, b): return (Vector2(a) + Vector2(CHUNK, CHUNK) / 2.0).distance_squared_to(mid) < (Vector2(b) + Vector2(CHUNK, CHUNK) / 2.0).distance_squared_to(mid))
 	roads.queue_redraw()

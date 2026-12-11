@@ -172,7 +172,16 @@ func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 						continue
 				elif seen[(ty / cell) * cells + tx / cell] != 1:
 					continue
-			var key := int((ox + (ux - uy) * sx) / unit_px) * 8192 + int((oy + (ux + uy) * sy) / unit_px)
+			var kx := int((ox + (ux - uy) * sx) / unit_px)
+			var ky := int((oy + (ux + uy) * sy) / unit_px)
+			if gpu:
+				# (the same spot as the old path's dot, first owner kept: one pixel of the grid)
+				if kx >= 0 and ky >= 0 and kx < pw and ky < ph:
+					var pi := ky * pw + kx
+					if _px[pi] == 0:
+						_px[pi] = _px_cols[o]
+				continue
+			var key := kx * 8192 + ky
 			if not dots.has(key):
 				dots[key] = o
 
