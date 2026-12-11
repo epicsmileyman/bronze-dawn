@@ -505,6 +505,8 @@ class DetailChunk extends Node2D:
 		for it in items:
 			draw_texture(it[0], it[1])
 var _detail_chunks: Array = []
+## ("gpu_static" setting) cached snow tint, roads and scenery under the world: scripts/game/static_layer.gd
+var _static_layer: Node2D
 var _detail_key := ""
 const DETAIL_CHUNK := 24
 
