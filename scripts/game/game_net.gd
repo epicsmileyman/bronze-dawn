@@ -481,13 +481,23 @@ func _slice_step(speed: float) -> bool:
 func _tick_begin(t: int) -> void:
 	# where everyone on the move stands now (what's drawn eases from here to where the step takes them;
 	# those standing still or at work need no easing, and with thousands of units they're most of them)
+	# where everyone on the move stands before the step (what's drawn eases on from there): those in
+	# or near the view only, found through the game's 8x8-tile buckets. (Going through every unit on
+	# the map for this, after every step, was several ms a step at the population cap.)
 	var _t0 := Time.get_ticks_usec()
 	_at_begin = {}
 	var ents: Dictionary = sim.ents
-	for id in sim.active:
-		var e: Dictionary = ents[id]
-		if e.k == "u" and e.pi < e.path.size():
-			_at_begin[id] = Vector2(e.x, e.y)
+	var vt := _view_tiles()
+	var cl: int = Sim.CELL
+	for gy in range(floori(float(vt.position.y - cl) / cl), floori(float(vt.end.y + cl) / cl) + 1):
+		for gx in range(floori(float(vt.position.x - cl) / cl), floori(float(vt.end.x + cl) / cl) + 1):
+			var ul = sim._grid.get(Vector2i(gx, gy))
+			if ul == null:
+				continue
+			for id in ul:
+				var e = ents.get(id)
+				if e != null and e.k == "u" and e.pi < e.path.size():
+					_at_begin[id] = Vector2(e.x, e.y)
 	_perf("tick:where units stand", _t0)
 	_step_spent = 0
 	_step_frames = 0
