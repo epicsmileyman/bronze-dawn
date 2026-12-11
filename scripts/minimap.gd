@@ -68,6 +68,9 @@ func _process(delta: float) -> void:
 			var _t0 := Time.get_ticks_usec()
 			_pre_dots = {}
 			_pre_blds = []
+			_gpu = Settings.get_v("gpu_minimap_fog")
+			if _gpu:
+				_px_begin()
 			_gather(0, n / 2, _pre_dots, _pre_blds)
 			_pre_phase = 1
 			if not big:
@@ -84,8 +87,39 @@ var _pre_dots := {}
 var _pre_blds: Array = []
 var _pre_ready := false
 var _pre_phase := 0
+## gpu_minimap_fog: the dots go into a pixel grid (one pixel a dot, a packed RGBA colour), drawn as one texture
+var _gpu := false
+var _px := PackedInt32Array()
+var _px_w := 0
+var _px_h := 0
+var _px_img: Image
+var _px_tex: ImageTexture
+var _px_cols := PackedInt32Array()
+func _px_begin() -> void:
+	var f := _frame()
+	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / game.sim.N * 0.9)
+	var w := int(size.x / unit_px) + 2
+	var h := int(size.y / unit_px) + 2
+	if w != _px_w or h != _px_h:
+		_px_w = w
+		_px_h = h
+		_px = PackedInt32Array()
+		_px.resize(w * h)
+		_px_img = null
+		_px_tex = null
+	else:
+		_px.fill(0)
+	_px_cols = PackedInt32Array()
+	for o in game.sim.players.size():
+		var c: Color = Mods.team_color(o).lightened(0.2)
+		_px_cols.append(c.r8 | (c.g8 << 8) | (c.b8 << 16) | (255 << 24))
+
+
 func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 	var sim: Sim = game.sim
+	var gpu := _gpu
+	var pw := _px_w
+	var ph := _px_h
 	var v: Vision = game.vision
 	var f := _frame()
 	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
@@ -179,6 +213,9 @@ func _draw_inner() -> void:
 	if not _pre_ready:
 		_pre_dots = {}
 		_pre_blds = []
+		_gpu = Settings.get_v("gpu_minimap_fog")
+		if _gpu:
+			_px_begin()
 		_gather(0, sim.active.size(), _pre_dots, _pre_blds)
 	_pre_ready = false
 	var np: int = sim.players.size()
@@ -194,6 +231,16 @@ func _draw_inner() -> void:
 	for b in _pre_blds:
 		var s: float = b[2]
 		draw_rect(Rect2(b[0] - s, b[1] - s / 2.0, s * 2, s), cols[b[3]])
+	if _gpu:
+		# all the dots in one picture (one draw call), its pixels unit_px across
+		var bytes := _px.to_byte_array()
+		if _px_img == null:
+			_px_img = Image.create_from_data(_px_w, _px_h, false, Image.FORMAT_RGBA8, bytes)
+			_px_tex = ImageTexture.create_from_image(_px_img)
+		else:
+			_px_img.set_data(_px_w, _px_h, false, Image.FORMAT_RGBA8, bytes)
+			_px_tex.update(_px_img)
+		draw_texture_rect(_px_tex, Rect2(Vector2.ZERO, Vector2(_px_w, _px_h) * unit_px), false)
 	var dot := Vector2(unit_px, unit_px)
 	for key in _pre_dots:
 		draw_rect(Rect2(Vector2((key / 8192) * unit_px, (key % 8192) * unit_px), dot), light[_pre_dots[key]])

@@ -836,36 +836,36 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## settings.gd (433 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 128
-  - `set_quality(i)` 148 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 160
-  - `_apply_fps()` 169
-  - `get_v(key)` 176
-  - `set_v(key, v)` 181 - Change one option, apply it right away and save.
-  - `peek(key)` 208
-  - `has_pending()` 212
-  - `pending_count()` 217 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 227
-  - `stage_name(n)` 234
-  - `stage_quality(i)` 240 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 249 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 259
-  - `staged_key_name(action)` 263
-  - `stage_reset(keys)` 268 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 276
-  - `discard_pending()` 293
-  - `_quality_of(read)` 300 - Which preset these options match (3 = Custom).
-  - `load_settings()` 311
-  - `save_settings()` 332
-  - `reset_section(keys)` 341
-  - `effective_ui_scale()` 351 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 364
-  - `apply()` 373
-  - `key_for(action)` 398
-  - `bind_key(action, keycode)` 403
-  - `apply_keys()` 416
-  - `key_name(action)` 431
+## settings.gd (434 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 129
+  - `set_quality(i)` 149 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 161
+  - `_apply_fps()` 170
+  - `get_v(key)` 177
+  - `set_v(key, v)` 182 - Change one option, apply it right away and save.
+  - `peek(key)` 209
+  - `has_pending()` 213
+  - `pending_count()` 218 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 228
+  - `stage_name(n)` 235
+  - `stage_quality(i)` 241 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 250 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 260
+  - `staged_key_name(action)` 264
+  - `stage_reset(keys)` 269 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 277
+  - `discard_pending()` 294
+  - `_quality_of(read)` 301 - Which preset these options match (3 = Custom).
+  - `load_settings()` 312
+  - `save_settings()` 333
+  - `reset_section(keys)` 342
+  - `effective_ui_scale()` 352 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 365
+  - `apply()` 374
+  - `key_for(action)` 399
+  - `bind_key(action, keycode)` 404
+  - `apply_keys()` 417
+  - `key_name(action)` 432
 
 ## sysmon.gd (331 lines) - What the computer is doing while the benchmark runs: the processor (all its threads, the busiest
   - `start()` 141 - Starts the script beside the game. False (and `why`) when this system has none or it won't start.
@@ -920,23 +920,24 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_common_folder(files)` 328
   - `_mb(n)` 342
 
-## ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
-  - `setup(g)` 155
-  - `set_turning(on)` 194
-  - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
-  - `update_worn(force)` 210 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
-
-## minimap.gd (243 lines) - The map: the small one in the corner and the full-screen one share this code.
+## minimap.gd (290 lines) - The map: the small one in the corner and the full-screen one share this code.
   - `_ready()` 17
   - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
   - `tile_to_local(x, y)` 34
   - `local_to_tile(p)` 40
   - `_process(delta)` 50
-  - `_gather(i0, i1, dots, blds)` 87
-  - `_draw()` 146
-  - `_draw_inner()` 155
-  - `_gui_input(ev)` 220
-  - `_jump(p)` 238
+  - `_px_begin()` 98
+  - `_gather(i0, i1, dots, blds)` 118
+  - `_draw()` 180
+  - `_draw_inner()` 189
+  - `_gui_input(ev)` 267
+  - `_jump(p)` 285
+
+## ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
+  - `setup(g)` 155
+  - `set_turning(on)` 194
+  - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
+  - `update_worn(force)` 210 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
 
 ## mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
