@@ -139,11 +139,15 @@ func single_player(name: String) -> void:
 	lobby_changed.emit()
 
 
-var lan_only := false       # host without asking the router to open the port (the benchmark's two-computer game)
+# The benchmark's two-computer game: both copies are on this PC, so the port is opened for this PC
+# only (Windows Firewall then has nothing to ask about) and the router is left alone.
+var lan_only := false
 func host(name: String) -> int:
 	leave()
 	my_name = name
 	var peer := ENetMultiplayerPeer.new()
+	if lan_only:
+		peer.set_bind_ip("127.0.0.1")
 	var err := peer.create_server(PORT, MAX_PLAYERS - 1)
 	if err != OK:
 		status.emit("Could not host on port %d (is it already in use?)" % PORT)

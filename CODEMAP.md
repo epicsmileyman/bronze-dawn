@@ -773,7 +773,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fmt(v)` 689
   - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
 
-## net.gd (738 lines) - Lobby + lockstep message passing.
+## net.gd (742 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
   - `play_order(a, b)` 68 - Players are ordered: humans by join order (host first), then computers.
   - `slot_order(a, b)` 78
@@ -783,58 +783,58 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `my_id()` 124
   - `is_host()` 128
   - `single_player(name)` 132
-  - `host(name)` 143
-  - `join(code_or_ip, name)` 163
-  - `leave()` 196
-  - `_default_civ()` 215
-  - `_on_connected()` 220
-  - `_on_peer_connected(_id)` 224
-  - `_on_peer_disconnected(id)` 228
-  - `hello(name, mod_hash, ver)` 241
-  - `rejected(reason)` 272
-  - `_newer(a, b)` 289 - Is version a newer than b? (1.10 is newer than 1.9)
-  - `sync_lobby(p, gs)` 301
-  - `set_civ(civ)` 308
-  - `req_civ(civ)` 319
-  - `add_ai()` 327
-  - `remove_ai(id)` 341
-  - `color_index(peer)` 357 - The palette colour this player picked (an index into team_colors).
-  - `color_of(peer)` 361
-  - `color_taken(i, except_peer)` 365
-  - `_free_color()` 372
-  - `set_color(peer, i)` 380 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
-  - `req_color(i)` 390
-  - `team_of(peer)` 401
-  - `set_team(peer, t)` 406 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
-  - `req_team(t)` 418
-  - `teams_problem()` 426 - A game needs at least two sides. Returns why it can't start, or "" if it can.
-  - `set_ai_difficulty(id, diff)` 436
-  - `_default_settings()` 442
-  - `set_setting(key, value)` 447
-  - `reroll_map()` 454
-  - `_broadcast()` 458
-  - `start_game()` 464
-  - `begin(p, gs)` 478
-  - `send_cmds(tick, cmds)` 486
-  - `share_delay(ticks)` 503
-  - `recv_delay(ticks)` 509
-  - `_flush_lagged()` 520
-  - `recv_cmds(tick, cmds)` 529
-  - `send_checksum(tick, value)` 533
-  - `recv_checksum(tick, value)` 539
-  - `send_hashes(peer, tick, hashes)` 545 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
-  - `recv_hashes(tick, hashes)` 551
-  - `encode_code(ip, port)` 556
-  - `decode_code(code)` 579
-  - `_make_local_codes()` 602
-  - `_start_upnp()` 624
-  - `_upnp_work(attempt)` 633
-  - `_upnp_done(r, attempt)` 656
-  - `_is_private(ip)` 683
-  - `_close_port()` 697
-  - `_exit_tree()` 704
-  - `_split_host_port(text)` 713 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
-  - `set_tunnel_address(text)` 727 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
+  - `host(name)` 145
+  - `join(code_or_ip, name)` 167
+  - `leave()` 200
+  - `_default_civ()` 219
+  - `_on_connected()` 224
+  - `_on_peer_connected(_id)` 228
+  - `_on_peer_disconnected(id)` 232
+  - `hello(name, mod_hash, ver)` 245
+  - `rejected(reason)` 276
+  - `_newer(a, b)` 293 - Is version a newer than b? (1.10 is newer than 1.9)
+  - `sync_lobby(p, gs)` 305
+  - `set_civ(civ)` 312
+  - `req_civ(civ)` 323
+  - `add_ai()` 331
+  - `remove_ai(id)` 345
+  - `color_index(peer)` 361 - The palette colour this player picked (an index into team_colors).
+  - `color_of(peer)` 365
+  - `color_taken(i, except_peer)` 369
+  - `_free_color()` 376
+  - `set_color(peer, i)` 384 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
+  - `req_color(i)` 394
+  - `team_of(peer)` 405
+  - `set_team(peer, t)` 410 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
+  - `req_team(t)` 422
+  - `teams_problem()` 430 - A game needs at least two sides. Returns why it can't start, or "" if it can.
+  - `set_ai_difficulty(id, diff)` 440
+  - `_default_settings()` 446
+  - `set_setting(key, value)` 451
+  - `reroll_map()` 458
+  - `_broadcast()` 462
+  - `start_game()` 468
+  - `begin(p, gs)` 482
+  - `send_cmds(tick, cmds)` 490
+  - `share_delay(ticks)` 507
+  - `recv_delay(ticks)` 513
+  - `_flush_lagged()` 524
+  - `recv_cmds(tick, cmds)` 533
+  - `send_checksum(tick, value)` 537
+  - `recv_checksum(tick, value)` 543
+  - `send_hashes(peer, tick, hashes)` 549 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
+  - `recv_hashes(tick, hashes)` 555
+  - `encode_code(ip, port)` 560
+  - `decode_code(code)` 583
+  - `_make_local_codes()` 606
+  - `_start_upnp()` 628
+  - `_upnp_work(attempt)` 637
+  - `_upnp_done(r, attempt)` 660
+  - `_is_private(ip)` 687
+  - `_close_port()` 701
+  - `_exit_tree()` 708
+  - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
+  - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
 ## settings.gd (433 lines) - Player settings, saved to user://settings.cfg.
   - `_ready()` 128
