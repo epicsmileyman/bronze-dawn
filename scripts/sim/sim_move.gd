@@ -2,6 +2,8 @@ extends "res://scripts/sim/sim_spawn.gd"
 ## Paths and moving along them.
 
 
+const DEAD_NEAR := 24      # tiles
+const DEAD_KEEP := 100     # steps (10 seconds)
 func set_path(e: Dictionary, goal: Vector2i) -> bool:
 	if not profiling:
 		return _set_path_in(e, goal)
@@ -24,12 +26,29 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 		e.pi = 0
 		return true
 	var grid := grid_for(sl)
-	if _dead_ver != _grid_ver:
-		_dead_ends.clear()
-		_dead_ver = _grid_ver
+	# Places found to be out of reach are remembered (with the nearest spot that could be reached), so
+	# the next one to ask doesn't search the whole map for a way again: that search is the slowest
+	# single thing a step can hold (16 ms on a huge map). A remembered dead end is dropped when a tile
+	# opens up within DEAD_NEAR tiles of it (a tree felled, a wall down, a gate opened), and after
+	# DEAD_KEEP steps whatever happens (a way round opened further off is found then).
+	if not _opened.is_empty():
+		for g in _dead_ends:
+			var kn: Dictionary = _dead_ends[g]
+			for dg in kn.keys():
+				for o in _opened:
+					if absi(o.x - dg.x) <= DEAD_NEAR and absi(o.y - dg.y) <= DEAD_NEAR:
+						kn.erase(dg)
+						break
+		_opened.clear()
 	var known: Dictionary = _dead_ends.get(grid, {})
 	var p: Array = []
-	var near = known.get(goal)
+	var near = null
+	var rec = known.get(goal)
+	if rec != null:
+		if tick - int(rec[1]) > DEAD_KEEP:
+			known.erase(goal)
+		else:
+			near = rec[0]
 	if near != null:
 		# this place couldn't be reached last time: go straight to the nearest spot that could
 		if start == near:
@@ -49,7 +68,7 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 		if not p.is_empty() and p[-1] != goal:
 			if known.is_empty():
 				_dead_ends[grid] = known
-			known[goal] = p[-1]
+			known[goal] = [p[-1], tick]
 		elif p.size() >= SHARE_MIN and _routes.size() < 12:
 			_routes.append([grid, p])
 	if p.is_empty():

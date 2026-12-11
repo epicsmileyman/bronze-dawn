@@ -400,6 +400,7 @@ func _ensure_connected() -> void:
 				if terrain[idx(t.x, t.y)] == 3:
 					terrain[idx(t.x, t.y)] = 2
 					_grid_ver += 1
+					_opened.append(t)
 					astar.set_point_solid(t, false)
 
 

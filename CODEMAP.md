@@ -2,82 +2,82 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (573 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
-  - `_base_price(r)` 147
-  - `_price(r)` 154 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `rand(n)` 182
-  - `idx(x, y)` 187
-  - `inb(x, y)` 191
-  - `isqrt(v)` 195
-  - `tile_of(e)` 199
-  - `ent(id)` 203
-  - `udef(e)` 207
-  - `bdef(e)` 211
-  - `key_of(e)` 215
-  - `stat(e, s, dflt)` 219
-  - `pstat(slot, key, s, dflt)` 230
-  - `max_hp(e)` 234
-  - `tags_of(e)` 238
-  - `is_military(e)` 246
-  - `size_of(e)` 250
-  - `center_milli(e)` 258
-  - `dist_to(e, t)` 268 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 284 - Every material in the game (game.json "resources"), in display order.
-  - `resources()` 289
-  - `_empty_res()` 293
-  - `market_value(r)` 301 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 306 - How much of `get_r` you receive for `n` of `give_r`.
-  - `has_market(slot)` 313
-  - `_drift_prices()` 321
-  - `can_afford(slot, cost)` 329
-  - `pay(slot, cost, sign_value)` 336
-  - `has_reqs(slot, reqs)` 343
-  - `can_choose_civ(slot)` 353 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 358
-  - `civ_points_needed()` 362
-  - `unit_for(slot, type)` 368 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 372
-  - `emit_event(slot, msg)` 377
-  - `recompute(slot)` 381
-  - `_raise_hp(x, c, old)` 452
-  - `_matches(target, key)` 459
-  - `_soil_fall(k)` 485
-  - `soil_name(s)` 495
-  - `new_stats()` 501 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 508
-  - `area_free(tx, ty, n)` 510
-  - `nearest_free(from, max_r, slot)` 512
-  - `buildings_of(slot)` 514
-  - `kill(e)` 516
-  - `spawn_building(slot, type, tx, ty, done)` 518
-  - `spawn_resource(type, tx, ty)` 520
-  - `spawn_unit(slot, type, tx, ty)` 522
-  - `cold_mul(e, what)` 524
-  - `disaster_def()` 526
-  - `season_def()` 528
-  - `_back_to_work(e)` 530
-  - `_die_inside(u)` 532
-  - `_find_enemy(e, radius, units_first, spread)` 534
-  - `can_garrison(slot, b)` 536
-  - `eject(b, who)` 538
-  - `unit_fits(b, u)` 540
-  - `_dist_pt(from, t)` 542
-  - `_is_gatherable(e, t)` 544
-  - `_is_site(e, t)` 546
-  - `_job_t(e, fallback)` 548
-  - `_retarget(e, rtype)` 550
-  - `_rtype(t)` 552
-  - `_learn(slot, tech, cost)` 554
-  - `demolish(slot, b)` 556
-  - `_go_awol(slot)` 558
-  - `_heal(e)` 560
-  - `_prof(key, t0)` 562
-  - `_regen(e)` 564
-  - `is_enemy(a, b)` 566
-  - `side_of(slot)` 568
-  - `step()` 570
+## sim/sim_base.gd (574 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+  - `_base_price(r)` 148
+  - `_price(r)` 155 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
+  - `rand(n)` 183
+  - `idx(x, y)` 188
+  - `inb(x, y)` 192
+  - `isqrt(v)` 196
+  - `tile_of(e)` 200
+  - `ent(id)` 204
+  - `udef(e)` 208
+  - `bdef(e)` 212
+  - `key_of(e)` 216
+  - `stat(e, s, dflt)` 220
+  - `pstat(slot, key, s, dflt)` 231
+  - `max_hp(e)` 235
+  - `tags_of(e)` 239
+  - `is_military(e)` 247
+  - `size_of(e)` 251
+  - `center_milli(e)` 259
+  - `dist_to(e, t)` 269 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 285 - Every material in the game (game.json "resources"), in display order.
+  - `resources()` 290
+  - `_empty_res()` 294
+  - `market_value(r)` 302 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 307 - How much of `get_r` you receive for `n` of `give_r`.
+  - `has_market(slot)` 314
+  - `_drift_prices()` 322
+  - `can_afford(slot, cost)` 330
+  - `pay(slot, cost, sign_value)` 337
+  - `has_reqs(slot, reqs)` 344
+  - `can_choose_civ(slot)` 354 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 359
+  - `civ_points_needed()` 363
+  - `unit_for(slot, type)` 369 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 373
+  - `emit_event(slot, msg)` 378
+  - `recompute(slot)` 382
+  - `_raise_hp(x, c, old)` 453
+  - `_matches(target, key)` 460
+  - `_soil_fall(k)` 486
+  - `soil_name(s)` 496
+  - `new_stats()` 502 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 509
+  - `area_free(tx, ty, n)` 511
+  - `nearest_free(from, max_r, slot)` 513
+  - `buildings_of(slot)` 515
+  - `kill(e)` 517
+  - `spawn_building(slot, type, tx, ty, done)` 519
+  - `spawn_resource(type, tx, ty)` 521
+  - `spawn_unit(slot, type, tx, ty)` 523
+  - `cold_mul(e, what)` 525
+  - `disaster_def()` 527
+  - `season_def()` 529
+  - `_back_to_work(e)` 531
+  - `_die_inside(u)` 533
+  - `_find_enemy(e, radius, units_first, spread)` 535
+  - `can_garrison(slot, b)` 537
+  - `eject(b, who)` 539
+  - `unit_fits(b, u)` 541
+  - `_dist_pt(from, t)` 543
+  - `_is_gatherable(e, t)` 545
+  - `_is_site(e, t)` 547
+  - `_job_t(e, fallback)` 549
+  - `_retarget(e, rtype)` 551
+  - `_rtype(t)` 553
+  - `_learn(slot, tech, cost)` 555
+  - `demolish(slot, b)` 557
+  - `_go_awol(slot)` 559
+  - `_heal(e)` 561
+  - `_prof(key, t0)` 563
+  - `_regen(e)` 565
+  - `is_enemy(a, b)` 567
+  - `side_of(slot)` 569
+  - `step()` 571
 
-## sim/sim_map.gd (792 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
+## sim/sim_map.gd (793 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
   - `_add_start_ponds()` 63 - Fair farmland: a start with no water nearby gets a small pond a few tiles inland,
   - `_near_a_start(x, y, r)` 86
@@ -89,56 +89,56 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `ruins_of(slot)` 358 - The ruins a player holds (has a finished Outpost beside).
   - `_dry_spot(sx, sy, inset)` 363 - Nearest spot with no water within 5 tiles, staying near the map edge band.
   - `_ensure_connected()` 380 - If water cuts any base off, dig a land bridge to the first base.
-  - `_edge_pt(side, along)` 412 - A point on the map's edge: side 0 top, 1 right, 2 bottom, 3 left, `along` 0..N-1 along it.
-  - `_carve_path(a, b, r, wig, gap, t)` 427 - Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
-  - `_dab(x, y, r, t)` 460 - One spot of a watercourse: a round blob, or a 2x2 square for a two-wide stream (r = -1).
-  - `_fords(pts, every, r)` 472 - Shallow crossings (sandbars right across the water) every so often along a river's course;
-  - `_lake(cx, cy, r, shore)` 485 - A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
-  - `_gen_river()` 500
-  - `_gen_desert()` 547
-  - `_gen_plains()` 571
-  - `_gen_lakes()` 591
-  - `_gen_mountains()` 617 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
-  - `_mountain_fits(x, y, n)` 642 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
-  - `_place_mountains()` 651
-  - `_hill_size()` 709 - How big a lone hill is: mostly two tiles, sometimes three, sometimes a little crag of one.
-  - `_stony(c, r)` 715 - Stony ground round a peak (not over water).
-  - `_blob(cx, cy, r, t)` 723
-  - `_water_near(x, y, r)` 730
-  - `_lives_here(r)` 739 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
-  - `_place_fish(r, cnt, around, -1)` 746 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
-  - `_shore_water(x, y)` 770 - Open water with dry, free ground right next to it (where a villager can stand and fish).
-  - `_free_for_resource(x, y, start_gap)` 782
+  - `_edge_pt(side, along)` 413 - A point on the map's edge: side 0 top, 1 right, 2 bottom, 3 left, `along` 0..N-1 along it.
+  - `_carve_path(a, b, r, wig, gap, t)` 428 - Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
+  - `_dab(x, y, r, t)` 461 - One spot of a watercourse: a round blob, or a 2x2 square for a two-wide stream (r = -1).
+  - `_fords(pts, every, r)` 473 - Shallow crossings (sandbars right across the water) every so often along a river's course;
+  - `_lake(cx, cy, r, shore)` 486 - A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
+  - `_gen_river()` 501
+  - `_gen_desert()` 548
+  - `_gen_plains()` 572
+  - `_gen_lakes()` 592
+  - `_gen_mountains()` 618 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
+  - `_mountain_fits(x, y, n)` 643 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
+  - `_place_mountains()` 652
+  - `_hill_size()` 710 - How big a lone hill is: mostly two tiles, sometimes three, sometimes a little crag of one.
+  - `_stony(c, r)` 716 - Stony ground round a peak (not over water).
+  - `_blob(cx, cy, r, t)` 724
+  - `_water_near(x, y, r)` 731
+  - `_lives_here(r)` 740 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
+  - `_place_fish(r, cnt, around, -1)` 747 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
+  - `_shore_water(x, y)` 771 - Open water with dry, free ground right next to it (where a villager can stand and fish).
+  - `_free_for_resource(x, y, start_gap)` 783
 
-## sim/sim_space.gd (373 lines) - Who is where: tile occupancy, building footprints, spatial grids and area searches.
+## sim/sim_space.gd (376 lines) - Who is where: tile occupancy, building footprints, spatial grids and area searches.
   - `area_free(tx, ty, n)` 5
   - `_occupy(tx, ty, n, id)` 13
-  - `_solid_for(side, x, y, id)` 34
-  - `_span_done(b)` 39 - Every piece of the bridge this piece belongs to (joined pieces of the same kind and owner) is done?
-  - `_fish_at(tx, ty)` 57 - A fish shoal on this tile (a bridge can go over it: the fish move off)?
-  - `_tile_solid(x, y, id, side)` 65 - Can't be walked through? Water and anything standing on a tile block it, except: a finished
-  - `_new_side_grid(side)` 88
-  - `grid_for(slot)` 103
-  - `walkable_for(slot, t)` 110 - Can a unit of this player stand on / walk through this tile? (their own side's gates are open)
-  - `walkable(t)` 114
-  - `nearest_free(from, max_r, slot)` 118
-  - `can_unit_build(u, type)` 142 - Can this unit construct this building type? (unit "builds" list, building "built_by" tags)
-  - `stat_add(slot, key, n)` 157
-  - `stat_res(slot, key, r, n)` 164
-  - `has_capital(slot)` 171
-  - `build_cost(slot, type)` 179 - Cost to place a building now (a building marked first_free costs nothing until you own one).
-  - `unit_cost(slot, type)` 188 - Unit cost after upgrades that make units cheaper.
-  - `_scaled(cost, mul)` 193
-  - `can_place(slot, type, tx, ty)` 202
-  - `research_rate(b)` 226 - Research this building writes per minute (finished buildings only).
-  - `research_per_min(slot)` 234 - Research a player writes per minute, all buildings together.
-  - `count_of(slot, type)` 242 - How many of this building a player has (finished or going up).
-  - `gate_tiles(slot, type, tx, ty, rot)` 249 - The two tiles a gate placed at (tx, ty) would take, in order (or [] if it doesn't fit). On a wall it
-  - `wall_at_any(slot, tx, ty)` 274 - Any wall-type building of this player's (wall, gate or tower) on this tile?
-  - `wall_piece_at(slot, tx, ty)` 282 - A plain wall piece (not a gate or tower) of this player's on this tile, or {}.
-  - `enemy_mask(slot)` 291
-  - `_build_grid()` 302
-  - `units_near(c, r)` 363 - Units (by id) within r milli-tiles (square) of a point, from the grid.
+  - `_solid_for(side, x, y, id)` 37
+  - `_span_done(b)` 42 - Every piece of the bridge this piece belongs to (joined pieces of the same kind and owner) is done?
+  - `_fish_at(tx, ty)` 60 - A fish shoal on this tile (a bridge can go over it: the fish move off)?
+  - `_tile_solid(x, y, id, side)` 68 - Can't be walked through? Water and anything standing on a tile block it, except: a finished
+  - `_new_side_grid(side)` 91
+  - `grid_for(slot)` 106
+  - `walkable_for(slot, t)` 113 - Can a unit of this player stand on / walk through this tile? (their own side's gates are open)
+  - `walkable(t)` 117
+  - `nearest_free(from, max_r, slot)` 121
+  - `can_unit_build(u, type)` 145 - Can this unit construct this building type? (unit "builds" list, building "built_by" tags)
+  - `stat_add(slot, key, n)` 160
+  - `stat_res(slot, key, r, n)` 167
+  - `has_capital(slot)` 174
+  - `build_cost(slot, type)` 182 - Cost to place a building now (a building marked first_free costs nothing until you own one).
+  - `unit_cost(slot, type)` 191 - Unit cost after upgrades that make units cheaper.
+  - `_scaled(cost, mul)` 196
+  - `can_place(slot, type, tx, ty)` 205
+  - `research_rate(b)` 229 - Research this building writes per minute (finished buildings only).
+  - `research_per_min(slot)` 237 - Research a player writes per minute, all buildings together.
+  - `count_of(slot, type)` 245 - How many of this building a player has (finished or going up).
+  - `gate_tiles(slot, type, tx, ty, rot)` 252 - The two tiles a gate placed at (tx, ty) would take, in order (or [] if it doesn't fit). On a wall it
+  - `wall_at_any(slot, tx, ty)` 277 - Any wall-type building of this player's (wall, gate or tower) on this tile?
+  - `wall_piece_at(slot, tx, ty)` 285 - A plain wall piece (not a gate or tower) of this player's on this tile, or {}.
+  - `enemy_mask(slot)` 294
+  - `_build_grid()` 305
+  - `units_near(c, r)` 366 - Units (by id) within r milli-tiles (square) of a point, from the grid.
 
 ## sim/sim_spawn.gd (489 lines) - Creating and removing units and buildings, population, completion effects, the scoreboard.
   - `_add(e)` 5
@@ -164,18 +164,18 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_pop_cap(slot)` 450 - A building finished: its owner's house room, counted again from their buildings alone (who lives
   - `_update_pop()` 461
 
-## sim/sim_move.gd (275 lines) - Paths and moving along them.
-  - `set_path(e, goal)` 5
-  - `_set_path_in(e, goal)` 14
-  - `_shared_route(grid, start, goal)` 65 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
-  - `step_move(e)` 88 - Moves one tick along the path. Returns true when the path is finished.
-  - `_unstick(e)` 139 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
-  - `_detour(e)` 159 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
-  - `_road_user(e)` 187 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
-  - `_tread(e, t)` 195 - A villager has stepped onto tile t: it gets a little more worn, and may become road.
-  - `_decay_roads()` 209 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
-  - `approach_tile(e, t)` 226 - The walkable tile next to t that is closest to unit e.
-  - `_move_near(e, t)` 268
+## sim/sim_move.gd (294 lines) - Paths and moving along them.
+  - `set_path(e, goal)` 7
+  - `_set_path_in(e, goal)` 16
+  - `_shared_route(grid, start, goal)` 84 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
+  - `step_move(e)` 107 - Moves one tick along the path. Returns true when the path is finished.
+  - `_unstick(e)` 158 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
+  - `_detour(e)` 178 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
+  - `_road_user(e)` 206 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
+  - `_tread(e, t)` 214 - A villager has stepped onto tile t: it gets a little more worn, and may become road.
+  - `_decay_roads()` 228 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
+  - `approach_tile(e, t)` 245 - The walkable tile next to t that is closest to unit e.
+  - `_move_near(e, t)` 287
 
 ## sim/sim_commands.gd (582 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5

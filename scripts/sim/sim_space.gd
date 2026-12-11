@@ -17,17 +17,20 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 			if _solid_log != null:
 				_solid_log.append(idx(x, y))
 			var pt := Vector2i(x, y)
-			# (a tile opening up can make a walled-in place reachable: remembered dead ends are dropped.
-			# A tile closing can't; a dead end whose nearest spot got built on is found out in set_path)
+			# (a tile opening up can make a walled-in place reachable: the dead ends remembered near it
+			# are dropped, see set_path. A tile closing can't; a dead end whose nearest spot got built
+			# on is found out in set_path)
 			var solid := _tile_solid(x, y, id)
 			if not solid and astar.is_point_solid(pt):
 				_grid_ver += 1
+				_opened.append(pt)
 			astar.set_point_solid(pt, solid)
 			for side in side_grids:
 				var g: AStarGrid2D = side_grids[side]
 				solid = _solid_for(side, x, y, id)
 				if not solid and g.is_point_solid(pt):
 					_grid_ver += 1
+					_opened.append(pt)
 				g.set_point_solid(pt, solid)
 
 
