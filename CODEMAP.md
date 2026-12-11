@@ -649,7 +649,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_hover_tip(delta)` 2026
   - `_add_button(icon_path, tip, enabled, cb, parent)` 2074
 
-## main.gd (941 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (960 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 68
@@ -674,9 +674,9 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
   - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
   - `_auto_bench()` 822 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `run_benchmark(which, full, secs)` 869
-  - `_show_benchmark(report, path)` 879
-  - `_back_to_menu()` 935
+  - `run_benchmark(which, full, secs)` 888
+  - `_show_benchmark(report, path)` 898
+  - `_back_to_menu()` 954
 
 ## benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 64 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -969,6 +969,36 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `ornament()` 189
   - `band()` 197
   - `apply_cursor()` 207
+
+## core_probe.gd (254 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
+  - `work(n)` 13 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.
+  - `alloc(n)` 29 - Work that makes and throws away small tables all the time, as the copy for drawing does.
+  - `_many(what, n)` 39
+  - `_fmt(got)` 47
+  - `_on_thread(what, n)` 51
+  - `_set_affinity(mask)` 57
+  - `core_map(n)` 63 - The time the fixed work takes on each core of the PC in turn (Windows only; [] elsewhere).
+  - `fast_mask(map)` 80 - The cores within 15% of the fastest one, as a bit mask (0 = could not tell).
+  - `pin_fast()` 91
+  - `_both(what, n)` 100
+  - `_section(n_work, n_alloc)` 107
+  - `_mk()` 127
+  - `m_numbers(_a)` 132
+  - `m_dot_read(things)` 137
+  - `m_index_read(things)` 143
+  - `m_dot_write(things)` 149
+  - `m_index_write(things)` 155
+  - `m_word_read(things)` 161
+  - `m_get_call(things)` 168
+  - `m_copy_table(things)` 174
+  - `m_copy_number_keys(_a)` 180
+  - `m_make_list(_a)` 186
+  - `m_fill_in_place(things)` 191
+  - `m_call(_a)` 200
+  - `_helper(i)` 205
+  - `m_vector(_a)` 207
+  - `micro()` 215
+  - `report()` 235
 
 ## market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
   - `_init(g)` 28

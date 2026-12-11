@@ -825,8 +825,14 @@ func _auto_bench() -> void:
 	var secs := 5.0
 	var out := ""
 	var changes := ""
+	var pin := false
+	var probe := false
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--bench="):
+		if a == "--core-probe":
+			probe = true
+		elif a == "--affinity=fast":
+			pin = true
+		elif a.begins_with("--bench="):
 			which = a.get_slice("=", 1)
 		elif a == "--bench-full":
 			full = true
@@ -844,8 +850,21 @@ func _auto_bench() -> void:
 			if cls in ["High", "AboveNormal", "Normal"]:
 				OS.create_process("powershell.exe", PackedStringArray(["-NoProfile", "-NonInteractive", "-Command",
 					"(Get-Process -Id %d).PriorityClass = '%s'" % [OS.get_process_id(), cls]]))
+	if probe:                                               # (a test: how fast is each core?)
+		await get_tree().create_timer(1.0).timeout
+		var text := CoreProbe.report()
+		print(text)
+		if out != "":
+			var pf := FileAccess.open(out, FileAccess.WRITE)
+			if pf != null:
+				pf.store_string(text)
+				pf.close()
+		get_tree().quit()
+		return
 	if which == "":
 		return
+	if pin:                                                 # (a test: the game kept to the fast cores)
+		print("core probe: ", CoreProbe.pin_fast())
 	for kv in changes.split(",", false):
 		var k := kv.get_slice("=", 0)
 		if Settings.DEFAULTS.has(k):
