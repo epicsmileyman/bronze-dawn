@@ -574,7 +574,7 @@ static func _step_loop(go: Semaphore, done: Semaphore, job: Array) -> void:
 		go.wait()
 		if job.is_empty():
 			return
-		_thread_step(job[0], job[1], job[2], job[3], job[4], job[5], job[6])
+		_thread_step(job[0], job[1], job[2], job[3], job[4], job[5], job[6], job[7])
 		done.post()
 
 
@@ -654,17 +654,23 @@ func _thread_begin(t: int) -> void:
 	_job_t = t
 	_job_out = {}
 	_job_waited = false
-	_drop_later(_trash)
+	# (a test, --mc-own bit 8: the second core clears the old copy away itself once its step is done,
+	# so that nothing is being thrown away on a third core while the step runs)
+	var mine_to_drop: Array = []
+	if (Sim.mc_own & 8) != 0:
+		mine_to_drop = _trash
+	else:
+		_drop_later(_trash)
 	_trash = []
 	_step_job.clear()
-	_step_job.append_array([back, ais, t, cmds, _job_out, Net.online and t % 100 == 0, _helpers])
+	_step_job.append_array([back, ais, t, cmds, _job_out, Net.online and t % 100 == 0, _helpers, mine_to_drop])
 	_job = t
 	_step_go.post()
 
 
 ## What the second core does for a step: the orders, the computer players, the step itself, the
 ## checksum when one is due, and the snapshot for drawing. Touches nothing but what it is handed.
-static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dictionary, hashes: bool, helpers: int) -> void:
+static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dictionary, hashes: bool, helpers: int, to_drop: Array = []) -> void:
 	var t0 := Time.get_ticks_usec()
 	for pc in cmds:
 		s.apply_cmd(pc[0], pc[1])
@@ -689,6 +695,7 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 			out["hashes"] = s.entity_hashes()
 	var t3 := Time.get_ticks_usec()
 	out["snap"] = s.snapshot(helpers)
+	to_drop.clear()
 	out["ai"] = ai_cmds
 	out["us"] = [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_usec() - t3]
 

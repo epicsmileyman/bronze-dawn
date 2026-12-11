@@ -368,7 +368,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_hp_bar(e)` 753
   - `to_screen(world)` 755
 
-## game/game_net.gd (866 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (873 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -406,17 +406,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_stop_step_thread()` 611
   - `authority()` 633 - The real game, safe to read or change right now: waits for a step under way on the second core
   - `_thread_begin(t)` 643 - Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
-  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers)` 667 - What the second core does for a step: the orders, the computer players, the step itself, the
-  - `_thread_finish()` 697 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
-  - `_tick_end()` 721 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_done(given_sum, given_hashes)` 730 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
-  - `fast_forward(to)` 768 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts)` 778 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note)` 788 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `_session_log()` 816 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 827 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 842 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 860
+  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers, to_drop)` 673 - What the second core does for a step: the orders, the computer players, the step itself, the
+  - `_thread_finish()` 704 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
+  - `_tick_end()` 728 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_done(given_sum, given_hashes)` 737 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
+  - `fast_forward(to)` 775 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts)` 785 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note)` 795 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `_session_log()` 823 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 834 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 849 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 867
 
 ## game/game_view.gd (222 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
