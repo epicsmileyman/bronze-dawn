@@ -500,11 +500,13 @@ const SNAP_NONE: Array = []     # the empty list every copied unit with nothing 
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "ents", "events"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "snap_split_min", "ents", "events"]
 
 
 ## Everything the copy needs, as of now. Called on the core that steps, between steps.
-func snapshot() -> Dictionary:
+## `helpers`: how many more cores share the copying of the units, buildings and resources (0: none;
+## that is most of the work, and nothing changes the game while it is copied, so it splits cleanly).
+func snapshot(helpers := 0) -> Dictionary:
 	if _snap_names.is_empty():
 		for p in get_property_list():
 			if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and p.type != TYPE_OBJECT and not SNAP_SKIP.has(p.name):
@@ -516,11 +518,45 @@ func snapshot() -> Dictionary:
 		out[n] = v.duplicate(true) if ty == TYPE_DICTIONARY or ty == TYPE_ARRAY else v
 	# every unit, building and resource: a copy of its own (buildings through and through: they hold
 	# lists; a unit's or resource's lists are never changed in place, only replaced, so they can be shared)
+	var ids: Array = ents.keys()
 	var es := {}
-	for id in ents:
+	if helpers <= 0 or ids.size() < snap_split_min:
+		_copy_ents(ids, 0, ids.size(), es)
+	else:
+		var parts: Array = []
+		for i in helpers + 1:
+			parts.append({})
+		var n := ids.size()
+		var k := helpers + 1
+		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i]), k, k, true)
+		WorkerThreadPool.wait_for_group_task_completion(group)
+		for p in parts:
+			es.merge(p)
+	out["ents"] = es
+	_last_es = es
+	# (what happened, for the messages on screen: handed over, not kept)
+	out["events"] = events
+	events = []
+	out["_solid_log"] = _solid_log if _solid_log != null else []
+	if _solid_log != null:
+		_solid_log = []
+	return out
+
+
+## Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
+func _copy_ents(ids: Array, from: int, to: int, into: Dictionary) -> void:
+	var last: Dictionary = _last_es
+	for i in range(from, to):
+		var id = ids[i]
 		var e: Dictionary = ents[id]
+		# (what hasn't changed since the last snapshot, most buildings, trees and anyone standing
+		# idle, keeps the copy made then: comparing is quicker than copying, and leaves nothing to clear away)
+		var was = last.get(id)
+		if was != null and was == e:
+			into[id] = was
+			continue
 		if e.k == "b":
-			es[id] = e.duplicate(true)
+			into[id] = e.duplicate(true)
 			continue
 		var c := e.duplicate()
 		if e.k == "u":
@@ -532,15 +568,7 @@ func snapshot() -> Dictionary:
 			var pv = e.get("prev")
 			if pv != null and not pv.is_empty():
 				c.prev = pv.duplicate(true)
-		es[id] = c
-	out["ents"] = es
-	# (what happened, for the messages on screen: handed over, not kept)
-	out["events"] = events
-	events = []
-	out["_solid_log"] = _solid_log if _solid_log != null else []
-	if _solid_log != null:
-		_solid_log = []
-	return out
+		into[id] = c
 
 
 ## The copy takes over a snapshot. Called between two frames, on the core that draws.

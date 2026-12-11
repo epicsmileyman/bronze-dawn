@@ -44,7 +44,10 @@ func _play(main: Node, multi: bool, ticks: int, flip_at := -1) -> Dictionary:
 		g.acc = maxf(g.acc, 0.11)          # (as fast as the steps come, not ten a second)
 		await get_tree().process_frame
 		if g.back != null:
+			if not seen_multi:
+				g.authority().snap_split_min = 0      # (the copy shared out between cores, small as this game is)
 			seen_multi = true
+			g._helpers = 2
 		if g.sim.tick != last:
 			last = g.sim.tick
 			if flip_at > 0 and last >= flip_at:

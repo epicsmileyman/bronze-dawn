@@ -49,6 +49,12 @@ func _ready() -> void:
 		var t := Time.get_ticks_usec()
 		var snap := s.snapshot()
 		total += Time.get_ticks_usec() - t
+		if i == 4:
+			var same := 0
+			for id in snap.ents:
+				if f.ents.has(id) and is_same(f.ents[id], snap.ents[id]):
+					same += 1
+			print("snap_prof: %d of %d things unchanged since the step before (not copied again)" % [same, snap.ents.size()])
 		t = Time.get_ticks_usec()
 		var old := f.adopt(snap)
 		var t_adopt := Time.get_ticks_usec() - t
@@ -59,6 +65,15 @@ func _ready() -> void:
 		if i == 4:
 			print("snap_prof: a snapshot %.1f ms, taking it over %.2f ms; after 5 more steps checksums %s" % [total / 5000.0,
 				(Time.get_ticks_usec() - t) / 1000.0, "SAME" if s.checksum() == f.checksum() else "DIFFERENT"])
+	for h in [0, 1, 3, 5]:
+		var best := 1 << 60
+		for i in 3:
+			var t := Time.get_ticks_usec()
+			var snap := s.snapshot(h)
+			best = mini(best, Time.get_ticks_usec() - t)
+			var keep: Dictionary = snap.ents
+			if i == 2:
+				print("snap_prof: a snapshot with %d helping cores: %.1f ms (%d things)" % [h, best / 1000.0, keep.size()])
 	# which fields of a unit or resource hold lists (shared with the copy: must never be changed in place)
 	var held := {}
 	for id in s.ents:

@@ -23,10 +23,7 @@ func _input(ev: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
-	if _job >= 0:
-		if not _job_waited:
-			WorkerThreadPool.wait_for_task_completion(_job)      # (a step still under way on the second core)
-		_job = -1
+	_stop_step_thread()      # (waits for a step still under way on the second core)
 	if rec and sim and sim.tick > 0:
 		rec.save("", true)
 	Cursors.set_cursor("arrow")
@@ -424,25 +421,51 @@ func _after_tick() -> void:
 	var attacked_at = null
 	var went_idle := false
 	var new_units := 0
-	for id in sim.active:      # (not sim.order: that has every tree and rock too)
-		var e: Dictionary = sim.ents[id]
-		if e.k == "r":
-			continue
-		if id > _seen_id:
-			_seen_id = id
-			if e.k == "u" and e.owner == my_slot and sim.tick > 5:
+	# my own units and buildings (hit? gone idle?): from a list of them, made afresh every second and
+	# added to as new things appear, not by going through everyone on the map after every step
+	var all: Dictionary = sim.ents
+	var act: Array = sim.active
+	var fresh := _mine_at < 0 or sim.tick - _mine_at >= 10 or sim.tick < _mine_at
+	var i := act.size() - 1
+	while i >= 0 and act[i] > _seen_id:       # (the newest things are at the end: ids only go up)
+		var ne: Dictionary = all[act[i]]
+		if ne.owner == my_slot:
+			if ne.k == "u" and sim.tick > 5:
 				new_units += 1
-		if e.owner == my_slot:
-			var old: int = _my_hp.get(id, e.hp)
-			# (only blows from someone: hunger, fire and floods have their own messages)
-			if e.hp < old and attacked_at == null and int(e.get("hurt", -100)) >= sim.tick - 2:
-				attacked_at = unit_screen(e) if e.k == "u" else iso(e.tx + 1, e.ty + 1)
-			_my_hp[id] = e.hp
-			if e.k == "u" and sim.udef(e).get("can_build", false):
-				var was: String = _my_st.get(id, e.st)
-				if e.st == "idle" and was in ["gather", "build", "return"]:
+			if not fresh:
+				_mine.append(act[i])
+		i -= 1
+	if not act.is_empty():
+		_seen_id = maxi(_seen_id, act[-1])
+	if fresh:
+		_mine_at = sim.tick
+		_mine.clear()
+		_builder_types.clear()
+		for id in act:
+			if all[id].owner == my_slot:
+				_mine.append(id)
+	var tick_now: int = sim.tick
+	for id in _mine:
+		var e = all.get(id)
+		if e == null or e.owner != my_slot:
+			continue
+		var hp: int = e.hp
+		var old: int = _my_hp.get(id, hp)
+		# (only blows from someone: hunger, fire and floods have their own messages)
+		if hp < old and attacked_at == null and int(e.get("hurt", -100)) >= tick_now - 2:
+			attacked_at = unit_screen(e) if e.k == "u" else iso(e.tx + 1, e.ty + 1)
+		_my_hp[id] = hp
+		if e.k == "u":
+			var builds = _builder_types.get(e.type)
+			if builds == null:
+				builds = bool(sim.udef(e).get("can_build", false))
+				_builder_types[e.type] = builds
+			if builds:
+				var st: String = e.st
+				var was: String = _my_st.get(id, st)
+				if st == "idle" and (was == "gather" or was == "build" or was == "return"):
 					went_idle = true
-				_my_st[id] = e.st
+				_my_st[id] = st
 	# the units on screen (who can be heard at work or fighting, and missed when they fall): looked up
 	# in the game's 8x8-tile buckets under the view, not by asking every unit on the map where it is
 	var vt := _view_tiles()

@@ -87,6 +87,9 @@ var brightness: CanvasModulate
 var last_alert_pos = null    # world position of the last "under attack" alert
 var _last_alert_ms := -100000
 var _last_idle_ms := -100000
+var _mine: Array = []            # ids of my units and buildings (remade every second; see _after_tick)
+var _mine_at := -1
+var _builder_types := {}         # unit type -> can it build? (for the idle alert)
 var _my_hp: Dictionary = {}  # my entity id -> hp last tick (to notice attacks)
 var _my_st: Dictionary = {}  # my villager id -> state last tick (to notice idling)
 var _seen_id := 0            # highest entity id already known (to notice new units)

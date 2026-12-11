@@ -780,6 +780,12 @@ func _profile_sim(g, what: String) -> void:
 		_out("     on the second core, a step: orders and computer players %.2f ms, the step %.2f ms, checksums %.2f ms, the copy for drawing %.2f ms" % [
 			(g.thread_us[0] - th0[0]) / 1000.0 / th_steps, (g.thread_us[1] - th0[1]) / 1000.0 / th_steps,
 			(g.thread_us[2] - th0[2]) / 1000.0 / th_steps, (g.thread_us[3] - th0[3]) / 1000.0 / th_steps])
+		var th_all := 0.0
+		for i in 4:
+			th_all += (g.thread_us[i] - th0[i]) / 1000.0 / th_steps
+		var room := 100.0 / float(Settings.get_v("game_speed"))
+		_out("     ...%.1f ms of the %.0f ms there is for a step (%.0f%%)%s; the copy shared with %d more cores" % [th_all, room, 100.0 * th_all / room,
+			"   <- TOO MUCH: the game runs slow" if th_all > room else "", int(g._helpers)])
 
 
 ## The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.

@@ -332,7 +332,7 @@ func _process_inner(delta: float) -> void:
 		_set_multi_core(want_mc)
 	if back != null:
 		# the step under way on the second core: taken over once it is done; then the next one is begun
-		if _job >= 0 and (_job_waited or WorkerThreadPool.is_task_completed(_job)):
+		if _job >= 0 and (_job_waited or _step_done.try_wait()):
 			_thread_finish()
 			steps += 1
 		if _job < 0 and acc >= dt:
@@ -521,11 +521,19 @@ func _tick_begin(t: int) -> void:
 
 
 # ================================================================ the step on a second core
-var _job := -1                # the step under way on the second core (a WorkerThreadPool task), or -1
-var _job_waited := false      # ...already waited for (authority())
+# A thread of the game's own (high priority, so the system keeps it on a fast core) waits for a step
+# to make; this core hands it the orders and goes on drawing; when the step and the copy for drawing
+# are done, the thread says so and this core takes the copy over between two frames.
+var _job := -1                # the step under way on the second core (its number), or -1
+var _job_waited := false      # ...known to be done (authority() waited for it)
 var _job_t := 0
 var _job_out := {}            # what it hands back: the snapshot, checksum, the computer players' orders, its timings
-var _trash: Array = []        # what the copy held before the last snapshot: dropped on the second core
+var _trash: Array = []        # what the copy held before the last snapshot: dropped on another core
+var _step_thread: Thread = null
+var _step_go := Semaphore.new()       # this core -> the thread: a step to make (or: stop)
+var _step_done := Semaphore.new()     # the thread -> this core: made
+var _step_job: Array = []             # what to make (only touched by the thread between go and done)
+var _helpers := 0                     # more cores for the copying (see Sim.snapshot)
 
 
 ## Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
@@ -533,14 +541,80 @@ func _set_multi_core(on: bool) -> void:
 	if on:
 		back = sim
 		sim = back.make_front()
+		_helpers = clampi(OS.get_processor_count() / 2 - 2, 0, 5)
+		if _step_thread == null:
+			_step_thread = Thread.new()
+			_step_thread.start(_step_loop.bind(_step_go, _step_done, _step_job), Thread.PRIORITY_HIGH)
 	else:
 		sim = back
 		sim._solid_log = null
+		sim._last_es = {}
 		back = null
-		_trash.clear()
+		_drop_later(_trash)
+		_trash = []
 	if vision != null:
 		vision.sim = sim
 	_at_begin = {}
+	_mine_at = -1
+
+
+## The thread: makes each step it is handed, until handed none.
+static func _step_loop(go: Semaphore, done: Semaphore, job: Array) -> void:
+	while true:
+		go.wait()
+		if job.is_empty():
+			return
+		_thread_step(job[0], job[1], job[2], job[3], job[4], job[5], job[6])
+		done.post()
+
+
+## Thousands of small things no longer needed: let go of on a third thread of the game's own, whenever
+## it has a moment (clearing them away takes a while, and neither this core nor the stepping one should
+## wait for it).
+var _bin_thread: Thread = null
+var _bin_go := Semaphore.new()
+var _bin_lock := Mutex.new()
+var _bin: Array = []              # [things to drop, ...]; an empty entry: stop
+func _drop_later(things: Array) -> void:
+	if things.is_empty():
+		return
+	if _bin_thread == null:
+		_bin_thread = Thread.new()
+		_bin_thread.start(_bin_loop.bind(_bin_go, _bin_lock, _bin), Thread.PRIORITY_LOW)
+	_bin_lock.lock()
+	_bin.append(things)
+	_bin_lock.unlock()
+	_bin_go.post()
+
+
+static func _bin_loop(go: Semaphore, lock: Mutex, bin: Array) -> void:
+	while true:
+		go.wait()
+		lock.lock()
+		var things = bin.pop_front()
+		lock.unlock()
+		if things == null or things.is_empty():
+			return
+		things.clear()
+
+
+func _stop_step_thread() -> void:
+	if _step_thread == null:
+		return
+	if _job >= 0 and not _job_waited:
+		_step_done.wait()
+	_job = -1
+	_step_job.clear()
+	_step_go.post()
+	_step_thread.wait_to_finish()
+	_step_thread = null
+	if _bin_thread != null:
+		_bin_lock.lock()
+		_bin.append([])
+		_bin_lock.unlock()
+		_bin_go.post()
+		_bin_thread.wait_to_finish()
+		_bin_thread = null
 
 
 ## The real game, safe to read or change right now: waits for a step under way on the second core
@@ -550,7 +624,7 @@ func authority() -> Sim:
 	if back == null:
 		return sim
 	if _job >= 0 and not _job_waited:
-		WorkerThreadPool.wait_for_task_completion(_job)
+		_step_done.wait()
 		_job_waited = true
 	return back
 
@@ -570,15 +644,17 @@ func _thread_begin(t: int) -> void:
 	_job_t = t
 	_job_out = {}
 	_job_waited = false
-	var trash := _trash
+	_drop_later(_trash)
 	_trash = []
-	_job = WorkerThreadPool.add_task(_thread_step.bind(back, ais, t, cmds, _job_out, Net.online and t % 100 == 0, trash), true)
+	_step_job.clear()
+	_step_job.append_array([back, ais, t, cmds, _job_out, Net.online and t % 100 == 0, _helpers])
+	_job = t
+	_step_go.post()
 
 
 ## What the second core does for a step: the orders, the computer players, the step itself, the
 ## checksum when one is due, and the snapshot for drawing. Touches nothing but what it is handed.
-static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dictionary, hashes: bool, trash: Array) -> void:
-	trash.clear()                # (the copy's old things: dropped here, off the drawing core)
+static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dictionary, hashes: bool, helpers: int) -> void:
 	var t0 := Time.get_ticks_usec()
 	for pc in cmds:
 		s.apply_cmd(pc[0], pc[1])
@@ -592,6 +668,13 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 			for c in ai.defend(s):
 				ai_cmds.append([ai.peer, c])
 				s.apply_cmd(ai.peer, c)
+	# where everyone on the move stands before the step (what's drawn eases on from there)
+	var at := {}
+	var all: Dictionary = s.ents
+	for id in s.active:
+		var e: Dictionary = all[id]
+		if e.k == "u" and e.pi < e.path.size():
+			at[id] = Vector2(e.x, e.y)
 	var t1 := Time.get_ticks_usec()
 	s.step_begin()
 	s.step_units(0)
@@ -602,15 +685,14 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 		if hashes:
 			out["hashes"] = s.entity_hashes()
 	var t3 := Time.get_ticks_usec()
-	out["snap"] = s.snapshot()
+	out["snap"] = s.snapshot(helpers)
 	out["ai"] = ai_cmds
+	out["at"] = at
 	out["us"] = [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_usec() - t3]
 
 
 ## The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
 func _thread_finish() -> void:
-	if not _job_waited:
-		WorkerThreadPool.wait_for_task_completion(_job)
 	_job = -1
 	_job_waited = false
 	var out := _job_out
@@ -618,16 +700,8 @@ func _thread_finish() -> void:
 	if rec:
 		for pc in out.ai:
 			rec.add(_job_t, pc[0], pc[1])
-	# where everyone on the move stood before this step (what's drawn eases on from there)
+	_at_begin = out.at
 	var _t0 := Time.get_ticks_usec()
-	_at_begin = {}
-	var ents: Dictionary = sim.ents
-	for id in sim.active:
-		var e: Dictionary = ents[id]
-		if e.k == "u" and e.pi < e.path.size():
-			_at_begin[id] = Vector2(e.x, e.y)
-	_perf("tick:where units stand", _t0)
-	_t0 = Time.get_ticks_usec()
 	_trash.append(sim.adopt(out.snap))
 	_trash.append(out)
 	_perf("tick:taking over the step", _t0)
