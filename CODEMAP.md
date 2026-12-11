@@ -304,71 +304,71 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `adopt(snap)` 626 - The copy takes over a snapshot. Called between two frames, on the core that draws.
   - `make_front()` 654 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
-## game/game_base.gd (758 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
-  - `team_mod(slot, alpha)` 168
-  - `blend_pair(path, base)` 177 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
-  - `_blend_draw(tex, over, t, at, flip, mod)` 187 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
-  - `setup(seed_value, playback)` 205
-  - `_build_terrain_layer()` 306 - The ground never changes during a match, so it goes into a TileMapLayer once:
-  - `_pack_tiles(ts, pics)` 372 - Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
-  - `grass_tint(s)` 422 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
-  - `_build_water_layer(ts, shore)` 429 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
-  - `diff_hashes(mine, theirs, s)` 454 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
-  - `_log_noise(l)` 510
-- **cursor and worker slots** (line 517)
-  - `line_tiles(a, b, max_len)` 524 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
-- **drawing** (line 563)
-  - `soil_color(s, alpha)` 649 - Red (poor) through yellow (average) to green (rich).
-  - `_apply_brightness()` 661
-  - `_apply_zoom()` 663
-  - `_on_checksum(peer, t, v)` 665
-  - `_on_cmds(peer, t, cmds)` 667
-  - `_on_hashes(peer, t, theirs)` 669
-  - `_on_peer_left(peer)` 671
-  - `_snapshot_positions()` 673
-  - `_camera_input(delta)` 675
-  - `_update_view_turn(delta)` 677
-  - `is_turning()` 679
-  - `iso(x, y)` 681
-  - `world_to_tile(p)` 683
-  - `_after_tick()` 685
-  - `_event_sound(ev)` 687
-  - `_make_slot_icons()` 689
-  - `_update_cursor()` 691
-  - `_view_rect()` 693
-  - `_view_tiles()` 695
-  - `_art_exists(p)` 697
-  - `_draw()` 699
-  - `_draw_cast_shadow(tex, at, n, like)` 701
-  - `_draw_tex(tex, at, flip, mod)` 703
-  - `_perf(key, t0)` 705
-  - `_work_action(e)` 707
-  - `civ_art(slot, path)` 709
-  - `sprite_pos(tx, ty, n, tex)` 711
-  - `view_tex(path, v)` 713
-  - `_build_decor()` 715
-  - `_cannibal_fx(e, p, fh)` 717
-  - `_draw_bloodied(e, p, fh, foot)` 719
-  - `_draw_body(b, owner)` 721
-  - `_draw_decor(view)` 723
-  - `_draw_disaster_world(view)` 725
-  - `_draw_drops()` 727
-  - `_draw_flood()` 729
-  - `_draw_life(view)` 731
-  - `_draw_roads(view)` 733
-  - `_draw_scorch(view)` 735
-  - `_draw_sparks()` 737
-  - `_draw_stains(view)` 739
-  - `_feast_progress(e)` 741
-  - `_shadow_tex()` 743
-  - `_spawn_blood(at, n, spread)` 745
-  - `_spawn_sparks(at, n, col)` 747
-  - `_thick_lines(ci, pts, cols, width)` 749
-  - `_building_top(e)` 751
-  - `_hp_bar(e)` 753
-  - `to_screen(world)` 755
+## game/game_base.gd (760 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+  - `team_mod(slot, alpha)` 170
+  - `blend_pair(path, base)` 179 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
+  - `_blend_draw(tex, over, t, at, flip, mod)` 189 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
+  - `setup(seed_value, playback)` 207
+  - `_build_terrain_layer()` 308 - The ground never changes during a match, so it goes into a TileMapLayer once:
+  - `_pack_tiles(ts, pics)` 374 - Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
+  - `grass_tint(s)` 424 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
+  - `_build_water_layer(ts, shore)` 431 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
+  - `diff_hashes(mine, theirs, s)` 456 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
+  - `_log_noise(l)` 512
+- **cursor and worker slots** (line 519)
+  - `line_tiles(a, b, max_len)` 526 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
+- **drawing** (line 565)
+  - `soil_color(s, alpha)` 651 - Red (poor) through yellow (average) to green (rich).
+  - `_apply_brightness()` 663
+  - `_apply_zoom()` 665
+  - `_on_checksum(peer, t, v)` 667
+  - `_on_cmds(peer, t, cmds)` 669
+  - `_on_hashes(peer, t, theirs)` 671
+  - `_on_peer_left(peer)` 673
+  - `_snapshot_positions()` 675
+  - `_camera_input(delta)` 677
+  - `_update_view_turn(delta)` 679
+  - `is_turning()` 681
+  - `iso(x, y)` 683
+  - `world_to_tile(p)` 685
+  - `_after_tick()` 687
+  - `_event_sound(ev)` 689
+  - `_make_slot_icons()` 691
+  - `_update_cursor()` 693
+  - `_view_rect()` 695
+  - `_view_tiles()` 697
+  - `_art_exists(p)` 699
+  - `_draw()` 701
+  - `_draw_cast_shadow(tex, at, n, like)` 703
+  - `_draw_tex(tex, at, flip, mod)` 705
+  - `_perf(key, t0)` 707
+  - `_work_action(e)` 709
+  - `civ_art(slot, path)` 711
+  - `sprite_pos(tx, ty, n, tex)` 713
+  - `view_tex(path, v)` 715
+  - `_build_decor()` 717
+  - `_cannibal_fx(e, p, fh)` 719
+  - `_draw_bloodied(e, p, fh, foot)` 721
+  - `_draw_body(b, owner)` 723
+  - `_draw_decor(view)` 725
+  - `_draw_disaster_world(view)` 727
+  - `_draw_drops()` 729
+  - `_draw_flood()` 731
+  - `_draw_life(view)` 733
+  - `_draw_roads(view)` 735
+  - `_draw_scorch(view)` 737
+  - `_draw_sparks()` 739
+  - `_draw_stains(view)` 741
+  - `_feast_progress(e)` 743
+  - `_shadow_tex()` 745
+  - `_spawn_blood(at, n, spread)` 747
+  - `_spawn_sparks(at, n, col)` 749
+  - `_thick_lines(ci, pts, cols, width)` 751
+  - `_building_top(e)` 753
+  - `_hp_bar(e)` 755
+  - `to_screen(world)` 757
 
-## game/game_net.gd (879 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (884 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -398,25 +398,25 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_tick_once(t)` 450 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
   - `_slice_step(speed)` 461 - Does some (or all) of the step under way. True when it's finished.
   - `_tick_begin(t)` 481 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
-- **the step on a second core** (line 533)
-  - `_set_multi_core(on)` 550 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
-  - `_step_loop(go, done, job)` 572 - The thread: makes each step it is handed, until handed none.
-  - `_drop_later(things)` 588
-  - `_bin_loop(go, lock, bin)` 600
-  - `_stop_step_thread()` 611
-  - `authority()` 633 - The real game, safe to read or change right now: waits for a step under way on the second core
-  - `_thread_begin(t)` 643 - Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
-  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers, to_drop)` 679 - What the second core does for a step: the orders, the computer players, the step itself, the
-  - `_thread_finish()` 710 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
-  - `_tick_end()` 734 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_done(given_sum, given_hashes)` 743 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
-  - `fast_forward(to)` 781 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts)` 791 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note)` 801 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `_session_log()` 829 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 840 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 855 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 873
+- **the step on a second core** (line 535)
+  - `_set_multi_core(on)` 552 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
+  - `_step_loop(go, done, job)` 574 - The thread: makes each step it is handed, until handed none.
+  - `_drop_later(things)` 590
+  - `_bin_loop(go, lock, bin)` 602
+  - `_stop_step_thread()` 613
+  - `authority()` 635 - The real game, safe to read or change right now: waits for a step under way on the second core
+  - `_thread_begin(t)` 645 - Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
+  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers, to_drop)` 681 - What the second core does for a step: the orders, the computer players, the step itself, the
+  - `_thread_finish()` 712 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
+  - `_tick_end()` 736 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_done(given_sum, given_hashes)` 748 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
+  - `fast_forward(to)` 786 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts)` 796 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note)` 806 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `_session_log()` 834 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 845 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 860 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 878
 
 ## game/game_view.gd (222 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
@@ -978,7 +978,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_on_thread(what, n)` 51
   - `_set_affinity(mask)` 57
   - `core_map(n)` 63 - The time the fixed work takes on each core of the PC in turn (Windows only; [] elsewhere).
-  - `fast_mask(map)` 80 - The cores within 15% of the fastest one, as a bit mask (0 = could not tell).
+  - `fast_mask(map)` 80 - The cores within 5% of the fastest one, as a bit mask (0 = could not tell).
   - `pin_fast()` 91
   - `_both(what, n)` 100
   - `_section(n_work, n_alloc)` 107

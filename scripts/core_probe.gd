@@ -76,14 +76,14 @@ static func core_map(n: int) -> Array:
 	return out
 
 
-## The cores within 15% of the fastest one, as a bit mask (0 = could not tell).
+## The cores within 5% of the fastest one, as a bit mask (0 = could not tell).
 static func fast_mask(map: Array) -> int:
 	if map.is_empty():
 		return 0
 	var best: int = map.min()
 	var mask := 0
 	for c in map.size():
-		if map[c] <= best * 1.15:
+		if map[c] <= best * 1.05:
 			mask |= 1 << c
 	return mask
 

@@ -526,7 +526,9 @@ func _tick_begin(t: int) -> void:
 		for pc in replay.cmds.get(t, []):
 			sim.apply_cmd(int(pc[0]), pc[1])
 	var _tb := Time.get_ticks_usec()
+	var _edge0 := Time.get_ticks_usec()
 	sim.step_begin()
+	_step_edge = Time.get_ticks_usec() - _edge0
 	_perf("tick:begin", _tb)
 
 
@@ -733,7 +735,10 @@ func _thread_finish() -> void:
 ## The end of a simulation tick, once every unit has had its turn.
 func _tick_end() -> void:
 	var _te := Time.get_ticks_usec()
+	var _edge1 := Time.get_ticks_usec()
 	sim.step_finish()
+	_step_edge += Time.get_ticks_usec() - _edge1
+	_step_edges = float(_step_edge) if _step_edges <= 0.0 else lerpf(_step_edges, float(_step_edge), 0.25)
 	_perf("tick:finish", _te)
 	_tick_done(null, null)
 

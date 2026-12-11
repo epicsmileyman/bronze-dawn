@@ -564,7 +564,7 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 				slow.append([ms, (now - t_begin) / 1000000.0, parts_now])
 		before = g.perf_us.duplicate()
 		slice_worst = maxi(slice_worst, int(g._slice_last))
-		cost_sum += g._step_cost
+		cost_sum += g._step_cost + (0.0 if g.back != null else g._step_edges)
 		draw_cpu_ms += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
 		gpu_ms += RenderingServer.viewport_get_measured_render_time_gpu(rid)
 		if g.waiting:
