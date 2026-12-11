@@ -919,11 +919,17 @@ func _census(sim: Sim) -> void:
 	var cold := 0
 	var kinds := {}          # unit type -> [carries things (a villager)?, a soldier?]
 	var ents: Dictionary = sim.ents
-	for id in sim.active:
-		var e: Dictionary = ents[id]
-		if e.owner != mine or e.k != "u":
+	# only my own things: the game's list of them (remade every second after a step, and added to as
+	# new ones appear), not every unit on the map; the whole map only before that list is made
+	var ids: Array = sim.active
+	var own_list: bool = game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10
+	if own_list:
+		ids = game._mine
+	for id in ids:
+		var e = ents.get(id)
+		if e == null or e["owner"] != mine or e["k"] != "u":
 			continue
-		var ty: String = e.type
+		var ty: String = e["type"]
 		groups[ty] = groups.get(ty, 0) + 1
 		var kind = kinds.get(ty)
 		if kind == null:
@@ -931,17 +937,19 @@ func _census(sim: Sim) -> void:
 			kinds[ty] = kind
 		if kind[0]:
 			vills += 1
-			var st: String = e.st
+			var st: String = e["st"]
 			if st == "idle":
 				idle.append(id)
 			elif st == "gather" or st == "return":
-				var t := sim.ent(e.tgt)
-				var rt: String = sim._rtype(t) if not t.is_empty() else str(e.carry_t)
+				var t := sim.ent(e["tgt"])
+				var rt: String = sim._rtype(t) if not t.is_empty() else str(e["carry_t"])
 				on[rt] = on.get(rt, 0) + 1
 		if kind[1]:
 			soldiers += 1
 		if e.get("cold", false):
 			cold += 1
+	if own_list:
+		idle.sort()        # (in the order the whole map would give them: idle villagers are visited in turn)
 	_cs = {"groups": groups, "on": on, "idle": idle, "vills": vills, "soldiers": soldiers, "cold": cold}
 
 

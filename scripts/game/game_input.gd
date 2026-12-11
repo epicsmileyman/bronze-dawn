@@ -429,8 +429,8 @@ func _after_tick() -> void:
 	var i := act.size() - 1
 	while i >= 0 and act[i] > _seen_id:       # (the newest things are at the end: ids only go up)
 		var ne: Dictionary = all[act[i]]
-		if ne.owner == my_slot:
-			if ne.k == "u" and sim.tick > 5:
+		if ne["owner"] == my_slot:
+			if ne["k"] == "u" and sim.tick > 5:
 				new_units += 1
 			if not fresh:
 				_mine.append(act[i])
@@ -442,7 +442,7 @@ func _after_tick() -> void:
 		_mine.clear()
 		_builder_types.clear()
 		for id in act:
-			if all[id].owner == my_slot:
+			if all[id]["owner"] == my_slot:
 				_mine.append(id)
 	var tick_now: int = sim.tick
 	for id in _mine:

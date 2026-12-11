@@ -31,18 +31,13 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 		return
 	var vp := get_viewport_rect().size
 	var view := Rect2(Vector2(-150, -150), vp + Vector2(300, 300))
-	var bids := []
-	for p in sim.players:
-		bids.append_array(sim.buildings_of(p.slot))
-	for id in bids:
+	_overlay_lists()
+	for id in _ov_bars:
 		var e: Dictionary = sim.ents.get(id, {})
 		if e.is_empty():
 			continue
 		# a wall is many little pieces: only show their bars when they're selected
 		if sim.bdef(e).get("line", false) and not (id in selected):
-			continue
-		# nothing to show, or nowhere near the screen: skip before the costlier work
-		if e["done"] and (e["owner"] != my_slot or e["queue"].is_empty()):
 			continue
 		if vision != null and not vision.reveal_all and not vision.can_see(e):
 			continue
@@ -76,6 +71,34 @@ func _draw_overlay_inner(ci: CanvasItem) -> void:
 			var label := "+%d" % (e["queue"].size() - 1) if e["queue"].size() > 1 else ""
 			_progress_bar(ci, top + Vector2(10, -14), 48.0 + n * 12.0, frac2, Color8(110, 190, 210), label,
 				Mods.team_tex(icon_path, Mods.team_color(my_slot)) if icon_path != "" else null)
+
+
+## The buildings that might carry a bar, picked out once per game step (what decides it only changes
+## with a step) instead of going through every building on the map every frame. Only ids are kept,
+## in the order the buildings come (so the bars overlap as before); the tables are re-read each frame.
+## _ov_bars: being built, or mine with something queued. _ov_hurt: built and hit lately or damaged
+## (whether it's selected, and the "always show health" setting, are still checked every frame).
+var _ov_key := []
+var _ov_bars: Array = []
+var _ov_hurt: Array = []
+func _overlay_lists() -> void:
+	var key := [sim.tick, sim.get_instance_id(), my_slot, sim.ents.size()]
+	if key == _ov_key:
+		return
+	_ov_key = key
+	_ov_bars = []
+	_ov_hurt = []
+	var recent := 15 * Sim.TPS
+	var ents: Dictionary = sim.ents
+	for p in sim.players:
+		for id in sim.buildings_of(p.slot):
+			var e: Dictionary = ents.get(id, {})
+			if e.is_empty():
+				continue
+			if not e["done"] or (e["owner"] == my_slot and not e["queue"].is_empty()):
+				_ov_bars.append(id)
+			if e["done"] and (sim.tick - int(e.get("hurt", -100000)) < recent or e["hp"] < sim.max_hp(e)):
+				_ov_hurt.append(id)
 
 
 ## Placing a farm: show the soil under it and what that means for output.
@@ -376,41 +399,41 @@ func _draw_building_health(ci: CanvasItem) -> void:
 	var recent := 15 * Sim.TPS
 	var always: bool = Settings.always_show_health
 	var fog := vision != null and not vision.reveal_all
-	for p in sim.players:
-		for id in sim.buildings_of(p.slot):
-			var e: Dictionary = sim.ents.get(id, {})
-			if e.is_empty() or not e["done"]:
-				continue
-			var mx := sim.max_hp(e)
-			var hit: bool = sim.tick - int(e.get("hurt", -100000)) < recent
-			if not (hit or (always and e["hp"] < mx) or (id in selected and e["hp"] < mx)):
-				continue
-			if not view.has_point(to_screen(iso(e["tx"], e["ty"]))):
-				continue
-			if fog and not vision.can_see(e):
-				continue
-			var n := sim.size_of(e)
-			var wall: bool = sim.bdef(e).get("line", false)
-			var top := to_screen(_building_top(e)) + Vector2(0, -34 if not e["queue"].is_empty() and e["owner"] == my_slot else -16)
-			var frac := clampf(float(e["hp"]) / maxf(1.0, mx), 0.0, 1.0)
-			var col := Color8(90, 200, 80) if frac > 0.6 else (Color8(230, 190, 60) if frac > 0.3 else Color8(220, 70, 50))
-			var w := (30.0 if wall else 56.0 + n * 14.0) * cam.zoom.x / 1.5
-			w = clampf(w, 24.0, 160.0)
-			var h := 7.0
-			var r := Rect2(top.x - w / 2.0, top.y - h / 2.0, w, h)
-			# a flash around it at the moment it's hit
-			var since := sim.tick - int(e.get("hurt", -100000))
-			var edge := Color8(240, 90, 60) if since < 4 else Color8(36, 22, 14)
-			ci.draw_rect(r.grow(2), edge)
-			ci.draw_rect(r, Color8(40, 28, 20))
-			ci.draw_rect(Rect2(r.position, Vector2(w * frac, h)), col)
-			ci.draw_rect(Rect2(r.position, Vector2(w * frac, 2)), col.lightened(0.3))
-			if not wall and w >= 60.0:
-				var f := UITheme.font()
-				var txt := "%d / %d" % [maxi(e["hp"], 0), int(mx)]
-				var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-				ci.draw_string_outline(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color8(30, 20, 14))
-				ci.draw_string(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color8(250, 236, 200))
+	_overlay_lists()
+	for id in _ov_hurt:
+		var e: Dictionary = sim.ents.get(id, {})
+		if e.is_empty() or not e["done"]:
+			continue
+		var mx := sim.max_hp(e)
+		var hit: bool = sim.tick - int(e.get("hurt", -100000)) < recent
+		if not (hit or (always and e["hp"] < mx) or (id in selected and e["hp"] < mx)):
+			continue
+		if not view.has_point(to_screen(iso(e["tx"], e["ty"]))):
+			continue
+		if fog and not vision.can_see(e):
+			continue
+		var n := sim.size_of(e)
+		var wall: bool = sim.bdef(e).get("line", false)
+		var top := to_screen(_building_top(e)) + Vector2(0, -34 if not e["queue"].is_empty() and e["owner"] == my_slot else -16)
+		var frac := clampf(float(e["hp"]) / maxf(1.0, mx), 0.0, 1.0)
+		var col := Color8(90, 200, 80) if frac > 0.6 else (Color8(230, 190, 60) if frac > 0.3 else Color8(220, 70, 50))
+		var w := (30.0 if wall else 56.0 + n * 14.0) * cam.zoom.x / 1.5
+		w = clampf(w, 24.0, 160.0)
+		var h := 7.0
+		var r := Rect2(top.x - w / 2.0, top.y - h / 2.0, w, h)
+		# a flash around it at the moment it's hit
+		var since := sim.tick - int(e.get("hurt", -100000))
+		var edge := Color8(240, 90, 60) if since < 4 else Color8(36, 22, 14)
+		ci.draw_rect(r.grow(2), edge)
+		ci.draw_rect(r, Color8(40, 28, 20))
+		ci.draw_rect(Rect2(r.position, Vector2(w * frac, h)), col)
+		ci.draw_rect(Rect2(r.position, Vector2(w * frac, 2)), col.lightened(0.3))
+		if not wall and w >= 60.0:
+			var f := UITheme.font()
+			var txt := "%d / %d" % [maxi(e["hp"], 0), int(mx)]
+			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			ci.draw_string_outline(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color8(30, 20, 14))
+			ci.draw_string(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color8(250, 236, 200))
 
 
 ## While placing a building that can turn: a little card by the cursor with both ways it can face,

@@ -577,29 +577,30 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_sparks()` 847
   - `_draw_roads(view)` 877
 
-## game/game_overlay.gd (549 lines) - Part 7: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
+## game/game_overlay.gd (572 lines) - Part 7: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.
   - `_draw_overlay_inner(ci)` 16
-  - `_draw_outpost_label(ci)` 82 - Placing a farm: show the soil under it and what that means for output.
-  - `_draw_wall_label(ci)` 102
-  - `_draw_row_label(ci)` 127 - While dragging out a row of houses: how many will be placed and what they cost altogether.
-  - `_draw_soil_label(ci)` 151
-  - `_draw_splashes(ci)` 170 - Someone fell in when a bridge went down: rings spreading on the water and a few drops thrown up.
-  - `_draw_loot(ci)` 198 - Plunder from a fallen storehouse or Village Center: the haul rises off the ruins for a few
-  - `_draw_hover_card(ci)` 224 - What's under the mouse, explained: after resting on a unit, building, animal or resource for half a
-  - `_draw_debug(ci)` 315 - F10 debug view: "#id state" over everything on screen (what the game thinks each thing is doing),
-  - `_debug_line(e)` 353
-  - `_draw_building_health(ci)` 373 - Health bars over buildings that are under attack (hit in the last 15 seconds), and over every
-  - `_draw_rotate_hint(ci)` 418 - While placing a building that can turn: a little card by the cursor with both ways it can face,
-  - `to_screen(world)` 467
-  - `_building_top(e)` 472 - World point just above the top of a building's sprite.
-  - `_opaque_top(t)` 493 - First non-transparent row of a sprite (so bars sit right on the roof, not on empty space).
-  - `_progress_bar(ci, center, w, frac, fill, text, icon)` 505 - A bronze-framed bar with optional text and a small icon on its left.
-  - `_hp_bar(e)` 534
+  - `_overlay_lists()` 84
+  - `_draw_outpost_label(ci)` 105 - Placing a farm: show the soil under it and what that means for output.
+  - `_draw_wall_label(ci)` 125
+  - `_draw_row_label(ci)` 150 - While dragging out a row of houses: how many will be placed and what they cost altogether.
+  - `_draw_soil_label(ci)` 174
+  - `_draw_splashes(ci)` 193 - Someone fell in when a bridge went down: rings spreading on the water and a few drops thrown up.
+  - `_draw_loot(ci)` 221 - Plunder from a fallen storehouse or Village Center: the haul rises off the ruins for a few
+  - `_draw_hover_card(ci)` 247 - What's under the mouse, explained: after resting on a unit, building, animal or resource for half a
+  - `_draw_debug(ci)` 338 - F10 debug view: "#id state" over everything on screen (what the game thinks each thing is doing),
+  - `_debug_line(e)` 376
+  - `_draw_building_health(ci)` 396 - Health bars over buildings that are under attack (hit in the last 15 seconds), and over every
+  - `_draw_rotate_hint(ci)` 441 - While placing a building that can turn: a little card by the cursor with both ways it can face,
+  - `to_screen(world)` 490
+  - `_building_top(e)` 495 - World point just above the top of a building's sprite.
+  - `_opaque_top(t)` 516 - First non-transparent row of a sprite (so bars sit right on the roof, not on empty space).
+  - `_progress_bar(ci, center, w, frac, fill, text, icon)` 528 - A bronze-framed bar with optional text and a small icon on its left.
+  - `_hp_bar(e)` 557
 
 ## game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## hud.gd (2086 lines) - Resource bar, selection panel with build/train/research buttons, messages.
+## hud.gd (2094 lines) - Resource bar, selection panel with build/train/research buttons, messages.
   - `_ready()` 62
   - `toggle_scoreboard()` 438 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
   - `show_scoreboard()` 447 - Everyone's totals for the match, side by side.
@@ -625,39 +626,39 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_res_name(r)` 899
   - `_res_text(r)` 903
   - `_census(sim)` 912
-  - `_update_res_tips(sim, p)` 948
-  - `_update_food(sim, p)` 994
-  - `_num(x)` 1037
-  - `_update_season(sim)` 1043 - A dark recessed plate on the top bar; returns the row to put icon + text in.
-  - `_build_disaster_box(root)` 1084
-  - `_check_disaster(sim, delta)` 1146
-  - `_disaster_show_me()` 1174 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim)` 1200 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 1215
-  - `_plate(parent)` 1233
-  - `_compact_button(b)` 1254 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 1273
-  - `_over_buttons()` 1284 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 1291
-  - `_refresh_selection()` 1298
-  - `villager_job(sim, e)` 1665 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 1683
-  - `_job_label(j)` 1719
-  - `_arms_buttons(sim, sel, everyone)` 1724 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 1758 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 1766
-  - `_count_badge(b, n, size)` 1775 - A small number in the corner of a button.
-  - `_set_page(pg)` 1796
-  - `_wall_panel(sim, sel, mine)` 1802 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_stance_buttons(sim, sel)` 1854 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_badge(b, txt)` 1880 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
-  - `_set_auto(sim, u)` 1897 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 1911 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 1948 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 1960
-  - `_make_hover_tip()` 2013
-  - `_update_hover_tip(delta)` 2026
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 2074
+  - `_update_res_tips(sim, p)` 956
+  - `_update_food(sim, p)` 1002
+  - `_num(x)` 1045
+  - `_update_season(sim)` 1051 - A dark recessed plate on the top bar; returns the row to put icon + text in.
+  - `_build_disaster_box(root)` 1092
+  - `_check_disaster(sim, delta)` 1154
+  - `_disaster_show_me()` 1182 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim)` 1208 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 1223
+  - `_plate(parent)` 1241
+  - `_compact_button(b)` 1262 - Top bar buttons: same see-through chip look, smaller text.
+  - `_hud_label(size)` 1281
+  - `_over_buttons()` 1292 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 1299
+  - `_refresh_selection()` 1306
+  - `villager_job(sim, e)` 1673 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_job_row(sim, sel)` 1691
+  - `_job_label(j)` 1727
+  - `_arms_buttons(sim, sel, everyone)` 1732 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 1766 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 1774
+  - `_count_badge(b, n, size)` 1783 - A small number in the corner of a button.
+  - `_set_page(pg)` 1804
+  - `_wall_panel(sim, sel, mine)` 1810 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
+  - `_stance_buttons(sim, sel)` 1862 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_badge(b, txt)` 1888 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
+  - `_set_auto(sim, u)` 1905 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 1919 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 1956 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 1968
+  - `_make_hover_tip()` 2021
+  - `_update_hover_tip(delta)` 2034
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 2082
 
 ## main.gd (960 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
