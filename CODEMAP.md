@@ -678,33 +678,34 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_profile_sim(g, what)` 753 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
   - `_time_jobs(g)` 792 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
-## main.gd (890 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (933 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
-  - `_build_menu()` 67
-  - `_apply_seed()` 327 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 337
-  - `_build_version_notice(v)` 344 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
-  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 387
-  - `_on_updater()` 394
-  - `_join()` 402
-  - `show_settings(on)` 408
-  - `_slot_color(slot)` 418 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 425 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 446 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 463
-  - `_open_colors(anchor, pid)` 512
-  - `_refresh_codes()` 532
-  - `_unhandled_key_input(ev)` 615 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
-  - `_setting_row(grid, label, key, options)` 623
-  - `_refresh_lobby()` 638
-  - `_update_preview()` 731 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 771
-  - `start_replay(rep)` 790 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `_bench_client()` 806 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
-  - `run_benchmark(which, full, secs)` 818
-  - `_show_benchmark(report, path)` 828
-  - `_back_to_menu()` 884
+  - `_build_menu()` 68
+  - `_apply_seed()` 328 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 338
+  - `_build_version_notice(v)` 345 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 388
+  - `_on_updater()` 395
+  - `_join()` 403
+  - `show_settings(on)` 409
+  - `_slot_color(slot)` 419 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 426 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 447 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 464
+  - `_open_colors(anchor, pid)` 513
+  - `_refresh_codes()` 533
+  - `_unhandled_key_input(ev)` 616 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
+  - `_setting_row(grid, label, key, options)` 624
+  - `_refresh_lobby()` 639
+  - `_update_preview()` 732 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 772
+  - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+  - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
+  - `_auto_bench()` 822 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
+  - `run_benchmark(which, full, secs)` 861
+  - `_show_benchmark(report, path)` 871
+  - `_back_to_menu()` 927
 
 ## ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24

@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_menu()
 	if "--bench-client" in OS.get_cmdline_user_args():
 		_bench_client()
+	_auto_bench()
 
 
 func _build_menu() -> void:
@@ -811,6 +812,48 @@ func _bench_client() -> void:
 	await get_tree().create_timer(0.3).timeout
 	if Net.join("127.0.0.1", "Second copy") != OK:
 		get_tree().quit()
+
+
+## The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
+## saves the report and closes. (For testing a build on a PC from afar.)
+##   BronzeDawn.exe -- --bench=all|small|medium|large|extreme [--bench-full] [--bench-secs=5]
+##       [--bench-out=<file to save the report to as well>] [--set=key=value,key=value]
+## --set changes settings for this run only (nothing is saved): --set=multi_core=true
+func _auto_bench() -> void:
+	var which := ""
+	var full := false
+	var secs := 5.0
+	var out := ""
+	var changes := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bench="):
+			which = a.get_slice("=", 1)
+		elif a == "--bench-full":
+			full = true
+		elif a.begins_with("--bench-secs="):
+			secs = maxf(0.2, a.get_slice("=", 1).to_float())
+		elif a.begins_with("--bench-out="):
+			out = a.substr(12)
+		elif a.begins_with("--set="):
+			changes = a.substr(6)
+	if which == "":
+		return
+	for kv in changes.split(",", false):
+		var k := kv.get_slice("=", 0)
+		if Settings.DEFAULTS.has(k):
+			Settings.values[k] = str_to_var(kv.get_slice("=", 1))
+	await get_tree().create_timer(1.0).timeout
+	run_benchmark(which, full, secs)
+	if bench == null:
+		get_tree().quit(1)
+		return
+	bench.finished.connect(func(report: String, _path: String):
+		if out != "":
+			var f := FileAccess.open(out, FileAccess.WRITE)
+			if f != null:
+				f.store_string(report)
+				f.close()
+		get_tree().quit())
 
 
 ## The benchmark (Settings > Benchmark): mock games played by the game itself, then its report.
