@@ -2,80 +2,80 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (575 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
-  - `_base_price(r)` 149
-  - `_price(r)` 156 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `rand(n)` 184
-  - `idx(x, y)` 189
-  - `inb(x, y)` 193
-  - `isqrt(v)` 197
-  - `tile_of(e)` 201
-  - `ent(id)` 205
-  - `udef(e)` 209
-  - `bdef(e)` 213
-  - `key_of(e)` 217
-  - `stat(e, s, dflt)` 221
-  - `pstat(slot, key, s, dflt)` 232
-  - `max_hp(e)` 236
-  - `tags_of(e)` 240
-  - `is_military(e)` 248
-  - `size_of(e)` 252
-  - `center_milli(e)` 260
-  - `dist_to(e, t)` 270 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 286 - Every material in the game (game.json "resources"), in display order.
-  - `resources()` 291
-  - `_empty_res()` 295
-  - `market_value(r)` 303 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 308 - How much of `get_r` you receive for `n` of `give_r`.
-  - `has_market(slot)` 315
-  - `_drift_prices()` 323
-  - `can_afford(slot, cost)` 331
-  - `pay(slot, cost, sign_value)` 338
-  - `has_reqs(slot, reqs)` 345
-  - `can_choose_civ(slot)` 355 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 360
-  - `civ_points_needed()` 364
-  - `unit_for(slot, type)` 370 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 374
-  - `emit_event(slot, msg)` 379
-  - `recompute(slot)` 383
-  - `_raise_hp(x, c, old)` 454
-  - `_matches(target, key)` 461
-  - `_soil_fall(k)` 487
-  - `soil_name(s)` 497
-  - `new_stats()` 503 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 510
-  - `area_free(tx, ty, n)` 512
-  - `nearest_free(from, max_r, slot)` 514
-  - `buildings_of(slot)` 516
-  - `kill(e)` 518
-  - `spawn_building(slot, type, tx, ty, done)` 520
-  - `spawn_resource(type, tx, ty)` 522
-  - `spawn_unit(slot, type, tx, ty)` 524
-  - `cold_mul(e, what)` 526
-  - `disaster_def()` 528
-  - `season_def()` 530
-  - `_back_to_work(e)` 532
-  - `_die_inside(u)` 534
-  - `_find_enemy(e, radius, units_first, spread)` 536
-  - `can_garrison(slot, b)` 538
-  - `eject(b, who)` 540
-  - `unit_fits(b, u)` 542
-  - `_dist_pt(from, t)` 544
-  - `_is_gatherable(e, t)` 546
-  - `_is_site(e, t)` 548
-  - `_job_t(e, fallback)` 550
-  - `_retarget(e, rtype)` 552
-  - `_rtype(t)` 554
-  - `_learn(slot, tech, cost)` 556
-  - `demolish(slot, b)` 558
-  - `_go_awol(slot)` 560
-  - `_heal(e)` 562
-  - `_prof(key, t0)` 564
-  - `_regen(e)` 566
-  - `is_enemy(a, b)` 568
-  - `side_of(slot)` 570
-  - `step()` 572
+## sim/sim_base.gd (574 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+  - `_base_price(r)` 148
+  - `_price(r)` 155 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
+  - `rand(n)` 183
+  - `idx(x, y)` 188
+  - `inb(x, y)` 192
+  - `isqrt(v)` 196
+  - `tile_of(e)` 200
+  - `ent(id)` 204
+  - `udef(e)` 208
+  - `bdef(e)` 212
+  - `key_of(e)` 216
+  - `stat(e, s, dflt)` 220
+  - `pstat(slot, key, s, dflt)` 231
+  - `max_hp(e)` 235
+  - `tags_of(e)` 239
+  - `is_military(e)` 247
+  - `size_of(e)` 251
+  - `center_milli(e)` 259
+  - `dist_to(e, t)` 269 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 285 - Every material in the game (game.json "resources"), in display order.
+  - `resources()` 290
+  - `_empty_res()` 294
+  - `market_value(r)` 302 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 307 - How much of `get_r` you receive for `n` of `give_r`.
+  - `has_market(slot)` 314
+  - `_drift_prices()` 322
+  - `can_afford(slot, cost)` 330
+  - `pay(slot, cost, sign_value)` 337
+  - `has_reqs(slot, reqs)` 344
+  - `can_choose_civ(slot)` 354 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 359
+  - `civ_points_needed()` 363
+  - `unit_for(slot, type)` 369 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 373
+  - `emit_event(slot, msg)` 378
+  - `recompute(slot)` 382
+  - `_raise_hp(x, c, old)` 453
+  - `_matches(target, key)` 460
+  - `_soil_fall(k)` 486
+  - `soil_name(s)` 496
+  - `new_stats()` 502 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 509
+  - `area_free(tx, ty, n)` 511
+  - `nearest_free(from, max_r, slot)` 513
+  - `buildings_of(slot)` 515
+  - `kill(e)` 517
+  - `spawn_building(slot, type, tx, ty, done)` 519
+  - `spawn_resource(type, tx, ty)` 521
+  - `spawn_unit(slot, type, tx, ty)` 523
+  - `cold_mul(e, what)` 525
+  - `disaster_def()` 527
+  - `season_def()` 529
+  - `_back_to_work(e)` 531
+  - `_die_inside(u)` 533
+  - `_find_enemy(e, radius, units_first, spread)` 535
+  - `can_garrison(slot, b)` 537
+  - `eject(b, who)` 539
+  - `unit_fits(b, u)` 541
+  - `_dist_pt(from, t)` 543
+  - `_is_gatherable(e, t)` 545
+  - `_is_site(e, t)` 547
+  - `_job_t(e, fallback)` 549
+  - `_retarget(e, rtype)` 551
+  - `_rtype(t)` 553
+  - `_learn(slot, tech, cost)` 555
+  - `demolish(slot, b)` 557
+  - `_go_awol(slot)` 559
+  - `_heal(e)` 561
+  - `_prof(key, t0)` 563
+  - `_regen(e)` 565
+  - `is_enemy(a, b)` 567
+  - `side_of(slot)` 569
+  - `step()` 571
 
 ## sim/sim_map.gd (793 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
@@ -275,7 +275,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `demolish(slot, b)` 269 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
   - `_add_paid(b, cost)` 283
 
-## sim.gd (673 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim.gd (630 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
   - `step()` 55 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
   - `step_begin()` 67
@@ -298,11 +298,10 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `entity_hashes()` 452 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
   - `checksum()` 474
 - **a copy for drawing (the step on a second core)** (line 492)
-  - `snapshot(helpers)` 511 - Everything the copy needs, as of now. Called on the core that steps, between steps.
-  - `_copy_ents(ids, from, to, into, moved, own, missed, flags)` 571 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
-  - `_learn_words(words)` 617 - Words the copiers met and had no copy of: a copy of each is made for the copies to hold.
-  - `adopt(snap)` 626 - The copy takes over a snapshot. Called between two frames, on the core that draws.
-  - `make_front()` 654 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
+  - `snapshot(helpers)` 509 - Everything the copy needs, as of now. Called on the core that steps, between steps.
+  - `_copy_ents(ids, from, to, into, moved)` 555 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
+  - `adopt(snap)` 587 - The copy takes over a snapshot. Called between two frames, on the core that draws.
+  - `make_front()` 615 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
 ## game/game_base.gd (762 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 170
@@ -368,7 +367,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_hp_bar(e)` 757
   - `to_screen(world)` 759
 
-## game/game_net.gd (884 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (871 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -406,17 +405,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_stop_step_thread()` 613
   - `authority()` 635 - The real game, safe to read or change right now: waits for a step under way on the second core
   - `_thread_begin(t)` 645 - Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
-  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers, to_drop)` 681 - What the second core does for a step: the orders, the computer players, the step itself, the
-  - `_thread_finish()` 712 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
-  - `_tick_end()` 736 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_done(given_sum, given_hashes)` 748 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
-  - `fast_forward(to)` 786 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts)` 796 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note)` 806 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `_session_log()` 834 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 845 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 860 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 878
+  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers)` 669 - What the second core does for a step: the orders, the computer players, the step itself, the
+  - `_thread_finish()` 699 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
+  - `_tick_end()` 723 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_done(given_sum, given_hashes)` 735 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
+  - `fast_forward(to)` 773 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts)` 783 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note)` 793 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `_session_log()` 821 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 832 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 847 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 865
 
 ## game/game_view.gd (222 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
@@ -660,7 +659,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_hover_tip(delta)` 2040
   - `_add_button(icon_path, tip, enabled, cb, parent)` 2088
 
-## main.gd (960 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (947 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 68
@@ -685,9 +684,9 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
   - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
   - `_auto_bench()` 822 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `run_benchmark(which, full, secs)` 888
-  - `_show_benchmark(report, path)` 898
-  - `_back_to_menu()` 954
+  - `run_benchmark(which, full, secs)` 875
+  - `_show_benchmark(report, path)` 885
+  - `_back_to_menu()` 941
 
 ## benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 64 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -993,35 +992,34 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `band()` 197
   - `apply_cursor()` 207
 
-## core_probe.gd (254 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
-  - `work(n)` 13 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.
-  - `alloc(n)` 29 - Work that makes and throws away small tables all the time, as the copy for drawing does.
-  - `_many(what, n)` 39
-  - `_fmt(got)` 47
-  - `_on_thread(what, n)` 51
-  - `_set_affinity(mask)` 57
-  - `core_map(n)` 63 - The time the fixed work takes on each core of the PC in turn (Windows only; [] elsewhere).
-  - `fast_mask(map)` 80 - The cores within 5% of the fastest one, as a bit mask (0 = could not tell).
-  - `pin_fast()` 91
-  - `_both(what, n)` 100
-  - `_section(n_work, n_alloc)` 107
-  - `_mk()` 127
-  - `m_numbers(_a)` 132
-  - `m_dot_read(things)` 137
-  - `m_index_read(things)` 143
-  - `m_dot_write(things)` 149
-  - `m_index_write(things)` 155
-  - `m_word_read(things)` 161
-  - `m_get_call(things)` 168
-  - `m_copy_table(things)` 174
-  - `m_copy_number_keys(_a)` 180
-  - `m_make_list(_a)` 186
-  - `m_fill_in_place(things)` 191
-  - `m_call(_a)` 200
-  - `_helper(i)` 205
-  - `m_vector(_a)` 207
-  - `micro()` 215
-  - `report()` 235
+## core_probe.gd (244 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
+  - `work(n)` 12 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.
+  - `alloc(n)` 28 - Work that makes and throws away small tables all the time, as the copy for drawing does.
+  - `_many(what, n)` 38
+  - `_fmt(got)` 46
+  - `_on_thread(what, n)` 50
+  - `_set_affinity(mask)` 56
+  - `core_map(n)` 62 - The time the fixed work takes on each core of the PC in turn (Windows only; [] elsewhere).
+  - `fast_mask(map)` 79 - The cores within 5% of the fastest one, as a bit mask (0 = could not tell).
+  - `_both(what, n)` 90
+  - `_section(n_work, n_alloc)` 97
+  - `_mk()` 117
+  - `m_numbers(_a)` 122
+  - `m_dot_read(things)` 127
+  - `m_index_read(things)` 133
+  - `m_dot_write(things)` 139
+  - `m_index_write(things)` 145
+  - `m_word_read(things)` 151
+  - `m_get_call(things)` 158
+  - `m_copy_table(things)` 164
+  - `m_copy_number_keys(_a)` 170
+  - `m_make_list(_a)` 176
+  - `m_fill_in_place(things)` 181
+  - `m_call(_a)` 190
+  - `_helper(i)` 195
+  - `m_vector(_a)` 197
+  - `micro()` 205
+  - `report()` 225
 
 ## market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
   - `_init(g)` 28

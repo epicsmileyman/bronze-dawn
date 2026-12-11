@@ -4,7 +4,6 @@ extends RefCounted
 ## main core, on a second core, and on both at once; and (on Windows) on every core of the PC in
 ## turn, which shows which cores are the fast ones.
 ##   BronzeDawn.exe -- --core-probe [--bench-out=<file>]
-## --affinity=fast (with a benchmark) keeps the game on the fast cores only, for a comparison.
 
 const RUNS := 5
 
@@ -86,15 +85,6 @@ static func fast_mask(map: Array) -> int:
 		if map[c] <= best * 1.05:
 			mask |= 1 << c
 	return mask
-
-
-static func pin_fast() -> String:
-	var map := core_map(400000)
-	var mask := fast_mask(map)
-	if mask == 0:
-		return "could not tell the cores apart"
-	_set_affinity(mask)
-	return "kept to the fast cores, mask %x of %d cores" % [mask, map.size()]
 
 
 static func _both(what: Callable, n: int) -> String:

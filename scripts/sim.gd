@@ -496,13 +496,11 @@ func checksum() -> int:
 # reads. After each step the real one makes a snapshot of itself (on the second core), and the copy
 # takes it over between two frames (adopt). The copy is never stepped and never given orders.
 const SHELL := -999
-## What the copy keeps apart from the real game (bits): 1 the game's data tables, 2 units' words, 4 units' routes.
-static var mc_own := 0
 const SNAP_NONE: Array = []     # the empty list every copied unit with nothing queued shares (never changed)
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "_own_words", "snap_split_min", "ents", "events"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "ents", "events"]
 
 
 ## Everything the copy needs, as of now. Called on the core that steps, between steps.
@@ -524,9 +522,7 @@ func snapshot(helpers := 0) -> Dictionary:
 	var es := {}
 	var moved := {}        # unit id -> where it stood at the last snapshot, for those that have moved since
 	if helpers <= 0 or ids.size() < snap_split_min:
-		var missed1: Array = []
-		_copy_ents(ids, 0, ids.size(), es, moved, _own_words, missed1, mc_own)
-		_learn_words(missed1)
+		_copy_ents(ids, 0, ids.size(), es, moved)
 	else:
 		var parts: Array = []
 		var moves: Array = []
@@ -535,19 +531,12 @@ func snapshot(helpers := 0) -> Dictionary:
 			moves.append({})
 		var n := ids.size()
 		var k := helpers + 1
-		var words: Dictionary = _own_words
-		var flags := mc_own
-		var missed: Array = []
-		for i in k:
-			missed.append([])
-		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i], words, missed[i], flags), k, k, true)
+		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i]), k, k, true)
 		WorkerThreadPool.wait_for_group_task_completion(group)
 		for p in parts:
 			es.merge(p)
 		for mv in moves:
 			moved.merge(mv)
-		for ms in missed:
-			_learn_words(ms)
 	out["ents"] = es
 	out["moved"] = moved
 	_last_es = es
@@ -563,16 +552,7 @@ func snapshot(helpers := 0) -> Dictionary:
 ## Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
 ## `moved`: filled with where each unit that has moved stood at the last snapshot (what's drawn eases on
 ## from there).
-## `own`: this copier's own copies of the words the game uses ("u", "move", "villager"...). The two
-## cores must not share them: every time a word is read its use-count is bumped, and two cores bumping
-## the same count all day slow each other down (measured: everything on the second core 1.45 times slower).
-## `missed`: words met that `own` has no copy of yet (it is only read here; they are added afterwards,
-## by the one core that steps, and used from the next snapshot on).
-func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Dictionary, own: Dictionary, missed: Array, flags: int) -> void:
-	var own_words := (flags & 2) != 0
-	var own_paths := (flags & 4) != 0
-	# (a list of this call's own: several cores going through one shared list at once crashed the engine)
-	var word_keys := ["k", "type", "st", "carry_t", "key", "gather_t", "rt"]
+func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Dictionary) -> void:
 	var last: Dictionary = _last_es
 	for i in range(from, to):
 		var id = ids[i]
@@ -590,18 +570,6 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Diction
 		if e["k"] == "u":
 			if was != null and (was["x"] != e["x"] or was["y"] != e["y"]):
 				moved[id] = Vector2(was["x"], was["y"])
-			if own_paths:
-				c["path"] = SNAP_NONE if e["path"].is_empty() else e["path"].duplicate()
-			if own_words:
-				for sk in word_keys:
-					var w = c.get(sk)
-					if typeof(w) == TYPE_STRING:
-						var mine = own.get(w)
-						if mine == null:
-							if missed.size() < 64:
-								missed.append(w)
-						else:
-							c[sk] = mine
 			# (a villager's list of sites still to build is added to in place, and an order set aside
 			# holds one too: those two are the unit's own in the copy)
 			var q = e.get("bq")
@@ -611,13 +579,6 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Diction
 			if pv != null and not pv.is_empty():
 				c["prev"] = pv.duplicate(true)
 		into[id] = c
-
-
-## Words the copiers met and had no copy of: a copy of each is made for the copies to hold.
-func _learn_words(words: Array) -> void:
-	for w in words:
-		if not _own_words.has(w):
-			_own_words[w] = (w as String).to_utf8_buffer().get_string_from_utf8()
 
 
 ## The copy takes over a snapshot. Called between two frames, on the core that draws.
@@ -653,10 +614,6 @@ func adopt(snap: Dictionary) -> Dictionary:
 ## The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 func make_front() -> Sim:
 	var f := Sim.new(D, [], SHELL, settings)
-	if (mc_own & 1) != 0:
-		# (the copy keeps the tables everyone had; the real game, on its own core, gets tables of its own)
-		D = D.duplicate(true)
-		settings = settings.duplicate(true)
 	_solid_log = []
 	f.adopt(snapshot())
 	f.astar.region = astar.region
