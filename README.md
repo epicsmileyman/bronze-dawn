@@ -801,20 +801,27 @@ The release description shows in the game as "What's new". The repository has to
 
 ## Project layout
 ```
-scripts/sim/sim.gd     game rules (deterministic), with scripts/sim/ (rules split by topic)
-scripts/sim/sim_checks.gd  rules that must always hold, checked in tests and games
-scripts/game/replay.gd  match recording + playback (bug reports)
-scripts/sim/ai.gd      computer opponent
-scripts/game/game.gd    lockstep loop, drawing, mouse/keyboard (split by topic into scripts/game/)
-scripts/ui/hud.gd     resource bar, selection panel, buttons
-scripts/autoload/net.gd     lobby and networking
-scripts/autoload/mods.gd    mod loader, team colours
-scripts/main.gd    main menu
-mods/core/         base game data + art
-example_mods/      sample mod
-tools/art/gen_art.py   art generator
-tests/             automated tests (see "Testing" below); tests/kit.gd = base for new ones
-tools/check.sh     run the tests;  tools/codemap.py -> CODEMAP.md (every function, line numbers)
+scripts/main.gd        main menu, lobby, starting a match
+scripts/autoload/      the five always-loaded singletons: settings, mods (data + art loader, team
+                       colours), net (lobby and networking), audio, updater
+scripts/sim/           the game rules (deterministic): one class over a chain of files ending in
+                       sim.gd; also ai.gd (computer opponent) and sim_checks.gd (rules that must
+                       always hold, checked in tests and games)
+scripts/game/          one match on this computer: lockstep loop, camera, mouse/keyboard, drawing,
+                       effects; a chain of files ending in game.gd; also the ground, fog, vision,
+                       post-processing and replay (recording + playback) helpers
+scripts/ui/            the interface: hud (a chain ending in hud.gd), Upgrades window, settings,
+                       market, minimap, menu backdrop, theme, cursors
+scripts/bench/         the benchmark, the system-load monitor, the core probe
+mods/core/             base game data + art
+example_mods/          sample mod
+tools/check.sh         run the tests;  tools/codemap.py -> CODEMAP.md (every function, line numbers)
+tools/art/             art and audio generators (gen_art.py and the rest)
+tests/suite/           the automated tests tools/check.sh runs (see "Testing" below)
+tests/shots/           screenshot scenes, for looking at how something is drawn
+tests/perf/            profiling and stress scenes
+tests/manual/          checks run by hand (comparing recordings, map variety, screen sizes...)
+tests/kit.gd           base for new tests
 ```
 
 ## Ideas for next versions

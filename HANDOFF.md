@@ -75,27 +75,41 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
 ## Layout
 ```
 scripts/
-  sim.gd        THE SIMULATION (class Sim): end of a chain of files in scripts/sim/
-  sim/          sim_base -> sim_map -> sim_space -> sim_spawn -> sim_move -> sim_commands -> sim_seasons
-                -> sim_combat -> sim_economy -> sim_buildings -> sim.gd. Each extends the one before: ONE
-                class, any function callable from anywhere. tools/sim_stubs.py writes stubs at the end of
-                sim_base.gd for functions used earlier in the chain than they're defined (check.sh runs it)
-  sim_checks.gd rules that must always hold (SimChecks.run): tests, replays, live games
-  replay.gd     match recording / playback
-  game.gd       THE MATCH ON THIS COMPUTER: end of a chain in scripts/game/ like the sim's: game_base (all vars,
-                consts, shaders, setup, static helpers) -> game_net (lockstep, recording, F9, desyncs) ->
+  main.gd       main menu, lobby, starting a match (the only script left loose)
+  autoload/     settings.gd, mods.gd, net.gd, audio.gd, updater.gd: the autoload singletons
+  sim/          THE SIMULATION (class Sim), a chain: sim_base -> sim_map -> sim_space -> sim_spawn ->
+                sim_move -> sim_commands -> sim_seasons -> sim_combat -> sim_economy -> sim_buildings
+                -> sim.gd. Each extends the one before: ONE class, any function callable from anywhere.
+                tools/sim_stubs.py writes stubs at the end of sim_base.gd for functions used earlier
+                in the chain than they're defined (check.sh runs it).
+                Also here: ai.gd (computer opponent), sim_checks.gd (SimChecks.run: tests, replays, live games)
+  game/         THE MATCH ON THIS COMPUTER, a chain like the sim's: game_base (all vars, consts, shaders,
+                setup, static helpers) -> game_net (lockstep, multi-core, recording, F9, desyncs) ->
                 game_view (coordinates, view turning, camera) -> game_input (mouse/keys, placing) ->
-                game_draw (world drawing, building pictures, shadows) -> game_fx (effects, weather,
-                scenery) -> game_overlay (bars, hover cards, F10) -> game.gd. Same stub tool.
-  scaled_frame.gd  ScaledFrame: one picture of a half-size sheet, drawn 2x (Mods.tex("...png#37"))
-  ground.gd     the natural ground shader (also draws water while the view is turned)
-  fog_layer.gd, post_fx.gd, hud.gd, techtree.gd, vision.gd, minimap.gd, net.gd, mods.gd, settings*.gd, ai.gd ...
+                game_draw (the drawing pass, walls, flags) -> game_static (buildings, trees, turned
+                pictures, shadows) -> game_units (units one by one, and the gpu_units batches) ->
+                game_fx (effects, weather, scenery) -> game_overlay (bars, hover cards, F10) -> game.gd.
+                Same stub tool (stubs in game_base.gd).
+                Also here: ground.gd (ground shader), static_layer.gd (gpu_static cached layers),
+                fog_layer.gd, post_fx.gd, overlay.gd, vision.gd, replay.gd
+  ui/           THE INTERFACE, a chain: hud_base (state, widgets, helpers) -> hud_panels (scoreboard,
+                menu, players, big map) -> hud_top (top bar) -> hud_selection (selection panel and
+                buttons) -> hud.gd (per-frame refresh, hover tip). Same stub tool (stubs in hud_base.gd).
+                Also here: techtree.gd, settings_panel.gd, market.gd, minimap.gd, menu_bg.gd,
+                ui_theme.gd, cursors.gd, scaled_frame.gd (one picture of a half-size sheet, drawn 2x)
+  bench/        benchmark.gd, sysmon.gd (system load during a benchmark), core_probe.gd (--core-probe)
 mods/core/      JSON data + sprites (buildings: <name>.png, plus <name>_turn.png: all 128 angles, 16x8
                 half-size frames; GENERATED, not in git or the source zip: tools/check.sh remakes them)
-tools/          art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py, views16.py) redraws all buildings;
-                gen_elite.py; check.sh; codemap.py; sim_stubs.py
-tests/          ~100 scenes; tests/kit.gd is the base for new ones
+tools/          check.sh, codemap.py, sim_stubs.py, build_release.sh, dot_to_index.py, fake_release_server.py
+tools/art/      art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py, views16.py) redraws
+                all buildings
+tests/          suite/ (what check.sh runs), shots/ (screenshot scenes), perf/ (profiling, stress),
+                manual/ (run by hand); tests/kit.gd is the base for new ones. check.sh finds a test by
+                name in any of them: tools/check.sh wall_qa
 ```
+When a chain file needs a variable that a LATER chain file declares, the declaration has to sit in the
+earlier file (GDScript reads a chain top-down): see the "declared here" blocks at the top of game_draw.gd
+and hud_selection.gd.
 
 ## Hard rules (break these and multiplayer desyncs)
 
