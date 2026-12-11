@@ -1274,6 +1274,12 @@ func _compact_button(b: Button) -> void:
 		b.add_theme_stylebox_override(state, st)
 	b.add_theme_color_override("font_color", UITheme.GOLD)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	# (once clicked, a button keeps the keyboard's attention, and the theme's text colour for that is
+	# dark: on these dark buttons the label vanished until something else was clicked)
+	b.add_theme_color_override("font_focus_color", UITheme.GOLD)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_color_override("font_outline_color", Color8(30, 20, 14))
 	b.add_theme_constant_override("outline_size", 4)
 

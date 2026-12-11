@@ -600,7 +600,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## hud.gd (2094 lines) - Resource bar, selection panel with build/train/research buttons, messages.
+## hud.gd (2100 lines) - Resource bar, selection panel with build/train/research buttons, messages.
   - `_ready()` 62
   - `toggle_scoreboard()` 438 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
   - `show_scoreboard()` 447 - Everyone's totals for the match, side by side.
@@ -637,28 +637,28 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_on_idle_click(ev)` 1223
   - `_plate(parent)` 1241
   - `_compact_button(b)` 1262 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 1281
-  - `_over_buttons()` 1292 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 1299
-  - `_refresh_selection()` 1306
-  - `villager_job(sim, e)` 1673 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 1691
-  - `_job_label(j)` 1727
-  - `_arms_buttons(sim, sel, everyone)` 1732 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 1766 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 1774
-  - `_count_badge(b, n, size)` 1783 - A small number in the corner of a button.
-  - `_set_page(pg)` 1804
-  - `_wall_panel(sim, sel, mine)` 1810 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_stance_buttons(sim, sel)` 1862 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_badge(b, txt)` 1888 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
-  - `_set_auto(sim, u)` 1905 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 1919 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 1956 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 1968
-  - `_make_hover_tip()` 2021
-  - `_update_hover_tip(delta)` 2034
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 2082
+  - `_hud_label(size)` 1287
+  - `_over_buttons()` 1298 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 1305
+  - `_refresh_selection()` 1312
+  - `villager_job(sim, e)` 1679 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_job_row(sim, sel)` 1697
+  - `_job_label(j)` 1733
+  - `_arms_buttons(sim, sel, everyone)` 1738 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 1772 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 1780
+  - `_count_badge(b, n, size)` 1789 - A small number in the corner of a button.
+  - `_set_page(pg)` 1810
+  - `_wall_panel(sim, sel, mine)` 1816 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
+  - `_stance_buttons(sim, sel)` 1868 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_badge(b, txt)` 1894 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
+  - `_set_auto(sim, u)` 1911 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 1925 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 1962 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 1974
+  - `_make_hover_tip()` 2027
+  - `_update_hover_tip(delta)` 2040
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 2088
 
 ## main.gd (960 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
