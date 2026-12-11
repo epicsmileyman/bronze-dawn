@@ -13,11 +13,11 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [autoload]
 
-Mods="*res://scripts/mods.gd"
-Net="*res://scripts/net.gd"
-Settings="*res://scripts/settings.gd"
-Sfx="*res://scripts/audio.gd"
-Updater="*res://scripts/updater.gd"
+Mods="*res://scripts/autoload/mods.gd"
+Net="*res://scripts/autoload/net.gd"
+Settings="*res://scripts/autoload/settings.gd"
+Sfx="*res://scripts/autoload/audio.gd"
+Updater="*res://scripts/autoload/updater.gd"
 
 [display]
 

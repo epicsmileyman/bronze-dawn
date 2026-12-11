@@ -52,7 +52,7 @@ func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 
 
 ## Runs n ticks through the real game loop (commands, AIs, sim, recording), checking the game's
-## rules (scripts/sim_checks.gd) after every frame: a broken rule is a FAIL naming the tick.
+## rules (scripts/sim/sim_checks.gd) after every frame: a broken rule is a FAIL naming the tick.
 var checks := true
 var _seen := {}
 

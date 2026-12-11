@@ -10,7 +10,7 @@ extends Node2D
 
 const CHUNK := 32
 
-var game                     # the game node (scripts/game.gd)
+var game                     # the game node (scripts/game/game.gd)
 var snow: Node2D
 var roads: Node2D
 var chunks := {}             # Vector2i -> Chunk

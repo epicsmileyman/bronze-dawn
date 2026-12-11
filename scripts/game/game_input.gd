@@ -1,6 +1,6 @@
 extends "res://scripts/game/game_view.gd"
 ## Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
-## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
 
 

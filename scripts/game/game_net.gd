@@ -1,6 +1,6 @@
 extends "res://scripts/game/game_base.gd"
 ## Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
-## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
 
 
@@ -759,7 +759,7 @@ func _tick_done(given_sum, given_hashes) -> void:
 			for k in their_sums:
 				if k[1] == sim.tick and their_sums[k] != cs:
 					_on_desync(k[0], sim.tick, cs, their_sums[k])
-			# the rule checks (scripts/sim_checks.gd), spread out: a tenth of the units every 50 ticks, so
+			# the rule checks (scripts/sim/sim_checks.gd), spread out: a tenth of the units every 50 ticks, so
 			# everything is checked every ~50 s; the whole-map scan every 5 min. First break of each -> log.
 			_run_checks(sim.tick % 3000 == 0, (sim.tick / 50) % 10, 10)
 			if rec:

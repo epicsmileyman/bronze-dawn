@@ -117,5 +117,5 @@ def run(top):
     print("%s stubs: %d (chain of %d files)" % (top, len(stubs), len(files)))
 
 
-for top in ("sim.gd", "game.gd"):
+for top in ("sim/sim.gd", "game/game.gd"):
     run(top)

@@ -70,7 +70,7 @@ func _build_menu() -> void:
 	menu.theme = UITheme.get_theme()
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(menu)
-	var bg := preload("res://scripts/menu_bg.gd").new()
+	var bg := preload("res://scripts/ui/menu_bg.gd").new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(bg)
@@ -776,7 +776,7 @@ func _on_game_started(seed_value: int) -> void:
 	if game != null and is_instance_valid(game):
 		game.queue_free()        # (a new game straight after another: the old one goes)
 	lobby_box = null
-	game = preload("res://scripts/game.gd").new()
+	game = preload("res://scripts/game/game.gd").new()
 	add_child(game)
 	game.setup(seed_value)
 	game.quit_requested.connect(_back_to_menu)
@@ -787,7 +787,7 @@ func _on_game_started(seed_value: int) -> void:
 		Benchmark.fill(game.sim, bench_level)
 
 
-## Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
+## Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
 func start_replay(rep: Dictionary) -> void:
 	Net.settings = rep.settings.duplicate(true)
 	Net.players = rep.players.duplicate(true)
@@ -795,13 +795,13 @@ func start_replay(rep: Dictionary) -> void:
 		menu.queue_free()
 		menu = null
 	lobby_box = null
-	game = preload("res://scripts/game.gd").new()
+	game = preload("res://scripts/game/game.gd").new()
 	add_child(game)
 	game.setup(0, rep)
 	game.quit_requested.connect(_back_to_menu)
 
 
-## The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
+## The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
 ## with --bench-client, no window): joins the game hosted on this PC, plays along, and closes when the
 ## host leaves (or after ten minutes, whatever happens).
 func _bench_client() -> void:

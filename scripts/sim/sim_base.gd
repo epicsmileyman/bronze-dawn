@@ -1,6 +1,6 @@
 extends RefCounted
 ## State, constants and small helpers every other part uses (stats, costs, techs, resources).
-## The rules are split into a chain of files that together make ONE class, Sim (scripts/sim.gd):
+## The rules are split into a chain of files that together make ONE class, Sim (scripts/sim/sim.gd):
 ##   sim_base -> sim_map -> sim_space -> sim_spawn -> sim_move -> sim_commands -> sim_seasons -> sim_combat -> sim_economy -> sim_buildings -> sim.gd
 ## Each extends the one before, so any function can be called from any file. A function called from
 ## a file EARLIER in the chain than the one defining it needs a stub in the generated section at the

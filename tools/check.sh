@@ -9,7 +9,7 @@
 set -u
 G=${G:-/home/claude/godot/Godot_v4.3-stable_linux.x86_64}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-LOGS=/tmp/bd_logs
+LOGS=${LOGS:-/tmp/bd_logs}
 JOBS=${JOBS:-$(nproc)}
 mkdir -p "$LOGS"
 cd "$ROOT"
@@ -31,8 +31,8 @@ python3 tools/codemap.py . >/dev/null   # keep CODEMAP.md current
 # --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
 # the buildings' turning pictures are made, not stored (git and the source zip leave them out)
 if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
-  echo "== building angle sheets missing: making them (python3 tools/gen_buildings_all.py, ~7 min)"
-  python3 tools/gen_buildings_all.py || exit 1
+  echo "== building angle sheets missing: making them (python3 tools/art/gen_buildings_all.py, ~7 min)"
+  python3 tools/art/gen_buildings_all.py || exit 1
   timeout 600 "$G" --headless --path . --import >/dev/null 2>&1
 fi
 echo "== syntax"
@@ -51,7 +51,7 @@ check_one() {
 }
 export -f check_one
 export G
-syn=$(ls scripts/*.gd scripts/sim/*.gd scripts/game/*.gd tests/*.gd | xargs -P $((JOBS * 3)) -I{} bash -c 'check_one {}')
+syn=$(find scripts tests -name '*.gd' | sort | xargs -P $((JOBS * 3)) -I{} bash -c 'check_one {}')
 bad=0
 [ -n "$syn" ] && { echo "$syn"; bad=1; }
 [ $bad -eq 0 ] && echo "  all scripts parse"
@@ -65,7 +65,7 @@ run_one() {
   # (the settings sweep times frames, so it runs long when the machine is busy with the other tests)
   local lim=${TEST_TIMEOUT:-400}
   [ "$t" = settings_sweep ] && lim=${TEST_TIMEOUT:-800}
-  timeout $lim xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://tests/$t.tscn" > "$LOGS/$t.log" 2>&1
+  timeout $lim xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://$(ls tests/*/"$t".tscn 2>/dev/null | head -1)" > "$LOGS/$t.log" 2>&1
   rc=$?
   verdict=PASS
   if [ $rc -eq 124 ]; then verdict="FAIL(timeout)"
@@ -93,18 +93,18 @@ wait_host() {
 # mostly waits on the network clock), its report printed at the end
 net_checks() {
   echo "== network sync (host + client)"
-  (ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_host.log" 2>&1 &)
+  (ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/nettest_host.log" 2>&1 &)
   sleep 4
-  ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/nettest_client.log" 2>&1
+  ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/nettest_client.log" 2>&1
   wait_host "$LOGS/nettest_host.log"
   h=$(grep -h checksum "$LOGS/nettest_host.log" | tail -1); c=$(grep -h checksum "$LOGS/nettest_client.log" | tail -1)
   echo "  host:   $h"; echo "  client: $c"
   hs=$(echo "$h" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$"); cs=$(echo "$c" | grep -oE "checksum[^0-9]*[0-9]+" | grep -oE "[0-9]+$")
   if [ -n "$hs" ] && [ "$hs" = "$cs" ] && ! echo "$h$c" | grep -qi "desync true"; then echo "  PASS  nettest"; else echo "  FAIL  nettest"; echo NETFAIL; fi
   echo "== deliberate desync (client hurts one unit): both must report it and name the unit"
-  (BREAK=1 ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_host.log" 2>&1 &)
+  (BREAK=1 ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/desync_host.log" 2>&1 &)
   sleep 4
-  BREAK=1 ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/desync_client.log" 2>&1
+  BREAK=1 ROLE=client timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/desync_client.log" 2>&1
   wait_host "$LOGS/desync_host.log"
   bid=$(grep -oE "client: broke #[0-9]+" "$LOGS/desync_client.log" | grep -oE "[0-9]+$")
   ok=1
@@ -116,9 +116,9 @@ net_checks() {
   done
   if [ -n "$bid" ] && [ $ok -eq 1 ]; then echo "  PASS  desync report"; else echo "  FAIL  desync report (logs: $LOGS/desync_*.log)"; echo NETFAIL; fi
   echo "== host and client both use the new features (houses row, wall job, auto-train, kiln, stances, demolish, Beaten Paths, a Slaver capturing)"
-  (FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=host timeout 480 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_host.log" 2>&1 &)
+  (FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=host timeout 480 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/features_host.log" 2>&1 &)
   sleep 2
-  FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=client timeout 480 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/features_client.log" 2>&1
+  FEATURES=1 BD_TEST_START_BUILDINGS=barracks,kiln,house ROLE=client timeout 480 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/features_client.log" 2>&1
   for _ in $(seq 1 30); do grep -q "checksum@2000" "$LOGS/features_host.log" 2>/dev/null && break; sleep 1; done
   fh=$(grep -o "checksum@2000 [0-9]*" "$LOGS/features_host.log"); fc=$(grep -o "checksum@2000 [0-9]*" "$LOGS/features_client.log")
   if [ -n "$fh" ] && [ "$fh" = "$fc" ] && [ "$(grep -c 'feature ' "$LOGS/features_client.log")" -ge 7 ] && ! grep -q "desync true" "$LOGS/features_host.log" "$LOGS/features_client.log"; then
@@ -126,9 +126,9 @@ net_checks() {
     grep -q " slaves [1-9]" "$LOGS/features_client.log" && echo "        (a Slaver captured someone, still in sync)" || echo "        (note: the Slaver didn't reach anyone this run)"
   else echo "  FAIL  new features in multiplayer (logs: $LOGS/features_*.log)"; echo NETFAIL; fi
   echo "== market sends both ways, one side watching prices (MP-1)"
-  (MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=host timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/market_host.log" 2>&1 &)
+  (MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=host timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/market_host.log" 2>&1 &)
   sleep 2
-  MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=client timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/nettest.tscn > "$LOGS/market_client.log" 2>&1
+  MARKET=1 BD_TEST_START_BUILDINGS=market ROLE=client timeout 200 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/market_client.log" 2>&1
   for _ in $(seq 1 30); do grep -q "checksum@1000" "$LOGS/market_host.log" 2>/dev/null && break; sleep 1; done
   mh=$(grep -o "materials at tick 1000:.*" "$LOGS/market_host.log"); mc=$(grep -o "materials at tick 1000:.*" "$LOGS/market_client.log")
   if [ -n "$mh" ] && [ "$mh" = "$mc" ] && grep -q "MARKET sends 12" "$LOGS/market_client.log" && ! grep -q "desync true" "$LOGS/market_host.log" "$LOGS/market_client.log"; then
@@ -137,9 +137,9 @@ net_checks() {
   echo "== different game versions: the older game is told to update (both ways round)"
   for way in client host; do
     hv=""; cv=""; [ $way = client ] && hv=9.9; [ $way = host ] && cv=9.9
-    (BD_FAKE_VERSION=$hv ROLE=host timeout 60 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/version_qa.tscn > "$LOGS/version_${way}_old_host.log" 2>&1 &)
+    (BD_FAKE_VERSION=$hv ROLE=host timeout 60 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/version_qa.tscn > "$LOGS/version_${way}_old_host.log" 2>&1 &)
     sleep 2
-    BD_FAKE_VERSION=$cv ROLE=client timeout 60 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/version_qa.tscn > "$LOGS/version_${way}_old_client.log" 2>&1
+    BD_FAKE_VERSION=$cv ROLE=client timeout 60 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/version_qa.tscn > "$LOGS/version_${way}_old_client.log" 2>&1
     for _ in $(seq 1 20); do grep -q "===== version_qa host" "$LOGS/version_${way}_old_host.log" 2>/dev/null && break; sleep 1; done
     if grep -q "version_qa host: all passed" "$LOGS/version_${way}_old_host.log" && grep -q "version_qa client: all passed" "$LOGS/version_${way}_old_client.log"; then
       echo "  PASS  version check ($way out of date)"

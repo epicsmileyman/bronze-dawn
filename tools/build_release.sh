@@ -10,7 +10,7 @@ VER=$(grep -oP 'config/version="\K[^"]+' project.godot)
 echo "== Bronze Dawn v$VER"
 if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
   echo "== making the building angle sheets (~7 min)"
-  python3 tools/gen_buildings_all.py
+  python3 tools/art/gen_buildings_all.py
 fi
 echo "== importing"
 timeout 900 "$G" --headless --path . --import >/dev/null 2>&1 || true

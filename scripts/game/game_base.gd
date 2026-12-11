@@ -1,6 +1,6 @@
 extends Node2D
 ## The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
-## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
 
 
@@ -126,7 +126,7 @@ var _slot_full: Texture2D    # villager figure for the worker slots shown over f
 var _slot_empty: Texture2D
 var _tile_tex: Dictionary = {}
 var terrain_layer: TileMapLayer
-var ground            # the natural ground (scripts/ground.gd)
+var ground            # the natural ground (scripts/game/ground.gd)
 var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural ground draws water while the view is turned
 
 ## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
@@ -261,7 +261,7 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 			arr.append(Mods.tex(p))
 		_tile_tex[kind] = arr
 	# the natural ground (a shader), under the tile map; Settings > Graphics > Ground picks which shows
-	ground = preload("res://scripts/ground.gd").new()
+	ground = preload("res://scripts/game/ground.gd").new()
 	add_child(ground)
 	ground.setup(self)
 	_build_terrain_layer()
@@ -285,16 +285,16 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 		_seen_id = maxi(_seen_id, id)
 	_make_slot_icons()
 
-	var fl := preload("res://scripts/fog_layer.gd").new()
+	var fl := preload("res://scripts/game/fog_layer.gd").new()
 	fl.game = self
 	add_child(fl)
-	add_child(preload("res://scripts/post_fx.gd").new())     # contrast / saturation / vignette over the world
+	add_child(preload("res://scripts/game/post_fx.gd").new())     # contrast / saturation / vignette over the world
 	var ol := CanvasLayer.new()
 	add_child(ol)
-	var ov := preload("res://scripts/overlay.gd").new()
+	var ov := preload("res://scripts/game/overlay.gd").new()
 	ov.game = self
 	ol.add_child(ov)
-	hud = preload("res://scripts/hud.gd").new()
+	hud = preload("res://scripts/ui/hud.gd").new()
 	hud.game = self
 	add_child(hud)
 	_snapshot_positions()
@@ -601,7 +601,7 @@ var _drops: Array = []    # [world pos, time ms] blood dripped on the ground dur
 
 ## Which picture of a building to draw: v = the angle it's seen from, in 128ths of a turn (its own
 ## turn x 32 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
-## pictures are <name>.png (angle 0) and <name>_a1 .. _a127.png next to it (tools/gen_buildings_all.py).
+## pictures are <name>.png (angle 0) and <name>_a1 .. _a127.png next to it (tools/art/gen_buildings_all.py).
 ## Art with only quarter turns (<name>_v1-_v3.png, older mods) uses the nearest of those; art with one
 ## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
 var _view_cache: Dictionary = {}
@@ -615,7 +615,7 @@ var _bakes_left := 3
 var _shadow: Texture2D
 
 # ---------------------------------------------------------------- scenery and life
-## Scenery (tools/gen_decor.py): picked once per tile from the terrain, the soil and the neighbours,
+## Scenery (tools/art/gen_decor.py): picked once per tile from the terrain, the soil and the neighbours,
 ## the same on every computer (from the map seed) though it's only for looks.
 var _decor_tex: Texture2D
 var _decor_rects: Dictionary = {}     # name -> [Rect2 per frame]

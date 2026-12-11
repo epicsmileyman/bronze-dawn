@@ -1,6 +1,6 @@
 extends "res://scripts/game/game_input.gd"
 ## Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
-## One class split over files (each extends the one before; scripts/game.gd is the end): any function
+## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
 
 
@@ -304,7 +304,7 @@ func _draw() -> void:
 	_draw_disaster_world(view)
 	_draw_life(view)
 
-	# fog of war: drawn by its own child node on top of all this (scripts/fog_layer.gd), so it can be
+	# fog of war: drawn by its own child node on top of all this (scripts/game/fog_layer.gd), so it can be
 	# smoothed without smoothing the pixel art
 
 	for id in selected:

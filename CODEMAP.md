@@ -275,7 +275,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `demolish(slot, b)` 269 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
   - `_add_paid(b, cost)` 283
 
-## sim.gd (630 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim/sim.gd (630 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
   - `step()` 55 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
   - `step_begin()` 67
@@ -597,9 +597,9 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_progress_bar(ci, center, w, frac, fill, text, icon)` 528 - A bronze-framed bar with optional text and a small icon on its left.
   - `_hp_bar(e)` 557
 
-## game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
+## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## hud.gd (2100 lines) - Resource bar, selection panel with build/train/research buttons, messages.
+## ui/hud.gd (2100 lines) - Resource bar, selection panel with build/train/research buttons, messages.
   - `_ready()` 62
   - `toggle_scoreboard()` 438 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
   - `show_scoreboard()` 447 - Everyone's totals for the match, side by side.
@@ -681,14 +681,14 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_refresh_lobby()` 639
   - `_update_preview()` 732 - Draws the actual map that will be played, from the same seed and settings.
   - `_on_game_started(seed_value)` 772
-  - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/replay.tscn.
-  - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/benchmark.gd
+  - `start_replay(rep)` 791 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
+  - `_bench_client()` 807 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
   - `_auto_bench()` 822 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
   - `run_benchmark(which, full, secs)` 875
   - `_show_benchmark(report, path)` 885
   - `_back_to_menu()` 941
 
-## benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+## bench/benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 64 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
   - `level_of(id)` 76
   - `_ready()` 83
@@ -719,7 +719,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_profile_sim(g, what)` 753 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
   - `_time_jobs(g)` 792 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
-## ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
+## sim/ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24
   - `think(sim)` 39
   - `_nearest_resource(sim, from, rtype)` 374
@@ -734,7 +734,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_spare(sim, cost, type)` 684 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 700
 
-## settings_panel.gd (625 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
+## ui/settings_panel.gd (625 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 41
   - `_ready()` 45
   - `close()` 133 - Back / Esc. With changes not applied yet, asks first.
@@ -762,7 +762,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_input(ev)` 604
   - `_unhandled_key_input(ev)` 621
 
-## techtree.gd (703 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
+## ui/techtree.gd (703 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 32
   - `_build_tree()` 114
   - `_section_label(text, pos)` 203
@@ -783,7 +783,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fmt(v)` 689
   - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
 
-## net.gd (742 lines) - Lobby + lockstep message passing.
+## autoload/net.gd (742 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
   - `play_order(a, b)` 68 - Players are ordered: humans by join order (host first), then computers.
   - `slot_order(a, b)` 78
@@ -846,7 +846,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## settings.gd (437 lines) - Player settings, saved to user://settings.cfg.
+## autoload/settings.gd (437 lines) - Player settings, saved to user://settings.cfg.
   - `_ready()` 132
   - `set_quality(i)` 152 - Pick a preset: sets all its options at once.
   - `_notification(what)` 164
@@ -877,7 +877,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `apply_keys()` 420
   - `key_name(action)` 435
 
-## sysmon.gd (331 lines) - What the computer is doing while the benchmark runs: the processor (all its threads, the busiest
+## bench/sysmon.gd (331 lines) - What the computer is doing while the benchmark runs: the processor (all its threads, the busiest
   - `start()` 141 - Starts the script beside the game. False (and `why`) when this system has none or it won't start.
   - `stop()` 178
   - `trouble()` 185 - What the script said went wrong, if anything (for the report, when no readings arrived).
@@ -889,7 +889,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fold(list)` 260
   - `describe(w, threads)` 283 - The lines of a report for one span's readings (see window()).
 
-## vision.gd (386 lines) - What this player has explored and can see right now, for the minimap and the full map.
+## game/vision.gd (386 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54
   - `_px(x, y)` 94 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
   - `_build_terrain()` 98
@@ -918,7 +918,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_chunk_sig(k, n, worn)` 311
   - `_rebuild_all()` 322
 
-## updater.gd (344 lines) - Updates the game from GitHub (autoload "Updater").
+## autoload/updater.gd (344 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 40
   - `current()` 46
   - `repo()` 50
@@ -941,7 +941,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_common_folder(files)` 328
   - `_mb(n)` 342
 
-## minimap.gd (299 lines) - The map: the small one in the corner and the full-screen one share this code.
+## ui/minimap.gd (299 lines) - The map: the small one in the corner and the full-screen one share this code.
   - `_ready()` 17
   - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
   - `tile_to_local(x, y)` 34
@@ -954,13 +954,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gui_input(ev)` 276
   - `_jump(p)` 294
 
-## ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
+## game/ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 155
   - `set_turning(on)` 194
   - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
   - `update_worn(force)` 210 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
 
-## mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
+## autoload/mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
   - `load_all()` 30
   - `_read_json(path)` 101
@@ -977,7 +977,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `palette_size()` 285
   - `palette_name(i)` 289
 
-## ui_theme.gd (211 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/gen_art.py):
+## ui/ui_theme.gd (211 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
   - `get_theme()` 19
   - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
   - `bold_font()` 34
@@ -992,7 +992,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `band()` 197
   - `apply_cursor()` 207
 
-## core_probe.gd (244 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
+## bench/core_probe.gd (244 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
   - `work(n)` 12 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.
   - `alloc(n)` 28 - Work that makes and throws away small tables all the time, as the copy for drawing does.
   - `_many(what, n)` 38
@@ -1021,7 +1021,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `micro()` 205
   - `report()` 225
 
-## market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
+## ui/market.gd (210 lines) - The Market: swap one material for another, or send materials to another player.
   - `_init(g)` 28
   - `_ready()` 32
   - `open()` 98
@@ -1034,7 +1034,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_do_trade()` 200
   - `_do_send()` 205
 
-## menu_bg.gd (181 lines) - Decorative backdrop for the menus: a little mud-brick town by a river,
+## ui/menu_bg.gd (181 lines) - Decorative backdrop for the menus: a little mud-brick town by a river,
   - `_ready()` 18
   - `_random_spot()` 49
   - `_process(delta)` 57
@@ -1042,7 +1042,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_iso(x, y)` 96
   - `_draw()` 100
 
-## replay.gd (166 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
+## game/replay.gd (166 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
   - `start(seed_value, plist, colors, settings, players, my_peer)` 25
   - `add(tick, peer, cmd)` 40
   - `sum(tick, value)` 47
@@ -1059,11 +1059,11 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_files()` 150
   - `_prune()` 162
 
-## sim_checks.gd (133 lines) - Rules about the game state that must ALWAYS hold. Breaking one means a bug, caught on the tick it
+## sim/sim_checks.gd (133 lines) - Rules about the game state that must ALWAYS hold. Breaking one means a bug, caught on the tick it
   - `run(s, deep, part, parts)` 20 - Returns the broken rules as "rule: #id type: detail" lines (empty = all good).
   - `_entities(s, out, part, parts)` 71 - Per unit / building rules.
 
-## audio.gd (146 lines) - Sound effects and music. Autoloaded as "Sfx".
+## autoload/audio.gd (146 lines) - Sound effects and music. Autoloaded as "Sfx".
   - `_ready()` 31
   - `_load_sounds()` 55
   - `_on_node_added(n)` 74
@@ -1074,11 +1074,11 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `apply_volumes()` 126
   - `_notification(what)` 139
 
-## post_fx.gd (101 lines) - Post-processing over the world (not the menus), by the "Post-processing" quality:
+## game/post_fx.gd (101 lines) - Post-processing over the world (not the menus), by the "Post-processing" quality:
   - `_ready()` 74
   - `_apply()` 88
 
-## scaled_frame.gd (61 lines) - One picture out of a sheet of small (native pixel size) pictures, drawn twice as big: the art is
+## ui/scaled_frame.gd (61 lines) - One picture out of a sheet of small (native pixel size) pictures, drawn twice as big: the art is
   - `_init(s, r)` 14
   - `_get_width()` 19
   - `_get_height()` 23
@@ -1089,16 +1089,16 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_rect_region(ci, rect, src, modulate, transpose, _clip_uv)` 44
   - `full_image()` 50 - The picture at full size, as an image (made once).
 
-## cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
+## ui/cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
   - `_art(name)` 14
   - `pixel_size()` 25
   - `set_cursor(name, force)` 29
   - `refresh()` 50 - Called when the UI scale changes.
 
-## fog_layer.gd (20 lines) - Draws the fog of war over the world (a child of the game, so it goes on top of the units).
+## game/fog_layer.gd (20 lines) - Draws the fog of war over the world (a child of the game, so it goes on top of the units).
   - `_process(_delta)` 8
   - `_draw()` 14
 
-## overlay.gd (12 lines) - Screen-space layer between the world and the HUD: crisp progress bars that
+## game/overlay.gd (12 lines) - Screen-space layer between the world and the HUD: crisp progress bars that
   - `_process(_d)` 6
   - `_draw()` 9
