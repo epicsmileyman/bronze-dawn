@@ -1,5 +1,5 @@
-extends "res://scripts/game/game_draw.gd"
-## Part 6: effects: famine, disasters, weather, scenery and life, sparks.
+extends "res://scripts/game/game_units.gd"
+## Part 8: effects: famine, disasters, weather, scenery and life, sparks.
 ## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
 

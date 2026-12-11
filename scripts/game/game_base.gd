@@ -698,24 +698,50 @@ func _view_rect() -> Rect2:   # -> game_input.gd
 	return Rect2()
 func _view_tiles() -> Rect2i:   # -> game_input.gd
 	return Rect2i()
-func _art_exists(p: String) -> bool:   # -> game_draw.gd
-	return false
 func _draw() -> void:   # -> game_draw.gd
-	pass
-func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_draw.gd
-	pass
-func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_draw.gd
 	pass
 func _perf(key: String, t0: int) -> void:   # -> game_draw.gd
 	pass
-func _work_action(e: Dictionary) -> String:   # -> game_draw.gd
-	return ""
-func civ_art(slot: int, path: String) -> String:   # -> game_draw.gd
-	return ""
-func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:   # -> game_draw.gd
-	return Vector2()
-func view_tex(path: String, v: int) -> Array:   # -> game_draw.gd
+func _art_exists(p: String) -> bool:   # -> game_static.gd
+	return false
+func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_static.gd
+	pass
+func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:   # -> game_static.gd
+	pass
+func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_static.gd
+	pass
+func _img_of(t: Texture2D) -> Image:   # -> game_static.gd
+	return null
+func _rc_make(id: int) -> Array:   # -> game_static.gd
 	return []
+func _span_dir(e: Dictionary) -> Array:   # -> game_static.gd
+	return []
+func civ_art(slot: int, path: String) -> String:   # -> game_static.gd
+	return ""
+func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:   # -> game_static.gd
+	return Vector2()
+func view_art(path: String, v: int) -> Array:   # -> game_static.gd
+	return []
+func view_tex(path: String, v: int) -> Array:   # -> game_static.gd
+	return []
+func _disc(at: Vector2, r: float, col: Color) -> void:   # -> game_units.gd
+	pass
+func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:   # -> game_units.gd
+	pass
+func _flipped(tex: Texture2D) -> Texture2D:   # -> game_units.gd
+	return null
+func _graze_frame(id: int, frames: int) -> int:   # -> game_units.gd
+	return 0
+func _gu_emit(bi: int, view: Rect2) -> void:   # -> game_units.gd
+	pass
+func _gu_prepare() -> bool:   # -> game_units.gd
+	return false
+func _units_over() -> void:   # -> game_units.gd
+	pass
+func _units_under(keys: PackedInt64Array, view: Rect2) -> void:   # -> game_units.gd
+	pass
+func _work_action(e: Dictionary) -> String:   # -> game_units.gd
+	return ""
 func _build_decor() -> void:   # -> game_fx.gd
 	pass
 func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:   # -> game_fx.gd

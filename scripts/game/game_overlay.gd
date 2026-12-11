@@ -1,5 +1,5 @@
 extends "res://scripts/game/game_fx.gd"
-## Part 7: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
+## Part 9: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
 ## the turn card, the F10 debug view.
 ## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.

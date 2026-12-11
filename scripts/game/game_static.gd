@@ -1,0 +1,513 @@
+extends "res://scripts/game/game_draw.gd"
+## Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
+## the sheet they are packed into, and the shadows they cast.
+## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
+## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
+
+
+func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
+	var n := sim.size_of(e)
+	# (the top corner of its footprint, as it would be unturned: from the footprint's middle, so a
+	# turned view still stands it in the right place)
+	var anchor := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5) - Vector2(0, n * HALF_H)
+	if not view.grow(120).has_point(anchor):
+		return
+	var tex: Texture2D
+	_draw_vflip = -1
+	_draw_team = Color.WHITE
+	_draw_like = ""
+	_draw_over = null
+	_draw_over_t = 0.0
+	if e["k"] == "b":
+		var d: Dictionary = sim.bdef(e)
+		var stage := 2
+		if not e["done"]:
+			var total := sim.stat(e, "build_time", 20) * Sim.TPS * 1000
+			stage = 1 if e["prog"] * 2 >= total else 0
+		var sprites: Array = d.get("sprites", [])
+		if sprites.is_empty():
+			return
+		var spath: String = sprites[mini(stage, sprites.size() - 1)]
+		# a two-tile gate: the front half draws the whole thing, the back half nothing
+		if e.has("pair") and d.has("wide_sprites"):
+			var mate: Dictionary = sim.ents.get(int(e["pair"]), {})
+			# the half nearer the bottom of the screen draws the whole gate (so it sorts in front)
+			var front: bool = e.get("gfront", false) if mate.is_empty() else (dsum(e["tx"], e["ty"]) > dsum(mate.tx, mate.ty) or (dsum(e["tx"], e["ty"]) == dsum(mate.tx, mate.ty) and e.get("gfront", false)))
+			if not front or shadow_only:
+				return
+			if not mate.is_empty():
+				var ws: Array = d.wide_sprites
+				# a picture from 128 angles about the gate's middle (_c, _c_a1 .. _c_a127): it turns with the view
+				var cpath := civ_art(e["owner"], str(ws[mini(stage, ws.size() - 1)]).replace("%d", "c"))
+				if _art_exists(cpath):
+					var gax := int(e.get("gaxis", 0))
+					var gp := blend_pair(cpath, gax * (VIEW_ANGLES / 4))
+					var gt: Texture2D = gp[0][0]
+					if gt:
+						var gmid := Vector2(e["tx"] + mate.tx + 1, e["ty"] + mate.ty + 1) / 2.0
+						var gat := iso(gmid.x, gmid.y) - Vector2(gt.get_width() / 2.0, gt.get_height() - 2 * HALF_H)
+						if shadow_only:
+							_draw_cast_shadow(gt, gat, 2, cpath)
+						else:
+							_blend_draw(gt, gp[1][0], gp[2], gat, false, team_mod(e["owner"]))
+					return
+				# which way the gate runs on screen picks the picture; it sits over the middle of its two tiles
+				var axis := int(e.get("gaxis", 0))
+				var adir := iso(e["tx"] + 0.5 + (1 if axis == 0 else 0), e["ty"] + 0.5 + (0 if axis == 0 else 1)) - iso(e["tx"] + 0.5, e["ty"] + 0.5)
+				var art := 0 if adir.x * adir.y > 0 else 1
+				var wt := Mods.team_tex_slot(civ_art(e["owner"], str(ws[mini(stage, ws.size() - 1)]) % art), e["owner"])
+				if wt:
+					var mid := (iso(e["tx"] + 0.5, e["ty"] + 0.5) + iso(mate.tx + 0.5, mate.ty + 0.5)) / 2.0
+					var off := Vector2(-HALF_W / 2.0, HALF_H / 2.0) if art == 0 else Vector2(HALF_W / 2.0, HALF_H / 2.0)
+					var nimg := wt.get_width() / (2.0 * HALF_W)
+					draw_texture(wt, mid + off - Vector2(wt.get_width() / 2.0, wt.get_height() - nimg * HALF_H))
+				return
+		if d.has("connect_sprites"):
+			var cs: Array = d.connect_sprites
+			if _draw_wall_turned(e, str(cs[mini(stage, cs.size() - 1)]), shadow_only):
+				return
+			spath = str(cs[mini(stage, cs.size() - 1)]) % _wall_mask_of(e)
+		# farms: the field's colour shows its soil
+		if e.has("soil") and stage >= 1:
+			var ss: Array = d.get("soil_sprites" if stage == 2 else "soil_sprites_building", [])
+			if ss.size() > 0:
+				spath = ss[clampi(int(e["soil"]) * ss.size() / 101, 0, ss.size() - 1)]
+		var bpath := civ_art(e["owner"], spath)
+		if d.get("bridge", false) and _has_turns(bpath):
+			# bridge pieces: drawn running along x, turned a quarter for pieces along y, plus the view
+			var bb := blend_pair(bpath, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
+			_draw_team = team_mod(e["owner"])
+			_draw_over = bb[1][0]
+			_draw_over_t = bb[2]
+			tex = bb[0][0]
+			_draw_vflip = 1 if bb[0][1] else 0
+		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
+			# each building has a picture from 128 angles (_a1-_a127.png): the one for the way it faces on screen
+			_draw_like = bpath
+			var base_a := int(e.get("rot", 0)) * (VIEW_ANGLES / 4)
+			var vv: Array
+			if shadow_only:
+				# shadows from every 16th angle only (8 a turn): each picture's shadow is baked once, and
+				# while turning new ones would be baked every frame
+				vv = view_tex(bpath, base_a + (_va + 8) / 16 * 16)
+			else:
+				var bp := blend_pair(bpath, base_a)
+				vv = bp[0]
+				if bp[0][1] or bp[1][1]:
+					vv = view_tex(bpath, base_a + _va)     # (mirrored art: no blending)
+				else:
+					_draw_over = bp[1][0]
+					_draw_over_t = bp[2]
+			tex = vv[0]
+			_draw_vflip = 1 if vv[1] else 0
+			_draw_team = team_mod(e["owner"])
+		elif tex == null:
+			tex = Mods.team_tex_slot(bpath, e["owner"])
+	else:
+		var rd: Dictionary = Mods.data.resources[e["type"]]
+		if rd.has("sheet"):
+			# animated resource (animals): grazing frames, last frame = dead
+			var st := Mods.tex(rd.sheet)
+			if st == null:
+				return
+			var nf := maxi(1, int(rd.get("sheet_frames", 1)))
+			var fw := st.get_width() / nf
+			var fi := nf - 1
+			if e.get("alive", false):
+				fi = _graze_frame(e["id"], nf - 1)
+			var h := st.get_height()
+			# a wild animal out of its spot (charging, or walking back): drawn where it is, smoothed
+			var face := _face(e)
+			if e.has("ax"):
+				var want := iso(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M) - Vector2(0, HALF_H)
+				var cur: Vector2 = _beast_px.get(e["id"], anchor)
+				cur = cur.lerp(want, 0.25)
+				_beast_px[e["id"]] = cur
+				anchor = cur
+				fi = 0                                   # head up, charging
+				if sim.tick - int(e.get("gored", -99)) < 4:
+					anchor += Vector2(4 * face, -2)      # the lunge
+				elif int(Time.get_ticks_msec() / 120) % 2 == 0:
+					anchor.y -= 1.5                      # galloping
+			elif _beast_px.has(e["id"]):
+				_beast_px.erase(e["id"])
+			if shadow_only:
+				draw_texture(_shadow_tex(), anchor + Vector2(-12, 2 * HALF_H - 7))
+				return
+			var lhp = _last_hp.get(e["id"])
+			if lhp != null and int(e["hp"]) < int(lhp) and _fx >= 1:
+				_spawn_blood(anchor + Vector2(0, HALF_H), 6)
+			_last_hp[e["id"]] = int(e["hp"])
+			var dst := Rect2(anchor.x - fw / 2.0, anchor.y - (h - 2 * HALF_H), fw, h)
+			if face < 0:
+				dst = Rect2(dst.position.x + fw, dst.position.y, -fw, h)
+			var tint := Color.WHITE
+			if e.has("ax") and e.get("alive", false):
+				tint = Color(1.25, 0.9, 0.85)             # enraged
+			draw_texture_rect_region(st, dst, Rect2(fi * fw, 0, fw, h), tint)
+			# wounded big game: a small health bar
+			var mhp := int(rd.get("hp", 1))
+			if e.get("alive", false) and mhp > 1 and int(e["hp"]) < mhp:
+				var bw := 22.0
+				var by := anchor.y - (h - 2 * HALF_H) + 10
+				draw_rect(Rect2(anchor.x - bw / 2, by, bw, 3), Color(0, 0, 0, 0.6))
+				draw_rect(Rect2(anchor.x - bw / 2, by, bw * float(e["hp"]) / mhp, 3), Color(0.85, 0.3, 0.2))
+			return
+		if rd.get("water", false):
+			# fish: a shoal drifting under the surface, now and then breaking it
+			if shadow_only:
+				return
+			var sp2: Array = rd.get("sprites", [])
+			var ft := Mods.tex(sp2[int(e.get("var", 0)) % sp2.size()]) if sp2.size() > 0 else null
+			if ft == null:
+				return
+			var tt: float = Time.get_ticks_msec() / 1000.0 + e["id"] * 1.7
+			var off := Vector2(sin(tt * 0.8) * 5.0, cos(tt * 0.6) * 2.0)
+			var fa := clampf(float(e["amount"]) / maxf(1.0, float(rd.get("amount", 40))), 0.35, 1.0)
+			draw_texture(ft, anchor - Vector2(ft.get_width() / 2.0, ft.get_height() - 2 * HALF_H) + off, Color(1, 1, 1, fa))
+			var ph := fmod(tt * 0.45, 1.0)
+			if ph < 0.3:
+				var c := anchor + Vector2(0, HALF_H) + off
+				draw_arc(c, 3.0 + ph * 22.0, 0, TAU, 16, Color(0.9, 0.96, 1.0, 0.5 * (1.0 - ph / 0.3)), 1.0)
+			return
+		var sp: Array = rd.get("sprites", [])
+		if sp.is_empty():
+			return
+		tex = Mods.tex(sp[e.get("var", 0) % sp.size()])
+	if tex:
+		var at := sprite_pos(e["tx"], e["ty"], n, tex) if e["k"] == "b" else anchor - Vector2(n * HALF_W, tex.get_height() - n * 2 * HALF_H)
+		var flip := _flip_of(e) if _draw_vflip < 0 else _draw_vflip == 1
+		if shadow_only:
+			# things lying flat on the ground (fields, clay pits: "flat" in the data) cast no shadow:
+			# one made them look like they float
+			if not (bdef_or_res(e).get("flat", false)):
+				_draw_cast_shadow(tex if not flip else _flipped(tex), at, n, _draw_like)
+			return
+		# a building being hit: puffs of dust and grit
+		if e["k"] == "b" and _fx >= 2 and e["owner"] >= 0:
+			var lh = _last_hp.get(e["id"])
+			if lh != null and e["hp"] < int(lh):
+				_spawn_sparks(anchor + Vector2(0, -tex.get_height() * 0.4), 3 if _fx == 2 else 6, Color(0.75, 0.66, 0.52))
+			_last_hp[e["id"]] = e["hp"]
+		if view_angle != 0.0 and bdef_or_res(e).get("flat", false) and not bdef_or_res(e).get("bridge", false):
+			# flat on the ground (fields, clay pits): turned with the ground itself, so the rows and the
+			# edges stay on their tiles at any angle
+			var c := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
+			var pj := Transform2D(Vector2(HALF_W, HALF_H), Vector2(-HALF_W, HALF_H), Vector2.ZERO)
+			var m := pj * Transform2D(view_angle, Vector2.ZERO) * pj.affine_inverse()
+			draw_set_transform_matrix(Transform2D(m.x, m.y, c - m.basis_xform(c)))
+			draw_texture(tex, at)
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+		else:
+			_blend_draw(tex, _draw_over, _draw_over_t, at, flip, _draw_team)
+		if e["k"] == "b" and e["done"] and sim.bdef(e).has("gate_sprites"):
+			_draw_bridge_gates(e, at, flip)
+		if e["k"] == "b" and int(e.get("claim", -1)) >= 0:
+			_draw_claim_flag(e)
+		if e["k"] == "b" and e["done"] and e["owner"] >= 0 and sim.bdef(e).has("firewood_per_min") and sim.season_def().get("cold", false) \
+				and not sim.players[e["owner"]].get("no_firewood", false):
+			if Settings.get_v("chimney_smoke") and _fx >= 1:
+				_draw_smoke(e)
+		if e["k"] == "b" and e["done"] and _fx >= 1 and sim.tick - int(e.get("ctick", -100)) <= 5:
+			_draw_kiln_fire(e, at, tex)
+		if e["k"] == "b" and e.get("garrison", []).size() > 0 and "tower" in sim.bdef(e).get("tags", []):
+			_draw_garrison(e, tex, at)
+
+
+## view_art's picture itself: [Texture2D, mirror?], kept per picture in an array of VIEW_ANGLES (no string
+## building or dictionary lookups per draw: this runs for every building every frame while turning).
+var _vtex: Dictionary = {}
+
+
+func view_tex(path: String, v: int) -> Array:
+	var arr = _vtex.get(path)
+	if arr == null:
+		arr = []
+		arr.resize(VIEW_ANGLES)
+		_vtex[path] = arr
+	v = posmod(v, VIEW_ANGLES)
+	var r = arr[v]
+	if r == null:
+		var va := view_art(path, v)
+		r = [Mods.tex(va[0]), va[1]]
+		arr[v] = r
+	return r
+
+
+func view_art(path: String, v: int) -> Array:
+	v = posmod(v, VIEW_ANGLES)
+	if v == 0:
+		return [path, false]
+	var key := path + "|" + str(v)
+	if not _view_cache.has(key):
+		var res: Array = [path, false]
+		var ap := path.get_basename() + "_a%d.png" % v
+		if _art_exists(path.get_basename() + "_turn.png"):
+			res = [path.get_basename() + "_turn.png#%d" % v, false]      # (a frame of the sheet: Mods.tex)
+		elif _art_exists(ap):
+			res = [ap, false]
+		else:
+			var q := posmod(int(round(v * 4.0 / VIEW_ANGLES)), 4)
+			var vp := path.get_basename() + "_v%d.png" % q
+			if q == 0:
+				res = [path, false]
+			elif _art_exists(vp):
+				res = [vp, false]
+			else:
+				res = [path, q % 2 == 1]
+		_view_cache[key] = res
+	return _view_cache[key]
+
+
+## Has this picture its turned versions (a sheet, or loose _a1.. files)?
+func _has_turns(p: String) -> bool:
+	return _art_exists(p.get_basename() + "_turn.png") or _art_exists(p.get_basename() + "_a1.png")
+
+
+## A texture's pixels at its drawn size (sheet frames can't use get_image()).
+func _img_of(t: Texture2D) -> Image:
+	return t.full_image().duplicate() if t is ScaledFrame else t.get_image()
+
+
+func _art_exists(p: String) -> bool:
+	return ResourceLoader.exists(p) if p.begins_with("res://") else FileAccess.file_exists(ProjectSettings.globalize_path(p))
+
+
+## Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
+## the view; bridges by which way their span runs on screen.
+func _flip_of(e: Dictionary) -> bool:
+	if e["k"] != "b":
+		return false
+	var d: Dictionary = sim.bdef(e)
+	if d.get("bridge", false):
+		return _span_dir(e)[1]
+	if d.has("connect_sprites"):
+		return false          # wall pieces: their joins already point the right way
+	if d.get("flat", false) and view_angle != 0.0:
+		return false          # (fields turn with the ground instead)
+	var own := int(e.get("rot", 0)) == 1
+	return own != (_vq % 2 == 1)
+
+
+## A bridge's span on screen: [the step along the map that points down the screen, mirrored?]
+func _span_dir(e: Dictionary) -> Array:
+	var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
+	var c := Vector2(e["tx"] + 0.5, e["ty"] + 0.5)
+	var d := iso(c.x + step.x, c.y + step.y) - iso(c.x, c.y)
+	if d.y < 0 or (d.y == 0 and d.x < 0):
+		step = -step
+		d = -d
+	return [step, d.x < 0]
+
+
+## A gated bridge: a gatehouse over each end of the span (the pieces with no more bridge beyond them),
+## doors open or shut.
+func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
+	var gs: Dictionary = sim.bdef(e).gate_sprites
+	if _has_turns(str(gs.get("a_open", ""))):
+		# pictures from 128 angles: "a" is the gatehouse at the -x end of a piece running along x (-y
+		# for one along y), "b" the +x end; turned like the deck
+		var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
+		var stt := "closed" if e.get("locked", false) else "open"
+		for end in ["a", "b"]:
+			var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
+			if sim.inb(t.x, t.y):
+				var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
+				if not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]:
+					continue
+			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
+			var gt: Texture2D = bp[0][0]
+			if gt:
+				_blend_draw(gt, bp[1][0], bp[2], at, false, team_mod(e["owner"]))
+		return
+	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
+	var st := "closed" if e.get("locked", false) else "open"
+	for end in ["a", "b"]:
+		var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
+		var more := false
+		if sim.inb(t.x, t.y):
+			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
+			more = not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]
+		if more:
+			continue
+		var gt := Mods.tex(str(gs.get(end + "_" + st, "")))
+		if gt:
+			_draw_tex(gt, at, flip)
+
+
+## A picture at a spot, mirrored (a building turned the other way) if asked.
+## Plain resources (trees, rocks, bushes, mountains: one fixed picture, never moving) are drawn from this:
+## id -> [sort key, middle on screen, its part of the sheet, where to draw it]; [] for the others (animals,
+## fish, things lying flat), which go through _draw_static. Emptied when the view turns. Ids are never
+## reused, and a felled tree leaves the game's buckets at once, so a stale entry is never looked up.
+## Their pictures are packed into one sheet (_ratlas), so a stretch of forest is one batch for the
+## graphics card instead of a draw call per tree (neighbouring trees rarely share a picture).
+var _ratlas_at: Dictionary = {}       # picture path -> Rect2 in the sheet
+
+
+func _build_ratlas() -> void:
+	const W := 1024
+	const PAD := 2
+	var imgs := []
+	for rt in Mods.data.resources:
+		var rd: Dictionary = Mods.data.resources[rt]
+		if rd.has("sheet") or rd.get("water", false) or rd.get("flat", false):
+			continue
+		for path in rd.get("sprites", []):
+			var t := Mods.tex(path)
+			if t == null or _ratlas_at.has(path) or t.get_width() + 2 * PAD > W:
+				continue
+			var im := t.get_image()
+			if im.is_compressed():
+				im.decompress()
+			im.convert(Image.FORMAT_RGBA8)
+			_ratlas_at[path] = Rect2()
+			imgs.append([path, im])
+	# rows of pictures, tallest first, each with a clear border (nothing bleeds in when smoothed)
+	imgs.sort_custom(func(a, b): return a[1].get_height() > b[1].get_height())
+	var x := PAD
+	var y := PAD
+	var row_h := 0
+	for it in imgs:
+		var im: Image = it[1]
+		if x + im.get_width() + PAD > W:
+			x = PAD
+			y += row_h + PAD
+			row_h = 0
+		_ratlas_at[it[0]] = Rect2(x, y, im.get_width(), im.get_height())
+		x += im.get_width() + PAD
+		row_h = maxi(row_h, im.get_height())
+	var sheet := Image.create(W, maxi(4, y + row_h + PAD), false, Image.FORMAT_RGBA8)
+	for it in imgs:
+		var im: Image = it[1]
+		sheet.blit_rect(im, Rect2i(0, 0, im.get_width(), im.get_height()), Vector2i(_ratlas_at[it[0]].position))
+	_ratlas = ImageTexture.create_from_image(sheet)
+
+
+func _rc_make(id: int) -> Array:
+	if _ratlas == null:
+		_build_ratlas()
+	var out := []
+	var e: Dictionary = sim.ents.get(id, {})
+	if not e.is_empty():
+		var rd: Dictionary = Mods.data.resources.get(e["type"], {})
+		var sp: Array = rd.get("sprites", [])
+		if not (rd.has("sheet") or rd.get("water", false) or rd.get("flat", false) or sp.is_empty()):
+			var spath: String = sp[e.get("var", 0) % sp.size()]
+			var reg: Rect2 = _ratlas_at.get(spath, Rect2())
+			if reg.size.x > 0:
+				var n := sim.size_of(e)
+				var mid := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
+				var anchor := mid - Vector2(0, n * HALF_H)
+				var key := ((int(floor(dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5) * 256.0)) + 0x40000000) << 32) | id
+				out = [key, mid, reg, Rect2(anchor - Vector2(n * HALF_W, reg.size.y - n * 2 * HALF_H), reg.size)]
+	_rc[id] = out
+	return out
+
+
+func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:
+	if not flip:
+		draw_texture(tex, at, mod)
+		return
+	# a mirrored copy of the picture (made once): no transform switch, so the sprites stay batched
+	draw_texture(_flipped(tex), at, mod)
+
+
+## Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+## bottom corner. A picture can be wider than the footprint (the towers are drawn 1.5x as big as
+## their one tile, so they stand astride a wall).
+func sprite_pos(tx: float, ty: float, n: int, tex: Texture2D) -> Vector2:
+	var nimg := tex.get_width() / (2.0 * HALF_W)
+	return iso(tx + n / 2.0, ty + n / 2.0) - Vector2(tex.get_width() / 2.0, tex.get_height() - nimg * HALF_H)
+
+
+func civ_art(slot: int, path: String) -> String:
+	if slot < 0 or slot >= sim.players.size():
+		return path
+	var civ: String = sim.players[slot].get("civ", "")
+	var c: Array = _art_cache.get(slot, [])
+	if c.is_empty() or c[0] != civ:
+		c = [civ, {}]
+		_art_cache[slot] = c
+	var m: Dictionary = c[1]
+	var out = m.get(path)
+	if out == null:
+		out = Mods.civ_sprite(path, civ)
+		m[path] = out
+	return out
+
+
+# ---------------------------------------------------------------- shadows and effects
+func bdef_or_res(e: Dictionary) -> Dictionary:
+	return sim.bdef(e) if e["k"] == "b" else sim.D.resources.get(e["type"], {})
+
+
+func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
+	var sh = _cast.get(tex)
+	if sh == null:
+		if _bakes_left <= 0:
+			sh = _cast_like.get(like) if like != "" else null
+			if sh == null:
+				return
+		else:
+			_bakes_left -= 1
+			sh = _bake_shadow(tex, _f_shadows >= 3, n)
+			_cast[tex] = sh
+			if like != "" and sh is Texture2D:
+				_cast_like[like] = sh
+	if sh is Texture2D:
+		draw_texture_rect(sh, Rect2(at, Vector2(sh.get_width() * 2, sh.get_height() * 2)), false)
+
+
+func _bake_shadow(tex: Texture2D, soft: bool, n := 1):
+	var img := _img_of(tex)
+	if img == null:
+		return false
+	if img.is_compressed():
+		img.decompress()
+	img = img.duplicate()
+	img.convert(Image.FORMAT_RGBA8)
+	var w := maxi(1, img.get_width() / 2)
+	var h := maxi(1, img.get_height() / 2)
+	img.resize(w, h, Image.INTERPOLATE_NEAREST)
+	# Only what stands up above the footprint casts a shadow: the footprint is a diamond (n tiles, its
+	# bottom corner at the bottom middle of the picture), and anything painted inside it is ground (the
+	# dirt pad, the floor) or hidden by the building anyway. A pixel above the diamond's back edge stands
+	# that high over the back edge, and its shadow starts there and falls back and to the right (low
+	# sun from the front left): always joined to the building's back, never a band under its front.
+	var top_y := float(h - 1) - n * 16.0       # the diamond's top corner (half-size picture)
+	var half_w := n * 16.0
+	var run_x := 0.85     # shadow length to the right, per pixel of height
+	var run_y := 0.38     # and up (away from the viewer)
+	var ow := w + int(h * run_x) + 2
+	# (made straight in the picture's bytes, and softened by the engine shrinking the picture and
+	# growing it back: some thirty times quicker than going pixel by pixel, which showed as a stutter
+	# whenever the view turned and every building needed a new shadow)
+	var src := img.get_data()
+	var out := Image.create(ow, h, false, Image.FORMAT_RGBA8)
+	out.fill(Color(0.06, 0.05, 0.03, 0))
+	var dst := out.get_data()
+	var dark := int(255.0 * (0.5 if soft else 0.42))
+	var half := w / 2.0
+	for x in w:
+		var ground_y := top_y + minf(absf(float(x) - half), half_w) * 0.5
+		var y_end := mini(h, int(ceil(ground_y)))
+		var si := x * 4 + 3
+		for y in y_end:
+			if src[si + y * w * 4] <= 127:
+				continue
+			var hgt := ground_y - y
+			var sx := int(round(x + hgt * run_x))
+			var sy := int(round(ground_y - hgt * run_y))
+			if sx < 0 or sy < 0 or sx + 1 >= ow or sy + 1 >= h:
+				continue
+			var di := (sy * ow + sx) * 4 + 3
+			dst[di] = dark
+			dst[di + 4] = dark
+			dst[di + ow * 4] = dark
+			dst[di + ow * 4 + 4] = dark
+	out = Image.create_from_data(ow, h, false, Image.FORMAT_RGBA8, dst)
+	if soft and ow >= 4 and h >= 4:
+		out.resize(ow / 2, h / 2, Image.INTERPOLATE_BILINEAR)
+		out.resize(ow, h, Image.INTERPOLATE_CUBIC)
+	return ImageTexture.create_from_image(out)

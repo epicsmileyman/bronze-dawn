@@ -22,7 +22,7 @@ for dp, _, fns in os.walk(scripts):
 CHAIN = ["sim/sim_base.gd", "sim/sim_map.gd", "sim/sim_space.gd", "sim/sim_spawn.gd", "sim/sim_move.gd",
          "sim/sim_commands.gd", "sim/sim_seasons.gd", "sim/sim_combat.gd", "sim/sim_economy.gd",
          "sim/sim_buildings.gd", "sim/sim.gd", "game/game_base.gd", "game/game_net.gd", "game/game_view.gd",
-         "game/game_input.gd", "game/game_draw.gd", "game/game_fx.gd", "game/game_overlay.gd", "game/game.gd"]
+         "game/game_input.gd", "game/game_draw.gd", "game/game_static.gd", "game/game_units.gd", "game/game_fx.gd", "game/game_overlay.gd", "game/game.gd"]
 files.sort(key=lambda f: (CHAIN.index(f) if f in CHAIN else 100, -os.path.getsize(os.path.join(scripts, f))))
 for fn in files:
     lines = open(os.path.join(scripts, fn), encoding="utf-8").read().split("\n")
