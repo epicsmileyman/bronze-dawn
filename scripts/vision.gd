@@ -112,7 +112,21 @@ func _build_terrain() -> void:
 
 
 ## Resources drawn into the base picture (trees, bushes, clay, ore change slowly: a refresh every few seconds).
-func _refresh_base() -> void:
+## The map picture under the fog: the ground with every tree, bush, rock and herd on it. `full`: made
+## afresh (thousands of things: a pause of several ms on a huge map). Otherwise only what has gone since
+## the last time is taken off it, which is nearly always all that happened.
+var _base_px := {}       # resource id -> where it is on the picture
+func _refresh_base(full := true) -> void:
+	if not full:
+		for id in _base_px.keys():
+			if not sim.ents.has(id):
+				var q: Vector2i = _base_px[id]
+				base_img.set_pixel(q.x, q.y, terrain_img.get_pixel(q.x, q.y))
+				base_img.set_pixel(q.x + 1, q.y, terrain_img.get_pixel(q.x + 1, q.y))
+				_base_px.erase(id)
+		base_tex.update(base_img)
+		return
+	_base_px.clear()
 	base_img.copy_from(terrain_img)
 	var rc := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
 	for id in sim.order:
@@ -123,6 +137,7 @@ func _refresh_base() -> void:
 		var c: Color = rc.get(e.rtype, Color.WHITE)
 		base_img.set_pixel(p.x, p.y, c)
 		base_img.set_pixel(p.x + 1, p.y, c)
+		_base_px[id] = p
 	base_tex.update(base_img)
 
 
@@ -150,10 +165,15 @@ func update(delta: float) -> void:
 		_base_t = 0.0
 		# only when a tree, bush, rock or herd has gone (or appeared): the map has thousands of them
 		var rn := sim.order.size() - sim.active.size()
-		if rn != _base_n or _base_age >= 10:
+		if rn > _base_n or _base_age >= 10 or _base_px.is_empty():
 			_base_n = rn
 			_base_age = 0
 			_refresh_base()
+		elif rn < _base_n:
+			# (some have gone, none new: just those are taken off the picture)
+			_base_n = rn
+			_base_age += 1
+			_refresh_base(false)
 		else:
 			_base_age += 1
 	if _t < 0.25:

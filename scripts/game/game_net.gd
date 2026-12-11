@@ -549,8 +549,6 @@ func _set_multi_core(on: bool) -> void:
 		sim = back
 		sim._solid_log = null
 		sim._last_es = {}
-		_trash.append(_prev_ents)
-		_prev_ents = {}
 		back = null
 		_drop_later(_trash)
 		_trash = []
@@ -694,13 +692,10 @@ func _thread_finish() -> void:
 	if rec:
 		for pc in out.ai:
 			rec.add(_job_t, pc[0], pc[1])
-	_at_begin = {}
+	# (where everyone who moved stood before this step, noted as the copy was made: what's drawn eases on from there)
+	_at_begin = out.snap.moved
 	var _t0 := Time.get_ticks_usec()
-	var old: Dictionary = sim.adopt(out.snap)
-	# (what was on screen before stays in hand one step more: units ease on from where they stood in it)
-	_trash.append(_prev_ents)
-	_prev_ents = old.get("ents", {})
-	_trash.append(old)
+	_trash.append(sim.adopt(out.snap))
 	_trash.append(out)
 	_perf("tick:taking over the step", _t0)
 	var us: Array = out.us

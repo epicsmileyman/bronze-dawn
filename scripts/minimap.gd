@@ -46,14 +46,101 @@ func local_to_tile(p: Vector2) -> Vector2:
 	return Vector2((a + b) / 2.0, (b - a) / 2.0)
 
 
+const SPLIT_AT := 1500      # this many units and buildings or more: gone through over two frames
 func _process(delta: float) -> void:
 	if game == null or game.sim == null or not is_visible_in_tree():
 		return
 	_accum += delta
 	var every: float = [1.0, 0.3, 0.1][clampi(int(Settings.get_v("minimap_rate")), 0, 2)]
-	if _accum > (minf(every, 0.12) if big else every):
-		_accum = 0.0
+	var n: int = game.sim.active.size()
+	if _pre_phase == 1:
+		# (the second half of a big map's things, the frame after the first; then it is drawn)
+		var _t1 := Time.get_ticks_usec()
+		_gather(n / 2, n, _pre_dots, _pre_blds)
+		_pre_phase = 0
+		_pre_ready = true
 		queue_redraw()
+		if not big:
+			game._perf("minimap", _t1)
+	elif _accum > (minf(every, 0.12) if big else every):
+		_accum = 0.0
+		if n >= SPLIT_AT and game.vision != null:
+			var _t0 := Time.get_ticks_usec()
+			_pre_dots = {}
+			_pre_blds = []
+			_gather(0, n / 2, _pre_dots, _pre_blds)
+			_pre_phase = 1
+			if not big:
+				game._perf("minimap", _t0)
+		else:
+			queue_redraw()
+
+
+## The units and buildings in sim.active[i0..i1) as the map shows them: one dot a spot for units
+## (dots: spot -> owner), a record a building (blds: [x, y, half width, owner]).
+## (Each player's colour and side is looked up once, and the sums are done here in the loop instead
+## of through helper calls: this runs for thousands of things, several times a second.)
+var _pre_dots := {}
+var _pre_blds: Array = []
+var _pre_ready := false
+var _pre_phase := 0
+func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
+	var sim: Sim = game.sim
+	var v: Vision = game.vision
+	var f := _frame()
+	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
+	var np: int = sim.players.size()
+	var friends: Array = []
+	for o in np:
+		friends.append(v.is_friend(o))
+	var ents: Dictionary = sim.ents
+	var act: Array = sim.active
+	var n_map: int = sim.N
+	var nf := float(n_map)
+	var sx := f.size.x / (2.0 * nf)
+	var sy := f.size.y / (2.0 * nf)
+	var ox := f.position.x + nf * sx
+	var oy := f.position.y
+	var m := float(Sim.M)
+	var all: bool = v.reveal_all
+	var keep: bool = v.keep_units
+	var explored: PackedByteArray = v.explored
+	var seen: PackedByteArray = v.seen
+	var cells: int = v.cells
+	var cell: int = Vision.CELL
+	var tile_px := f.size.x / nf
+	for i in range(i0, mini(i1, act.size())):
+		var e = ents.get(act[i])
+		if e == null:
+			continue
+		var o: int = e.owner
+		if o < 0:
+			continue
+		if e.k == "b":
+			# enemy buildings: once you've seen where they stand
+			if not friends[o] and not v.building_known(e):
+				continue
+			var n := sim.size_of(e)
+			var bx: float = e.tx + n / 2.0
+			var by: float = e.ty + n / 2.0
+			blds.append([ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * n * 0.5 + 1.0, o])
+		else:
+			var ux: float = e.x / m
+			var uy: float = e.y / m
+			# enemy units: where you've explored, or only while in sight (lobby "Fog of war")
+			if not all and not friends[o]:
+				var tx := int(ux)
+				var ty := int(uy)
+				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:
+					continue
+				if keep:
+					if explored[ty * n_map + tx] != 1:
+						continue
+				elif seen[(ty / cell) * cells + tx / cell] != 1:
+					continue
+			var key := int((ox + (ux - uy) * sx) / unit_px) * 8192 + int((oy + (ux + uy) * sy) / unit_px)
+			if not dots.has(key):
+				dots[key] = o
 
 
 func _draw() -> void:
@@ -87,71 +174,29 @@ func _draw_inner() -> void:
 		draw_polyline(pts, Mods.team_color(cl) if cl >= 0 else Color8(60, 50, 40), 1.0)
 	# units: one dot per spot on the map (thousands of soldiers in a crowd would be thousands of
 	# overlapping dots otherwise)
-	# (thousands of things, several times a second: so each player's colour and side is looked up
-	# once, and the sums are done here in the loop instead of through helper calls)
-	var dots := {}
+	# With thousands of things the going-through is done ahead of the drawing, half one frame and half
+	# the next (_process), so no single frame carries all of it; otherwise it is done here.
+	if not _pre_ready:
+		_pre_dots = {}
+		_pre_blds = []
+		_gather(0, sim.active.size(), _pre_dots, _pre_blds)
+	_pre_ready = false
 	var np: int = sim.players.size()
-	var friends: Array = []
-	var cols: Array = []
-	for o in np:
-		friends.append(v.is_friend(o))
-		cols.append(Mods.team_color(o))
-	var ents: Dictionary = sim.ents
-	var n_map: int = sim.N
-	var nf := float(n_map)
-	var sx := f.size.x / (2.0 * nf)
-	var sy := f.size.y / (2.0 * nf)
-	var ox := f.position.x + nf * sx
-	var oy := f.position.y
-	var m := float(Sim.M)
-	var all: bool = v.reveal_all
-	var keep: bool = v.keep_units
-	var explored: PackedByteArray = v.explored
-	var seen: PackedByteArray = v.seen
-	var cells: int = v.cells
-	var cell: int = Vision.CELL
 	var edge := Color8(30, 20, 14)
-	var tile_px := f.size.x / nf
-	for id in sim.active:
-		var e: Dictionary = ents[id]
-		var o: int = e.owner
-		if o < 0:
-			continue
-		if e.k == "b":
-			# enemy buildings: once you've seen where they stand
-			if not friends[o] and not v.building_known(e):
-				continue
-			var n := sim.size_of(e)
-			var bx: float = e.tx + n / 2.0
-			var by: float = e.ty + n / 2.0
-			var cx := ox + (bx - by) * sx
-			var cy := oy + (bx + by) * sy
-			var s := tile_px * n * 0.5 + 1.0
-			draw_rect(Rect2(cx - s - 1, cy - s / 2.0 - 1, s * 2 + 2, s + 2), edge)
-			draw_rect(Rect2(cx - s, cy - s / 2.0, s * 2, s), cols[o])
-		else:
-			var ux: float = e.x / m
-			var uy: float = e.y / m
-			# enemy units: where you've explored, or only while in sight (lobby "Fog of war")
-			if not all and not friends[o]:
-				var tx := int(ux)
-				var ty := int(uy)
-				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:
-					continue
-				if keep:
-					if explored[ty * n_map + tx] != 1:
-						continue
-				elif seen[(ty / cell) * cells + tx / cell] != 1:
-					continue
-			var key := int((ox + (ux - uy) * sx) / unit_px) * 8192 + int((oy + (ux + uy) * sy) / unit_px)
-			if not dots.has(key):
-				dots[key] = o
+	for b in _pre_blds:
+		var s: float = b[2]
+		draw_rect(Rect2(b[0] - s - 1, b[1] - s / 2.0 - 1, s * 2 + 2, s + 2), edge)
+	var cols: Array = []
 	var light: Array = []
 	for o in np:
+		cols.append(Mods.team_color(o))
 		light.append((cols[o] as Color).lightened(0.2))
+	for b in _pre_blds:
+		var s: float = b[2]
+		draw_rect(Rect2(b[0] - s, b[1] - s / 2.0, s * 2, s), cols[b[3]])
 	var dot := Vector2(unit_px, unit_px)
-	for key in dots:
-		draw_rect(Rect2(Vector2((key / 8192) * unit_px, (key % 8192) * unit_px), dot), light[dots[key]])
+	for key in _pre_dots:
+		draw_rect(Rect2(Vector2((key / 8192) * unit_px, (key % 8192) * unit_px), dot), light[_pre_dots[key]])
 	# grey over what you haven't explored
 	if not v.reveal_all:
 		draw_texture_rect(v.fog_tex, f, false)

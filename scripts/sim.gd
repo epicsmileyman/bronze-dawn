@@ -520,19 +520,25 @@ func snapshot(helpers := 0) -> Dictionary:
 	# lists; a unit's or resource's lists are never changed in place, only replaced, so they can be shared)
 	var ids: Array = ents.keys()
 	var es := {}
+	var moved := {}        # unit id -> where it stood at the last snapshot, for those that have moved since
 	if helpers <= 0 or ids.size() < snap_split_min:
-		_copy_ents(ids, 0, ids.size(), es)
+		_copy_ents(ids, 0, ids.size(), es, moved)
 	else:
 		var parts: Array = []
+		var moves: Array = []
 		for i in helpers + 1:
 			parts.append({})
+			moves.append({})
 		var n := ids.size()
 		var k := helpers + 1
-		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i]), k, k, true)
+		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i]), k, k, true)
 		WorkerThreadPool.wait_for_group_task_completion(group)
 		for p in parts:
 			es.merge(p)
+		for mv in moves:
+			moved.merge(mv)
 	out["ents"] = es
+	out["moved"] = moved
 	_last_es = es
 	# (what happened, for the messages on screen: handed over, not kept)
 	out["events"] = events
@@ -544,7 +550,9 @@ func snapshot(helpers := 0) -> Dictionary:
 
 
 ## Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
-func _copy_ents(ids: Array, from: int, to: int, into: Dictionary) -> void:
+## `moved`: filled with where each unit that has moved stood at the last snapshot (what's drawn eases on
+## from there).
+func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Dictionary) -> void:
 	var last: Dictionary = _last_es
 	for i in range(from, to):
 		var id = ids[i]
@@ -560,6 +568,8 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary) -> void:
 			continue
 		var c := e.duplicate()
 		if e.k == "u":
+			if was != null and (was.x != e.x or was.y != e.y):
+				moved[id] = Vector2(was.x, was.y)
 			# (a villager's list of sites still to build is added to in place, and an order set aside
 			# holds one too: those two are the unit's own in the copy)
 			var q = e.get("bq")
@@ -578,7 +588,7 @@ func adopt(snap: Dictionary) -> Dictionary:
 	var pending := events
 	var old := {}
 	for n in snap:
-		if n != "_solid_log" and n != "events":
+		if n != "_solid_log" and n != "events" and n != "moved":
 			old[n] = get(n)
 			set(n, snap[n])
 	events = pending + snap.events
