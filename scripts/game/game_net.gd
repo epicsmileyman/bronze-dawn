@@ -656,6 +656,12 @@ func _thread_begin(t: int) -> void:
 	_job_waited = false
 	# (a test, --mc-own bit 8: the second core clears the old copy away itself once its step is done,
 	# so that nothing is being thrown away on a third core while the step runs)
+	# (two more tests: bit 16, the copy made by the second core alone, no helpers; bit 32, the game
+	# view not drawn at all, to see what the step costs when the drawing core leaves it alone)
+	if (Sim.mc_own & 16) != 0:
+		_helpers = 0
+	if (Sim.mc_own & 32) != 0 and visible:
+		visible = false
 	var mine_to_drop: Array = []
 	if (Sim.mc_own & 8) != 0:
 		mine_to_drop = _trash
