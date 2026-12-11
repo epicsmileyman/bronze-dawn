@@ -340,7 +340,7 @@ Settings opens from the main menu or from the in-game menu (Esc). Changes apply 
   Also: window mode (windowed, fullscreen, borderless), window size, V-Sync, frame rate limit, interface scale, brightness, FPS counter, villager work animations, blood, weather (falling snow and leaves), seasonal ground details, chimney smoke, small details (only close up / normal / always), minimap refresh rate, slow down in background, pixel look (sharp or smoothed), smooth fog edges, season colours, contrast, colour saturation (down to black and white), vignette. Contrast, saturation and vignette only touch the world, never the menus, and cost nothing at their defaults.
   Auto interface scale fits the 1280x720 layout to the window both ways (so 16:10, 4:3 and 5:4 screens don't cut off
   the right side), and the menus scroll if they ever don't fit (a big manual scale on a small window). The lobby's player
-  list scrolls past 5 players. `sh tests/fit_all.sh` checks every menu button is on screen at 14 screen sizes.
+  list scrolls past 5 players. `sh tests/manual/fit_all.sh` checks every menu button is on screen at 14 screen sizes.
 - **Audio:** master, music, effects and interface volume; mute in the background; battle sounds; work sounds.
 - **Controls:** scroll speed, edge scrolling, zoom speed, invert wheel, starting zoom, key rebinding.
 - **Gameplay:** player name, health bars, construction bars, tips, attack and idle-villager warnings, message time, single-player game speed and pausing, resign confirmation.

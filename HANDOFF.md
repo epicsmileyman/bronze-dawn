@@ -208,7 +208,7 @@ Commands longer than ~10 minutes (e.g. `long_match`) must be run in the backgrou
 ## Tests
 `tools/check.sh all` runs the whole list in `ALL` (both branches' tests) plus host+client sync and a
 deliberate desync; ~15 min on 2 cores. Known: `combat` prints "PROBLEMS FOUND" (the same 8 on branch A
-before the merge: its training/ranged checks predate A's changes); `fit_qa` needs `tests/fit_all.sh`;
+before the merge: its training/ranged checks predate A's changes); `fit_qa` needs `tests/manual/fit_all.sh`;
 `bugfix_qa` and `settings_sweep` are slow under load (run with JOBS=2). Harmless noise: ObjectDB/RID leaks,
 ALSA, V-Sync warnings.
 

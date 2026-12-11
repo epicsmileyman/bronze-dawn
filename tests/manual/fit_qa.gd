@@ -1,7 +1,7 @@
 extends Node
 ## Every menu button fits on screen at common window sizes (auto UI scale).
 ## One screen size per run, full screen:  SIZE=1920x1080 xvfb-run -s "-screen 0 1920x1080x24" godot --path . res://tests/manual/fit_qa.tscn
-## (tests/fit_all.sh runs every size; SHOTS=1 saves pictures; UI=1.5 for a fixed UI scale instead of auto)
+## (tests/manual/fit_all.sh runs every size; SHOTS=1 saves pictures; UI=1.5 for a fixed UI scale instead of auto)
 
 const SIZES := [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 768), Vector2i(1440, 900), Vector2i(1536, 864),
 	Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(1920, 1200), Vector2i(1920, 1032), Vector2i(2560, 1440),
