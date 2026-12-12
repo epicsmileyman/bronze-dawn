@@ -116,6 +116,8 @@ func _build_terrain() -> void:
 ## afresh (thousands of things: a pause of several ms on a huge map). Otherwise only what has gone since
 ## the last time is taken off it, which is nearly always all that happened.
 var _base_px := {}       # resource id -> where it is on the picture
+var _base_next := 0      # (fog_spread) ids from here on were not there at the last refresh
+const RES_COL := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
 func _refresh_base(full := true) -> void:
 	if not full:
 		for id in _base_px.keys():
@@ -124,8 +126,24 @@ func _refresh_base(full := true) -> void:
 				base_img.set_pixel(q.x, q.y, terrain_img.get_pixel(q.x, q.y))
 				base_img.set_pixel(q.x + 1, q.y, terrain_img.get_pixel(q.x + 1, q.y))
 				_base_px.erase(id)
+		if bool(Settings.get_v("fog_spread")):
+			# and what has appeared since (sim.order is kept in id order, and ids only go up)
+			var order: Array = sim.order
+			var ents: Dictionary = sim.ents
+			var j := order.size() - 1
+			while j >= 0 and int(order[j]) >= _base_next:
+				var e = ents.get(order[j])
+				if e != null and e["k"] == "r" and not _base_px.has(order[j]):
+					var p := _px(e["tx"], e["ty"])
+					var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
+					base_img.set_pixel(p.x, p.y, c)
+					base_img.set_pixel(p.x + 1, p.y, c)
+					_base_px[order[j]] = p
+				j -= 1
+			_base_next = int(order[-1]) + 1 if not order.is_empty() else 0
 		base_tex.update(base_img)
 		return
+	_base_next = int(sim.order[-1]) + 1 if not sim.order.is_empty() else 0
 	_base_px.clear()
 	base_img.copy_from(terrain_img)
 	var rc := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
@@ -139,6 +157,60 @@ func _refresh_base(full := true) -> void:
 		base_img.set_pixel(p.x + 1, p.y, c)
 		_base_px[id] = p
 	base_tex.update(base_img)
+
+
+## (fog_spread) The map picture made afresh a slice a frame: drawn on a copy of the bare ground going
+## through the list of things as it was at the start (each looked up as it stands at its turn), and
+## put up in place of the old one when it is done.
+var _base_i := -1           # how far it has got (-1: not under way)
+var _base_ids: Array = []
+var _base_img2: Image
+var _base_px2 := {}
+var _base_next2 := 0
+var _base_turn := true
+var _base_spread_done := false
+
+
+func _start_base() -> void:
+	_base_ids = sim.order.duplicate()
+	_base_next2 = int(_base_ids[-1]) + 1 if not _base_ids.is_empty() else 0
+	_base_img2 = terrain_img.duplicate()
+	_base_px2 = {}
+	_base_i = 0
+
+
+func _run_base() -> void:
+	var t0 := Time.get_ticks_usec()
+	var ents: Dictionary = sim.ents
+	var ids := _base_ids
+	var img := _base_img2
+	var px := _base_px2
+	var cnt := ids.size()
+	var i := _base_i
+	while i < cnt:
+		if (i & 63) == 0 and i > _base_i and Time.get_ticks_usec() - t0 > SLICE_US:
+			break
+		var id = ids[i]
+		i += 1
+		var e = ents.get(id)
+		if e == null or e["k"] != "r":
+			continue
+		var p := _px(e["tx"], e["ty"])
+		var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
+		img.set_pixel(p.x, p.y, c)
+		img.set_pixel(p.x + 1, p.y, c)
+		px[id] = p
+	if i < cnt:
+		_base_i = i
+		return
+	_base_i = -1
+	_base_ids = []
+	base_img = img
+	_base_img2 = null
+	_base_px = px
+	_base_px2 = {}
+	_base_next = _base_next2
+	_refresh_base(false)     # (whatever went or appeared while it was being made)
 
 
 func sight_of(e: Dictionary) -> int:
@@ -165,7 +237,22 @@ func update(delta: float) -> void:
 		_base_t = 0.0
 		# only when a tree, bush, rock or herd has gone (or appeared): the map has thousands of them
 		var rn := sim.order.size() - sim.active.size()
-		if rn > _base_n or _base_age >= 10 or _base_px.is_empty():
+		if bool(Settings.get_v("fog_spread")):
+			# (fog_spread) what appeared and what went are both put right on the picture as it is; it is
+			# only made afresh every 30 s (for the herds that wander off), a slice a frame
+			if _base_px.is_empty() and _base_i < 0 and not _base_spread_done:
+				_refresh_base()
+				_base_spread_done = true
+			elif _base_age >= 10:
+				_base_age = 0
+				_start_base()
+			elif rn != _base_n and _base_i < 0:
+				_base_age += 1
+				_refresh_base(false)
+			else:
+				_base_age += 1
+			_base_n = rn
+		elif rn > _base_n or _base_age >= 10 or _base_px.is_empty():
 			_base_n = rn
 			_base_age = 0
 			_refresh_base()
@@ -182,6 +269,14 @@ func update(delta: float) -> void:
 		_view_later = PackedInt32Array()
 		update_view(a[0], a[1], a[2], a[3])
 		return
+	if _base_i >= 0 and (_pass_i < 0 or _base_turn):
+		# (fog_spread) the map picture being made afresh: the next slice of it (taking turns with the
+		# look round when both are under way)
+		_base_turn = false
+		_slice_frame = Engine.get_process_frames()
+		_run_base()
+		return
+	_base_turn = true
 	if _pass_i >= 0:
 		# (fog_spread) a pass already under way: the next slice of it
 		_slice_frame = Engine.get_process_frames()
