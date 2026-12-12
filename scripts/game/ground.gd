@@ -7,11 +7,10 @@ extends Polygon2D
 ## Settings > Graphics > Ground: "Natural" (this) or "Classic tiles" (the old tile map).
 
 var game
-var _worn_idx := PackedInt32Array()     # the tiles worn at the last update (cleared at the next)
 var map_img: Image          # R: terrain kind, A: worn by buildings (255) or not
 var map_tex: ImageTexture
 var soil_tex: ImageTexture
-var _worn_for := -1         # building count the worn ground was last worked out for
+var _worn_for := -1         # the game's count of building changes the worn ground was last worked out for
 var worn := PackedByteArray()   # 1 on tiles worn bare round buildings (no grass tufts or flowers there)
 
 const SHADER := """
@@ -159,7 +158,6 @@ func setup(g) -> void:
 	var n: int = sim.N
 	show_behind_parent = true
 	map_img = Image.create(n, n, false, Image.FORMAT_RGBA8)
-	_worn_idx.clear()
 	var soil_img := Image.create(n, n, false, Image.FORMAT_L8)
 	for y in n:
 		for x in n:
@@ -207,44 +205,97 @@ func update_view() -> void:
 	(material as ShaderMaterial).set_shader_parameter("draw_water", _game.view_angle != 0.0)
 
 
-## Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
-## again whenever the number of buildings changes (fields have their own look and are left out).
+## Bare, packed earth around buildings: a tile round each (two round a Village Center); fields and walls
+## have their own look and are left out. Called every frame: nothing happens until the game's count of
+## building changes moves on (game.buildings_ver(): one number to compare, not a walk through everyone
+## on the map), and then only the buildings that came, went or changed kind are worked in or out (each
+## tile counts the buildings wearing it). The map picture goes to the graphics card again only when a
+## tile really became worn or grew back: not when a building is finished, or a wall or a field is put up.
 func update_worn(force := false) -> void:
 	var sim: Sim = game.sim
-	var count := 0
-	var ents: Dictionary = sim.ents
-	for id in sim.active:
-		if ents[id]["k"] == "b":
-			count += 1
-	if count == _worn_for and not force:
-		return
-	_worn_for = count
-	# (straight in the image's bytes, and only the tiles worn last time cleared: reading and writing
-	# every pixel one by one took over 10 ms at the population cap, all in one frame)
+	var ver: int = game.buildings_ver()
 	var n: int = sim.N
-	worn.resize(n * n)
-	worn.fill(0)
-	var data := map_img.get_data()
-	for i in _worn_idx:
-		data[i * 4 + 3] = 0
-	_worn_idx.clear()
-	for id in sim.active:
-		var b: Dictionary = ents[id]
-		if b["k"] != "b":
-			continue
-		var d: Dictionary = sim.bdef(b)
-		if d.get("flat", false) or d.has("wall"):
-			continue
-		var sz := sim.size_of(b)
-		var pad := 2 if d.get("is_capital", false) else 1
-		var btx: int = b["tx"]
-		var bty: int = b["ty"]
-		for y in range(maxi(bty - pad, 0), mini(bty + sz + pad, n)):
-			for x in range(maxi(btx - pad, 0), mini(btx + sz + pad, n)):
-				var i := y * n + x
-				if worn[i] == 0:
-					worn[i] = 1
-					data[i * 4 + 3] = 255
-					_worn_idx.append(i)
-	map_img.set_data(n, n, false, Image.FORMAT_RGBA8, data)
-	map_tex.update(map_img)
+	if _worn_n != n or _worn_sim != sim:
+		force = true
+	if ver == _worn_for and not force:
+		return
+	_worn_for = ver
+	var changed := false
+	if force:
+		_worn_n = n
+		_worn_sim = sim
+		_worn_b.clear()
+		_worn_cnt.resize(n * n)
+		_worn_cnt.fill(0)
+		worn.resize(n * n)
+		worn.fill(0)
+		_data = map_img.get_data()
+		for i in n * n:
+			_data[i * 4 + 3] = 0
+		changed = true
+	var ents: Dictionary = sim.ents
+	var grid: Array = sim._bgrid.values()
+	var count := 0
+	for bl in grid:
+		for id in bl:
+			var b = ents.get(id)
+			if b == null:
+				continue
+			count += 1
+			var old = _worn_b.get(id)
+			if old != null:
+				if old[0] == b["type"] and old[1] == b["owner"]:
+					continue
+				changed = _worn_add(old, -1, n) or changed      # (upgraded or taken over: worked out again)
+			var d: Dictionary = sim.bdef(b)
+			var rec: Array = [b["type"], b["owner"], 0, 0, 0, 0]
+			if not (d.get("flat", false) or d.has("wall")):
+				var sz := sim.size_of(b)
+				var pad := 2 if d.get("is_capital", false) else 1
+				var btx: int = b["tx"]
+				var bty: int = b["ty"]
+				rec[2] = maxi(btx - pad, 0)
+				rec[3] = mini(btx + sz + pad, n)
+				rec[4] = maxi(bty - pad, 0)
+				rec[5] = mini(bty + sz + pad, n)
+				changed = _worn_add(rec, 1, n) or changed
+			_worn_b[id] = rec
+	if count != _worn_b.size():
+		# (some are gone: which)
+		var seen := {}
+		for bl in grid:
+			for id in bl:
+				seen[id] = true
+		for id in _worn_b.keys():
+			if not seen.has(id):
+				changed = _worn_add(_worn_b[id], -1, n) or changed
+				_worn_b.erase(id)
+	if changed:
+		map_img.set_data(n, n, false, Image.FORMAT_RGBA8, _data)
+		map_tex.update(map_img)
+
+
+var _worn_b: Dictionary = {}              # building id -> [type, owner, x0, x1, y0, y1] (the tiles it wears; x0 == x1: none)
+var _worn_cnt := PackedInt32Array()       # per tile: how many buildings wear it
+var _worn_n := 0
+var _worn_sim = null
+var _data := PackedByteArray()            # the map picture's bytes (alpha: worn)
+
+
+## A building's tiles worked in (by = 1) or out (-1): true if a tile became worn or grew back.
+func _worn_add(rec: Array, by: int, n: int) -> bool:
+	var flipped := false
+	for y in range(rec[4], rec[5]):
+		for x in range(rec[2], rec[3]):
+			var i: int = y * n + x
+			var c := _worn_cnt[i] + by
+			_worn_cnt[i] = c
+			if by > 0 and c == 1:
+				worn[i] = 1
+				_data[i * 4 + 3] = 255
+				flipped = true
+			elif by < 0 and c == 0:
+				worn[i] = 0
+				_data[i * 4 + 3] = 0
+				flipped = true
+	return flipped

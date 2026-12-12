@@ -103,8 +103,8 @@ func _draw() -> void:
 	if ground != null:
 		ground.visible = natural
 		ground.set_turning(is_turning())
-		if natural and Engine.get_frames_drawn() % 30 == 0:
-			ground.update_worn()
+		if natural:
+			ground.update_worn()      # (does nothing until a building comes or goes)
 	if terrain_layer != null:
 		terrain_layer.visible = not natural
 	if water_layer != null:

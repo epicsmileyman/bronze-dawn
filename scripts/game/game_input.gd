@@ -515,7 +515,10 @@ func _after_tick() -> void:
 			messages.append(["You are under attack! (%s to look)" % Settings.key_name("jump_alert"), now])
 			Sfx.play("alert")
 	if sim.tick % 10 == 0:
-		_shortage_alerts(now)
+		if back != null:
+			_short_due = true         # (multi-core: with the sounds, in the frame after the step arrives)
+		else:
+			_shortage_alerts(now)
 	if went_idle and Settings.get_v("idle_alerts") and now - _last_idle_ms > 10000:
 		_last_idle_ms = now
 		messages.append(["A villager is idle. (%s to find)" % Settings.key_name("idle_villager"), now])

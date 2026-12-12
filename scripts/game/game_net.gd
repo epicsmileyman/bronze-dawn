@@ -283,6 +283,9 @@ func _process(delta: float) -> void:
 		# (multi-core: the sounds of the units on screen after the step that came in last frame)
 		var _ts := Time.get_ticks_usec()
 		_screen_sounds(_view_rect().grow(40), Settings.get_v("combat_sounds"), Settings.get_v("work_sounds"))
+		if _short_due:
+			_short_due = false
+			_shortage_alerts(Time.get_ticks_msec())
 		_perf("tick:sounds and alerts", _ts)
 	_process_inner(delta)
 	_cursor_t += delta
@@ -660,7 +663,7 @@ func _thread_begin(t: int) -> void:
 				cmds.append([p, c])
 	buffer.erase(t)
 	_job_t = t
-	_job_out = {}
+	_job_out = {"want_checks": replay.is_empty()}
 	_job_waited = false
 	_drop_later(_trash)
 	_trash = []
@@ -696,6 +699,10 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 		if hashes:
 			out["hashes"] = s.entity_hashes()
 	var t3 := Time.get_ticks_usec()
+	if out.get("want_checks", false) and s.tick % 50 == 0:
+		# (the rule checks: here, on the real game, not on the main thread's copy in the frame the step arrives)
+		out["checks"] = SimChecks.run(s, s.tick % 3000 == 0, (s.tick / 50) % 10, 10)
+	out["bver"] = s._bver
 	out["snap"] = s.snapshot(helpers)
 	out["ai"] = ai_cmds
 	out["us"] = [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_usec() - t3]
@@ -704,7 +711,16 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 var _snap_owned = null            # (multi-core) owner -> ids, from the last step's snapshot, until _after_tick takes it
 var _snap_hurt: Array = []
 var _snap_idled: Array = []
+var _snap_bver := -1              # (multi-core) the real game's count of building changes as of the last step taken over
+var _snap_checks = null           # (multi-core) the rule checks' findings, when the second core ran them for this step
+var _short_due := false           # (multi-core) the shortage messages, likewise a frame after the step
 var _screen_due := false          # (multi-core) the units on screen still to be heard after the last step: next frame
+
+## A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
+## count; with multi-core the real game's, sent along with each step: the copy for drawing has none).
+func buildings_ver() -> int:
+	return _snap_bver * 2 + 1 if back != null else sim._bver * 2
+
 
 ## The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
 func _thread_finish() -> void:
@@ -721,6 +737,8 @@ func _thread_finish() -> void:
 	_snap_owned = out.snap.owned
 	_snap_hurt = out.snap.hurt
 	_snap_idled = out.snap.idled
+	_snap_bver = int(out.get("bver", -1))
+	_snap_checks = out.get("checks")
 	var _t0 := Time.get_ticks_usec()
 	_trash.append(sim.adopt(out.snap))
 	_trash.append(out)
@@ -776,7 +794,8 @@ func _tick_done(given_sum, given_hashes) -> void:
 					_on_desync(k[0], sim.tick, cs, their_sums[k])
 			# the rule checks (scripts/sim/sim_checks.gd), spread out: a tenth of the units every 50 ticks, so
 			# everything is checked every ~50 s; the whole-map scan every 5 min. First break of each -> log.
-			_run_checks(sim.tick % 3000 == 0, (sim.tick / 50) % 10, 10)
+			_run_checks(sim.tick % 3000 == 0, (sim.tick / 50) % 10, 10, _snap_checks)
+			_snap_checks = null
 			if rec:
 				if sim.tick % 3000 == 0:      # every 5 minutes of game time
 					rec.save()
@@ -795,8 +814,9 @@ func fast_forward(to: int) -> void:
 
 ## Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
 ## and in F9 reports). Never changes the game.
-func _run_checks(deep: bool, part := 0, parts := 1) -> void:
-	for v in SimChecks.run(sim, deep, part, parts):
+## `found`: what the second core found for this step (multi-core), instead of looking here.
+func _run_checks(deep: bool, part := 0, parts := 1, found = null) -> void:
+	for v in (found if found != null else SimChecks.run(sim, deep, part, parts)):
 		var kind := RegEx.create_from_string("[0-9]+").sub(str(v).split(":")[0], "#", true)
 		if not _rule_seen.has(kind):
 			_rule_seen[kind] = true
