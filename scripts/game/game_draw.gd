@@ -134,8 +134,8 @@ func _draw() -> void:
 	var keys := PackedInt64Array()
 	var big := view.grow(200)
 	# ("gpu_statics": trees, rocks and bushes come from cached band meshes; only the others are looked up)
-	# (not while the view turns: their pictures and shadows depend on the angle; the old path then)
-	var gs: bool = gpu and Settings.get_v("gpu_statics") and not _gu_turned and not is_turning() and _gs_prepare(big)
+	# (also while the view turns: the shader places them for the angle of the moment, see game_static.gd)
+	var gs: bool = gpu and Settings.get_v("gpu_statics") and _gs_prepare(big)
 	_gs_oldb.clear()
 	_perf("find:prep", _t0)      # (diagnostic: ent:find up to here, the band meshes' upkeep included)
 	# what's on screen: on a big map it's cheaper to look up the tiles in view than to check every tree

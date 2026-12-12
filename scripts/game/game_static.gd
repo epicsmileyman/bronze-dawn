@@ -377,7 +377,10 @@ func _build_ratlas() -> void:
 		_ratlas_at[it[0]] = Rect2(x, y, im.get_width(), im.get_height())
 		x += im.get_width() + PAD
 		row_h = maxi(row_h, im.get_height())
-	var sheet := Image.create(W, maxi(4, y + row_h + PAD), false, Image.FORMAT_RGBA8)
+	# (a power of two high, as it is wide: a picture's place as a part of the sheet is then exact in the
+	# 16-bit floats "gpu_statics" instances carry it in; off by a part of a texel, a tree could sit a pixel
+	# out at view angles where the old drawing put it almost on a pixel's edge)
+	var sheet := Image.create(W, nearest_po2(maxi(4, y + row_h + PAD)), false, Image.FORMAT_RGBA8)
 	for it in imgs:
 		var im: Image = it[1]
 		sheet.blit_rect(im, Rect2i(0, 0, im.get_width(), im.get_height()), Vector2i(_ratlas_at[it[0]].position))
@@ -400,7 +403,7 @@ func _rc_make(id: int) -> Array:
 				var mid := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
 				var anchor := mid - Vector2(0, n * HALF_H)
 				var key := ((int(floor(dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5) * 256.0)) + 0x40000000) << 32) | id
-				out = [key, mid, reg, Rect2(anchor - Vector2(n * HALF_W, reg.size.y - n * 2 * HALF_H), reg.size)]
+				out = [key, mid, reg, Rect2(anchor - Vector2(n * HALF_W, reg.size.y - n * 2 * HALF_H), reg.size), Vector2(e["tx"] + n * 0.5, e["ty"] + n * 0.5)]
 	_rc[id] = out
 	return out
 
@@ -463,7 +466,7 @@ func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
 	if sh is Texture2D:
 		if _gs_cap != null:
 			# ("gpu_statics": kept for the shadow meshes instead of drawn)
-			var si := PackedFloat32Array([sh.get_width() * 2, 0, 0, at.x, 0, sh.get_height() * 2, 0, at.y, 0, 0, 0, 1, 0, 0, 1, 1])
+			var si := PackedFloat32Array([sh.get_width() * 2, 0, _gs_gp.x, at.x - _gs_gs.x, 0, sh.get_height() * 2, _gs_gp.y, at.y - _gs_gs.y, 0, 0, 0, -1, 0, 0, 1, 1])
 			var sb = _gs_cap.get(sh)
 			if sb == null:
 				_gs_cap[sh] = si
@@ -565,23 +568,45 @@ var _gs_nbuilt := 0                           # buckets filled again (GS_STATS)
 var _gs_stats := OS.get_environment("GS_STATS") != ""
 const GS_BUDGET_US := 1200                    # most time a frame spends filling buckets (the rest wait)
 var _gs_count := OS.get_environment("GS_COUNT") != ""
+# The view turning: every instance is placed relative to a point on the ground (the middle of its thing's
+# footprint, in tiles, in the two spare floats of its transform); the shader puts that point where the
+# view angle of the moment has it (gs_o, gs_tx, gs_ty: iso() of a tile), so the meshes stay right at any
+# angle. What does depend on the angle (a building's picture and shadow, which row a thing is in) is
+# brought up to date bucket by bucket within the frame's budget, the buckets with buildings first: each
+# bucket keeps the angle it was filled at.
+var _gu_mat: ShaderMaterial                   # (game_units.gd's: declared here, _gs_prepare sets its uniforms)
+var _gs_gp := Vector2.ZERO                    # while filling: the ground point (tiles) of the thing being added
+var _gs_gs := Vector2.ZERO                    # ...and where it is on screen
+var _gs_va := INF                             # the view angle at the last _gs_prepare
+var _gs_pending: Dictionary = {}              # buckets to fill (new, or changed in the game)
+var _gs_mixed := false                        # some buckets are of another angle (their rows' heights can't be trusted)
 
 
 ## Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
 func _gs_prepare(big: Rect2) -> bool:
-	var key := [view_angle, _f_shadows >= 2 and not _lod, _cast_soft, sim.N, _fx, Settings.get_v("chimney_smoke"),
+	var key := [_f_shadows >= 2 and not _lod, _cast_soft, sim.N, _fx, Settings.get_v("chimney_smoke"),
 		sim.season_def().get("cold", false)]
 	if key != _gs_key:
 		_gs_reset()
 		_gs_key = key
-	var moved := not _gs_area.encloses(big)
-	if moved:
+	var turned := view_angle != _gs_va
+	if turned:
+		_gs_va = view_angle
+		# (iso() of a tile, about the map's middle: worked out here in full precision, not from two of
+		# iso()'s rounded results, whose difference times a tile number was off by parts of a pixel)
+		var mid := sim.N * 0.5
+		_gu_mat.set_shader_parameter("gs_o", Vector3(mid, mid, 2.0 * mid * HALF_H))
+		_gu_mat.set_shader_parameter("gs_tx", Vector2((_vcos - _vsin) * HALF_W, (_vcos + _vsin) * HALF_H))
+		_gu_mat.set_shader_parameter("gs_ty", Vector2(-(_vsin + _vcos) * HALF_W, (_vcos - _vsin) * HALF_H))
+	var left := not _gs_area.encloses(big)
+	if left:
 		var vp := get_viewport_rect().size / cam.zoom
 		_gs_area = big.grow(maxf(300.0, vp.x * 0.25))
-	if moved or _gs_redo or sim.tick != _gs_tick or _gs_sim != sim:
+	var step: bool = sim.tick != _gs_tick or _gs_sim != sim
+	if left or turned or step or _gs_redo:
 		_gs_tick = sim.tick
 		_gs_sim = sim
-		_gs_update(moved)
+		_gs_update(left or turned, left or step)
 	return true
 
 
@@ -603,6 +628,8 @@ func _gs_reset() -> void:
 	_gs_bands.clear()
 	_gs_shadows.clear()
 	_gs_special.clear()
+	_gs_pending.clear()
+	_gs_va = INF
 	_gs_area = Rect2()
 
 
@@ -619,46 +646,72 @@ func _gs_cells(area: Rect2) -> Array:
 		floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)) + 2, 0, sim.N - 1) / cellf) + 1]
 
 
-## Once a game step: each bucket's signature (a resource appeared or left; a building's picture stage, turn,
-## owner or being seen changed) against the one it was filled with; the changed buckets are filled again
-## and only the rows and shadow pictures they touch go back into their meshes.
-func _gs_update(moved: bool) -> void:
+## The buckets under the area brought up to date. moved: the area or the view angle changed (buckets that
+## left are dropped, new ones noted); check (once a game step): each bucket's signature (a resource appeared
+## or left; a building's picture stage, turn, owner or being seen changed) against the one it was filled
+## with. New and changed buckets are filled first, then the ones filled at another view angle (those with
+## buildings first, the longest waiting first), as far as the frame's budget goes; only the rows and
+## shadow pictures they touch go back into their meshes.
+func _gs_update(moved: bool, check: bool) -> void:
 	var _tc := Time.get_ticks_usec()
-	var cb := _gs_cells(_gs_area)
 	_gs_redo = false
 	var changed := false
-	if moved:
-		# buckets that left the area: their part taken out
-		for ck in _gs_cell.keys():
-			if ck.x < cb[0] or ck.x > cb[1] or ck.y < cb[2] or ck.y > cb[3]:
-				_gs_drop(ck)
-				changed = true
 	var fog := vision != null and not vision.reveal_all
 	var rgs: Array = sim._rgrid.values()
 	var bgrid: Dictionary = sim._bgrid
 	var ents: Dictionary = sim.ents
-	var todo: Array = []
-	for gy in range(cb[2], cb[3] + 1):
-		for gx in range(cb[0], cb[1] + 1):
-			var ck := Vector2i(gx, gy)
-			var old = _gs_cell.get(ck)
-			if old == null:
+	if moved or check:
+		var cb := _gs_cells(_gs_area)
+		if moved:
+			# buckets that left the area: their part taken out
+			for ck in _gs_cell.keys():
+				if ck.x < cb[0] or ck.x > cb[1] or ck.y < cb[2] or ck.y > cb[3]:
+					_gs_drop(ck)
+					changed = true
+			for ck in _gs_pending.keys():
+				if ck.x < cb[0] or ck.x > cb[1] or ck.y < cb[2] or ck.y > cb[3]:
+					_gs_pending.erase(ck)
+		for gy in range(cb[2], cb[3] + 1):
+			for gx in range(cb[0], cb[1] + 1):
+				var ck := Vector2i(gx, gy)
+				var old = _gs_cell.get(ck)
+				if old == null:
+					_gs_pending[ck] = true
+				elif check and old[0] != _gs_sig(ck, old[4], rgs, bgrid, ents, fog):
+					_gs_pending[ck] = true
+	var todo: Array = _gs_pending.keys()
+	# (of another angle: _gs_cell keeps the order they were filled in, so the longest waiting come first)
+	var later: Array = []
+	var va := view_angle
+	for ck in _gs_cell:
+		var old: Array = _gs_cell[ck]
+		if old[6] != va and not _gs_pending.has(ck):
+			if old[8]:
+				old[6] = va               # (nothing of its own in the meshes)
+			elif old[7]:
 				todo.append(ck)
-			elif old[0] != _gs_sig(ck, old[4], rgs, bgrid, ents, fog):
-				todo.append(ck)
+			else:
+				later.append(ck)
+	todo.append_array(later)
 	_perf("gs:check", _tc)
-	if todo.is_empty() and not changed:
+	if todo.is_empty():
+		if changed:
+			_gs_commit()
+		_gs_mixed = false
 		return
 	var _tb := Time.get_ticks_usec()
-	# (a time budget a frame: after a full reset (zoom, turn, shadow option) or a camera jump the buckets
-	# are filled over a few frames; until its turn a bucket's things take the old path: see _draw())
+	# (a time budget a frame: after a full reset (zoom, shadow option), a camera jump or a turn of the view
+	# the buckets are filled over a few frames; until its turn a new bucket's things take the old path:
+	# see _draw())
 	var n := 0
 	for ck in todo:
 		if n > 0 and Time.get_ticks_usec() - _tb > GS_BUDGET_US:
 			_gs_redo = true
 			break
+		_gs_pending.erase(ck)
 		_gs_fill_cell(ck, fog, rgs, bgrid, ents)
 		n += 1
+	_gs_mixed = n < todo.size()
 	_gs_nbuilt += n
 	_gs_commit()
 	if _gs_stats and sim.tick % Sim.TPS == 0:
@@ -732,7 +785,7 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	_gs_missed = 0
 	var inst := PackedFloat32Array()
 	inst.resize(16)
-	inst[11] = 1.0
+	inst[11] = -1.0               # (colour a < 0: a thing standing still, see the shader)
 	for rg in sim._rgrid.values():
 		var rl = rg.get(ck)
 		if not rl:
@@ -747,10 +800,14 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 			var row := floori(float((int(rc[0]) >> 32) - 0x40000000) / 256.0)
 			var dst: Rect2 = rc[3]
 			var reg: Rect2 = rc[2]
+			var gs: Vector2 = rc[1]
+			var gp: Vector2 = rc[4]
 			inst[0] = dst.size.x
-			inst[3] = dst.position.x
+			inst[2] = gp.x
+			inst[3] = dst.position.x - gs.x
 			inst[5] = dst.size.y
-			inst[7] = dst.position.y
+			inst[6] = gp.y
+			inst[7] = dst.position.y - gs.y
 			inst[12] = reg.position.x / asz.x
 			inst[13] = reg.position.y / asz.y
 			inst[14] = reg.size.x / asz.x
@@ -766,6 +823,8 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 				g[1] = minf(g[1], dst.position.y)
 				g[2] = maxf(g[2], dst.end.y)
 			if want_sh:
+				_gs_gp = gp
+				_gs_gs = gs
 				_draw_static(sim.ents[rid], everywhere, true)      # (its cast shadow: into _gs_cap)
 	# buildings: their shadows, and the pictures of the plain ones (the others take the old path in the
 	# sorted pass); ones in the fog are left out (as the per-frame pass does)
@@ -776,6 +835,9 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 			var e = sim.ents.get(bid)
 			if e == null or (fog and not vision.can_see(e)):
 				continue
+			var bn := sim.size_of(e)
+			_gs_gp = Vector2(e["tx"] + bn * 0.5, e["ty"] + bn * 0.5)
+			_gs_gs = iso(_gs_gp.x, _gs_gp.y)
 			if want_sh:
 				_draw_static(e, everywhere, true)
 			if not _gs_plain(e) or not _gs_add_building(e, brows):
@@ -814,7 +876,9 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	if _gs_missed > 0:
 		sig = -1                      # (a shadow not made yet: this bucket again next frame)
 		_gs_redo = true
-	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch, brows.keys()]
+		_gs_pending[ck] = true
+	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch, brows.keys(), view_angle, not watch.is_empty(),
+		rows.is_empty() and cap.is_empty() and brows.is_empty() and watch.is_empty()]
 
 
 ## The changed rows and shadow pictures back into their meshes; the band list and special list made again.
@@ -900,8 +964,8 @@ func _gs_commit() -> void:
 ## Draws one statics band (unless it is off screen).
 func _gs_emit(si: int, view: Rect2) -> void:
 	var b: Array = _gs_bands[si]
-	if b[2] < view.position.y or b[1] > view.end.y:
-		return
+	if not _gs_mixed and (b[2] < view.position.y or b[1] > view.end.y):
+		return                    # (rows are level strips on screen; their heights are known once every bucket is of this angle)
 	draw_multimesh(b[3], b[4])
 
 
@@ -962,11 +1026,11 @@ func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
 		var at: Vector2 = c[1]
 		var mod: Color = c[3]
 		var team := mod.r > 1.5
-		var inst := PackedFloat32Array([size.x, 0, 0, at.x, 0, size.y, 0, at.y,
+		var inst := PackedFloat32Array([size.x, 0, _gs_gp.x, at.x - _gs_gs.x, 0, size.y, _gs_gp.y, at.y - _gs_gs.y,
 			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a,
 			reg.position.x / ss.x, -(reg.position.y / ss.y) - (1.0 if team else 3.0),
 			(-1.0 if c[2] else 1.0) * reg.size.x / ss.x, reg.size.y / ss.y])
-		items.append([(sub << 40) | (int(e["id"]) << 4) | i, sheet, inst])
+		items.append([(sub << 40) | (int(e["id"]) << 4) | i, sheet, inst, at.y, at.y + size.y, at.x, at.x + size.x])
 	var g = brows.get(row)
 	if g == null:
 		g = []
@@ -993,25 +1057,42 @@ func _gs_commit_brow(row) -> void:
 	if all.is_empty():
 		return
 	all.sort_custom(func(a, b): return a[0] < b[0])
-	var by := {}                  # sheet -> [buffer, top, bottom]
-	var order := []
+	# (a picture joins the last mesh of its sheet unless a picture of a mesh after that one overlaps it:
+	# then it starts a new mesh, so what was drawn over what stays as it was, e.g. along a wall whose
+	# posts and arms are on different sheets)
+	var groups := []              # [sheet, buffer, top, bottom, [x0, x1, y0, y1, ...]]
 	for it in all:
 		var inst: PackedFloat32Array = it[2]
-		var g = by.get(it[1])
-		if g == null:
-			g = [PackedFloat32Array(), INF, -INF]
-			by[it[1]] = g
-			order.append(it[1])
-		var pb: PackedFloat32Array = g[0]
-		g[0] = PackedFloat32Array()
+		var gi := -1
+		for k in range(groups.size() - 1, -1, -1):
+			if groups[k][0] == it[1]:
+				gi = k
+				break
+			var rr: PackedFloat32Array = groups[k][4]
+			var hit := false
+			for q in range(0, rr.size(), 4):
+				if rr[q] < it[6] and rr[q + 1] > it[5] and rr[q + 2] < it[4] and rr[q + 3] > it[3]:
+					hit = true
+					break
+			if hit:
+				break
+		if gi < 0:
+			groups.append([it[1], PackedFloat32Array(), INF, -INF, PackedFloat32Array()])
+			gi = groups.size() - 1
+		var g: Array = groups[gi]
+		var pb: PackedFloat32Array = g[1]
+		g[1] = PackedFloat32Array()
 		pb.append_array(inst)
-		g[0] = pb
-		g[1] = minf(g[1], inst[7])
-		g[2] = maxf(g[2], inst[7] + inst[5])
+		g[1] = pb
+		g[2] = minf(g[2], it[3])
+		g[3] = maxf(g[3], it[4])
+		var pr: PackedFloat32Array = g[4]
+		g[4] = PackedFloat32Array()
+		pr.append_array(PackedFloat32Array([it[5], it[6], it[3], it[4]]))
+		g[4] = pr
 	var out := []
-	for sh in order:
-		var g: Array = by[sh]
+	for g in groups:
 		var mm: MultiMesh = _gs_pool.pop_back() if not _gs_pool.is_empty() else _gu_new_mm()
-		_gu_fill(mm, g[0])
-		out.append([mm, sh, g[1], g[2]])
+		_gu_fill(mm, g[1])
+		out.append([mm, g[0], g[2], g[3]])
 	_gs_browmm[row] = out

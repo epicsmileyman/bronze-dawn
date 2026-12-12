@@ -510,7 +510,6 @@ var _gu_sim = null
 var _gu_area := Rect2()                       # the part of the world the bands were filled for
 var _gu_pool: Array = []                      # MultiMeshes to reuse
 var _gu_quad: ArrayMesh
-var _gu_mat: ShaderMaterial
 var _gu_old_mat: Material
 var _gu_on := false
 var _gu_sel := {}                             # the selection the bands were filled with
@@ -538,6 +537,16 @@ vec2 gu_moved(vec2 al, vec2 back, mat4 mm) {
 	vec2 d = aw - gu_c + back * sc * (1.0 - gu_k);
 	return (gu_rx * d.x + gu_ry * d.y + gu_c - aw) / sc;
 }
+// ("gpu_statics") things standing still are placed relative to a point on the ground, given in tiles in
+// the spare floats of the instance's transform: where the view of the moment has that point
+// (gs_o: the map's middle in tiles, and its height on screen; gs_tx, gs_ty: a tile's step on screen)
+uniform vec3 gs_o = vec3(0.0);
+uniform vec2 gs_tx = vec2(32.0, 16.0);
+uniform vec2 gs_ty = vec2(-32.0, 16.0);
+vec2 gs_at(mat4 mm) {
+	vec2 d = vec2(mm[2].x, mm[2].y) - gs_o.xy;
+	return (vec2(0.0, gs_o.z) + gs_tx * d.x + gs_ty * d.y) / vec2(mm[0].x, mm[1].y);
+}
 """
 var _gu_va_fill := 0.0                         # the view angle the bands in the meshes were filled for
 var _gu_va := 0.0
@@ -561,6 +570,12 @@ func _gu_shader_code() -> String:
 		float v = -INSTANCE_CUSTOM.y - (team ? 1.0 : 3.0);
 		UV = vec2(INSTANCE_CUSTOM.x, v) + uv * abs(INSTANCE_CUSTOM.zw);
 		vcol = team ? vec4(COLOR.rgb + 2.0, COLOR.a) : COLOR;
+		VERTEX += gs_at(MODEL_MATRIX);
+	} else if (INSTANCE_CUSTOM.w > 0.0 && COLOR.a < -0.5) {
+		// ("gpu_statics") a tree, rock, bush or cast shadow: custom = its part of the sheet
+		UV = INSTANCE_CUSTOM.xy + UV * INSTANCE_CUSTOM.zw;
+		vcol = vec4(1.0);
+		VERTEX += gs_at(MODEL_MATRIX);
 	} else if (INSTANCE_CUSTOM.w > 0.0) {
 		// (custom.w > 1.5: a one-row picture (carried load, ground shadow) with its anchor given: custom.y,
 		// custom.w - 2; else a unit's frame, anchored at its feet)
