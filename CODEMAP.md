@@ -526,7 +526,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_range_ring(c, r, col)` 718
   - `_ellipse(c, r, col)` 729
 
-## game/game_static.gd (730 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
+## game/game_static.gd (1011 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
   - `view_tex(path, v)` 222
   - `view_art(path, v)` 237
@@ -539,18 +539,25 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_build_ratlas()` 348
   - `_rc_make(id)` 387
   - `_draw_tex(tex, at, flip, mod)` 408
-  - `sprite_pos(tx, ty, n, tex)` 419 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
-  - `civ_art(slot, path)` 424
-  - `bdef_or_res(e)` 441
-  - `_draw_cast_shadow(tex, at, n, like)` 445
-  - `_bake_shadow(tex, soft, n)` 476
-  - `_gs_prepare(big)` 553 - Called once a frame from _draw() (with gpu_units on and the view still): fills the bands if needed.
-  - `_gs_cells(area)` 574 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
-  - `_gs_signature(area)` 587 - A number that changes when a resource appears in or leaves a bucket under the area.
-  - `_gs_build(area)` 619
-  - `_gs_emit(si, view)` 725 - Draws one statics band (unless it is off screen).
+  - `sprite_pos(tx, ty, n, tex)` 422 - Where to draw a building's picture: centred on its footprint, bottom corner on the footprint's
+  - `civ_art(slot, path)` 427
+  - `bdef_or_res(e)` 444
+  - `_draw_cast_shadow(tex, at, n, like)` 448
+  - `_bake_shadow(tex, soft, n)` 479
+  - `_gs_prepare(big)` 571 - Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
+  - `_gs_reset()` 588
+  - `_gs_cells(area)` 610 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
+  - `_gs_update(moved)` 625 - Once a game step: each bucket's signature (a resource appeared or left; a building's picture stage, turn,
+  - `_gs_drop(ck)` 664 - A bucket's things taken out of the rows and shadow pictures they were in.
+  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 689 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
+  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 715
+  - `_gs_commit()` 814 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
+  - `_gs_emit(si, view)` 894 - Draws one statics band (unless it is off screen).
+  - `_gs_plain(e)` 905 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
+  - `_gs_add_building(e, brows)` 924 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
+  - `_gs_commit_brow(row)` 974 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
 
-## game/game_units.gd (1415 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (1426 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -567,17 +574,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_work_action(e)` 455 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 476 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
   - `_gu_shader_code()` 523
-  - `_gu_new_mm()` 560
-  - `_gu_fill(mm, buf)` 578
-  - `_gu_prepare()` 588 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_plain(e, kind)` 648 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-  - `_gu_build(area, view)` 672
-  - `_gu_emit(bi, view)` 962 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
-  - `_notification(what)` 991
-  - `_gu_wkind_of(e)` 997
-  - `_gu_start(area, view)` 1008
-  - `_gu_work(job)` 1058 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
-  - `_gu_take(job)` 1347 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
+  - `_gu_new_mm()` 571
+  - `_gu_fill(mm, buf)` 589
+  - `_gu_prepare()` 599 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+  - `_gu_plain(e, kind)` 659 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+  - `_gu_build(area, view)` 683
+  - `_gu_emit(bi, view)` 973 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_notification(what)` 1002
+  - `_gu_wkind_of(e)` 1008
+  - `_gu_start(area, view)` 1019
+  - `_gu_work(job)` 1069 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
+  - `_gu_take(job)` 1358 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
 
 ## game/game_fx.gd (962 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
@@ -900,25 +907,27 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## game/vision.gd (558 lines) - What this player has explored and can see right now, for the minimap and the full map.
+## game/vision.gd (653 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54
   - `_px(x, y)` 94 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
   - `_build_terrain()` 98
-  - `_refresh_base(full)` 119
-  - `sight_of(e)` 144
-  - `is_friend(owner)` 157 - Mine or an ally's (they share what they see).
-  - `update(delta)` 161
-  - `_start_pass(spread)` 218
-  - `_run_pass(budget)` 239 - Go on with the pass for about `budget` microseconds (-1: to the end).
-  - `is_explored(x, y)` 350
-  - `in_sight(x, y)` 357 - In sight right now (by the 4x4 cell)?
-  - `explored_fraction()` 365
-  - `update_view(x0, y0, x1, y1)` 374 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
-  - `flush_main()` 511
-  - `visible_tile(x, y)` 520 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
-  - `unit_shown(x, y)` 532 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
-  - `can_see(e)` 539 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
-  - `building_known(e)` 552 - Have I seen any of where this building stands (its corners or middle)?
+  - `_refresh_base(full)` 121
+  - `_start_base()` 174
+  - `_run_base()` 182
+  - `sight_of(e)` 216
+  - `is_friend(owner)` 229 - Mine or an ally's (they share what they see).
+  - `update(delta)` 233
+  - `_start_pass(spread)` 313
+  - `_run_pass(budget)` 334 - Go on with the pass for about `budget` microseconds (-1: to the end).
+  - `is_explored(x, y)` 445
+  - `in_sight(x, y)` 452 - In sight right now (by the 4x4 cell)?
+  - `explored_fraction()` 460
+  - `update_view(x0, y0, x1, y1)` 469 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
+  - `flush_main()` 606
+  - `visible_tile(x, y)` 615 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
+  - `unit_shown(x, y)` 627 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
+  - `can_see(e)` 634 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
+  - `building_known(e)` 647 - Have I seen any of where this building stands (its corners or middle)?
 
 ## autoload/settings.gd (440 lines) - Player settings, saved to user://settings.cfg.
   - `_ready()` 135
