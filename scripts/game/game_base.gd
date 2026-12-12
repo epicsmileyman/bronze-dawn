@@ -711,6 +711,10 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:   #
 	pass
 func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_static.gd
 	pass
+func _gs_emit(si: int, view: Rect2) -> void:   # -> game_static.gd
+	pass
+func _gs_prepare(big: Rect2) -> bool:   # -> game_static.gd
+	return false
 func _img_of(t: Texture2D) -> Image:   # -> game_static.gd
 	return null
 func _rc_make(id: int) -> Array:   # -> game_static.gd
@@ -735,6 +739,10 @@ func _graze_frame(id: int, frames: int) -> int:   # -> game_units.gd
 	return 0
 func _gu_emit(bi: int, view: Rect2) -> void:   # -> game_units.gd
 	pass
+func _gu_fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:   # -> game_units.gd
+	pass
+func _gu_new_mm() -> MultiMesh:   # -> game_units.gd
+	return null
 func _gu_prepare() -> bool:   # -> game_units.gd
 	return false
 func _units_over() -> void:   # -> game_units.gd

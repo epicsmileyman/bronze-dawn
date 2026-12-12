@@ -15,6 +15,10 @@ var _gu_shadow_mm: MultiMesh
 var _gu_shadow_n := 0
 var _gu_bar_mm: MultiMesh
 var _gu_bar_n := 0
+var _gs_bands: Array = []                     # ("gpu_statics") [depth threshold (1/256 tiles), top y, bottom y, MultiMesh], back to front
+var _gs_shadows: Array = []                   # [[MultiMesh, shadow texture], ...]
+var _gs_special: Array = []                   # ids of the resources in the area that take the old path (animals, fish, flat)
+var _gs_area := Rect2()
 
 
 func _perf(key: String, t0: int) -> void:
@@ -126,6 +130,8 @@ func _draw() -> void:
 		_sel_set[sid] = true
 	var keys := PackedInt64Array()
 	var big := view.grow(200)
+	# ("gpu_statics": trees, rocks and bushes come from cached band meshes; only the others are looked up)
+	var gs: bool = gpu and Settings.get_v("gpu_statics") and _gs_prepare(big)
 	# what's on screen: on a big map it's cheaper to look up the tiles in view than to check every tree
 	var cand: Array = sim.order
 	var c0: Vector2 = world_to_tile(big.position)
@@ -151,7 +157,7 @@ func _draw() -> void:
 			var bl = sim._bgrid.get(key)
 			if bl:
 				cand.append_array(bl)
-			for rg in rgrids:
+			for rg in ([] if gs else rgrids):
 				var rl = rg.get(key)
 				if rl:
 					# trees, rocks and bushes never move or change: where each goes on screen is kept
@@ -170,6 +176,8 @@ func _draw() -> void:
 					cand.append_array(ul)
 	if gpu:
 		cand.append_array(_gu_special)      # ("gpu_units": the plain ones are in the band meshes)
+	if gs:
+		cand.append_array(_gs_special)      # ("gpu_statics": the cached ones are in the band meshes)
 	var fog := vision != null and not vision.reveal_all
 	var all_ents: Dictionary = sim.ents
 	var mf := float(Sim.M)
@@ -226,12 +234,15 @@ func _draw() -> void:
 	# side, and the second is skipped)
 	var last := -1
 	if _f_shadows >= 2 and not _lod:
+		if gs:
+			for mt in _gs_shadows:
+				draw_multimesh(mt[0], mt[1])
 		for kk in keys:
 			if kk == last:
 				continue
 			last = kk
 			var e: Dictionary = sim.ents[kk & 0xffffffff]
-			if e["k"] != "u":
+			if e["k"] != "u" and not (gs and e["k"] == "b"):     # ("gpu_statics": buildings' are in the meshes)
 				_draw_static(e, view, true)
 	_perf("draw:shadows", _ts)
 	var _t1 := Time.get_ticks_usec()
@@ -245,6 +256,8 @@ func _draw() -> void:
 	_tu = Time.get_ticks_usec() - _t1
 	var bi := 0
 	var nb := _gu_bands.size() if gpu else 0
+	var si := 0
+	var ns := _gs_bands.size() if gs else 0
 	var ui := -1
 	last = -1
 	for kk in keys:
@@ -253,6 +266,21 @@ func _draw() -> void:
 		last = kk
 		var id := kk & 0xffffffff
 		var e: Dictionary = sim.ents[id]
+		if gs:
+			# the cached bands (units' and statics') standing further back than this thing, in their order
+			# (a band of units before the statics' band at the same threshold)
+			var kd0 := (kk >> 32) - 0x40000000
+			while true:
+				var ub: bool = bi < nb and _gu_bands[bi][0] <= kd0
+				var sb: bool = si < ns and _gs_bands[si][0] <= kd0
+				if ub and (not sb or _gu_bands[bi][0] <= _gs_bands[si][0]):
+					_gu_emit(bi, view)
+					bi += 1
+				elif sb:
+					_gs_emit(si, view)
+					si += 1
+				else:
+					break
 		if e["k"] == "u":
 			ui += 1
 			var up: Vector2 = _u_pos[ui]
@@ -276,9 +304,13 @@ func _draw() -> void:
 				_draw_static(e, view)
 		else:
 			_draw_static(e, view)
-	while bi < nb:
-		_gu_emit(bi, view)
-		bi += 1
+	while bi < nb or si < ns:
+		if bi < nb and (si >= ns or _gu_bands[bi][0] <= _gs_bands[si][0]):
+			_gu_emit(bi, view)
+			bi += 1
+		else:
+			_gs_emit(si, view)
+			si += 1
 	perf_us["draw:units"] = perf_us.get("draw:units", 0) + _tu
 	perf_us["draw:static"] = perf_us.get("draw:static", 0) + Time.get_ticks_usec() - _t1 - _tu
 	_draw_sparks()

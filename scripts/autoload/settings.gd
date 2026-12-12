@@ -62,6 +62,7 @@ const DEFAULTS := {
 	"fx_quality": 2,           # 0 off, 1 low, 2 medium (+ combat sparks), 3 high (+ dust, more particles)
 	"pixel_filter": 0,         # 0 sharp pixels, 1 smoothed
 	"gpu_units": false,        # plain walking/idle units drawn as depth-banded MultiMeshes (filled once a game step)
+	"gpu_statics": false,      # with gpu_units: trees, rocks and bushes (and their shadows) drawn from cached depth-band MultiMeshes
 	"gpu_static": false,       # roads, scenery and snow tint drawn once into cached layers (redrawn only when they change)
 	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish
 	"ground_style": 0,         # 0 natural (blended, drawn by a shader), 1 classic diamond tiles

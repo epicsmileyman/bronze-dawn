@@ -447,6 +447,8 @@ func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
 	if sh == null:
 		if _bakes_left <= 0:
 			sh = _cast_like.get(like) if like != "" else null
+			if _gs_cap != null:
+				_gs_missed += 1               # (not made yet: "gpu_statics" fills its meshes again next frame)
 			if sh == null:
 				return
 		else:
@@ -456,6 +458,18 @@ func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
 			if like != "" and sh is Texture2D:
 				_cast_like[like] = sh
 	if sh is Texture2D:
+		if _gs_cap != null:
+			# ("gpu_statics": kept for the shadow meshes instead of drawn)
+			var si := PackedFloat32Array([sh.get_width() * 2, 0, 0, at.x, 0, sh.get_height() * 2, 0, at.y, 0, 0, 0, 1, 0, 0, 1, 1])
+			var sb = _gs_cap.get(sh)
+			if sb == null:
+				_gs_cap[sh] = si
+			else:
+				var ps: PackedFloat32Array = sb
+				_gs_cap[sh] = PackedFloat32Array()
+				ps.append_array(si)
+				_gs_cap[sh] = ps
+			return
 		draw_texture_rect(sh, Rect2(at, Vector2(sh.get_width() * 2, sh.get_height() * 2)), false)
 
 
@@ -511,3 +525,205 @@ func _bake_shadow(tex: Texture2D, soft: bool, n := 1):
 		out.resize(ow / 2, h / 2, Image.INTERPOLATE_BILINEAR)
 		out.resize(ow, h, Image.INTERPOLATE_CUBIC)
 	return ImageTexture.create_from_image(out)
+
+
+# ---- "gpu_statics" (with gpu_units): trees, rocks and bushes (the plain resources of _rc: one fixed
+# picture from the _ratlas sheet) drawn from cached MultiMeshes, one per depth band (the diagonal row
+# floor(depth)), and their shadows from one mesh per shadow picture, drawn under everything. The sorted
+# pass in _draw() draws a statics band just before the units' band of the same row, so the order against
+# plain units is the old one. The meshes are filled again only when the view turned, the area on screen
+# left the filled one, the shadow quality or detail level changed, or the resources in the area changed
+# (a signature of the game's resource buckets, checked once a game step: a felled tree or emptied rock
+# leaves its bucket at once). Everything else in the resource buckets (animals, fish, flat clay pits) is
+# kept in _gs_special and found each frame as before. Buildings, walls and gates: only their cast shadows
+# are cached (the signature also covers each one's picture stage, turn, owner and whether it is seen
+# through the fog); their pictures, flags, smoke and fire stay on the old per-thing path in the sorted pass.
+var _gs_tick := -1
+var _gs_sim = null
+var _gs_sig := 0
+var _gs_key: Array = []
+var _gs_pool: Array = []
+var _gs_sh_pool: Array = []
+var _gs_cap = null                            # while filling: shadow picture -> instances
+var _gs_missed := 0                           # shadows not made yet during the fill
+var _gs_redo := false
+
+
+## Called once a frame from _draw() (with gpu_units on and the view still): fills the bands if needed.
+func _gs_prepare(big: Rect2) -> bool:
+	var key := [view_angle, _f_shadows >= 2 and not _lod, _cast_soft, sim.N]
+	var rebuild := false
+	if key != _gs_key or not _gs_area.encloses(big) or _gs_redo:
+		rebuild = true
+	elif sim.tick != _gs_tick or _gs_sim != sim:
+		var _tc := Time.get_ticks_usec()
+		rebuild = _gs_signature(_gs_area) != _gs_sig
+		_perf("gs:check", _tc)
+	_gs_tick = sim.tick
+	_gs_sim = sim
+	if rebuild:
+		_gs_key = key
+		var _tb := Time.get_ticks_usec()
+		var vp := get_viewport_rect().size / cam.zoom
+		_gs_build(big.grow(maxf(300.0, vp.x * 0.25)))
+		_perf("gs:build", _tb)
+	return true
+
+
+## The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
+func _gs_cells(area: Rect2) -> Array:
+	var c0: Vector2 = world_to_tile(area.position)
+	var c1: Vector2 = world_to_tile(area.position + Vector2(area.size.x, 0))
+	var c2: Vector2 = world_to_tile(area.end)
+	var c3: Vector2 = world_to_tile(area.position + Vector2(0, area.size.y))
+	var cellf := float(Sim.CELL)
+	return [floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)) - 2, 0, sim.N - 1) / cellf) - 1,
+		floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)) + 2, 0, sim.N - 1) / cellf) + 1,
+		floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)) - 2, 0, sim.N - 1) / cellf) - 1,
+		floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)) + 2, 0, sim.N - 1) / cellf) + 1]
+
+
+## A number that changes when a resource appears in or leaves a bucket under the area.
+func _gs_signature(area: Rect2) -> int:
+	var cb := _gs_cells(area)
+	var sig := 0
+	for rt in sim._rgrid:
+		var rg: Dictionary = sim._rgrid[rt]
+		sig = (sig * 31 + rg.size()) & 0xfffffffffffff
+		for gy in range(cb[2], cb[3] + 1):
+			for gx in range(cb[0], cb[1] + 1):
+				var rl = rg.get(Vector2i(gx, gy))
+				if rl:
+					sig = (sig * 1000003 + rl.size() * 7919 + int(rl[0]) * 31 + int(rl[rl.size() - 1]) + gx * 131 + gy) & 0xfffffffffffff
+	# buildings: what their shadows depend on (picture stage, turn, who owns it, seen through the fog)
+	var fog := vision != null and not vision.reveal_all
+	var ents: Dictionary = sim.ents
+	for gy in range(cb[2], cb[3] + 1):
+		for gx in range(cb[0], cb[1] + 1):
+			var bl = sim._bgrid.get(Vector2i(gx, gy))
+			if not bl:
+				continue
+			for bid in bl:
+				var e = ents.get(bid)
+				if e == null:
+					continue
+				var h: int = int(bid) * 8 + int(e.get("rot", 0)) * 2 + (1 if e["done"] else 0)
+				if not e["done"]:
+					h += 4 if e["prog"] * 2 >= sim.stat(e, "build_time", 20) * Sim.TPS * 1000 else 0
+				if fog and not vision.can_see(e):
+					h += 977
+				sig = (sig * 1000003 + h + int(e["owner"]) * 13 + gx * 131 + gy) & 0xfffffffffffff
+	return sig
+
+
+func _gs_build(area: Rect2) -> void:
+	if _ratlas == null:
+		_build_ratlas()
+	_gs_area = area
+	_gs_sig = _gs_signature(area)
+	_gs_special.clear()
+	var cb := _gs_cells(area)
+	var asz := Vector2(_ratlas.get_size())
+	var want_sh: bool = _f_shadows >= 2 and not _lod
+	var seen := {}
+	var groups := {}              # row -> [instances, top y, bottom y]
+	_gs_cap = {}                  # shadow picture -> instances (filled by _draw_cast_shadow)
+	_gs_missed = 0
+	var everywhere := Rect2(-1e9, -1e9, 2e9, 2e9)
+	var inst := PackedFloat32Array()
+	inst.resize(16)
+	inst[11] = 1.0
+	for rt in sim._rgrid:
+		var rg: Dictionary = sim._rgrid[rt]
+		for gy in range(cb[2], cb[3] + 1):
+			for gx in range(cb[0], cb[1] + 1):
+				var rl = rg.get(Vector2i(gx, gy))
+				if not rl:
+					continue
+				for rid in rl:
+					if seen.has(rid):
+						continue
+					seen[rid] = true
+					var rc = _rc.get(rid)
+					if rc == null:
+						rc = _rc_make(rid)
+					if rc.is_empty():
+						_gs_special.append(rid)       # (animals, fish, clay pits: the old path, every frame)
+						continue
+					if not area.has_point(rc[1]):
+						continue
+					var row := floori(float((int(rc[0]) >> 32) - 0x40000000) / 256.0)
+					var dst: Rect2 = rc[3]
+					var reg: Rect2 = rc[2]
+					inst[0] = dst.size.x
+					inst[3] = dst.position.x
+					inst[5] = dst.size.y
+					inst[7] = dst.position.y
+					inst[12] = reg.position.x / asz.x
+					inst[13] = reg.position.y / asz.y
+					inst[14] = reg.size.x / asz.x
+					inst[15] = reg.size.y / asz.y
+					var g = groups.get(row)
+					if g == null:
+						groups[row] = [inst.duplicate(), dst.position.y, dst.end.y]
+					else:
+						var pb: PackedFloat32Array = g[0]
+						g[0] = PackedFloat32Array()
+						pb.append_array(inst)
+						g[0] = pb
+						g[1] = minf(g[1], dst.position.y)
+						g[2] = maxf(g[2], dst.end.y)
+					if want_sh:
+						_draw_static(sim.ents[rid], everywhere, true)      # (its cast shadow: into _gs_cap)
+	# buildings: only their shadows (their pictures still take the old path in the sorted pass)
+	if want_sh:
+		var fog := vision != null and not vision.reveal_all
+		for gy in range(cb[2], cb[3] + 1):
+			for gx in range(cb[0], cb[1] + 1):
+				var bl = sim._bgrid.get(Vector2i(gx, gy))
+				if not bl:
+					continue
+				for bid in bl:
+					if seen.has(bid):
+						continue
+					seen[bid] = true
+					var e = sim.ents.get(bid)
+					if e == null or (fog and not vision.can_see(e)):
+						continue
+					_draw_static(e, everywhere, true)
+	var shadows: Dictionary = _gs_cap
+	_gs_cap = null
+	_gs_redo = _gs_missed > 0
+	var order := groups.keys()
+	order.sort()
+	_gs_bands.clear()
+	var used := 0
+	for row in order:
+		if used >= _gs_pool.size():
+			_gs_pool.append(_gu_new_mm())
+		var mm: MultiMesh = _gs_pool[used]
+		used += 1
+		var g: Array = groups[row]
+		_gu_fill(mm, g[0])
+		_gs_bands.append([int(row) * 256, g[1], g[2], mm])
+	for i in range(used, _gs_pool.size()):
+		_gu_fill(_gs_pool[i], PackedFloat32Array())
+	_gs_shadows.clear()
+	used = 0
+	for sh in shadows:
+		if used >= _gs_sh_pool.size():
+			_gs_sh_pool.append(_gu_new_mm())
+		var mm: MultiMesh = _gs_sh_pool[used]
+		used += 1
+		_gu_fill(mm, shadows[sh])
+		_gs_shadows.append([mm, sh])
+	for i in range(used, _gs_sh_pool.size()):
+		_gu_fill(_gs_sh_pool[i], PackedFloat32Array())
+
+
+## Draws one statics band (unless it is off screen).
+func _gs_emit(si: int, view: Rect2) -> void:
+	var b: Array = _gs_bands[si]
+	if b[2] < view.position.y or b[1] > view.end.y:
+		return
+	draw_multimesh(b[3], _ratlas)
