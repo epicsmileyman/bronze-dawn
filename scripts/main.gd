@@ -819,6 +819,7 @@ func _bench_client() -> void:
 ## saves the report and closes. (For testing a build on a PC from afar.)
 ##   BronzeDawn.exe -- --bench=all|small|medium|large|extreme [--bench-full] [--bench-secs=5]
 ##       [--bench-out=<file to save the report to as well>] [--set=key=value,key=value]
+##       [--bench-shots=<folder for a picture of each view>]
 ## --set changes settings for this run only (nothing is saved): --set=multi_core=true
 func _auto_bench() -> void:
 	var which := ""
@@ -836,6 +837,8 @@ func _auto_bench() -> void:
 			full = true
 		elif a.begins_with("--bench-secs="):
 			secs = maxf(0.2, a.get_slice("=", 1).to_float())
+		elif a.begins_with("--bench-shots="):
+			Benchmark.shots_dir = a.substr(14)
 		elif a.begins_with("--bench-out="):
 			out = a.substr(12)
 		elif a.begins_with("--set="):

@@ -60,6 +60,11 @@ var _s: Sim:
 		_s_fixed = v
 
 
+## A folder to save a half-size picture of each view into as it is measured (--bench-shots=<folder>),
+## for checking by eye what a setting drew on this PC. Empty: no pictures.
+static var shots_dir := ""
+
+
 ## `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
 func _init(main_node: Node, which := "all", full_run := false, secs := 5.0) -> void:
 	main = main_node
@@ -574,6 +579,8 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	var n := frames.size()
 	if n == 0:
 		return {}
+	if shots_dir != "" and not quiet:
+		_save_shot(level_name, str(view.name))
 	var total_s := (last - t_begin) / 1000000.0
 	var ms_end := SysMon.now_ms()
 	var sorted := frames.duplicate()
@@ -632,6 +639,16 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 
 
 ## The game's files and saved data on disk, and the room left there.
+func _save_shot(level_name: String, view_name: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img == null:
+		return
+	img.shrink_x2()
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	var name := ("%s-%s" % [level_name, view_name]).to_lower().replace(" ", "_").replace(",", "").replace(":", "")
+	img.save_jpg(shots_dir.path_join(name + ".jpg"), 0.8)
+
+
 func _storage_line() -> String:
 	var parts := []
 	var game_dir := OS.get_executable_path().get_base_dir()
