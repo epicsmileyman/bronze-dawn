@@ -406,6 +406,9 @@ func _rc_make(id: int) -> Array:
 
 
 func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:
+	if _gs_bcap != null:
+		_gs_bcap.append([tex, at, flip, mod])     # ("gpu_statics": a plain building's picture kept for its row's mesh)
+		return
 	if not flip:
 		draw_texture(tex, at, mod)
 		return
@@ -552,14 +555,22 @@ var _gs_rowmm: Dictionary = {}                # row -> [MultiMesh, top y, bottom
 var _gs_shd: Dictionary = {}                  # shadow picture -> {bucket -> instances}
 var _gs_shmm: Dictionary = {}                 # shadow picture -> MultiMesh
 var _gs_dirty_rows: Dictionary = {}
+var _gs_brow: Dictionary = {}                 # row -> {bucket -> [[order key, texture, instance], ...]} (building pictures)
+var _gs_browmm: Dictionary = {}               # row -> [[MultiMesh, texture, top y, bottom y], ...] in drawing order
+var _gs_dirty_brows: Dictionary = {}
+var _gs_bcap = null                           # while filling a bucket: a plain building's pictures, [texture, at, flip, colour]
+var _gs_nplain := 0                           # plain / special buildings in the area (GS_STATS, the shot)
+var _gs_nspecial := 0
 var _gs_dirty_sh: Dictionary = {}
 var _gs_nbuilt := 0                           # buckets filled again (GS_STATS)
 var _gs_stats := OS.get_environment("GS_STATS") != ""
+var _gs_count := OS.get_environment("GS_COUNT") != ""
 
 
 ## Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
 func _gs_prepare(big: Rect2) -> bool:
-	var key := [view_angle, _f_shadows >= 2 and not _lod, _cast_soft, sim.N]
+	var key := [view_angle, _f_shadows >= 2 and not _lod, _cast_soft, sim.N, _fx, Settings.get_v("chimney_smoke"),
+		sim.season_def().get("cold", false)]
 	if key != _gs_key:
 		_gs_reset()
 		_gs_key = key
@@ -584,6 +595,11 @@ func _gs_reset() -> void:
 	_gs_rowmm.clear()
 	_gs_shd.clear()
 	_gs_shmm.clear()
+	for row in _gs_browmm:
+		for m in _gs_browmm[row]:
+			_gs_pool.append(m[0])
+	_gs_brow.clear()
+	_gs_browmm.clear()
 	_gs_bands.clear()
 	_gs_shadows.clear()
 	_gs_special.clear()
@@ -639,7 +655,7 @@ func _gs_update(moved: bool) -> void:
 	_gs_nbuilt += todo.size()
 	_gs_commit()
 	if _gs_stats and sim.tick % Sim.TPS == 0:
-		print("gpu_statics: tick %d buckets %d refilled %d rows %d" % [sim.tick, _gs_cell.size(), _gs_nbuilt, _gs_rowmm.size()])
+		print("gpu_statics: tick %d buckets %d refilled %d rows %d buildings plain %d special %d" % [sim.tick, _gs_cell.size(), _gs_nbuilt, _gs_rowmm.size(), _gs_nplain, _gs_nspecial])
 		_gs_nbuilt = 0
 	_perf("gs:build", _tb)
 
@@ -654,6 +670,11 @@ func _gs_drop(ck: Vector2i) -> void:
 		if d != null:
 			d.erase(ck)
 		_gs_dirty_rows[row] = true
+	for row in old[5]:
+		var d = _gs_brow.get(row)
+		if d != null:
+			d.erase(ck)
+		_gs_dirty_brows[row] = true
 	for sh in old[2]:
 		var d = _gs_shd.get(sh)
 		if d != null:
@@ -681,6 +702,10 @@ func _gs_sig(ck: Vector2i, watch: Array, rgs: Array, bgrid: Dictionary, ents: Di
 		var h: int = int(e.get("rot", 0)) * 2 + (1 if e["done"] else 0)
 		if not e["done"]:
 			h += 4 if e["prog"] * 2 >= sim.stat(e, "build_time", 20) * Sim.TPS * 1000 else 0
+		else:
+			# (what makes a finished building plain or special: see _gs_plain)
+			h += int(e["hp"]) * 8 + int(e.get("claim", -1)) * 104729 + e.get("garrison", []).size() * 7 \
+				+ (16411 if sim.tick - int(e.get("ctick", -100)) <= 5 else 0) + int(e.get("soil", 0)) * 263
 		if fog and not vision.can_see(e):
 			h += 977
 		sig = (sig * 1000003 + h + int(e["owner"]) * 13) & 0xfffffffffffff
@@ -735,17 +760,28 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 				g[2] = maxf(g[2], dst.end.y)
 			if want_sh:
 				_draw_static(sim.ents[rid], everywhere, true)      # (its cast shadow: into _gs_cap)
-	# buildings: only their shadows (their pictures still take the old path in the sorted pass)
-	if want_sh:
-		var bl = sim._bgrid.get(ck)
-		if bl:
-			for bid in bl:
-				var e = sim.ents.get(bid)
-				if e == null or (fog and not vision.can_see(e)):
-					continue
+	# buildings: their shadows, and the pictures of the plain ones (the others take the old path in the
+	# sorted pass); ones in the fog are left out (as the per-frame pass does)
+	var brows := {}               # row -> [[order key, texture, instance], ...]
+	var bl = sim._bgrid.get(ck)
+	if bl:
+		for bid in bl:
+			var e = sim.ents.get(bid)
+			if e == null or (fog and not vision.can_see(e)):
+				continue
+			if want_sh:
 				_draw_static(e, everywhere, true)
+			if not _gs_plain(e) or not _gs_add_building(e, brows):
+				special.append(bid)
 	var cap: Dictionary = _gs_cap
 	_gs_cap = null
+	for row in brows:
+		var d = _gs_brow.get(row)
+		if d == null:
+			d = {}
+			_gs_brow[row] = d
+		d[ck] = brows[row]
+		_gs_dirty_brows[row] = true
 	for row in rows:
 		var d = _gs_rowd.get(row)
 		if d == null:
@@ -765,13 +801,13 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	if bl2:
 		for bid in bl2:
 			var e = ents.get(bid)
-			if e != null and (not e["done"] or (fog and not (e["owner"] >= 0 and vision.is_friend(e["owner"])))):
-				watch.append(bid)
+			if e != null:
+				watch.append(bid)     # (all of them: a finished one's hp, flag, garrison, fire too)
 	var sig := _gs_sig(ck, watch, rgs, bgrid, ents, fog)
 	if _gs_missed > 0:
 		sig = -1                      # (a shadow not made yet: this bucket again next frame)
 		_gs_redo = true
-	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch]
+	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch, brows.keys()]
 
 
 ## The changed rows and shadow pictures back into their meshes; the band list and special list made again.
@@ -817,20 +853,41 @@ func _gs_commit() -> void:
 			mm = _gs_pool.pop_back() if not _gs_pool.is_empty() else _gu_new_mm()
 			_gs_shmm[sh] = mm
 		_gu_fill(mm, buf)
+	for row in _gs_dirty_brows:
+		_gs_commit_brow(row)
 	_gs_dirty_rows.clear()
 	_gs_dirty_sh.clear()
+	_gs_dirty_brows.clear()
 	var order := _gs_rowmm.keys()
+	for row in _gs_browmm:
+		if not _gs_rowmm.has(row):
+			order.append(row)
 	order.sort()
 	_gs_bands.clear()
 	for row in order:
-		var r: Array = _gs_rowmm[row]
-		_gs_bands.append([int(row) * 256, r[1], r[2], r[0]])
+		var r = _gs_rowmm.get(row)
+		if r != null:
+			_gs_bands.append([int(row) * 256, r[1], r[2], r[0], _ratlas])
+		for m in _gs_browmm.get(row, []):
+			_gs_bands.append([int(row) * 256, m[2], m[3], m[0], m[1]])
 	_gs_shadows.clear()
 	for sh in _gs_shmm:
 		_gs_shadows.append([_gs_shmm[sh], sh])
 	_gs_special.clear()
 	for ck in _gs_cell:
 		_gs_special.append_array(_gs_cell[ck][3])
+	if _gs_stats or _gs_count:
+		_gs_nspecial = 0
+		_gs_nplain = 0
+		for ck in _gs_cell:
+			for id in _gs_cell[ck][3]:
+				if sim.ents.has(id) and sim.ents[id]["k"] == "b":
+					_gs_nspecial += 1
+		for row in _gs_brow:
+			for ck in _gs_brow[row]:
+				for it in _gs_brow[row][ck]:
+					if int(it[0]) & 15 == 0:
+						_gs_nplain += 1
 
 
 ## Draws one statics band (unless it is off screen).
@@ -838,4 +895,116 @@ func _gs_emit(si: int, view: Rect2) -> void:
 	var b: Array = _gs_bands[si]
 	if b[2] < view.position.y or b[1] > view.end.y:
 		return
-	draw_multimesh(b[3], _ratlas)
+	draw_multimesh(b[3], b[4])
+
+
+## A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
+## (claim flag, garrison mark, chimney smoke, kiln fire), not a gate or bridge, and not lying flat on a
+## turned view. Everything that can change this is in _gs_sig (hp, claim, garrison, kiln fire) or in
+## _gs_prepare's key (effects level, smoke option, cold season, view angle).
+func _gs_plain(e: Dictionary) -> bool:
+	if e["k"] != "b" or not e["done"] or e.has("pair"):
+		return false
+	var d: Dictionary = sim.bdef(e)
+	if d.has("wide_sprites") or d.has("gate_sprites") or d.get("bridge", false):
+		return false
+	if int(e["hp"]) < sim.max_hp(e) or int(e.get("claim", -1)) >= 0 or e.get("garrison", []).size() > 0:
+		return false
+	if d.get("flat", false) and view_angle != 0.0:
+		return false
+	if _fx >= 1 and sim.tick - int(e.get("ctick", -100)) <= 5:
+		return false
+	if d.has("firewood_per_min") and _fx >= 1 and Settings.get_v("chimney_smoke") and sim.season_def().get("cold", false):
+		return false
+	return true
+
+
+## A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
+## of them can't go into a mesh (then it stays special).
+func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
+	_gs_bcap = []
+	_draw_static(e, Rect2(-1e9, -1e9, 2e9, 2e9))
+	var caps: Array = _gs_bcap
+	_gs_bcap = null
+	if caps.is_empty() or caps.size() > 15:
+		return caps.is_empty()        # (nothing to draw: nothing to keep)
+	var n := sim.size_of(e)
+	var depth := dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
+	var row := floori(depth)
+	var sub := clampi(int(floor(depth * 256.0)) - row * 256, 0, 255)
+	var items := []
+	for i in caps.size():
+		var c: Array = caps[i]
+		var t: Texture2D = c[0]
+		var sheet: Texture2D
+		var reg: Rect2
+		var size: Vector2
+		if t is ScaledFrame:
+			sheet = t.sheet
+			reg = t.region
+			size = reg.size * 2.0
+		elif t is ImageTexture or t is CompressedTexture2D:
+			sheet = t
+			reg = Rect2(Vector2.ZERO, t.get_size())
+			size = reg.size
+		else:
+			return false
+		if sheet == null:
+			return false
+		var ss := Vector2(sheet.get_size())
+		var at: Vector2 = c[1]
+		var mod: Color = c[3]
+		var team := mod.r > 1.5
+		var inst := PackedFloat32Array([size.x, 0, 0, at.x, 0, size.y, 0, at.y,
+			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a,
+			reg.position.x / ss.x, -(reg.position.y / ss.y) - (1.0 if team else 3.0),
+			(-1.0 if c[2] else 1.0) * reg.size.x / ss.x, reg.size.y / ss.y])
+		items.append([(sub << 40) | (int(e["id"]) << 4) | i, sheet, inst])
+	var g = brows.get(row)
+	if g == null:
+		g = []
+		brows[row] = g
+	g.append_array(items)
+	_last_hp[e["id"]] = e["hp"]      # (a hit from now on shows its sparks: it turns special, see _gs_sig)
+	return true
+
+
+## A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
+## one mesh per picture sheet, the meshes in the order their first picture comes.
+func _gs_commit_brow(row) -> void:
+	for m in _gs_browmm.get(row, []):
+		_gu_fill(m[0], PackedFloat32Array())
+		_gs_pool.append(m[0])
+	_gs_browmm.erase(row)
+	var d = _gs_brow.get(row)
+	if d == null or d.is_empty():
+		_gs_brow.erase(row)
+		return
+	var all := []
+	for ck in d:
+		all.append_array(d[ck])
+	if all.is_empty():
+		return
+	all.sort_custom(func(a, b): return a[0] < b[0])
+	var by := {}                  # sheet -> [buffer, top, bottom]
+	var order := []
+	for it in all:
+		var inst: PackedFloat32Array = it[2]
+		var g = by.get(it[1])
+		if g == null:
+			g = [PackedFloat32Array(), INF, -INF]
+			by[it[1]] = g
+			order.append(it[1])
+		var pb: PackedFloat32Array = g[0]
+		g[0] = PackedFloat32Array()
+		pb.append_array(inst)
+		g[0] = pb
+		g[1] = minf(g[1], inst[7])
+		g[2] = maxf(g[2], inst[7] + inst[5])
+	var out := []
+	for sh in order:
+		var g: Array = by[sh]
+		var mm: MultiMesh = _gs_pool.pop_back() if not _gs_pool.is_empty() else _gu_new_mm()
+		_gu_fill(mm, g[0])
+		out.append([mm, sh, g[1], g[2]])
+	_gs_browmm[row] = out

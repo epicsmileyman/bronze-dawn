@@ -154,7 +154,7 @@ func _draw() -> void:
 	for gy in range(gy0, gy1 + 1):
 		for gx in range(gx0, gx1 + 1):
 			var key := Vector2i(gx, gy)
-			var bl = sim._bgrid.get(key)
+			var bl = null if gs else sim._bgrid.get(key)     # ("gpu_statics": the special ones come in _gs_special)
 			if bl:
 				cand.append_array(bl)
 			for rg in ([] if gs else rgrids):

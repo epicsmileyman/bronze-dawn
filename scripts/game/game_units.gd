@@ -527,7 +527,18 @@ func _gu_shader_code() -> String:
 	# colour, -custom.w its alpha)
 	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;").replace(
 		"void vertex() {\n\tvcol = COLOR;\n}", """void vertex() {
-	if (INSTANCE_CUSTOM.w > 0.0) {
+	if (INSTANCE_CUSTOM.w > 0.0 && INSTANCE_CUSTOM.y < -0.5) {
+		// ("gpu_statics") a building's picture: custom.y = -(1 + v) in its owner's colour (colour rgb, faded by
+		// colour a, as TEAM_SHADER's raised draw colour), -(3 + v) tinted by the colour as it is
+		vec2 uv = UV;
+		if (INSTANCE_CUSTOM.z < 0.0) {
+			uv.x = 1.0 - uv.x;
+		}
+		bool team = INSTANCE_CUSTOM.y > -2.5;
+		float v = -INSTANCE_CUSTOM.y - (team ? 1.0 : 3.0);
+		UV = vec2(INSTANCE_CUSTOM.x, v) + uv * abs(INSTANCE_CUSTOM.zw);
+		vcol = team ? vec4(COLOR.rgb + 2.0, COLOR.a) : COLOR;
+	} else if (INSTANCE_CUSTOM.w > 0.0) {
 		VERTEX += COLOR.rg * (1.0 - gu_k);
 		VERTEX.y += (COLOR.a - 1.0) * gu_bob;
 		vec2 uv = UV;

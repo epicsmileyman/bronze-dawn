@@ -16,8 +16,8 @@ func _snap(g, out: String, tag: String) -> void:
 	var shn := 0
 	for mt in g._gs_shadows:
 		shn += (mt[0] as MultiMesh).instance_count
-	print("%s: tick %d static bands %d sprites %d shadow meshes %d shadows %d special %d" % [tag, g.sim.tick, g._gs_bands.size(), inst,
-		g._gs_shadows.size(), shn, g._gs_special.size()])
+	print("%s: tick %d static bands %d sprites %d shadow meshes %d shadows %d special %d buildings plain %d special %d" % [tag, g.sim.tick, g._gs_bands.size(), inst,
+		g._gs_shadows.size(), shn, g._gs_special.size(), g._gs_nplain, g._gs_nspecial])
 
 
 func _freeze(g) -> void:
@@ -47,6 +47,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.5).timeout
 	var g = main.game
+	g._gs_count = true
 	var s = g.authority()
 	g.vision.reveal_all = true
 	var me: int = g.my_slot
@@ -65,10 +66,27 @@ func _ready() -> void:
 						done = true
 	built[1]["hp"] = maxi(1, int(built[1]["hp"]) / 3)          # damaged
 	built[3]["prog"] = int(s.stat(built[3], "build_time", 20) * 10 * 1000 * 0.6)   # half built
-	# a short wall
-	for k in 5:
-		if s.area_free(c.x - 2 + k, c.y + 9, 1):
+	# a short wall with a gate in it, a stone wall and a tower, and the other player's buildings
+	for k in 7:
+		if k != 3 and k != 4 and s.area_free(c.x - 2 + k, c.y + 9, 1):
 			s.spawn_building(me, "palisade", c.x - 2 + k, c.y + 9, true)
+	if s.area_free(c.x + 1, c.y + 9, 1) and s.area_free(c.x + 2, c.y + 9, 1):
+		s._spawn_gate(me, "wood_gate", [Vector2i(c.x + 1, c.y + 9), Vector2i(c.x + 2, c.y + 9)], true)
+	for k in 5:
+		if s.area_free(c.x + 7, c.y + 4 + k, 1):
+			s.spawn_building(me, "brick_wall", c.x + 7, c.y + 4 + k, true)
+	if s.area_free(c.x + 9, c.y + 9, 1):
+		s.spawn_building(me, "watchtower", c.x + 9, c.y + 9, true)
+	var other: int = 1 - me
+	for want in [["house", Vector2i(-5, -5)], ["storehouse", Vector2i(-1, -7)], ["house", Vector2i(3, -6)]]:
+		var at: Vector2i = c + want[1]
+		var done := false
+		for r in range(0, 5):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if not done and s.area_free(at.x + dx - 1, at.y + dy - 1, 4):
+						built.append(s.spawn_building(other, want[0], at.x + dx, at.y + dy, true))
+						done = true
 	var ids := []
 	for k in 18:
 		var u: Dictionary = s.spawn_unit(me, "axeman" if k % 3 else "spearman", c.x - 3 + k % 6, c.y - 3 + k / 6)
@@ -114,6 +132,8 @@ func _ready() -> void:
 	# a building destroyed and a tree felled: a couple of steps later the cached meshes must show it
 	var s2 = g.authority()
 	s2.kill(s2.ents[built[2]["id"]])
+	if s2.ents.has(built[0]["id"]):
+		s2.ents[built[0]["id"]]["hp"] = int(s2.ents[built[0]["id"]]["hp"]) / 2     # a plain house damaged
 	if not tree.is_empty() and s2.ents.has(tree["id"]):
 		s2.kill(s2.ents[tree["id"]])
 	print("killed barracks ", built[2]["id"], " tree ", tree.get("id", -1))
