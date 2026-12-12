@@ -176,25 +176,93 @@ func update(delta: float) -> void:
 			_refresh_base(false)
 		else:
 			_base_age += 1
+	if not _view_later.is_empty():
+		# (fog_spread) the look at the screen put off from the last frame, done now instead of a slice
+		var a := _view_later
+		_view_later = PackedInt32Array()
+		update_view(a[0], a[1], a[2], a[3])
+		return
+	if _pass_i >= 0:
+		# (fog_spread) a pass already under way: the next slice of it
+		_slice_frame = Engine.get_process_frames()
+		_pass_age += delta
+		_run_pass(SLICE_US if _pass_age < 0.25 else SLICE_US * 4)
+		return
 	if _t < 0.25:
 		return
 	_t = 0.0
-	seen.fill(0)
-	var n := sim.N
-	var friends := {}
+	_start_pass(bool(Settings.get_v("fog_spread")))
+	_slice_frame = Engine.get_process_frames()
+	_run_pass(-1 if not _spread else SLICE_US)
+
+
+## One look round at everything of ours: which coarse cells are in sight (seen) and which tiles are
+## newly explored. Without fog_spread it is done whole in one go; with it, a slice of about SLICE_US
+## per frame, going through the list of things as it was when it began (copied: without multi_core
+## it changes in place as the game steps), each looked up as it stands at its turn, and the cells in
+## sight only swapped in when it is all done.
+const SLICE_US := 500
+var _spread := false
+var _pass_i := -1           # where the pass under way has got to (-1: none)
+var _pass_age := 0.0
+var _pass_ids: Array = []
+var _pass_seen: PackedByteArray
+var _slice_frame := -1      # the frame the last slice was done in
+var _view_later := PackedInt32Array()   # update_view put off to the next frame (x0, y0, x1, y1)
+var _friends := {}
+var _marked := {}           # (a crowd in one place lights the same cells: each block of cells is marked once)
+var _sight := {}            # unit type -> how far it sees right now (the same for every one of a kind)
+var _bsight := {}           # finished building type -> [how far it sees, its size]
+
+
+func _start_pass(spread: bool) -> void:
+	_spread = spread
+	_pass_i = 0
+	_pass_age = 0.0
+	_friends = {}
 	for p in sim.players:
 		if is_friend(p.slot):
-			friends[p.slot] = true
-	var marked := {}      # (a crowd in one place lights the same cells: each block of cells is marked once)
-	var sight := {}       # unit type -> how far it sees right now (the same for every one of a kind)
+			_friends[p.slot] = true
+	_marked = {}
+	_sight = {}
+	_bsight = {}
+	if spread:
+		_pass_ids = sim.active.duplicate()     # (without multi_core the list changes in place as the game steps)
+		_pass_seen = PackedByteArray()
+		_pass_seen.resize(cells * cells)
+	else:
+		_pass_ids = sim.active
+		seen.fill(0)
+
+
+## Go on with the pass for about `budget` microseconds (-1: to the end).
+func _run_pass(budget: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	var n := sim.N
+	# (the tables as they are now, not as they were when the pass began: with multi_core, holding on to
+	# an old copy's tables means letting go of thousands of entities here later, a pause of many ms)
 	var ents: Dictionary = sim.ents
+	var ids := _pass_ids
+	var friends := _friends
+	var marked := _marked
+	var sight := _sight
+	var bsight := _bsight
+	var sn: PackedByteArray = _pass_seen if _spread else seen
 	var m: int = Sim.M
-	for id in sim.active:
-		var e: Dictionary = ents[id]
-		if not friends.has(e["owner"]):
+	var cl := cells
+	var i := _pass_i
+	var cnt := ids.size()
+	while i < cnt:
+		if budget >= 0 and (i & 15) == 0 and i > _pass_i and Time.get_ticks_usec() - t0 > budget:
+			break
+		var id = ids[i]
+		i += 1
+		var e = ents.get(id)
+		if e == null or not friends.has(e["owner"]):
 			continue
 		var r := 0
-		var t: Vector2i
+		var tx := 0
+		var ty := 0
 		if e["k"] == "u":
 			var rr = sight.get(e["type"])
 			if rr == null:
@@ -203,56 +271,80 @@ func update(delta: float) -> void:
 			r = rr
 			if r <= 0:
 				continue
-			t = Vector2i(e["x"] / m, e["y"] / m)
+			tx = int(e["x"]) / m
+			ty = int(e["y"]) / m
 		else:
-			r = sight_of(e)
+			var bs = bsight.get(e["type"]) if e["done"] else null
+			if bs == null:
+				bs = [sight_of(e), sim.size_of(e)]
+				if e["done"]:
+					bsight[e["type"]] = bs
+			r = bs[0]
 			if r <= 0:
 				continue
-			t = Vector2i(e["tx"] + sim.size_of(e) / 2, e["ty"] + sim.size_of(e) / 2)
+			var half: int = bs[1] / 2
+			tx = e["tx"] + half
+			ty = e["ty"] + half
 		# what's in sight right now (coarse)
-		var c0 := Vector2i(clampi((t.x - r) / CELL, 0, cells - 1), clampi((t.y - r) / CELL, 0, cells - 1))
-		var c1 := Vector2i(clampi((t.x + r) / CELL, 0, cells - 1), clampi((t.y + r) / CELL, 0, cells - 1))
-		var mk := (c0.x << 36) | (c0.y << 24) | (c1.x << 12) | c1.y
+		var c0x := clampi((tx - r) / CELL, 0, cl - 1)
+		var c0y := clampi((ty - r) / CELL, 0, cl - 1)
+		var c1x := clampi((tx + r) / CELL, 0, cl - 1)
+		var c1y := clampi((ty + r) / CELL, 0, cl - 1)
+		var mk := (c0x << 36) | (c0y << 24) | (c1x << 12) | c1y
 		if not marked.has(mk):
 			marked[mk] = true
-			for cy in range(c0.y, c1.y + 1):
-				for cx in range(c0.x, c1.x + 1):
-					seen[cy * cells + cx] = 1
+			for cy in range(c0y, c1y + 1):
+				for cx in range(c0x, c1x + 1):
+					sn[cy * cl + cx] = 1
 		# explore: only when it has moved to a new tile (or got further sight)
-		var key := Vector3i(t.x, t.y, r)
+		var key := Vector3i(tx, ty, r)
 		if _last_tile.get(id) == key:
 			continue
 		_last_tile[id] = key
 		# walking through ground that's already all uncovered: nothing to do
 		var left := 0
-		for cy in range(c0.y, c1.y + 1):
-			for cx in range(c0.x, c1.x + 1):
-				left += cell_left[cy * cells + cx]
+		for cy in range(c0y, c1y + 1):
+			for cx in range(c0x, c1x + 1):
+				left += cell_left[cy * cl + cx]
 		if left == 0:
 			continue
 		var r2 := r * r
 		for dy in range(-r, r + 1):
-			var y := t.y + dy
+			var y := ty + dy
 			if y < 0 or y >= n:
 				continue
 			for dx in range(-r, r + 1):
-				var x := t.x + dx
+				var x := tx + dx
 				if x < 0 or x >= n or dx * dx + dy * dy > r2:
 					continue
-				var i := y * n + x
-				if explored[i] == 0:
-					explored[i] = 1
-					if vis[i] == 0:
-						fog_bytes[i * 2 + 1] = DIM
+				var j := y * n + x
+				if explored[j] == 0:
+					explored[j] = 1
+					if vis[j] == 0:
+						fog_bytes[j * 2 + 1] = DIM
 						_main_dirty = true
-					cell_left[(y / CELL) * cells + x / CELL] -= 1
+					cell_left[(y / CELL) * cl + x / CELL] -= 1
 					var p := _px(x, y)
 					fog_img.set_pixel(p.x, p.y, Color(0, 0, 0, 0))
 					fog_img.set_pixel(p.x + 1, p.y, Color(0, 0, 0, 0))
 					_fog_dirty = true
+	if _spread:
+		_pass_seen = sn
+	else:
+		seen = sn
+	if i < cnt:
+		_pass_i = i
+		return
+	# the pass is done
+	_pass_i = -1
+	_pass_ids = []
+	if _spread:
+		seen = _pass_seen
+		_pass_seen = PackedByteArray()
 	if _fog_dirty:
 		_fog_dirty = false
 		fog_tex.update(fog_img)
+
 
 
 func is_explored(x: int, y: int) -> bool:
@@ -289,22 +381,45 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 	for p in sim.players:
 		if is_friend(p.slot):
 			friends[p.slot] = true
+	# (fog_spread) a slice of the look round was done this frame and the view is where it was: this is
+	# only the regular refresh, so it waits for the next frame (the two never land in the same one)
+	if _spread and _slice_frame == Engine.get_process_frames() and vis_rect == Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1):
+		_view_later = PackedInt32Array([x0, y0, x1, y1])
+		return
+	_view_later = PackedInt32Array()
 	# everything of ours that could see into this part of the map
 	var srcs := {}
 	var reach := 16
 	var cs := Sim.CELL
+	var m: int = Sim.M
+	var ents: Dictionary = sim.ents
+	var grid: Dictionary = sim._grid
+	var sight := {}       # unit type -> how far it sees right now
 	for gy in range((y0 - reach) / cs - 1, (y1 + reach) / cs + 2):
 		for gx in range((x0 - reach) / cs - 1, (x1 + reach) / cs + 2):
-			for id in sim._grid.get(Vector2i(gx, gy), []):
-				var e = sim.ents.get(id)
+			var ids = grid.get(Vector2i(gx, gy))
+			if ids == null:
+				continue
+			for id in ids:
+				var e = ents.get(id)
 				if e != null and friends.has(e["owner"]):
-					var t: Vector2i = sim.tile_of(e)
-					srcs[Vector3i(t.x, t.y, sight_of(e))] = true
+					var r = sight.get(e["type"]) if e["k"] == "u" else null
+					if r == null:
+						r = sight_of(e)
+						if e["k"] == "u":
+							sight[e["type"]] = r
+					srcs[Vector3i(int(e["x"]) / m, int(e["y"]) / m, r)] = true
+	var bsight := {}      # finished building type -> [how far it sees, its size]
 	for slot in friends:
 		for id in sim.buildings_of(slot):
-			var b: Dictionary = sim.ents[id]
-			var m := sim.size_of(b)
-			srcs[Vector3i(b["tx"] + m / 2, b["ty"] + m / 2, sight_of(b))] = true
+			var b: Dictionary = ents[id]
+			var bs = bsight.get(b["type"]) if b["done"] else null
+			if bs == null:
+				bs = [sight_of(b), sim.size_of(b)]
+				if b["done"]:
+					bsight[b["type"]] = bs
+			var half: int = bs[1] / 2
+			srcs[Vector3i(b["tx"] + half, b["ty"] + half, bs[0])] = true
 	# nothing of ours moved (or changed how far it sees) and the view is where it was: the same as last
 	# time, so no redrawing the fog and no new picture for the graphics card
 	var rect := Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
@@ -318,22 +433,79 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 		fog_bytes[i * 2 + 1] = DIM if explored[i] == 1 else FOG_A
 	_vis_list = PackedInt32Array()
 	vis_rect = rect
+	# Each circle in sight is one span per row. A crowd's circles overlap many times over, so rather
+	# than filling every span tile by tile, each row keeps (for every tile a span starts on) the
+	# furthest that any span starting there reaches, and one sweep along the row then lights each
+	# tile once.
+	var w := rect.size.x
+	var h := rect.size.y
+	var ends := _ends
+	var row_lo := _row_lo
+	var row_hi := _row_hi
+	_ends = PackedInt32Array()      # (so that the local ones are not shared, and are not copied on writing)
+	_row_lo = PackedInt32Array()
+	_row_hi = PackedInt32Array()
+	ends.resize(w * h)
+	ends.fill(-1)
+	row_lo.resize(h)
+	row_hi.resize(h)
+	row_lo.fill(w)
+	row_hi.fill(-1)
 	for k in srcs:
 		var r: int = k.z
 		if r <= 0 or k.x + r < x0 or k.x - r > x1 or k.y + r < y0 or k.y - r > y1:
 			continue
-		var r2 := r * r
-		for y in range(maxi(k.y - r, y0), mini(k.y + r, y1) + 1):
-			var dy: int = y - k.y
-			var half: int = sim.isqrt(r2 - dy * dy)      # this row of the circle, as one span
-			var row := y * n
-			for i in range(row + maxi(k.x - half, x0), row + mini(k.x + half, x1) + 1):
-				if vis[i] == 0:
-					vis[i] = 1
-					_vis_list.append(i)
-					fog_bytes[i * 2 + 1] = 0
+		var hs = _halves.get(r)
+		if hs == null:
+			hs = PackedInt32Array()
+			for dy in r + 1:
+				hs.append(sim.isqrt(r * r - dy * dy))     # each row of the circle, as one span
+			_halves[r] = hs
+		var kx: int = k.x
+		var ky: int = k.y
+		for y in range(maxi(ky - r, y0), mini(ky + r, y1) + 1):
+			var half: int = hs[absi(y - ky)]
+			var a: int = maxi(kx - half, x0) - x0
+			var z: int = mini(kx + half, x1) - x0
+			if a > z:
+				continue
+			var ry: int = y - y0
+			var j: int = ry * w + a
+			if ends[j] < z:
+				ends[j] = z
+			if a < row_lo[ry]:
+				row_lo[ry] = a
+			if z > row_hi[ry]:
+				row_hi[ry] = z
+	var lst := PackedInt32Array()
+	for ry in h:
+		var hi: int = row_hi[ry]
+		if hi < 0:
+			continue
+		var base: int = ry * w
+		var tile: int = (ry + y0) * n + x0
+		var cur := -1
+		for xx in range(row_lo[ry], hi + 1):
+			var en: int = ends[base + xx]
+			if en > cur:
+				cur = en
+			if xx <= cur:
+				var i := tile + xx
+				vis[i] = 1
+				lst.append(i)
+				fog_bytes[i * 2 + 1] = 0
+	_ends = ends
+	_row_lo = row_lo
+	_row_hi = row_hi
+	_vis_list = lst
 	_main_dirty = true
 	flush_main()
+
+
+var _halves := {}                   # sight radius -> half the width of each row of its circle
+var _ends := PackedInt32Array()     # (update_view's scratch rows)
+var _row_lo := PackedInt32Array()
+var _row_hi := PackedInt32Array()
 
 
 func flush_main() -> void:
