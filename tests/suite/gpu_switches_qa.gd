@@ -1,0 +1,239 @@
+extends Node
+## The experimental drawing switches must not change the picture. A small game with buildings, a wall,
+## trees and walking units is held still and the screen is compared with each switch off and on (and all
+## on together): a pixel "differs" when a colour channel is more than CH apart (of 255), and a pair fails
+## when more than its limit of the pixels differ. The idle animations, tree sway and snow run on the wall
+## clock, so two pictures with nothing switched differ a little too: that is measured first (the "same"
+## lines) and the limits sit well above it.
+##   part 1  held still, units mid-walk: gpu_units, gpu_units+gpu_statics, gpu_static, all
+##   part 2  the clock running, everyone standing: fog_spread, gpu_minimap_fog (both only work with the clock)
+##   part 3  winter, held still: gpu_static (snow tint), gpu_weather (falling snow), all
+## OUT=<folder> saves every picture as a PNG. Does not use multi_core.
+
+const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather", "fog_spread"]
+const REFS := 4              # pictures with nothing switched that each switched picture is held against
+const CH := 48                # a channel this much apart: a different pixel
+const LIMIT := 0.002          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
+const LIMIT_RUN := 0.006      # ... with the clock running (animals and villagers go about: 0.04-0.17% with nothing switched)
+const LIMIT_SNOW := 0.01      # ... with snow falling (every flake is somewhere else a moment later: 0.22-0.25% with nothing switched)
+
+var passes := 0
+var fails := 0
+var g
+var out := ""
+var _n := 0
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		passes += 1
+	else:
+		fails += 1
+		print("FAIL: ", what)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _switch(on_keys: Array) -> void:
+	for k in SWITCHES:
+		if bool(Settings.get_v(k)) != (k in on_keys):
+			Settings.set_v(k, k in on_keys)
+
+
+## The screen with these switches on (the rest off), a few frames after switching.
+func _shot(on_keys: Array, tag: String, run_clock: bool = false) -> Image:
+	_switch(on_keys)
+	if run_clock:
+		Engine.time_scale = 1.0
+		await get_tree().create_timer(1.2).timeout
+		await _frames(4)
+	else:
+		g.queue_redraw()
+		g.hud.minimap.queue_redraw()
+		await _frames(6)
+	var img: Image = get_viewport().get_texture().get_image()
+	img.convert(Image.FORMAT_RGB8)
+	_n += 1
+	if out != "":
+		img.save_png(out + "%02d_%s.png" % [_n, tag])
+	return img
+
+
+## The share of pixels (every second one each way) that are unlike every one of the reference pictures
+## (a channel more than CH apart from each). Several references taken at different moments: a pixel of
+## an idle animation or a swaying tree matches one of them, a thing missing or out of place matches none.
+func _differ(a: Image, refs: Array) -> float:
+	var da := a.get_data()
+	var dbs: Array[PackedByteArray] = []
+	for r in refs:
+		if (r as Image).get_size() != a.get_size():
+			return 1.0
+		dbs.append((r as Image).get_data())
+	var w := a.get_width()
+	var h := a.get_height()
+	var bad := 0
+	var seen := 0
+	for y in range(0, h, 2):
+		var i := y * w * 3
+		for x in range(0, w, 2):
+			var unlike := true
+			for db in dbs:
+				if absi(da[i] - db[i]) <= CH and absi(da[i + 1] - db[i + 1]) <= CH and absi(da[i + 2] - db[i + 2]) <= CH:
+					unlike = false
+					break
+			if unlike:
+				bad += 1
+			seen += 1
+			i += 6
+	return float(bad) / float(maxi(1, seen))
+
+
+func _compare(img: Image, refs: Array, what: String, limit: float) -> void:
+	var f := _differ(img, refs)
+	print("%-40s %.4f%% of the pixels differ (limit %.2f%%)" % [what, f * 100.0, limit * 100.0])
+	check(f <= limit, "%s: %.3f%% of the pixels differ, more than %.2f%%" % [what, f * 100.0, limit * 100.0])
+
+
+## REFS pictures with nothing switched on, a moment apart.
+func _refs(tag: String, run_clock: bool = false) -> Array:
+	var r := []
+	for i in REFS:
+		r.append(await _shot([], "%s_ref%d" % [tag, i], run_clock))
+	return r
+
+
+func _freeze() -> void:
+	Engine.time_scale = 0.0
+	var same := 0
+	var t0: int = g.sim.tick
+	for i in 120:
+		await get_tree().process_frame
+		same = same + 1 if g.sim.tick == t0 else 0
+		t0 = g.sim.tick
+		if same >= 8:
+			break
+
+
+func _ready() -> void:
+	out = OS.get_environment("OUT")
+	if out != "":
+		DirAccess.make_dir_recursive_absolute(out)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.load_settings()
+	for k in SWITCHES + ["multi_core", "view_threads"]:
+		Settings.set_v(k, false)           # (whatever BD_SET forced: this test does its own switching)
+	Settings.set_v("minimap_rate", 2)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().create_timer(1.0).timeout
+	Net.single_player("Matt")
+	Net.add_ai()
+	Net.set_setting("seed", 7)
+	Net.start_game()
+	await get_tree().create_timer(1.5).timeout
+	g = main.game
+	var s: Sim = g.sim
+	var me: int = g.my_slot
+	var st: Vector2i = s.start_tiles[me]
+	var c: Vector2i = st + Vector2i(7, 3)
+	# buildings (one damaged, one half built), a wall, a road, walking soldiers, villagers with loads
+	var built := []
+	for want in [["house", Vector2i(0, 0), true], ["storehouse", Vector2i(4, 1), true], ["barracks", Vector2i(1, 5), true],
+			["house", Vector2i(-4, 2), false]]:
+		var at: Vector2i = c + want[1]
+		var done := false
+		for r in range(0, 6):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if not done and s.area_free(at.x + dx - 1, at.y + dy - 1, 5):
+						built.append(s.spawn_building(me, want[0], at.x + dx, at.y + dy, want[2]))
+						done = true
+	check(built.size() == 4, "four buildings placed")
+	if built.size() == 4:
+		built[1]["hp"] = maxi(1, int(built[1]["hp"]) / 3)
+		built[3]["prog"] = int(s.stat(built[3], "build_time", 20) * 10 * 1000 * 0.6)
+	for k in 7:
+		if s.area_free(c.x - 2 + k, c.y + 9, 1):
+			s.spawn_building(me, "palisade", c.x - 2 + k, c.y + 9, true)
+	for dx in range(-6, 10):
+		var i: int = (c.y - 5) * s.N + c.x + dx
+		if s.occ[i] == 0:
+			s.roads[i] = true
+	s.roads_ver += 1
+	var ids := []
+	for k in 18:
+		var u: Dictionary = s.spawn_unit(me, "axeman" if k % 3 else "spearman", c.x - 3 + k % 6, c.y - 3 + k / 6)
+		ids.append(u["id"])
+		if k % 2 == 0:
+			u["hp"] = maxi(1, int(u["hp"]) * (3 + k % 5) / 9)
+	for k in 6:
+		var v: Dictionary = s.spawn_unit(me, "villager", c.x + 8, c.y - 2 + k)
+		v["carry_n"] = 5
+		v["carry_t"] = ["food", "wood", "clay", "metal"][k % 4]
+		ids.append(v["id"])
+	for i in ids.size():
+		var b: Dictionary = built[i % built.size()]
+		g.send({"t": "move", "ids": [ids[i]], "x": int(b["tx"]) + (5 if i % 2 else -3), "y": int(b["ty"]) + (4 if i % 4 < 2 else -3)})
+	var trees := 0
+	for e in s.ents.values():
+		if e["k"] == "r" and e.get("rtype", "") == "wood" and absi(int(e["tx"]) - c.x) < 14 and absi(int(e["ty"]) - c.y) < 14:
+			trees += 1
+	check(trees >= 3, "trees in the picture (%d)" % trees)
+	g.cam.zoom = Vector2(1.0, 1.0)
+	g.cam.position = g.iso(c.x + 2.5, c.y + 2.5)
+	await get_tree().create_timer(2.2).timeout
+
+	# ---- part 1: held still, units mid-walk
+	await _freeze()
+	var refs: Array = await _refs("still")
+	_compare(await _shot(["gpu_units"], "gpu_units"), refs, "gpu_units", LIMIT)
+	var plain := 0
+	for b in g._gu_bands:
+		for mt in b[2]:
+			plain += (mt[0] as MultiMesh).instance_count
+	check(plain >= 6, "gpu_units drew units from its meshes (%d)" % plain)
+	_compare(await _shot(["gpu_units", "gpu_statics"], "gpu_statics"), refs, "gpu_units + gpu_statics", LIMIT)
+	_compare(await _shot(["gpu_static"], "gpu_static"), refs, "gpu_static", LIMIT)
+	_compare(await _shot(["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather"], "all"), refs, "all drawing switches (still)", LIMIT)
+	_compare(await _shot([], "still_same"), refs, "nothing switched (still)", LIMIT)
+
+	# ---- part 2: the clock running, everyone standing (fog and minimap only refresh with the clock)
+	_switch([])
+	Engine.time_scale = 1.0
+	g.send({"t": "stop", "ids": ids})
+	for i in 200:
+		await get_tree().create_timer(0.2).timeout
+		var moving := 0
+		for id in ids:
+			if s.ents.has(id) and str(s.ents[id].get("st", "idle")) != "idle":
+				moving += 1
+		if moving == 0:
+			break
+	refs = await _refs("run", true)
+	_compare(await _shot(["fog_spread"], "fog_spread", true), refs, "fog_spread", LIMIT_RUN)
+	_compare(await _shot(["gpu_minimap_fog"], "gpu_minimap_fog", true), refs, "gpu_minimap_fog", LIMIT_RUN)
+	_compare(await _shot(SWITCHES, "run_all", true), refs, "all six switches (clock running)", LIMIT_RUN)
+	_compare(await _shot([], "run_same", true), refs, "nothing switched (clock running)", LIMIT_RUN)
+
+	# ---- part 3: winter, held still
+	_switch([])
+	s.season_ticks = s.tick + 50000
+	var order_s: Array = s.D["game"]["seasons"].get("order", [])
+	s.season_shift = posmod(order_s.find("winter") - (s.tick / s.season_ticks), maxi(1, order_s.size()))
+	check(s.season() == "winter", "winter came")
+	await _frames(30)
+	await _freeze()
+	refs = await _refs("winter")
+	_compare(await _shot(["gpu_static"], "winter_gpu_static"), refs, "gpu_static (winter)", LIMIT_SNOW)
+	_compare(await _shot(["gpu_weather"], "winter_gpu_weather"), refs, "gpu_weather (winter)", LIMIT_SNOW)
+	_compare(await _shot(SWITCHES, "winter_all"), refs, "all six switches (winter)", LIMIT_SNOW)
+	_compare(await _shot([], "winter_same"), refs, "nothing switched (winter)", LIMIT_SNOW)
+
+	_switch([])
+	Engine.time_scale = 1.0
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	print("===== gpu_switches_qa: %d passed, %d failed =====" % [passes, fails])
+	get_tree().quit(1 if fails else 0)

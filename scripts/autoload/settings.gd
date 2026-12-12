@@ -316,6 +316,11 @@ func _quality_of(read: Callable) -> int:
 
 
 func load_settings() -> void:
+	_load_file()
+	_apply_env_overrides()     # (BD_SET: after the file, before anything reads the values)
+
+
+func _load_file() -> void:
 	values = DEFAULTS.duplicate(true)
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK:
@@ -341,8 +346,40 @@ func save_settings() -> void:
 	c.set_value("player", "name", player_name)
 	c.set_value("player", "last_code", last_code)
 	for k in values:
-		c.set_value("options", k, values[k])
+		var v = values[k]
+		# (an option forced by BD_SET is saved as it was before the forcing, unless changed since)
+		if _forced.has(k) and typeof(v) == typeof(_forced[k][0]) and v == _forced[k][0]:
+			v = _forced[k][1]
+		c.set_value("options", k, v)
 	c.save(PATH)
+
+
+## Test runs: the environment variable BD_SET="key=value,key=value" forces options for this run of
+## the game (values as GDScript literals: true, 2, 1.5). Read right after the settings file is (each time it is);
+## never written back to it. Empty or unset: nothing happens.
+var _forced: Dictionary = {}     # key -> [forced value, the value it replaced]
+
+func _apply_env_overrides() -> void:
+	_forced.clear()
+	var spec := OS.get_environment("BD_SET").strip_edges()
+	if spec == "":
+		return
+	for part in spec.split(",", false):
+		var kv := part.split("=", true, 1)
+		var k := kv[0].strip_edges()
+		if kv.size() < 2 or not DEFAULTS.has(k):
+			push_warning("BD_SET: unknown setting '%s' ignored" % part)
+			continue
+		var v = str_to_var(kv[1].strip_edges())
+		if typeof(DEFAULTS[k]) == TYPE_FLOAT and typeof(v) == TYPE_INT:
+			v = float(v)
+		if typeof(v) != typeof(DEFAULTS[k]):
+			push_warning("BD_SET: '%s' is not a value for %s, ignored" % [kv[1], k])
+			continue
+		_forced[k] = [v, values[k]]
+		values[k] = v
+	if not _forced.is_empty():
+		print("BD_SET: forced ", ", ".join(_forced.keys().map(func(k): return "%s=%s" % [k, _forced[k][0]])))
 
 
 func reset_section(keys: Array) -> void:

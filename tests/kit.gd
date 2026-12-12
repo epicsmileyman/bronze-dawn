@@ -31,6 +31,10 @@ func check(cond: bool, what: String) -> void:
 ## Starts a single-player match. settings: any lobby settings (seed, map, size, ...).
 func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	OS.set_environment("BD_TEST", "1")
+	# (kit tests step the game by hand on this core. A run with BD_SET=multi_core=true would have the
+	# game go over to two cores in its first frame, before multi_core_ok below is set, and `s` would then
+	# be the copy for drawing: so the option itself is off here, for this run only)
+	Settings.values["multi_core"] = false
 	Settings.player_name = "Matt"
 	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
