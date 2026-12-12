@@ -509,24 +509,24 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 1073
   - `_turn_placing()` 1080
 
-## game/game_draw.gd (733 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
-  - `_perf(key, t0)` 24
-  - `_draw()` 28
-  - `_draw_wall_ghost()` 466 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 517 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 543
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 582
-  - `_draw_ruin_targets(pt)` 618 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 635 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 647 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 679 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 689 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 705
-  - `_dotted(a, b, col)` 710
-  - `_range_ring(c, r, col)` 718
-  - `_ellipse(c, r, col)` 729
+## game/game_draw.gd (744 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+  - `_perf(key, t0)` 27
+  - `_draw()` 31
+  - `_draw_wall_ghost()` 477 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 528 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 554
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 593
+  - `_draw_ruin_targets(pt)` 629 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 646 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 658 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 690 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 700 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 716
+  - `_dotted(a, b, col)` 721
+  - `_range_ring(c, r, col)` 729
+  - `_ellipse(c, r, col)` 740
 
-## game/game_static.gd (1011 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
+## game/game_static.gd (1018 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
   - `view_tex(path, v)` 222
   - `view_art(path, v)` 237
@@ -548,16 +548,16 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gs_reset()` 588
   - `_gs_cells(area)` 610 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
   - `_gs_update(moved)` 625 - Once a game step: each bucket's signature (a resource appeared or left; a building's picture stage, turn,
-  - `_gs_drop(ck)` 664 - A bucket's things taken out of the rows and shadow pictures they were in.
-  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 689 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
-  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 715
-  - `_gs_commit()` 814 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
-  - `_gs_emit(si, view)` 894 - Draws one statics band (unless it is off screen).
-  - `_gs_plain(e)` 905 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
-  - `_gs_add_building(e, brows)` 924 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
-  - `_gs_commit_brow(row)` 974 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
+  - `_gs_drop(ck)` 671 - A bucket's things taken out of the rows and shadow pictures they were in.
+  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 696 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
+  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 722
+  - `_gs_commit()` 821 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
+  - `_gs_emit(si, view)` 901 - Draws one statics band (unless it is off screen).
+  - `_gs_plain(e)` 912 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
+  - `_gs_add_building(e, brows)` 931 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
+  - `_gs_commit_brow(row)` 981 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
 
-## game/game_units.gd (1426 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (1521 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -573,18 +573,19 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_graze_frame(id, frames)` 444 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
   - `_work_action(e)` 455 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 476 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
-  - `_gu_shader_code()` 523
-  - `_gu_new_mm()` 571
-  - `_gu_fill(mm, buf)` 589
-  - `_gu_prepare()` 599 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_plain(e, kind)` 659 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-  - `_gu_build(area, view)` 683
-  - `_gu_emit(bi, view)` 973 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
-  - `_notification(what)` 1002
-  - `_gu_wkind_of(e)` 1008
-  - `_gu_start(area, view)` 1019
-  - `_gu_work(job)` 1069 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
-  - `_gu_take(job)` 1358 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
+  - `_gu_shader_code()` 546
+  - `_gu_new_mm()` 597
+  - `_gu_fill(mm, buf)` 615
+  - `_gu_prepare()` 625 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+  - `_gu_turn_pt(sp, a)` 710 - A point on screen turned by angle a about the map's middle (where iso() puts it after the view turns
+  - `_gu_plain(e, kind)` 723 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+  - `_gu_build(area, view)` 747
+  - `_gu_emit(bi, view)` 1039 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_notification(what)` 1068
+  - `_gu_wkind_of(e)` 1074
+  - `_gu_start(area, view)` 1085
+  - `_gu_work(job)` 1140 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
+  - `_gu_take(job)` 1451 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
 
 ## game/game_fx.gd (962 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
@@ -1025,11 +1026,11 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_common_folder(files)` 328
   - `_mb(n)` 342
 
-## game/ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
-  - `setup(g)` 155
-  - `set_turning(on)` 194
-  - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
-  - `update_worn(force)` 210 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
+## game/ground.gd (251 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
+  - `setup(g)` 156
+  - `set_turning(on)` 196
+  - `update_view()` 203 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
+  - `update_worn(force)` 212 - Bare, packed earth around buildings: a tile round each (two round a Village Center). Worked out
 
 ## autoload/mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
