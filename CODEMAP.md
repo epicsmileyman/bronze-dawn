@@ -541,7 +541,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_cast_shadow(tex, at, n, like)` 445
   - `_bake_shadow(tex, soft, n)` 462
 
-## game/game_units.gd (952 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (1415 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -561,11 +561,16 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gu_new_mm()` 560
   - `_gu_fill(mm, buf)` 578
   - `_gu_prepare()` 588 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_plain(e, kind)` 631 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-  - `_gu_build(area, view)` 655
-  - `_gu_emit(bi, view)` 945 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_gu_plain(e, kind)` 648 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+  - `_gu_build(area, view)` 672
+  - `_gu_emit(bi, view)` 962 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_notification(what)` 991
+  - `_gu_wkind_of(e)` 997
+  - `_gu_start(area, view)` 1008
+  - `_gu_work(job)` 1058 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
+  - `_gu_take(job)` 1347 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
 
-## game/game_fx.gd (927 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (962 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, p, fh)` 21
@@ -575,25 +580,25 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_body(b, owner)` 97 - The fallen villager a hunger-mad one is eating: lying on the ground, greyed (no gore).
   - `_draw_weather(ci)` 126 - Snow falling in winter, a few leaves drifting down in autumn (screen space, purely for looks).
   - `_draw_weather_inner(ci)` 132
-  - `_gw_build(kinds)` 256 - One quad per entry of kinds: [kind, count] in drawing order; the shader reads (index, corner + 4 kind).
-  - `_gpu_weather(ci)` 279
-  - `disaster_strength()` 337 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
-  - `_draw_flood()` 346
-  - `_draw_scorch(view)` 389
-  - `_ellipse_fill(c, rx, ry, col)` 402
-  - `_draw_disaster_world(view)` 410
-  - `_draw_flooded_fields(view)` 424 - Flooded fields: the water over the rows, a few green tips poking out.
-  - `_shadow_tex()` 449 - A soft round shadow for under a unit's feet (made once).
-  - `_build_decor()` 462
-  - `_draw_decor(view)` 550
-  - `_draw_life(view)` 593
-  - `_draw_fire(view)` 674 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
-  - `_draw_locusts(view)` 713 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
-  - `_draw_blizzard(ci)` 741 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
-  - `_thick_lines(ci, pts, cols, width)` 802 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
-  - `_spawn_sparks(at, n, col)` 839
-  - `_draw_sparks()` 847
-  - `_draw_roads(view)` 877
+  - `_gw_build(kinds)` 273 - One quad per entry of kinds: [kind, count] in drawing order; the shader reads (index, corner + 4 kind).
+  - `_gpu_weather(ci)` 296
+  - `disaster_strength()` 372 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
+  - `_draw_flood()` 381
+  - `_draw_scorch(view)` 424
+  - `_ellipse_fill(c, rx, ry, col)` 437
+  - `_draw_disaster_world(view)` 445
+  - `_draw_flooded_fields(view)` 459 - Flooded fields: the water over the rows, a few green tips poking out.
+  - `_shadow_tex()` 484 - A soft round shadow for under a unit's feet (made once).
+  - `_build_decor()` 497
+  - `_draw_decor(view)` 585
+  - `_draw_life(view)` 628
+  - `_draw_fire(view)` 709 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
+  - `_draw_locusts(view)` 748 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
+  - `_draw_blizzard(ci)` 776 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
+  - `_thick_lines(ci, pts, cols, width)` 837 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
+  - `_spawn_sparks(at, n, col)` 874
+  - `_draw_sparks()` 882
+  - `_draw_roads(view)` 912
 
 ## game/game_overlay.gd (572 lines) - Part 9: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.
@@ -965,16 +970,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_see(e)` 367 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 380 - Have I seen any of where this building stands (its corners or middle)?
 
-## game/static_layer.gd (354 lines) - "gpu_static" setting: the snow tint, roads/trodden ground and the scenery (grass tufts, flowers,
+## game/static_layer.gd (371 lines) - "gpu_static" setting: the snow tint, roads/trodden ground and the scenery (grass tufts, flowers,
   - `note(t0, what)` 55
-  - `setup(g)` 191
-  - `refresh(snow_amt)` 203 - Called once a frame from the game's _draw (cheap unless something changed this step).
-  - `_refresh(snow_amt)` 210
-  - `_redraw_chunk(k, n, worn)` 291
-  - `show_layer(on)` 298 - Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
-  - `_chunk_rect(k)` 303 - A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
-  - `_chunk_sig(k, n, worn)` 311
-  - `_rebuild_all()` 322
+  - `setup(g)` 199
+  - `refresh(snow_amt)` 211 - Called once a frame from the game's _draw (cheap unless something changed this step).
+  - `_refresh(snow_amt)` 218
+  - `_sway_t()` 304 - The sway's clock, wrapped on the CPU to one period of sin(t * 1.6 - ph) (the shader sees small numbers only).
+  - `_redraw_chunk(k, n, worn)` 308
+  - `show_layer(on)` 315 - Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
+  - `_chunk_rect(k)` 320 - A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
+  - `_chunk_sig(k, n, worn)` 328
+  - `_rebuild_all()` 339
 
 ## autoload/updater.gd (344 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 40

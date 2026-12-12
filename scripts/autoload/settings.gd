@@ -61,7 +61,6 @@ const DEFAULTS := {
 	"post_quality": 1,         # 0 off, 1 colour grading, 2 + glow, 3 + tilt-shift (miniature) blur
 	"fx_quality": 2,           # 0 off, 1 low, 2 medium (+ combat sparks), 3 high (+ dust, more particles)
 	"pixel_filter": 0,         # 0 sharp pixels, 1 smoothed
-	"view_threads": false,     # (with multi_core) drawing work done on other cores: gpu_units fills its bands there
 	"gpu_units": false,        # plain walking/idle units drawn as depth-banded MultiMeshes (filled once a game step)
 	"gpu_static": false,       # roads, scenery and snow tint drawn once into cached layers (redrawn only when they change)
 	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish
@@ -98,7 +97,7 @@ const DEFAULTS := {
 	"message_time": 6.0,
 	"game_speed": 1.0,         # single player only
 	"multi_core": false,       # the game's step on a second processor core (experimental)
-	"view_threads": false,     # with multi_core: the minimap's going-through of every unit on another core (experimental)
+	"view_threads": false,     # with multi_core: drawing-side work done on other cores (the minimap's count of every unit; the gpu_units batches) (experimental)
 	"pause_in_menu": true,     # single player only
 	"confirm_resign": true,
 	"shortage_alerts": true,   # say when the houses are full or something stalls for want of a material
