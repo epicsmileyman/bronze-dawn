@@ -303,7 +303,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `adopt(snap)` 613 - The copy takes over a snapshot. Called between two frames, on the core that draws.
   - `make_front()` 641 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
-## game/game_base.gd (789 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## game/game_base.gd (797 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 170
   - `blend_pair(path, base)` 179 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 189 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -343,43 +343,47 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_cast_shadow(tex, at, n, like)` 708
   - `_draw_static(e, view, shadow_only)` 710
   - `_draw_tex(tex, at, flip, mod)` 712
-  - `_img_of(t)` 714
-  - `_rc_make(id)` 716
-  - `_span_dir(e)` 718
-  - `civ_art(slot, path)` 720
-  - `sprite_pos(tx, ty, n, tex)` 722
-  - `view_art(path, v)` 724
-  - `view_tex(path, v)` 726
-  - `_disc(at, r, col)` 728
-  - `_draw_unit(e, p, fc)` 730
-  - `_flipped(tex)` 732
-  - `_graze_frame(id, frames)` 734
-  - `_gu_emit(bi, view)` 736
-  - `_gu_prepare()` 738
-  - `_units_over()` 740
-  - `_units_under(keys, view)` 742
-  - `_work_action(e)` 744
-  - `_build_decor()` 746
-  - `_cannibal_fx(e, p, fh)` 748
-  - `_draw_bloodied(e, p, fh, foot)` 750
-  - `_draw_body(b, owner)` 752
-  - `_draw_decor(view)` 754
-  - `_draw_disaster_world(view)` 756
-  - `_draw_drops()` 758
-  - `_draw_flood()` 760
-  - `_draw_life(view)` 762
-  - `_draw_roads(view)` 764
-  - `_draw_scorch(view)` 766
-  - `_draw_sparks()` 768
-  - `_draw_stains(view)` 770
-  - `_feast_progress(e)` 772
-  - `_shadow_tex()` 774
-  - `_spawn_blood(at, n, spread)` 776
-  - `_spawn_sparks(at, n, col)` 778
-  - `_thick_lines(ci, pts, cols, width)` 780
-  - `_building_top(e)` 782
-  - `_hp_bar(e)` 784
-  - `to_screen(world)` 786
+  - `_gs_emit(si, view)` 714
+  - `_gs_prepare(big)` 716
+  - `_img_of(t)` 718
+  - `_rc_make(id)` 720
+  - `_span_dir(e)` 722
+  - `civ_art(slot, path)` 724
+  - `sprite_pos(tx, ty, n, tex)` 726
+  - `view_art(path, v)` 728
+  - `view_tex(path, v)` 730
+  - `_disc(at, r, col)` 732
+  - `_draw_unit(e, p, fc)` 734
+  - `_flipped(tex)` 736
+  - `_graze_frame(id, frames)` 738
+  - `_gu_emit(bi, view)` 740
+  - `_gu_fill(mm, buf)` 742
+  - `_gu_new_mm()` 744
+  - `_gu_prepare()` 746
+  - `_units_over()` 748
+  - `_units_under(keys, view)` 750
+  - `_work_action(e)` 752
+  - `_build_decor()` 754
+  - `_cannibal_fx(e, p, fh)` 756
+  - `_draw_bloodied(e, p, fh, foot)` 758
+  - `_draw_body(b, owner)` 760
+  - `_draw_decor(view)` 762
+  - `_draw_disaster_world(view)` 764
+  - `_draw_drops()` 766
+  - `_draw_flood()` 768
+  - `_draw_life(view)` 770
+  - `_draw_roads(view)` 772
+  - `_draw_scorch(view)` 774
+  - `_draw_sparks()` 776
+  - `_draw_stains(view)` 778
+  - `_feast_progress(e)` 780
+  - `_shadow_tex()` 782
+  - `_spawn_blood(at, n, spread)` 784
+  - `_spawn_sparks(at, n, col)` 786
+  - `_thick_lines(ci, pts, cols, width)` 788
+  - `_building_top(e)` 790
+  - `_hp_bar(e)` 792
+  - `to_screen(world)` 794
 
 ## game/game_net.gd (886 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
@@ -505,24 +509,24 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 1073
   - `_turn_placing()` 1080
 
-## game/game_draw.gd (701 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
-  - `_perf(key, t0)` 20
-  - `_draw()` 24
-  - `_draw_wall_ghost()` 434 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 485 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 511
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 550
-  - `_draw_ruin_targets(pt)` 586 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 603 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 615 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 647 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 657 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 673
-  - `_dotted(a, b, col)` 678
-  - `_range_ring(c, r, col)` 686
-  - `_ellipse(c, r, col)` 697
+## game/game_draw.gd (733 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+  - `_perf(key, t0)` 24
+  - `_draw()` 28
+  - `_draw_wall_ghost()` 466 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 517 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 543
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 582
+  - `_draw_ruin_targets(pt)` 618 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 635 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 647 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 679 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 689 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 705
+  - `_dotted(a, b, col)` 710
+  - `_range_ring(c, r, col)` 718
+  - `_ellipse(c, r, col)` 729
 
-## game/game_static.gd (514 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
+## game/game_static.gd (730 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
   - `view_tex(path, v)` 222
   - `view_art(path, v)` 237
@@ -539,7 +543,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `civ_art(slot, path)` 424
   - `bdef_or_res(e)` 441
   - `_draw_cast_shadow(tex, at, n, like)` 445
-  - `_bake_shadow(tex, soft, n)` 462
+  - `_bake_shadow(tex, soft, n)` 476
+  - `_gs_prepare(big)` 553 - Called once a frame from _draw() (with gpu_units on and the view still): fills the bands if needed.
+  - `_gs_cells(area)` 574 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
+  - `_gs_signature(area)` 587 - A number that changes when a resource appears in or leaves a bucket under the area.
+  - `_gs_build(area)` 619
+  - `_gs_emit(si, view)` 725 - Draws one statics band (unless it is off screen).
 
 ## game/game_units.gd (1415 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
@@ -891,36 +900,56 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## autoload/settings.gd (438 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 133
-  - `set_quality(i)` 153 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 165
-  - `_apply_fps()` 174
-  - `get_v(key)` 181
-  - `set_v(key, v)` 186 - Change one option, apply it right away and save.
-  - `peek(key)` 213
-  - `has_pending()` 217
-  - `pending_count()` 222 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 232
-  - `stage_name(n)` 239
-  - `stage_quality(i)` 245 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 254 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 264
-  - `staged_key_name(action)` 268
-  - `stage_reset(keys)` 273 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 281
-  - `discard_pending()` 298
-  - `_quality_of(read)` 305 - Which preset these options match (3 = Custom).
-  - `load_settings()` 316
-  - `save_settings()` 337
-  - `reset_section(keys)` 346
-  - `effective_ui_scale()` 356 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 369
-  - `apply()` 378
-  - `key_for(action)` 403
-  - `bind_key(action, keycode)` 408
-  - `apply_keys()` 421
-  - `key_name(action)` 436
+## game/vision.gd (558 lines) - What this player has explored and can see right now, for the minimap and the full map.
+  - `_init(s, my_slot, grass_tint)` 54
+  - `_px(x, y)` 94 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
+  - `_build_terrain()` 98
+  - `_refresh_base(full)` 119
+  - `sight_of(e)` 144
+  - `is_friend(owner)` 157 - Mine or an ally's (they share what they see).
+  - `update(delta)` 161
+  - `_start_pass(spread)` 218
+  - `_run_pass(budget)` 239 - Go on with the pass for about `budget` microseconds (-1: to the end).
+  - `is_explored(x, y)` 350
+  - `in_sight(x, y)` 357 - In sight right now (by the 4x4 cell)?
+  - `explored_fraction()` 365
+  - `update_view(x0, y0, x1, y1)` 374 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
+  - `flush_main()` 511
+  - `visible_tile(x, y)` 520 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
+  - `unit_shown(x, y)` 532 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
+  - `can_see(e)` 539 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
+  - `building_known(e)` 552 - Have I seen any of where this building stands (its corners or middle)?
+
+## autoload/settings.gd (440 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 135
+  - `set_quality(i)` 155 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 167
+  - `_apply_fps()` 176
+  - `get_v(key)` 183
+  - `set_v(key, v)` 188 - Change one option, apply it right away and save.
+  - `peek(key)` 215
+  - `has_pending()` 219
+  - `pending_count()` 224 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 234
+  - `stage_name(n)` 241
+  - `stage_quality(i)` 247 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 256 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 266
+  - `staged_key_name(action)` 270
+  - `stage_reset(keys)` 275 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 283
+  - `discard_pending()` 300
+  - `_quality_of(read)` 307 - Which preset these options match (3 = Custom).
+  - `load_settings()` 318
+  - `save_settings()` 339
+  - `reset_section(keys)` 348
+  - `effective_ui_scale()` 358 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 371
+  - `apply()` 380
+  - `key_for(action)` 405
+  - `bind_key(action, keycode)` 410
+  - `apply_keys()` 423
+  - `key_name(action)` 438
 
 ## ui/minimap.gd (462 lines) - The map: the small one in the corner and the full-screen one share this code.
   - `_ready()` 17
@@ -951,24 +980,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `overall()` 256 - The whole run.
   - `_fold(list)` 260
   - `describe(w, threads)` 283 - The lines of a report for one span's readings (see window()).
-
-## game/vision.gd (386 lines) - What this player has explored and can see right now, for the minimap and the full map.
-  - `_init(s, my_slot, grass_tint)` 54
-  - `_px(x, y)` 94 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
-  - `_build_terrain()` 98
-  - `_refresh_base(full)` 119
-  - `sight_of(e)` 144
-  - `is_friend(owner)` 157 - Mine or an ally's (they share what they see).
-  - `update(delta)` 161
-  - `is_explored(x, y)` 258
-  - `in_sight(x, y)` 265 - In sight right now (by the 4x4 cell)?
-  - `explored_fraction()` 273
-  - `update_view(x0, y0, x1, y1)` 282 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
-  - `flush_main()` 339
-  - `visible_tile(x, y)` 348 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
-  - `unit_shown(x, y)` 360 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
-  - `can_see(e)` 367 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
-  - `building_known(e)` 380 - Have I seen any of where this building stands (its corners or middle)?
 
 ## game/static_layer.gd (371 lines) - "gpu_static" setting: the snow tint, roads/trodden ground and the scenery (grass tufts, flowers,
   - `note(t0, what)` 55
