@@ -6,7 +6,11 @@ extends Node
 ## GS=1: "gpu_statics" switched with it, at normal zoom, over a wider scene (trees and rocks around, both
 ## players' buildings, walls, a tower, a road): turnN_True.png is three frames after the angle changed
 ## (the shader has moved everything; only the buckets the frame budget reached have this angle's building
-## pictures), turnN_settled.png once every bucket is of this angle (must match turnN_False.png).
+## pictures: the others' buildings got this angle's pictures in place, their trees keep the old rows),
+## turnN_settled.png once the turn is over and every bucket is of this angle (must match turnN_still.png:
+## the switches off, the turn over).
+## SL=1: "gpu_static" (the cached snow tint, roads, trodden ground and scenery) switched with them, in
+## winter (SEASON=winter; the snow tint) or the season given, over a road and trodden ground.
 
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
@@ -39,6 +43,7 @@ func _ready() -> void:
 						built.append(s.spawn_building(me, want[0], at.x + dx, at.y + dy, true))
 						done = true
 	var gs_on := OS.get_environment("GS") == "1"
+	var sl_on := OS.get_environment("SL") == "1"
 	if gs_on:
 		for k in 7:
 			if s.area_free(c.x - 2 + k, c.y + 9, 1):
@@ -61,6 +66,36 @@ func _ready() -> void:
 		for k in 12:
 			s.roads[s.idx(c.x - 4 + k, c.y + 7)] = true
 		s.roads_ver += 1
+	if sl_on:
+		# a road with a bend, a diagonal and a crossing; ground trodden half way to a road beside it
+		for k in 10:
+			s.roads[s.idx(c.x - 6 + k, c.y - 9)] = true
+			s.roads[s.idx(c.x - 2, c.y - 12 + k)] = true
+		for k in 6:
+			s.roads[s.idx(c.x + 4 + k, c.y - 9 + k)] = true
+		for k in 8:
+			s.wear[s.idx(c.x - 8 + k, c.y - 6)] = Sim.ROAD_AT * (3 + k % 5) / 8
+			s.wear[s.idx(c.x - 8 + k, c.y - 5 + k % 2)] = Sim.ROAD_AT * 2 / 3
+		for i in s.roads:
+			s.wear[i] = Sim.ROAD_AT
+		s.roads_ver += 1
+		var sn := OS.get_environment("SEASON")
+		if sn != "":
+			if s.season_ticks <= 0:
+				s.season_ticks = 3000
+			for q in 4:
+				s.season_shift = q
+				if s.season() == sn:
+					break
+	var perf_n := int(OS.get_environment("PERF")) if OS.get_environment("PERF") != "" else 0
+	if perf_n > 0:
+		# (a town to time: houses in a grid wherever there is room)
+		for ky in 9:
+			for kx in 9:
+				var hx: int = c.x - 16 + kx * 4
+				var hy: int = c.y - 16 + ky * 4
+				if s.area_free(hx - 1, hy - 1, 4):
+					s.spawn_building(me, "house" if (kx + ky) % 3 else "storehouse", hx, hy, true)
 	var ids := []
 	var hurt := 0
 	for k in 18:
@@ -101,6 +136,8 @@ func _ready() -> void:
 			Settings.set_v("gpu_units", false)
 			if gs_on:
 				Settings.set_v("gpu_statics", on)
+			if sl_on:
+				Settings.set_v("gpu_static", on)
 			g.set_view_angle(deg_to_rad(deg - 15))
 			g.view_target = g.view_angle
 			for i in 2:
@@ -108,14 +145,32 @@ func _ready() -> void:
 			Settings.set_v("gpu_units", on)
 			for i in 3:
 				await get_tree().process_frame
+			if sl_on and on:
+				# (the cached ground's chunks are drawn a few a frame the first time: all there before the turn)
+				for i in 60:
+					if g._static_layer != null and g._static_layer._pending.is_empty():
+						break
+					await get_tree().process_frame
 			g.set_view_angle(deg_to_rad(deg))
 			g.view_target = g.view_angle
 			g._turned_ms = Time.get_ticks_msec() + 100000       # (turning, as during a real turn)
 			for i in 3:
 				await get_tree().process_frame
+			if gs_on and on:
+				print("angle ", deg, " mid-turn: buckets whose building pictures were turned in place so far ", g.get("_gs_nquick"), ", left at an earlier angle ", g._gs_mixed)
+			if sl_on and on:
+				print("angle ", deg, " cached ground layer shown: ", g._static_layer != null and g._static_layer._pending.is_empty(), " chunks ", g._static_layer.chunks.size() if g._static_layer != null else 0)
 			get_viewport().get_texture().get_image().save_png(out + "turn%d_%s.png" % [deg, str(on)])
+			if not on and gs_on:
+				# (the same angle with the turn over, the switches off: what turnN_settled.png must match;
+				# the ground's speckle is different while turning)
+				g._turned_ms = -100000
+				for i in 3:
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png(out + "turn%d_still.png" % deg)
 			if on and gs_on:
 				var waited := 0
+				g._turned_ms = -100000        # (the turn is over: every bucket is filled for this angle)
 				while (g._gs_redo or g._gs_mixed) and waited < 300:
 					await get_tree().process_frame
 					waited += 1
@@ -129,6 +184,24 @@ func _ready() -> void:
 					for mt in b[2]:
 						plain += (mt[0] as MultiMesh).instance_count
 				print("angle ", deg, " turning ", g.is_turning(), " shader-moved ", g._gu_turned, " plain ", plain, " special ", g._gu_special.size())
+	if perf_n > 0:
+		# PERF=<frames>: the view turned 1.65 degrees a frame (a held turn at 60 fps), every switch on:
+		# script ms per frame of the parts that depend on the angle (the game is frozen: no steps)
+		Settings.set_v("gpu_units", true)
+		Settings.set_v("gpu_statics", gs_on)
+		Settings.set_v("gpu_static", sl_on)
+		for i in 30:
+			await get_tree().process_frame
+		for rep in 2:
+			var before: Dictionary = g.perf_us.duplicate()
+			for i in perf_n:
+				g.set_view_angle(g.view_angle + deg_to_rad(1.65))
+				g.view_target = g.view_angle
+				await get_tree().process_frame
+			var line := ""
+			for k in ["ground", "gs:build", "gs:check", "find:prep", "ent:find", "ent:draw", "draw:static", "gpu:build", "gpu:take", "gs:commit"]:
+				line += "%s %.3f  " % [k, (int(g.perf_us.get(k, 0)) - int(before.get(k, 0))) / 1000.0 / perf_n]
+			print("PERF turning, ms per frame over ", perf_n, " frames: ", line, " buckets filled in full ", g._gs_nbuilt, ", pictures turned in place ", g.get("_gs_nquick"), " of ", g._gs_cell.size())
 	g._turned_ms = -100000
 	Engine.time_scale = 1.0
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))

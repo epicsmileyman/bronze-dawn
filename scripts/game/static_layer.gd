@@ -2,10 +2,13 @@ extends Node2D
 ## "gpu_static" setting: the snow tint, roads/trodden ground and the scenery (grass tufts, flowers,
 ## bushes) drawn once into cached canvas items under the world, instead of by script every frame.
 ## A chunk is only redrawn when what it shows changed (buildings placed or gone, worn ground, the
-## season, the zoom detail level, the view's angle); Godot re-sends the cached drawing each frame and
-## leaves out chunks off screen. The grass's wind sway is a tiny shader on the chunks (both frames are
-## cached, the shader shows the one the old path would pick). After a change of season, zoom detail or
-## angle the chunks are redrawn a few a frame, nearest the view first; until the ones on screen are
+## season, the zoom detail level); Godot re-sends the cached drawing each frame and leaves out chunks
+## off screen. The view's angle is NOT baked in: every vertex is stored as "tile number * 1024 + offset in
+## screen pixels" and the PLACE shader puts the tile where the view angle of the moment has it (the
+## game's iso()), so the layers stay cached while the view turns (upright scenery keeps upright, roads
+## keep their 2:1 blobs and screen-wide lines, as the old per-frame drawing has them at any angle). The grass's wind sway is a tiny shader on the chunks (both frames are
+## cached, the shader shows the one the old path would pick). After a change of season or zoom detail
+## the chunks are redrawn a few a frame, nearest the view first; until the ones on screen are
 ## done, refresh() returns false and the game draws the old way that frame.
 
 const CHUNK := 32
@@ -26,15 +29,48 @@ var _pending: Array = []     # chunks still to redraw after a rebuild (nearest t
 var _mat: ShaderMaterial
 const PER_FRAME := 2         # chunks off screen redrawn a frame while catching up
 const ON_SCREEN_PER_FRAME := 3   # chunks on screen redrawn a frame (more: the old path draws meanwhile)
+const FAKE := 1024.0          # a vertex is (tile number) * FAKE + (offset from the tile's middle on screen, px)
+const PLACE := """
+uniform vec2 vrot = vec2(1.0, 0.0);      // the view's turn (cos, sin)
+uniform float mid = 32.0;                // the map's middle (tiles)
+uniform float sc = 1.0;                  // roads: a tile's width on screen now / at angle 0
+uniform vec2 perp0 = vec2(0.0);          // roads: across a link along (1,0), (0,1), (1,1), (1,-1) on screen
+uniform vec2 perp1 = vec2(0.0);
+uniform vec2 perp2 = vec2(0.0);
+uniform vec2 perp3 = vec2(0.0);
+vec2 place(vec2 v) {
+	vec2 cell = floor(v / 1024.0 + 0.5);
+	vec2 off = v - cell * 1024.0;
+	vec2 d = cell + 0.5 - vec2(mid);
+	vec2 tt = vec2(mid + d.x * vrot.x - d.y * vrot.y, mid + d.x * vrot.y + d.y * vrot.x);
+	vec2 at = vec2((tt.x - tt.y) * HALF_W, (tt.x + tt.y) * HALF_H);
+	if (off.x > 60.0) {
+		// a road link's corner: off.x says which way the link runs, off.y how far across it
+		int k = int(floor((off.x - 75.0) / 50.0));
+		vec2 p = k == 0 ? perp0 : (k == 1 ? perp1 : (k == 2 ? perp2 : perp3));
+		return at + p * off.y * sc;
+	}
+	return at + off * sc;
+}
+"""
+const ROAD_SHADER := """
+shader_type canvas_item;
+PLACE
+void vertex() {
+	VERTEX = place(VERTEX);
+}
+"""
 const SWAY_SHADER := """
 shader_type canvas_item;
 uniform float t;
 varying float ph;
 varying float mode;
+PLACE
 void vertex() {
 	ph = COLOR.r * 6.2831853;
 	mode = COLOR.g;
 	COLOR = vec4(1.0);
+	VERTEX = place(VERTEX);
 }
 void fragment() {
 	if (mode > 0.25) {
@@ -94,52 +130,81 @@ class Roads extends Node2D:
 		_draw_roads()
 		get_parent().note(_t0, "roads")
 
+	## The old path's shapes (game_fx.gd _draw_roads), as triangles in "tile * FAKE + offset" for the
+	## PLACE shader: a blob is Godot's own draw_circle (64 slices, squashed 2:1), a link draw_line's quad.
 	func _draw_roads() -> void:
 		var sim = game.sim
 		if sim == null or sim.wear.is_empty():
 			return
 		var n: int = sim.N
-		var unit: float = (game.iso(1, 0) - game.iso(0, 0)).length()
+		var unit: float = Vector2(game.HALF_W, game.HALF_H).length()      # (at angle 0: the shader scales it)
 		var edge: Color = ROAD_EDGE
+		var ci := get_canvas_item()
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var one := PackedColorArray()
+		one.resize(192)
+		var rw := unit * 0.3
 		for i in sim.wear:
 			if sim.roads.has(i):
 				continue
 			var w: int = sim.wear[i]
 			if w < Sim.ROAD_AT / 3:
 				continue
-			var c: Vector2 = game.iso(i % n + 0.5, i / n + 0.5)
-			draw_set_transform(c, 0, Vector2(1.0, 0.5))
-			draw_circle(Vector2.ZERO, unit * 0.3, Color(edge, 0.45 * float(w) / Sim.ROAD_AT))
-		draw_set_transform(Vector2.ZERO)
+			pts.append_array(Transform2D(0.0, Vector2(rw, rw * 0.5), 0.0, Vector2(i % n, i / n) * FAKE) * _circle())
+			one.fill(Color(edge, 0.45 * float(w) / Sim.ROAD_AT))
+			cols.append_array(one)
+		if not pts.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(ci, PackedInt32Array(), pts, cols)
 		if sim.roads.is_empty():
 			return
-		var links := []
+		var links := []               # [tile, other tile, which way (0-3; -1: just the blob)]
+		var ways := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 		for i in sim.roads:
 			var x: int = i % n
 			var y: int = i / n
-			var c: Vector2 = game.iso(x + 0.5, y + 0.5)
-			for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(-1, 1)]:
+			var c := Vector2(x, y) * FAKE
+			for k in 4:
+				var d: Vector2i = ways[k]
 				var nx: int = x + d.x
 				var ny: int = y + d.y
 				if nx < 0 or ny < 0 or nx >= n or ny >= n or not sim.roads.has(ny * n + nx):
 					continue
-				if d.x < 0 or (d.x == 0 and d.y < 0):
-					continue
 				if d.x != 0 and d.y != 0 and (sim.roads.has(y * n + nx) or sim.roads.has(ny * n + x)):
 					continue
-				links.append([c, game.iso(nx + 0.5, ny + 0.5)])
-			links.append([c, c])
+				links.append([c, Vector2(nx, ny) * FAKE, k])
+			links.append([c, c, -1])
 		for pass_i in 2:
 			var col: Color = ROAD_EDGE if pass_i == 0 else ROAD_MID
 			var wd := unit * (0.78 if pass_i == 0 else 0.56)
+			var hw := wd * 0.55 * 0.5
+			var lp := PackedVector2Array()
+			var cp := PackedVector2Array()
+			var blob := Transform2D(0.0, Vector2(wd * 0.5, wd * 0.25), 0.0, Vector2.ZERO) * _circle()
 			for l in links:
 				var a: Vector2 = l[0]
-				var b: Vector2 = l[1]
-				if a != b:
-					draw_line(a, b, col, wd * 0.55)
-				draw_set_transform(a, 0, Vector2(1.0, 0.5))
-				draw_circle(Vector2.ZERO, wd * 0.5, col)
-				draw_set_transform(Vector2.ZERO)
+				var k: int = l[2]
+				if k >= 0:
+					var b: Vector2 = l[1]
+					var o1 := Vector2(100.0 + 50.0 * k, hw)
+					var o2 := Vector2(100.0 + 50.0 * k, -hw)
+					lp.append_array(PackedVector2Array([a + o1, a + o2, b + o2, a + o1, b + o2, b + o1]))
+				cp.append_array(Transform2D(0.0, a) * blob)
+			if not lp.is_empty():
+				RenderingServer.canvas_item_add_triangle_array(ci, PackedInt32Array(), lp, PackedColorArray([col]))
+			RenderingServer.canvas_item_add_triangle_array(ci, PackedInt32Array(), cp, PackedColorArray([col]))
+
+	static var _circ := PackedVector2Array()
+
+	## Godot's draw_circle as loose triangles (64 slices from the middle), radius 1.
+	static func _circle() -> PackedVector2Array:
+		if _circ.is_empty():
+			var step := TAU / 64.0
+			for i in 64:
+				_circ.append(Vector2.ZERO)
+				_circ.append(Vector2(cos(i * step), sin(i * step)))
+				_circ.append(Vector2(cos((i + 1) * step), sin((i + 1) * step)))
+		return _circ
 
 
 class Chunk extends Node2D:
@@ -183,7 +248,8 @@ class Chunk extends Node2D:
 					continue
 				var frames: Array = frames_of[di]
 				var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
-				var c: Vector2 = game.iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
+				# (the tile's number * FAKE + the offset from its middle on screen: the shader places it)
+				var c: Vector2 = Vector2(tx, ty) * FAKE + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
 				var r: Rect2 = frames[0]
 				if frames.size() > 1:
 					# the wind's gust: both frames drawn, the shader shows the one the old path would pick
@@ -203,7 +269,50 @@ func setup(g) -> void:
 	add_child(snow)
 	roads = Roads.new()
 	roads.game = g
+	var sh := Shader.new()
+	sh.code = ROAD_SHADER.replace("PLACE", _place_code())
+	_road_mat = ShaderMaterial.new()
+	_road_mat.shader = sh
+	roads.material = _road_mat
 	add_child(roads)
+	# (its vertices are not screen places: never left out as "off screen")
+	RenderingServer.canvas_item_set_custom_rect(roads.get_canvas_item(), true, Rect2(-1e7, -1e7, 2e7, 2e7))
+
+
+var _road_mat: ShaderMaterial
+var _placed_va := INF
+var _placed_n := -1
+
+
+func _place_code() -> String:
+	return PLACE.replace("HALF_W", "%.1f" % float(game.HALF_W)).replace("HALF_H", "%.1f" % float(game.HALF_H))
+
+
+## The view angle of the moment to the shaders, and each chunk's box on screen (what Godot leaves out
+## as off screen goes by it): only when the angle or the map changed.
+func _place(force := false) -> void:
+	var sim = game.sim
+	if not force and game.view_angle == _placed_va and sim.N == _placed_n:
+		return
+	_placed_va = game.view_angle
+	_placed_n = sim.N
+	var rot := Vector2(game._vcos, game._vsin)
+	var o: Vector2 = game.iso(0, 0)
+	var unit0: float = Vector2(game.HALF_W, game.HALF_H).length()
+	var mats := [_road_mat]
+	if _mat != null:
+		mats.append(_mat)
+	for m in mats:
+		m.set_shader_parameter("vrot", rot)
+		m.set_shader_parameter("mid", sim.N * 0.5)
+	_road_mat.set_shader_parameter("sc", (game.iso(1, 0) - o).length() / unit0)
+	var ways := [Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, -1)]
+	for k in 4:
+		# (draw_line's own: across the line from its start to its end)
+		var d: Vector2 = o - game.iso(ways[k].x, ways[k].y)
+		_road_mat.set_shader_parameter("perp%d" % k, d.orthogonal().normalized())
+	for k in chunks:
+		RenderingServer.canvas_item_set_custom_rect(chunks[k].get_canvas_item(), true, _chunk_rect(k))
 
 
 ## Called once a frame from the game's _draw (cheap unless something changed this step).
@@ -225,6 +334,7 @@ func _refresh(snow_amt: float) -> bool:
 		snow.queue_redraw()
 	if sim == null:
 		return true
+	_place()
 	if _mat != null:
 		_mat.set_shader_parameter("t", _sway_t())
 	# roads: rebuilt when a road is laid, and at most once a second for the trodden ground fading in
@@ -242,7 +352,7 @@ func _refresh(snow_amt: float) -> bool:
 				c.visible = false
 		return true
 	var sn: String = sim.season() if sim.season_ticks > 0 else "summer"
-	var key := "%s|%s|%.4f|%d" % [sn, game._lod, game.view_angle, sim.N]
+	var key := "%s|%s|%d" % [sn, game._lod, sim.N]      # (not the view angle: the shader places things)
 	var n: int = sim.N
 	if key != _key:
 		_key = key
@@ -344,7 +454,7 @@ func _rebuild_all() -> void:
 	_worn_copy = worn.duplicate()
 	if _mat == null:
 		var sh := Shader.new()
-		sh.code = SWAY_SHADER
+		sh.code = SWAY_SHADER.replace("PLACE", _place_code())
 		_mat = ShaderMaterial.new()
 		_mat.shader = sh
 		_mat.set_shader_parameter("t", _sway_t())
@@ -361,10 +471,10 @@ func _rebuild_all() -> void:
 				c.material = _mat
 				add_child(c)
 				chunks[k] = c
-			# (hidden until redrawn: an old drawing may be from another angle)
+			# (hidden until redrawn: an old drawing is of another season or detail level)
 			c.visible = false
 			_pending.append(k)
 	# nearest the middle of the view first
 	var mid: Vector2 = game.world_to_tile(game.cam.position) if game.cam != null else Vector2(n / 2.0, n / 2.0)
 	_pending.sort_custom(func(a, b): return (Vector2(a) + Vector2(CHUNK, CHUNK) / 2.0).distance_squared_to(mid) < (Vector2(b) + Vector2(CHUNK, CHUNK) / 2.0).distance_squared_to(mid))
-	roads.queue_redraw()
+	_place(true)

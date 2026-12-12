@@ -580,6 +580,124 @@ var _gs_gs := Vector2.ZERO                    # ...and where it is on screen
 var _gs_va := INF                             # the view angle at the last _gs_prepare
 var _gs_pending: Dictionary = {}              # buckets to fill (new, or changed in the game)
 var _gs_mixed := false                        # some buckets are of another angle (their rows' heights can't be trusted)
+# While the view turns a bucket is not filled again for every angle: its trees, rocks and shadows stay as
+# they are (the shader moves them; their rows are a little stale until the turn ends), and of its
+# buildings only the pictures are made again (_gs_turn_cell: no capture, straight from the turn sheet),
+# and only when they would look different (_gs_pic_key). A bucket is filled in full during a turn only
+# when its buildings' shadows are due another picture (every 16th angle), or it holds buildings whose
+# pictures can't be worked out this way (walls, fields: then once for each of the 128 picture angles, not
+# for every frame's angle). When the turn ends every bucket is filled once.
+var _gs_trec = null                           # while filling a bucket: its buildings whose picture comes straight from a turn sheet
+var _gs_noquick := false                      # ...and whether it holds one that needs the full fill at every angle
+var _gs_nquick := 0                           # buckets whose building pictures were turned in place (GS_STATS)
+
+
+## Which pictures the buildings show at this angle: the turn sheet's step, and how far the blend to the
+## next one is (16 steps of it; none in the quarter of a step either side of a picture).
+func _gs_pic_key() -> int:
+	if not blend_angles:
+		return _va * 16
+	var f := view_angle / (TAU / VIEW_ANGLES)
+	var lo := floori(f)
+	var q := floori((f - lo) * 16.0)
+	if q < 4:
+		return lo * 16
+	if q >= 12:
+		return (lo + 1) * 16
+	return lo * 16 + q
+
+
+## A turn-sheet building's pictures at the view angle of the moment, as _draw_static draws them (the
+## nearer angle's picture, the other faded over it): [[texture, mirrored, alpha], ...], or null.
+func _gs_turn_pics(bpath: String, base_a: int):
+	var bp := blend_pair(bpath, base_a)
+	if bp[0][1] or bp[1][1]:
+		var vv := view_tex(bpath, base_a + _va)
+		return [[vv[0], vv[1], 1.0]] if vv[0] != null else null
+	var tex: Texture2D = bp[0][0]
+	var over: Texture2D = bp[1][0]
+	var t: float = bp[2]
+	if tex == null:
+		return null
+	if over == null or t <= 0.01 or t >= 0.99 or over == tex:
+		return [[over if (over != null and t >= 0.99) else tex, false, 1.0]]
+	t = clampf((t - 0.25) / 0.5, 0.0, 1.0)
+	if t <= 0.0 or t >= 1.0:
+		return [[over if t >= 1.0 else tex, false, 1.0]]
+	if t < 0.5:
+		return [[tex, false, 1.0], [over, false, t]]
+	return [[over, false, 1.0], [tex, false, 1.0 - t]]
+
+
+## Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
+## rec: [id, picture path, own turn, team colour, row, order in the row, ground point, footprint].
+func _gs_turn_items(rec: Array):
+	var pics = _gs_turn_pics(rec[1], rec[2])
+	if pics == null:
+		return null
+	var gp: Vector2 = rec[6]
+	var gs := iso(gp.x, gp.y)
+	# (both pictures stand where _draw_static puts the lower angle's: sprite_pos of blend_pair's first)
+	var lower: Texture2D = blend_pair(rec[1], rec[2])[0][0] if pics.size() > 1 or not pics[0][1] else pics[0][0]
+	if lower == null:
+		return null
+	var nimg := lower.get_width() / (2.0 * HALF_W)
+	var off := -Vector2(lower.get_width() / 2.0, lower.get_height() - nimg * HALF_H)
+	var mod: Color = rec[3]
+	var items := []
+	for i in pics.size():
+		var t: Texture2D = pics[i][0]
+		var sheet: Texture2D
+		var reg: Rect2
+		var size: Vector2
+		if t is ScaledFrame:
+			sheet = t.sheet
+			reg = t.region
+			size = reg.size * 2.0
+		elif t is ImageTexture or t is CompressedTexture2D:
+			sheet = t
+			reg = Rect2(Vector2.ZERO, t.get_size())
+			size = reg.size
+		else:
+			return null
+		if sheet == null:
+			return null
+		var ss := Vector2(sheet.get_size())
+		var team := mod.r > 1.5
+		var at := gs + off
+		var inst := PackedFloat32Array([size.x, 0, gp.x, off.x, 0, size.y, gp.y, off.y,
+			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a * float(pics[i][2]),
+			reg.position.x / ss.x, -(reg.position.y / ss.y) - (1.0 if team else 3.0),
+			(-1.0 if pics[i][1] else 1.0) * reg.size.x / ss.x, reg.size.y / ss.y])
+		items.append([(int(rec[5]) << 40) | (int(rec[0]) << 4) | i, sheet, inst, at.y, at.y + size.y, at.x, at.x + size.x])
+	return items
+
+
+## The view turned a little: a bucket's building pictures made again in place (nothing else of it is
+## touched). False: it needs the full fill (see above).
+func _gs_turn_cell(ck: Vector2i) -> bool:
+	var old: Array = _gs_cell[ck]
+	if old[11] == null or old[10] != (_va + 8) / 16:
+		return false
+	var by_row := {}
+	for rec in old[11]:
+		var items = _gs_turn_items(rec)
+		if items == null:
+			return false
+		var g = by_row.get(rec[4])
+		if g == null:
+			by_row[rec[4]] = items
+		else:
+			g.append_array(items)
+	for row in old[5]:
+		var d = _gs_brow.get(row)
+		if d == null:
+			d = {}
+			_gs_brow[row] = d
+		d[ck] = by_row.get(row, [])
+		_gs_dirty_brows[row] = true
+	old[9] = _gs_pic_key()
+	return true
 
 
 ## Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
@@ -683,21 +801,41 @@ func _gs_update(moved: bool, check: bool) -> void:
 	# (of another angle: _gs_cell keeps the order they were filled in, so the longest waiting come first)
 	var later: Array = []
 	var va := view_angle
+	var turning := is_turning()
+	var pk := _gs_pic_key()
+	var stale := false            # (while turning: buckets left at an earlier angle until the turn ends)
 	for ck in _gs_cell:
 		var old: Array = _gs_cell[ck]
 		if old[6] != va and not _gs_pending.has(ck):
 			if old[8]:
 				old[6] = va               # (nothing of its own in the meshes)
+			elif turning:
+				if not old[7]:
+					stale = true          # (trees and rocks only: the shader moves them)
+				elif old[9] == pk:
+					stale = true          # (its buildings show this angle's pictures already)
+				elif _gs_turn_cell(ck):
+					stale = true
+					changed = true
+					_gs_nquick += 1
+				elif old[11] == null and old[12] == _va:
+					stale = true          # (walls, fields: filled in full, once for each of the 128 picture angles)
+				else:
+					todo.append(ck)
 			elif old[7]:
 				todo.append(ck)
 			else:
 				later.append(ck)
 	todo.append_array(later)
 	_perf("gs:check", _tc)
+	if stale:
+		_gs_redo = true               # (looked at again every frame: filled in full once the turn is over)
 	if todo.is_empty():
 		if changed:
+			var _tq := Time.get_ticks_usec()
 			_gs_commit()
-		_gs_mixed = false
+			_perf("gs:build", _tq)
+		_gs_mixed = stale
 		return
 	var _tb := Time.get_ticks_usec()
 	# (a time budget a frame: after a full reset (zoom, shadow option), a camera jump or a turn of the view
@@ -711,12 +849,13 @@ func _gs_update(moved: bool, check: bool) -> void:
 		_gs_pending.erase(ck)
 		_gs_fill_cell(ck, fog, rgs, bgrid, ents)
 		n += 1
-	_gs_mixed = n < todo.size()
+	_gs_mixed = n < todo.size() or stale
 	_gs_nbuilt += n
 	_gs_commit()
 	if _gs_stats and sim.tick % Sim.TPS == 0:
-		print("gpu_statics: tick %d buckets %d refilled %d rows %d buildings plain %d special %d" % [sim.tick, _gs_cell.size(), _gs_nbuilt, _gs_rowmm.size(), _gs_nplain, _gs_nspecial])
+		print("gpu_statics: tick %d buckets %d refilled %d (pictures turned in place %d) rows %d buildings plain %d special %d" % [sim.tick, _gs_cell.size(), _gs_nbuilt, _gs_nquick, _gs_rowmm.size(), _gs_nplain, _gs_nspecial])
 		_gs_nbuilt = 0
+		_gs_nquick = 0
 	_perf("gs:build", _tb)
 
 
@@ -830,11 +969,15 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	# sorted pass); ones in the fog are left out (as the per-frame pass does)
 	var brows := {}               # row -> [[order key, texture, instance], ...]
 	var bl = sim._bgrid.get(ck)
+	_gs_trec = []
+	_gs_noquick = false
 	if bl:
 		for bid in bl:
 			var e = sim.ents.get(bid)
 			if e == null or (fog and not vision.can_see(e)):
 				continue
+			if sim.bdef(e).get("flat", false):
+				_gs_noquick = true        # (cached on an unturned view only: see _gs_plain)
 			var bn := sim.size_of(e)
 			_gs_gp = Vector2(e["tx"] + bn * 0.5, e["ty"] + bn * 0.5)
 			_gs_gs = iso(_gs_gp.x, _gs_gp.y)
@@ -878,11 +1021,14 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 		_gs_redo = true
 		_gs_pending[ck] = true
 	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch, brows.keys(), view_angle, not watch.is_empty(),
-		rows.is_empty() and cap.is_empty() and brows.is_empty() and watch.is_empty()]
+		rows.is_empty() and cap.is_empty() and brows.is_empty() and watch.is_empty(),
+		_gs_pic_key(), (_va + 8) / 16, null if _gs_noquick else _gs_trec, _va]
+	_gs_trec = null
 
 
 ## The changed rows and shadow pictures back into their meshes; the band list and special list made again.
 func _gs_commit() -> void:
+	var _tcm := Time.get_ticks_usec()
 	for row in _gs_dirty_rows:
 		var d = _gs_rowd.get(row)
 		var cur = _gs_rowmm.get(row)
@@ -947,6 +1093,7 @@ func _gs_commit() -> void:
 	_gs_special.clear()
 	for ck in _gs_cell:
 		_gs_special.append_array(_gs_cell[ck][3])
+	_perf("gs:commit", _tcm)      # (a part of gs:build)
 	if _gs_stats or _gs_count:
 		_gs_nspecial = 0
 		_gs_nplain = 0
@@ -1036,6 +1183,33 @@ func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
 		g = []
 		brows[row] = g
 	g.append_array(items)
+	if _gs_trec != null and not _gs_noquick:
+		# (can its pictures be made again straight from the turn sheet while the view turns? Only if that
+		# gives exactly what was caught just now)
+		var d: Dictionary = sim.bdef(e)
+		var rec = null
+		var sprites: Array = d.get("sprites", [])
+		if not (d.has("connect_sprites") or e.has("soil") or d.get("flat", false) or d.get("bridge", false) or sprites.is_empty()):
+			rec = [e["id"], civ_art(e["owner"], str(sprites[mini(2, sprites.size() - 1)])), int(e.get("rot", 0)) * (VIEW_ANGLES / 4),
+				team_mod(e["owner"]), row, sub, _gs_gp, n]
+			var mine = _gs_turn_items(rec)
+			if mine == null or mine.size() != items.size():
+				rec = null
+			else:
+				for i in items.size():
+					if mine[i][0] != items[i][0] or mine[i][1] != items[i][1]:
+						rec = null
+						break
+					var ma: PackedFloat32Array = mine[i][2]
+					var mb: PackedFloat32Array = items[i][2]
+					for j in 16:
+						if absf(ma[j] - mb[j]) > 0.01:
+							rec = null
+							break
+		if rec == null:
+			_gs_noquick = true
+		else:
+			_gs_trec.append(rec)
 	_last_hp[e["id"]] = e["hp"]      # (a hit from now on shows its sparks: it turns special, see _gs_sig)
 	return true
 

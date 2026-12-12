@@ -680,9 +680,10 @@ func _gu_prepare() -> bool:
 			encl = encl and _gu_area.has_point(_gu_turn_pt(cp, a))
 	if not (threaded and _gu_task >= 0) and (sim.tick != _gu_tick or _gu_sim != sim or not encl \
 			or selh != _gu_selh or _lod != _gu_lod \
-			or (view_angle != _gu_va_fill and (threaded or not is_turning()))):
-		# (turning: the worker fills again as soon as it is free, at the angle of that moment; on this
-		# thread once a step. The shader takes the batches the rest of the way.)
+			or (view_angle != _gu_va_fill and not is_turning())):
+		# (turning: filled once a step as when the view is still, on the worker too (it used to fill again
+		# as soon as it was free: a millisecond of handing over a frame). The shader takes the batches the
+		# rest of the way; which way a unit faces and its row are a step stale until then.)
 		_gu_selh = selh
 		_gu_lod = _lod
 		_gu_sel.clear()
