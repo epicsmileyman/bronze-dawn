@@ -7,6 +7,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.set_v("multi_core", OS.get_environment("MC") == "1")
+	Settings.set_v("view_threads", OS.get_environment("VT") == "1")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
@@ -16,7 +17,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.5).timeout
 	var g = main.game
-	var s = g.sim
+	var s = g.authority()          # (with multi_core: the real game, between its steps)
 	g.vision.reveal_all = true
 	var me: int = g.my_slot
 	var st: Vector2i = s.start_tiles[me]
@@ -57,8 +58,15 @@ func _ready() -> void:
 	g.cam.position = g.iso(c.x + 2.5, c.y + 2.5)
 	await get_tree().create_timer(float(OS.get_environment("WAIT")) if OS.get_environment("WAIT") != "" else 2.2).timeout
 	Engine.time_scale = 0.0
-	for i in 4:
+	# (with multi_core a step already handed to the other core still arrives: wait until none does)
+	var same := 0
+	var t0: int = g.sim.tick
+	for i in 120:
 		await get_tree().process_frame
+		same = same + 1 if g.sim.tick == t0 else 0
+		t0 = g.sim.tick
+		if same >= 8:
+			break
 	var out := OS.get_environment("OUT")
 	for on in [false, true]:
 		Settings.set_v("gpu_units", on)
@@ -69,7 +77,7 @@ func _ready() -> void:
 	for b in g._gu_bands:
 		for mt in b[2]:
 			plain += (mt[0] as MultiMesh).instance_count
-	print("tick ", g.sim.tick, " plain ", plain, " special ", g._gu_special.size(), " bands ", g._gu_bands.size(), " hurt ", hurt)
+	print("mc ", g.back != null, " tick ", g.sim.tick, " plain ", plain, " special ", g._gu_special.size(), " bands ", g._gu_bands.size(), " hurt ", hurt)
 	Engine.time_scale = 1.0
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit()

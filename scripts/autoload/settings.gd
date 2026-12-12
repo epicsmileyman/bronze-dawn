@@ -61,6 +61,7 @@ const DEFAULTS := {
 	"post_quality": 1,         # 0 off, 1 colour grading, 2 + glow, 3 + tilt-shift (miniature) blur
 	"fx_quality": 2,           # 0 off, 1 low, 2 medium (+ combat sparks), 3 high (+ dust, more particles)
 	"pixel_filter": 0,         # 0 sharp pixels, 1 smoothed
+	"view_threads": false,     # (with multi_core) drawing work done on other cores: gpu_units fills its bands there
 	"gpu_units": false,        # plain walking/idle units drawn as depth-banded MultiMeshes (filled once a game step)
 	"gpu_static": false,       # roads, scenery and snow tint drawn once into cached layers (redrawn only when they change)
 	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish

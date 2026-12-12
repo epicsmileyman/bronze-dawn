@@ -600,14 +600,25 @@ func _gu_prepare() -> bool:
 		else:
 			material = _gu_old_mat
 			_gu_tick = -1
+			_gu_ready = false
+	# ("view_threads" with multi_core: filled on another core; see _gu_start)
+	if _gu_task >= 0 and WorkerThreadPool.is_task_completed(_gu_task):
+		var _tw := Time.get_ticks_usec()
+		WorkerThreadPool.wait_for_task_completion(_gu_task)
+		_gu_task = -1
+		if want:
+			_gu_take(_gu_job)
+		_perf("gpu:build", _tw)
+		_perf("gpu:take", _tw)
 	if not want:
 		return false
+	var threaded: bool = back != null and Settings.get_v("view_threads") and _vsin == 0.0 and _vcos == 1.0
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
 	var selh: int = selected.hash()
 	# (also while a step is under way: a new step has only just begun when the tick changes, and every
 	# unit is placed where it stood when the step began, as _units_under does)
-	if (sim.tick != _gu_tick or _gu_sim != sim or not _gu_area.encloses(view) \
+	if not (threaded and _gu_task >= 0) and (sim.tick != _gu_tick or _gu_sim != sim or not _gu_area.encloses(view) \
 			or selh != _gu_selh or _lod != _gu_lod):
 		_gu_selh = selh
 		_gu_lod = _lod
@@ -615,11 +626,17 @@ func _gu_prepare() -> bool:
 		for sid in selected:
 			_gu_sel[sid] = true
 		var _t := Time.get_ticks_usec()
-		_gu_build(view.grow(maxf(300.0, vp.x * 0.25)), view)
+		if threaded:
+			_gu_start(view.grow(maxf(300.0, vp.x * 0.25)), view)
+		else:
+			_gu_build(view.grow(maxf(300.0, vp.x * 0.25)), view)
+			_gu_shown = sim.tick
+			_gu_ready = true
 		_perf("gpu:build", _t)
-	if _gu_tick < 0:
-		return false              # (nothing filled yet: a step under way)
-	_gu_mat.set_shader_parameter("gu_k", clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
+	if _gu_tick < 0 or not _gu_ready:
+		return false              # (nothing filled yet)
+	# (batches of an earlier step than the one shown, while the next are being filled: eased to their end)
+	_gu_mat.set_shader_parameter("gu_k", clampf(_disp_acc * Sim.TPS + float(sim.tick - _gu_shown), 0.0, 1.0))
 	var ms := Time.get_ticks_msec()
 	_gu_mat.set_shader_parameter("gu_t", float(ms / 140))
 	_gu_mat.set_shader_parameter("gu_bob", 1.0 if int(ms / 200) % 2 == 0 else 0.0)
@@ -949,3 +966,449 @@ func _gu_emit(bi: int, view: Rect2) -> void:
 		return
 	for mt in b[2]:
 		draw_multimesh(mt[0], mt[1])
+
+
+# ---- "view_threads" (with multi_core and gpu_units): the bands are filled on another core. The drawing
+# copy of the game (sim) has its tables replaced, never changed in place, when a step is taken over, and
+# prev_pos likewise: a job takes its own references to them here, on the main thread, with everything
+# else it needs worked out in small tables (the sheets of each kind, the job of each kind of target,
+# the fog); the worker (_gu_work, static: it touches no node) reads only those and hands back the
+# filled arrays; the next frame after it is done they go into the meshes (_gu_take). Until then the
+# last step's batches are drawn (eased to their end). Units it can't decide (a kind or a target not in
+# its tables yet) take the old path that step, and the tables are filled for the next.
+var _gu_task := -1
+var _gu_job: Dictionary = {}
+var _gu_ready := false                        # a result is in the meshes
+var _gu_shown := -1                           # the tick of the batches in the meshes
+var _gu_wkind: Dictionary = {}                # "owner:type" -> [tex, frames, fw, fh, foot, anim rows, anim frames, carry tex, builds, full hp, rows, carry size, carry width]
+var _gu_wkind_at := -1
+var _gu_acts: Dictionary = {}                 # "k:type[:a]" of a target -> its job animation
+var _gu_wlast: Dictionary = {}                # the worker's own: unit id -> hp at its last fill
+var _gu_whit: Dictionary = {}                 # the worker's own: unit id -> time its flash ends
+var _gu_reps: Dictionary = {}                 # "owner:type" -> a unit of that kind (to look the kinds up again)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE and _gu_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_gu_task)
+		_gu_task = -1
+
+
+func _gu_wkind_of(e: Dictionary) -> void:
+	var k := _unit_kind(e)
+	var tex: Texture2D = k[0]
+	if tex == null:
+		_gu_wkind["%d:%s" % [e["owner"], e["type"]]] = []
+		return
+	var ct: Texture2D = k[7]
+	_gu_wkind["%d:%s" % [e["owner"], e["type"]]] = [tex, k[1], k[2], k[3], k[4], (k[5] as Dictionary).duplicate(), k[6], ct, k[8], k[9],
+		float(tex.get_height()) / float(k[3]), float(ct.get_height()) if ct != null else 0.0, float(ct.get_width()) if ct != null else 0.0]
+
+
+func _gu_start(area: Rect2, view: Rect2) -> void:
+	_gu_tick = sim.tick
+	_gu_sim = sim
+	_gu_area = area
+	if sim.tick / Sim.TPS != _gu_wkind_at:
+		# (once a second, like _u_kind: an upgrade shows within that) the kinds seen are looked up again
+		_gu_wkind_at = sim.tick / Sim.TPS
+		var reps: Dictionary = _gu_reps
+		_gu_wkind = {}
+		for key in reps:
+			var e = sim.ents.get(reps[key])
+			if e != null:
+				_gu_wkind_of(e)
+	var starving: Array = []
+	var friends: Array = []
+	for pl in sim.players:
+		starving.append(bool(pl.get("starving", false)))
+		friends.append(vision == null or vision.is_friend(pl["slot"]))
+	var cols: Array = []                  # bar colour per owner + 1
+	cols.append(Color(0.9, 0.3, 0.3))
+	for pl in sim.players:
+		var o: int = pl["slot"]
+		while cols.size() <= o + 1:
+			cols.append(Color(0.9, 0.3, 0.3))
+		cols[o + 1] = Color(0.3, 0.9, 0.3) if o == my_slot else (Color(0.9, 0.3, 0.3) if sim.is_enemy(my_slot, o) else Color(0.35, 0.65, 0.95))
+	var fog := vision != null and not vision.reveal_all
+	var c0: Vector2 = world_to_tile(area.position)
+	var c1: Vector2 = world_to_tile(area.position + Vector2(area.size.x, 0))
+	var c2: Vector2 = world_to_tile(area.end)
+	var c3: Vector2 = world_to_tile(area.position + Vector2(0, area.size.y))
+	var cellf := float(Sim.CELL)
+	_gu_job = {
+		"ents": sim.ents, "grid": sim._grid, "prev": prev_pos, "at_begin": _at_begin, "stepping": sim.stepping,
+		"tick": sim.tick, "now": Time.get_ticks_msec(), "N": sim.N, "area": area, "view": view,
+		"gx0": floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1,
+		"gx1": floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), 0, sim.N - 1) / cellf) + 1,
+		"gy0": floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1,
+		"gy1": floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1,
+		"kinds": _gu_wkind, "acts": _gu_acts, "starving": starving, "friends": friends, "cols": cols,
+		"my_slot": my_slot, "sel": _gu_sel.duplicate(), "lod": _lod, "anim": _f_anim, "fx2": _fx >= 2,
+		"fog": fog, "keep_units": vision.keep_units if fog else false,
+		"vis": vision.vis if fog else PackedByteArray(), "vis_rect": vision.vis_rect if fog else Rect2i(),
+		"seen": vision.seen if fog else PackedByteArray(), "cells": vision.cells if fog else 0,
+		"explored": vision.explored if fog else PackedByteArray(),
+		"last": _gu_wlast, "hit": _gu_whit, "reps": _gu_reps,
+	}
+	_gu_task = WorkerThreadPool.add_task(_gu_work.bind(_gu_job), false, "gpu_units bands")
+
+
+## The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
+static func _gu_work(job: Dictionary) -> void:
+	var ents: Dictionary = job["ents"]
+	var grid: Dictionary = job["grid"]
+	var prev: Dictionary = job["prev"]
+	var at_begin: Dictionary = job["at_begin"]
+	var stepping: bool = job["stepping"]
+	var tick: int = job["tick"]
+	var now: int = job["now"]
+	var N: int = job["N"]
+	var area: Rect2 = job["area"]
+	var view: Rect2 = job["view"]
+	var kinds: Dictionary = job["kinds"]
+	var acts: Dictionary = job["acts"]
+	var starving: Array = job["starving"]
+	var friends: Array = job["friends"]
+	var cols: Array = job["cols"]
+	var my_slot: int = job["my_slot"]
+	var sel: Dictionary = job["sel"]
+	var lod: bool = job["lod"]
+	var anim: bool = job["anim"]
+	var fx2: bool = job["fx2"]
+	var fog: bool = job["fog"]
+	var keep_units: bool = job["keep_units"]
+	var vis: PackedByteArray = job["vis"]
+	var vis_rect: Rect2i = job["vis_rect"]
+	var seen_t: PackedByteArray = job["seen"]
+	var cells: int = job["cells"]
+	var explored: PackedByteArray = job["explored"]
+	var last: Dictionary = job["last"]
+	var hitd: Dictionary = job["hit"]
+	var reps: Dictionary = job["reps"]
+	var carry_order: Array = ["food", "wood", "clay", "metal"]
+	var vcell: int = 4                       # (vision.gd's CELL)
+	var new_last := {}
+	var hits: Array = []                     # [id, where its sparks go] of the plain units hit since the last fill
+	var missing_k: Dictionary = {}           # "owner:type" -> a unit of it (for the main thread to look up)
+	var missing_a: Dictionary = {}           # "k:type[:a]" -> a target of it
+	var special: Array = []
+	var seen := {}
+	var bands := {}
+	var shadow := PackedFloat32Array()
+	var bars := PackedFloat32Array()
+	var fills := PackedFloat32Array()
+	var inst := PackedFloat32Array()
+	inst.resize(GU_FLOATS)
+	var m := float(Sim.M)
+	var mi: int = Sim.M
+	var n_plain := 0
+	for gy in range(int(job["gy0"]), int(job["gy1"]) + 1):
+		for gx in range(int(job["gx0"]), int(job["gx1"]) + 1):
+			var ul = grid.get(Vector2i(gx, gy))
+			if not ul:
+				continue
+			for id in ul:
+				if seen.has(id):
+					continue
+				seen[id] = true
+				var e = ents.get(id)
+				if e == null or e["k"] != "u":
+					continue
+				var o: int = e["owner"]
+				var kkey := "%d:%s" % [o, e["type"]]
+				var kind = kinds.get(kkey)
+				if kind == null:
+					missing_k[kkey] = id
+					special.append(id)
+					continue
+				reps[kkey] = id
+				if kind.is_empty():
+					special.append(id)
+					continue
+				# (as _gu_plain)
+				var st: String = e["st"]
+				var hp: int = e["hp"]
+				var mhp: int = int(kind[9])
+				if st == "drown" or st == "feast" or st == "cannibal" or st == "craft" or st == "retire" \
+						or e.get("cold", false) or e.get("awol", false) or (hp < mhp and sel.has(id)) \
+						or int(e.get("bloody_until", 0)) > tick or (o >= 0 and starving[o]) \
+						or (st == "idle" and o == my_slot and kind[8] and not e.get("arms", false)):
+					special.append(id)
+					continue
+				var act := ""
+				if anim and st != "idle" and st != "move" and tick - e["act_tick"] <= 3:
+					if st == "build":
+						act = "build"
+					elif st == "gather":
+						var t = ents.get(e["tgt"])
+						if t != null:
+							var akey: String = t["k"] + ":" + str(t["type"]) + (":a" if t.get("alive", false) else "")
+							var a = acts.get(akey)
+							if a == null:
+								missing_a[akey] = e["tgt"]
+								special.append(id)
+								continue
+							act = a
+					if act == "fish" or (act != "" and not kind[5].has(act)):
+						special.append(id)
+						continue
+				if fog and not (o >= 0 and friends[o]):
+					var ttx: int = int(e["x"]) / mi
+					var tty: int = int(e["y"]) / mi
+					var shown := false
+					if ttx >= 0 and tty >= 0 and ttx < N and tty < N:
+						if keep_units:
+							shown = explored[tty * N + ttx] == 1
+						elif vis_rect.has_point(Vector2i(ttx, tty)):
+							shown = vis[tty * N + ttx] == 1
+						else:
+							shown = seen_t[(tty / vcell) * cells + ttx / vcell] == 1
+					if not shown:
+						continue
+				var ex: float = e["x"]
+				var ey: float = e["y"]
+				if stepping:
+					var ab = at_begin.get(id)
+					if ab != null:
+						ex = ab.x
+						ey = ab.y
+				var tx := ex / m
+				var ty := ey / m
+				var px := tx
+				var py := ty
+				var pp = prev.get(id)
+				if pp != null:
+					px = pp.x / m
+					py = pp.y / m
+				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
+				if not area.has_point(p):
+					continue
+				n_plain += 1
+				var fc: int = e.get("face", 1)
+				var fw: int = kind[2]
+				var fh: int = kind[3]
+				# hit since the last fill: its flash, and (on the main thread) its sparks
+				var rem := 0
+				if fx2:
+					var lh = last.get(id)
+					if lh != null and hp < int(lh):
+						hitd[id] = now + 140
+						if view.has_point(p):
+							hits.append([id, p + Vector2(0, -float(fh) * 0.45)])
+					var hu = hitd.get(id)
+					if hu != null:
+						rem = int(hu) - now
+						if rem <= 0:
+							hitd.erase(id)
+							rem = 0
+				new_last[id] = hp
+				var ddx := (px - py) * HALF_W - p.x
+				var ddy := (px + py) * HALF_H - p.y
+				var has_path: bool = not e["path"].is_empty()
+				var f := 0
+				if st == "move":
+					f = 1 + int((tick / 2 + id) % 2)
+				elif st != "idle":
+					var since: int = tick - e["act_tick"]
+					if st == "attack":
+						if since < 3:
+							f = 3
+						elif has_path:
+							f = 1 + int((tick / 2 + id) % 2)
+					elif st == "gather" or st == "build":
+						if since < 2:
+							f = 4 if (tick / 3 + id) % 2 == 0 else 0
+						elif has_path:
+							f = 1 + int((tick / 2 + id) % 2)
+					elif st == "return":
+						if has_path:
+							f = 1 + int((tick / 2 + id) % 2)
+				var frames: int = kind[1]
+				f = mini(f, frames - 1)
+				var tex: Texture2D = kind[0]
+				var rows: float = kind[10]
+				var row := 0
+				var code := 0
+				if act != "":
+					row = int(kind[5][act])
+					var nf: int = kind[6]
+					f = 0
+					code = nf * 64 + (id * 3) % nf
+				inst[0] = fw
+				inst[3] = p.x - fw / 2.0
+				inst[5] = fh
+				inst[7] = p.y - fh + float(kind[4])
+				inst[8] = ddx / fw
+				inst[9] = ddy / fh
+				inst[10] = (1.0 if e.has("slave") else 0.0) + 2.0 * code
+				inst[11] = 1.0
+				inst[12] = float(f) / frames
+				inst[13] = float(row) / rows + 2.0 * rem
+				inst[14] = (-1.0 if fc < 0 else 1.0) / frames
+				inst[15] = 1.0 / rows
+				var band := int(floor(tx + ty))
+				var per = bands.get(band)
+				if per == null:
+					per = {}
+					bands[band] = per
+				var buf = per.get(tex)
+				if buf == null:
+					per[tex] = inst.duplicate()
+				else:
+					per[tex] = PackedFloat32Array()
+					var pb: PackedFloat32Array = buf
+					buf = null
+					pb.append_array(inst)
+					per[tex] = pb
+				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not lod:
+					var ci: int = carry_order.find(e["carry_t"])
+					if ci >= 0:
+						var ct: Texture2D = kind[7]
+						var cs: float = kind[11]
+						var cw: float = kind[12]
+						var sg := -1.0 if fc < 0 else 1.0
+						inst[0] = cs
+						inst[3] = p.x - cs / 2.0 - 4.0 * sg
+						inst[5] = cs
+						inst[7] = p.y - fh * 0.78
+						inst[8] = ddx / cs
+						inst[9] = ddy / cs
+						inst[10] = 0.0
+						inst[11] = 1.0 + (1.0 / cs if (st == "move" or st == "return") else 0.0)
+						inst[12] = ci * cs / cw
+						inst[13] = 0.0
+						inst[14] = cs / cw
+						inst[15] = 1.0
+						var cb = per.get(ct)
+						if cb == null:
+							per[ct] = inst.duplicate()
+						else:
+							per[ct] = PackedFloat32Array()
+							var pc: PackedFloat32Array = cb
+							cb = null
+							pc.append_array(inst)
+							per[ct] = pc
+				if hp < mhp:
+					var col: Color = cols[o + 1] if o + 1 < cols.size() else Color(0.9, 0.3, 0.3)
+					var bx := p.x - 8.0
+					var by := p.y - UNIT_H - 4.0
+					var bw := maxf(15.0 * clampf(float(hp) / maxf(1.0, float(mhp)), 0.0, 1.0), 0.01)
+					inst[0] = 16.0
+					inst[3] = bx
+					inst[5] = 3.0
+					inst[7] = by
+					inst[8] = ddx / 16.0
+					inst[9] = ddy / 3.0
+					inst[10] = 0.0
+					inst[11] = 1.0
+					inst[12] = 0.0
+					inst[13] = 0.0
+					inst[14] = 0.0
+					inst[15] = -0.7
+					bars.append_array(inst)
+					inst[0] = bw
+					inst[3] = bx + 0.5
+					inst[5] = 2.0
+					inst[7] = by + 0.5
+					inst[8] = ddx / bw
+					inst[9] = ddy / 2.0
+					inst[12] = col.r
+					inst[13] = col.g
+					inst[14] = col.b
+					inst[15] = -1.0
+					fills.append_array(inst)
+				inst[0] = 24.0
+				inst[3] = p.x - 12.0
+				inst[5] = 10.0
+				inst[7] = p.y - 5.0
+				inst[8] = ddx / 24.0
+				inst[9] = ddy / 10.0
+				inst[10] = 0.0
+				inst[11] = 1.0
+				inst[12] = 0.0
+				inst[13] = 0.0
+				inst[14] = 1.0
+				inst[15] = 1.0
+				shadow.append_array(inst)
+	bars.append_array(fills)
+	job["bands"] = bands
+	job["shadow"] = shadow
+	job["bars"] = bars
+	job["special"] = special
+	job["hits"] = hits
+	job["missing_k"] = missing_k
+	job["missing_a"] = missing_a
+	job["new_last"] = new_last
+	job["n_plain"] = n_plain
+
+
+## Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
+func _gu_take(job: Dictionary) -> void:
+	if not job.has("bands"):
+		return
+	var old_last := _gu_wlast
+	_gu_wlast = job["new_last"]
+	for h in job["hits"]:
+		_hit_until[h[0]] = int(job["now"]) + 140
+		_last_hp[h[0]] = -1                      # (so the old path, should it draw this unit, doesn't flash it again... nor spark)
+		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+	for key in job["missing_k"]:
+		var e = sim.ents.get(job["missing_k"][key])
+		if e != null:
+			_gu_wkind_of(e)
+	for key in job["missing_a"]:
+		var t = sim.ents.get(job["missing_a"][key])
+		if t == null:
+			continue
+		var a := ""
+		if t["k"] == "b":
+			a = str(sim.bdef(t).get("gather_action", "farm"))
+		else:
+			var rd: Dictionary = Mods.data.resources.get(t["type"], {})
+			if rd.get("huntable", false):
+				a = "hunt" if t.get("alive", false) else "butcher"
+			else:
+				a = str(rd.get("action", "pick"))
+		_gu_acts[key] = a
+	_gu_special = job["special"]
+	var bands: Dictionary = job["bands"]
+	var order := bands.keys()
+	order.sort()
+	var used := 0
+	_gu_bands.clear()
+	for band in order:
+		var list: Array = []
+		var per: Dictionary = bands[band]
+		for tex in per:
+			if used >= _gu_pool.size():
+				_gu_pool.append(_gu_new_mm())
+			var mm: MultiMesh = _gu_pool[used]
+			used += 1
+			_gu_fill(mm, per[tex])
+			list.append([mm, tex])
+		_gu_bands.append([(int(band) + 1) * 256, (int(band) + 1) * HALF_H, list])
+	for i in range(used, _gu_pool.size()):
+		_gu_fill(_gu_pool[i], PackedFloat32Array())
+	if _gu_shadow_mm == null:
+		_gu_shadow_mm = _gu_new_mm()
+	var sh: PackedFloat32Array = job["shadow"]
+	_gu_fill(_gu_shadow_mm, sh)
+	_gu_shadow_n = sh.size() / GU_FLOATS
+	if _gu_bar_mm == null:
+		_gu_bar_mm = _gu_new_mm()
+	var bs: PackedFloat32Array = job["bars"]
+	_gu_fill(_gu_bar_mm, bs)
+	_gu_bar_n = bs.size() / GU_FLOATS
+	_gu_ms = int(job["now"])
+	_gu_shown = int(job["tick"])
+	_gu_ready = true
+	if not (job["missing_k"] as Dictionary).is_empty() or not (job["missing_a"] as Dictionary).is_empty():
+		_gu_tick = -1             # (filled again at once, now that the tables know them)
+	if _gu_stats and _gu_shown % Sim.TPS == 0:
+		print("gpu_units (thread): tick %d plain %d special %d" % [_gu_shown, int(job["n_plain"]), _gu_special.size()])
+	# the job may hold the last references to a step's tables the game has since replaced (thousands of
+	# entries: clearing them away takes ms), so it goes to the game's second core to drop, like those
+	_gu_reps = job["reps"]
+	_gu_job = {}
+	_drop_later([job, old_last])
