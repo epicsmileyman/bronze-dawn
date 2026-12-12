@@ -275,7 +275,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `demolish(slot, b)` 269 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
   - `_add_paid(b, cost)` 283
 
-## sim/sim.gd (630 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim/sim.gd (656 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
   - `step()` 55 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
   - `step_begin()` 67
@@ -299,11 +299,11 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `checksum()` 474
 - **a copy for drawing (the step on a second core)** (line 492)
   - `snapshot(helpers)` 509 - Everything the copy needs, as of now. Called on the core that steps, between steps.
-  - `_copy_ents(ids, from, to, into, moved)` 555 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
-  - `adopt(snap)` 587 - The copy takes over a snapshot. Called between two frames, on the core that draws.
-  - `make_front()` 615 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
+  - `_copy_ents(ids, from, to, into, moved, news)` 576 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
+  - `adopt(snap)` 613 - The copy takes over a snapshot. Called between two frames, on the core that draws.
+  - `make_front()` 641 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
-## game/game_base.gd (787 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## game/game_base.gd (789 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 170
   - `blend_pair(path, base)` 179 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 189 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
@@ -333,54 +333,55 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_after_tick()` 688
   - `_event_sound(ev)` 690
   - `_make_slot_icons()` 692
-  - `_update_cursor()` 694
-  - `_view_rect()` 696
-  - `_view_tiles()` 698
-  - `_draw()` 700
-  - `_perf(key, t0)` 702
-  - `_art_exists(p)` 704
-  - `_draw_cast_shadow(tex, at, n, like)` 706
-  - `_draw_static(e, view, shadow_only)` 708
-  - `_draw_tex(tex, at, flip, mod)` 710
-  - `_img_of(t)` 712
-  - `_rc_make(id)` 714
-  - `_span_dir(e)` 716
-  - `civ_art(slot, path)` 718
-  - `sprite_pos(tx, ty, n, tex)` 720
-  - `view_art(path, v)` 722
-  - `view_tex(path, v)` 724
-  - `_disc(at, r, col)` 726
-  - `_draw_unit(e, p, fc)` 728
-  - `_flipped(tex)` 730
-  - `_graze_frame(id, frames)` 732
-  - `_gu_emit(bi, view)` 734
-  - `_gu_prepare()` 736
-  - `_units_over()` 738
-  - `_units_under(keys, view)` 740
-  - `_work_action(e)` 742
-  - `_build_decor()` 744
-  - `_cannibal_fx(e, p, fh)` 746
-  - `_draw_bloodied(e, p, fh, foot)` 748
-  - `_draw_body(b, owner)` 750
-  - `_draw_decor(view)` 752
-  - `_draw_disaster_world(view)` 754
-  - `_draw_drops()` 756
-  - `_draw_flood()` 758
-  - `_draw_life(view)` 760
-  - `_draw_roads(view)` 762
-  - `_draw_scorch(view)` 764
-  - `_draw_sparks()` 766
-  - `_draw_stains(view)` 768
-  - `_feast_progress(e)` 770
-  - `_shadow_tex()` 772
-  - `_spawn_blood(at, n, spread)` 774
-  - `_spawn_sparks(at, n, col)` 776
-  - `_thick_lines(ci, pts, cols, width)` 778
-  - `_building_top(e)` 780
-  - `_hp_bar(e)` 782
-  - `to_screen(world)` 784
+  - `_screen_sounds(view, combat, work)` 694
+  - `_update_cursor()` 696
+  - `_view_rect()` 698
+  - `_view_tiles()` 700
+  - `_draw()` 702
+  - `_perf(key, t0)` 704
+  - `_art_exists(p)` 706
+  - `_draw_cast_shadow(tex, at, n, like)` 708
+  - `_draw_static(e, view, shadow_only)` 710
+  - `_draw_tex(tex, at, flip, mod)` 712
+  - `_img_of(t)` 714
+  - `_rc_make(id)` 716
+  - `_span_dir(e)` 718
+  - `civ_art(slot, path)` 720
+  - `sprite_pos(tx, ty, n, tex)` 722
+  - `view_art(path, v)` 724
+  - `view_tex(path, v)` 726
+  - `_disc(at, r, col)` 728
+  - `_draw_unit(e, p, fc)` 730
+  - `_flipped(tex)` 732
+  - `_graze_frame(id, frames)` 734
+  - `_gu_emit(bi, view)` 736
+  - `_gu_prepare()` 738
+  - `_units_over()` 740
+  - `_units_under(keys, view)` 742
+  - `_work_action(e)` 744
+  - `_build_decor()` 746
+  - `_cannibal_fx(e, p, fh)` 748
+  - `_draw_bloodied(e, p, fh, foot)` 750
+  - `_draw_body(b, owner)` 752
+  - `_draw_decor(view)` 754
+  - `_draw_disaster_world(view)` 756
+  - `_draw_drops()` 758
+  - `_draw_flood()` 760
+  - `_draw_life(view)` 762
+  - `_draw_roads(view)` 764
+  - `_draw_scorch(view)` 766
+  - `_draw_sparks()` 768
+  - `_draw_stains(view)` 770
+  - `_feast_progress(e)` 772
+  - `_shadow_tex()` 774
+  - `_spawn_blood(at, n, spread)` 776
+  - `_spawn_sparks(at, n, col)` 778
+  - `_thick_lines(ci, pts, cols, width)` 780
+  - `_building_top(e)` 782
+  - `_hp_bar(e)` 784
+  - `to_screen(world)` 786
 
-## game/game_net.gd (871 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (886 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -404,31 +405,31 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `is_paused()` 268 - Single player can pause and change speed; online games always run in real time.
   - `send(cmd)` 274
   - `_process(delta)` 278
-  - `_process_inner(delta)` 292
-  - `_send_for_tick(t)` 388 - Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
-  - `_net_adapt(delta, steps)` 402 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
-  - `_tick_once(t)` 450 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
-  - `_slice_step(speed)` 461 - Does some (or all) of the step under way. True when it's finished.
-  - `_tick_begin(t)` 481 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
-- **the step on a second core** (line 535)
-  - `_set_multi_core(on)` 552 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
-  - `_step_loop(go, done, job)` 574 - The thread: makes each step it is handed, until handed none.
-  - `_drop_later(things)` 590
-  - `_bin_loop(go, lock, bin)` 602
-  - `_stop_step_thread()` 613
-  - `authority()` 635 - The real game, safe to read or change right now: waits for a step under way on the second core
-  - `_thread_begin(t)` 645 - Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
-  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers)` 669 - What the second core does for a step: the orders, the computer players, the step itself, the
-  - `_thread_finish()` 699 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
-  - `_tick_end()` 723 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_done(given_sum, given_hashes)` 735 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
-  - `fast_forward(to)` 773 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts)` 783 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note)` 793 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `_session_log()` 821 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 832 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 847 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 865
+  - `_process_inner(delta)` 297
+  - `_send_for_tick(t)` 393 - Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
+  - `_net_adapt(delta, steps)` 407 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
+  - `_tick_once(t)` 455 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
+  - `_slice_step(speed)` 466 - Does some (or all) of the step under way. True when it's finished.
+  - `_tick_begin(t)` 486 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
+- **the step on a second core** (line 540)
+  - `_set_multi_core(on)` 557 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
+  - `_step_loop(go, done, job)` 580 - The thread: makes each step it is handed, until handed none.
+  - `_drop_later(things)` 596
+  - `_bin_loop(go, lock, bin)` 608
+  - `_stop_step_thread()` 619
+  - `authority()` 641 - The real game, safe to read or change right now: waits for a step under way on the second core
+  - `_thread_begin(t)` 651 - Step t, on the second core: this frame hands it everyone's orders and goes on drawing.
+  - `_thread_step(s, ai_list, t, cmds, out, hashes, helpers)` 675 - What the second core does for a step: the orders, the computer players, the step itself, the
+  - `_thread_finish()` 710 - The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
+  - `_tick_end()` 738 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_done(given_sum, given_hashes)` 750 - After a step, however it was made: what's drawn, the sounds, the recording, the sync check.
+  - `fast_forward(to)` 788 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts)` 798 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note)` 808 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `_session_log()` 836 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 847 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 862 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 880
 
 ## game/game_view.gd (222 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
@@ -453,7 +454,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `zoom_at(new_level, mouse)` 203 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
   - `_clamp_camera()` 216 - The view kept over the map (its four corners, wherever the view has turned them).
 
-## game/game_input.gd (1044 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
+## game/game_input.gd (1086 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
   - `_input(ev)` 11
   - `_exit_tree()` 25
@@ -473,35 +474,36 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_view_tiles()` 386 - The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
   - `_view_rect()` 396
   - `_after_tick()` 403 - Runs once per simulation tick, only on this computer: sounds, attack and idle warnings.
-  - `_snd_play(sound, db)` 537
-  - `pick(world)` 547 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
-  - `_finish_select(add)` 584
-  - `pick_radius()` 616 - How far (in world units) a click may be from a unit's body and still pick it.
-  - `unit_hit_distance(e, world)` 621 - Distance from a world point to a unit's body: the line from its feet up to its head.
-  - `in_kiln(e)` 630 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
-  - `unit_rect(e)` 635 - The screen box a unit's picture takes up.
-  - `box_units(r)` 642 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
-  - `connected_wall(start)` 652 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
-  - `_my_selected_units()` 672
-  - `_context_command()` 676
-  - `start_placing(type)` 755
-  - `start_rally(ids)` 763 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
-  - `_place_rally(keep)` 768
-  - `wall_mask(x, y, slot, extra)` 788 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
-  - `_draw_wall_turned(e, pattern, shadow_only)` 806
-  - `_wall_mask_of(e)` 840
-  - `wall_plan()` 854 - The wall pieces a click right now would place: the line from the first click to the cursor,
-  - `_place_wall(keep)` 868
-  - `_placement_tile()` 901
-  - `_place_building(keep)` 907
-  - `row_plan()` 931 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
-  - `_place_row(keep)` 961
-  - `shortage_text(cost)` 983 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
-  - `_res_label(r)` 993
-  - `_shortage_alerts(now)` 999 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
-  - `rot_steps(type)` 1027 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
-  - `can_rotate(type)` 1031
-  - `_turn_placing()` 1038
+  - `_screen_sounds(view, combat, work)` 533 - Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
+  - `_snd_play(sound, db)` 579
+  - `pick(world)` 589 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
+  - `_finish_select(add)` 626
+  - `pick_radius()` 658 - How far (in world units) a click may be from a unit's body and still pick it.
+  - `unit_hit_distance(e, world)` 663 - Distance from a world point to a unit's body: the line from its feet up to its head.
+  - `in_kiln(e)` 672 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
+  - `unit_rect(e)` 677 - The screen box a unit's picture takes up.
+  - `box_units(r)` 684 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
+  - `connected_wall(start)` 694 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
+  - `_my_selected_units()` 714
+  - `_context_command()` 718
+  - `start_placing(type)` 797
+  - `start_rally(ids)` 805 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
+  - `_place_rally(keep)` 810
+  - `wall_mask(x, y, slot, extra)` 830 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
+  - `_draw_wall_turned(e, pattern, shadow_only)` 848
+  - `_wall_mask_of(e)` 882
+  - `wall_plan()` 896 - The wall pieces a click right now would place: the line from the first click to the cursor,
+  - `_place_wall(keep)` 910
+  - `_placement_tile()` 943
+  - `_place_building(keep)` 949
+  - `row_plan()` 973 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
+  - `_place_row(keep)` 1003
+  - `shortage_text(cost)` 1025 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
+  - `_res_label(r)` 1035
+  - `_shortage_alerts(now)` 1041 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
+  - `rot_steps(type)` 1069 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+  - `can_rotate(type)` 1073
+  - `_turn_placing()` 1080
 
 ## game/game_draw.gd (701 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 20

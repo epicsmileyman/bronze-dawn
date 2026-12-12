@@ -10,6 +10,10 @@ set -u
 G=${G:-/home/claude/godot/Godot_v4.3-stable_linux.x86_64}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOGS=${LOGS:-/tmp/bd_logs}
+# (tests get a settings folder of their own, emptied for each run: they start from the game's
+# defaults whatever was last saved on this machine, and never change the player's own settings)
+export XDG_DATA_HOME="$LOGS/_userdata"
+rm -rf "$XDG_DATA_HOME"
 JOBS=${JOBS:-$(nproc)}
 mkdir -p "$LOGS"
 cd "$ROOT"
