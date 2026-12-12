@@ -549,7 +549,6 @@ var _gs_cap = null                            # while filling a bucket: shadow p
 var _gs_missed := 0                           # shadows not made yet during the fill
 var _gs_redo := false
 # kept per game bucket (8x8 tiles), so a change refills only the rows and shadow pictures it touches:
-var _gs_cell: Dictionary = {}                 # bucket -> [signature, rows it has things in, shadow pictures, special ids]
 var _gs_rowd: Dictionary = {}                 # row -> {bucket -> [instances, top y, bottom y]}
 var _gs_rowmm: Dictionary = {}                # row -> [MultiMesh, top y, bottom y]
 var _gs_shd: Dictionary = {}                  # shadow picture -> {bucket -> instances}
@@ -564,6 +563,7 @@ var _gs_nspecial := 0
 var _gs_dirty_sh: Dictionary = {}
 var _gs_nbuilt := 0                           # buckets filled again (GS_STATS)
 var _gs_stats := OS.get_environment("GS_STATS") != ""
+const GS_BUDGET_US := 1200                    # most time a frame spends filling buckets (the rest wait)
 var _gs_count := OS.get_environment("GS_COUNT") != ""
 
 
@@ -650,9 +650,16 @@ func _gs_update(moved: bool) -> void:
 	if todo.is_empty() and not changed:
 		return
 	var _tb := Time.get_ticks_usec()
+	# (a time budget a frame: after a full reset (zoom, turn, shadow option) or a camera jump the buckets
+	# are filled over a few frames; until its turn a bucket's things take the old path: see _draw())
+	var n := 0
 	for ck in todo:
+		if n > 0 and Time.get_ticks_usec() - _tb > GS_BUDGET_US:
+			_gs_redo = true
+			break
 		_gs_fill_cell(ck, fog, rgs, bgrid, ents)
-	_gs_nbuilt += todo.size()
+		n += 1
+	_gs_nbuilt += n
 	_gs_commit()
 	if _gs_stats and sim.tick % Sim.TPS == 0:
 		print("gpu_statics: tick %d buckets %d refilled %d rows %d buildings plain %d special %d" % [sim.tick, _gs_cell.size(), _gs_nbuilt, _gs_rowmm.size(), _gs_nplain, _gs_nspecial])

@@ -7,6 +7,7 @@ extends Polygon2D
 ## Settings > Graphics > Ground: "Natural" (this) or "Classic tiles" (the old tile map).
 
 var game
+var _worn_idx := PackedInt32Array()     # the tiles worn at the last update (cleared at the next)
 var map_img: Image          # R: terrain kind, A: worn by buildings (255) or not
 var map_tex: ImageTexture
 var soil_tex: ImageTexture
@@ -158,6 +159,7 @@ func setup(g) -> void:
 	var n: int = sim.N
 	show_behind_parent = true
 	map_img = Image.create(n, n, false, Image.FORMAT_RGBA8)
+	_worn_idx.clear()
 	var soil_img := Image.create(n, n, false, Image.FORMAT_L8)
 	for y in n:
 		for x in n:
@@ -210,32 +212,39 @@ func update_view() -> void:
 func update_worn(force := false) -> void:
 	var sim: Sim = game.sim
 	var count := 0
+	var ents: Dictionary = sim.ents
 	for id in sim.active:
-		if sim.ents[id].k == "b":
+		if ents[id]["k"] == "b":
 			count += 1
 	if count == _worn_for and not force:
 		return
 	_worn_for = count
+	# (straight in the image's bytes, and only the tiles worn last time cleared: reading and writing
+	# every pixel one by one took over 10 ms at the population cap, all in one frame)
 	var n: int = sim.N
 	worn.resize(n * n)
 	worn.fill(0)
-	for y in n:
-		for x in n:
-			var c := map_img.get_pixel(x, y)
-			if c.a > 0.0:
-				c.a = 0.0
-				map_img.set_pixel(x, y, c)
+	var data := map_img.get_data()
+	for i in _worn_idx:
+		data[i * 4 + 3] = 0
+	_worn_idx.clear()
 	for id in sim.active:
-		var b: Dictionary = sim.ents[id]
-		if b.k != "b" or sim.bdef(b).get("flat", false) or sim.bdef(b).has("wall"):
+		var b: Dictionary = ents[id]
+		if b["k"] != "b":
+			continue
+		var d: Dictionary = sim.bdef(b)
+		if d.get("flat", false) or d.has("wall"):
 			continue
 		var sz := sim.size_of(b)
-		var pad := 2 if sim.bdef(b).get("is_capital", false) else 1
-		for y in range(b.ty - pad, b.ty + sz + pad):
-			for x in range(b.tx - pad, b.tx + sz + pad):
-				if x >= 0 and y >= 0 and x < n and y < n:
-					worn[y * n + x] = 1
-					var c := map_img.get_pixel(x, y)
-					c.a = 1.0
-					map_img.set_pixel(x, y, c)
+		var pad := 2 if d.get("is_capital", false) else 1
+		var btx: int = b["tx"]
+		var bty: int = b["ty"]
+		for y in range(maxi(bty - pad, 0), mini(bty + sz + pad, n)):
+			for x in range(maxi(btx - pad, 0), mini(btx + sz + pad, n)):
+				var i := y * n + x
+				if worn[i] == 0:
+					worn[i] = 1
+					data[i * 4 + 3] = 255
+					_worn_idx.append(i)
+	map_img.set_data(n, n, false, Image.FORMAT_RGBA8, data)
 	map_tex.update(map_img)

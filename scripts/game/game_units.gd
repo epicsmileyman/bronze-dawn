@@ -520,12 +520,35 @@ var _gu_ms := 0                               # when the bands were filled (the 
 var _gu_stats := OS.get_environment("GU_STATS") != ""   # print plain / special counts once a second
 
 
+# The view turning: instances are placed for the angle they were filled at (_gu_va_fill); the shader
+# moves each one's anchor (its feet) to where the current angle puts it. On screen that is a linear map
+# about the map's middle (gu_c): screen -> tiles, turn by the angle since, tiles -> screen (gu_rx, gu_ry
+# its columns, set in _gu_prepare). The picture itself only moves (upright sprites are not turned). The
+# depth bands keep the filled angle's order (redone each step, or as soon as the worker is free).
+const GU_TURN_CODE := """uniform bool gu_turned = false;
+uniform vec2 gu_rx = vec2(1.0, 0.0);
+uniform vec2 gu_ry = vec2(0.0, 1.0);
+uniform vec2 gu_c = vec2(0.0);
+vec2 gu_moved(vec2 al, vec2 back, mat4 mm) {
+	if (!gu_turned) {
+		return back * (1.0 - gu_k);
+	}
+	vec2 sc = vec2(mm[0].x, mm[1].y);
+	vec2 aw = (mm * vec4(al, 0.0, 1.0)).xy;
+	vec2 d = aw - gu_c + back * sc * (1.0 - gu_k);
+	return (gu_rx * d.x + gu_ry * d.y + gu_c - aw) / sc;
+}
+"""
+var _gu_va_fill := 0.0                         # the view angle the bands in the meshes were filled for
+var _gu_va := 0.0
+
+
 func _gu_shader_code() -> String:
 	# instances: custom.w > 0 a sprite (custom = frame's uv corner, signed frame width (< 0: mirrored),
 	# row height; colour rg = how far back it stood, b = slave + 2 * (job frames * 64 + phase) for a job
 	# row animated by gu_t, a = 1 + the carry bob in quad units); custom.w < 0 a flat bar (custom.rgb its
 	# colour, -custom.w its alpha)
-	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;").replace(
+	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;\n" + GU_TURN_CODE).replace(
 		"void vertex() {\n\tvcol = COLOR;\n}", """void vertex() {
 	if (INSTANCE_CUSTOM.w > 0.0 && INSTANCE_CUSTOM.y < -0.5) {
 		// ("gpu_statics") a building's picture: custom.y = -(1 + v) in its owner's colour (colour rgb, faded by
@@ -539,7 +562,10 @@ func _gu_shader_code() -> String:
 		UV = vec2(INSTANCE_CUSTOM.x, v) + uv * abs(INSTANCE_CUSTOM.zw);
 		vcol = team ? vec4(COLOR.rgb + 2.0, COLOR.a) : COLOR;
 	} else if (INSTANCE_CUSTOM.w > 0.0) {
-		VERTEX += COLOR.rg * (1.0 - gu_k);
+		// (custom.w > 1.5: a one-row picture (carried load, ground shadow) with its anchor given: custom.y,
+		// custom.w - 2; else a unit's frame, anchored at its feet)
+		bool anch = INSTANCE_CUSTOM.w > 1.5;
+		VERTEX += gu_moved(anch ? vec2(INSTANCE_CUSTOM.y, INSTANCE_CUSTOM.w - 2.0) : vec2(0.5, 0.9), COLOR.rg, MODEL_MATRIX);
 		VERTEX.y += (COLOR.a - 1.0) * gu_bob;
 		vec2 uv = UV;
 		if (INSTANCE_CUSTOM.z < 0.0) {
@@ -547,7 +573,7 @@ func _gu_shader_code() -> String:
 		}
 		float code = floor(COLOR.b * 0.5 + 0.01);
 		float slave = COLOR.b - code * 2.0;
-		vec2 c = INSTANCE_CUSTOM.xy;
+		vec2 c = anch ? vec2(INSTANCE_CUSTOM.x, 0.0) : INSTANCE_CUSTOM.xy;
 		float rem = floor(c.y * 0.5 + 0.001);     // just hit: how many ms of its flash were left at the fill
 		c.y -= rem * 2.0;
 		if (code > 0.5) {
@@ -555,10 +581,10 @@ func _gu_shader_code() -> String:
 			float ph = code - nf * 64.0;
 			c.x += mod(gu_t + ph, nf) * abs(INSTANCE_CUSTOM.z);
 		}
-		UV = c + uv * abs(INSTANCE_CUSTOM.zw);
+		UV = c + uv * (anch ? vec2(abs(INSTANCE_CUSTOM.z), 1.0) : abs(INSTANCE_CUSTOM.zw));
 		vcol = gu_dt < rem ? vec4(1.9, 1.5, 1.4, 1.0) : (slave > 0.5 ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0));
 	} else if (INSTANCE_CUSTOM.w < 0.0) {
-		VERTEX += COLOR.rg * (1.0 - gu_k);
+		VERTEX += gu_moved(COLOR.ba, COLOR.rg, MODEL_MATRIX);     // (colour ba: its anchor)
 		vcol = vec4(INSTANCE_CUSTOM.rgb, -INSTANCE_CUSTOM.w);
 	} else {
 		vcol = COLOR;
@@ -597,7 +623,8 @@ func _gu_fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:
 ## Called once a frame from _draw(): whether plain units take the graphics-card path this frame
 ## (filling the bands again when a new step has arrived or the view left the filled area).
 func _gu_prepare() -> bool:
-	var want: bool = Settings.get_v("gpu_units") and not is_turning() and not Settings.always_show_health
+	# (also while the view turns: see GU_TURN_CODE)
+	var want: bool = Settings.get_v("gpu_units") and not Settings.always_show_health
 	if want != _gu_on:
 		_gu_on = want
 		if want:
@@ -623,14 +650,24 @@ func _gu_prepare() -> bool:
 		_perf("gpu:take", _tw)
 	if not want:
 		return false
-	var threaded: bool = back != null and Settings.get_v("view_threads") and _vsin == 0.0 and _vcos == 1.0
+	var threaded: bool = back != null and Settings.get_v("view_threads")
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
 	var selh: int = selected.hash()
 	# (also while a step is under way: a new step has only just begun when the tick changes, and every
 	# unit is placed where it stood when the step began, as _units_under does)
-	if not (threaded and _gu_task >= 0) and (sim.tick != _gu_tick or _gu_sim != sim or not _gu_area.encloses(view) \
-			or selh != _gu_selh or _lod != _gu_lod):
+	var encl := _gu_area.encloses(view)
+	if view_angle != _gu_va_fill:
+		# (turned since: the view's corners where the filled angle had them)
+		var a := _gu_va_fill - view_angle
+		encl = true
+		for cp in [view.position, view.end, Vector2(view.position.x, view.end.y), Vector2(view.end.x, view.position.y)]:
+			encl = encl and _gu_area.has_point(_gu_turn_pt(cp, a))
+	if not (threaded and _gu_task >= 0) and (sim.tick != _gu_tick or _gu_sim != sim or not encl \
+			or selh != _gu_selh or _lod != _gu_lod \
+			or (view_angle != _gu_va_fill and (threaded or not is_turning()))):
+		# (turning: the worker fills again as soon as it is free, at the angle of that moment; on this
+		# thread once a step. The shader takes the batches the rest of the way.)
 		_gu_selh = selh
 		_gu_lod = _lod
 		_gu_sel.clear()
@@ -643,6 +680,8 @@ func _gu_prepare() -> bool:
 			_gu_build(view.grow(maxf(300.0, vp.x * 0.25)), view)
 			_gu_shown = sim.tick
 			_gu_ready = true
+			_gu_va = view_angle
+			_gu_va_fill = view_angle
 		_perf("gpu:build", _t)
 	if _gu_tick < 0 or not _gu_ready:
 		return false              # (nothing filled yet)
@@ -652,7 +691,32 @@ func _gu_prepare() -> bool:
 	_gu_mat.set_shader_parameter("gu_t", float(ms / 140))
 	_gu_mat.set_shader_parameter("gu_bob", 1.0 if int(ms / 200) % 2 == 0 else 0.0)
 	_gu_mat.set_shader_parameter("gu_dt", float(ms - _gu_ms))
+	var turned := _gu_va != view_angle
+	if turned or _gu_turned:
+		_gu_turned = turned
+		_gu_mat.set_shader_parameter("gu_turned", turned)
+		if turned:
+			# the angle since the fill, as a map of the screen about the map's middle (see GU_TURN_CODE)
+			var a := view_angle - _gu_va
+			var c := Vector2(0.0, sim.N * HALF_H)
+			_gu_mat.set_shader_parameter("gu_rx", _gu_turn_pt(c + Vector2(1, 0), a) - c)
+			_gu_mat.set_shader_parameter("gu_ry", _gu_turn_pt(c + Vector2(0, 1), a) - c)
+			_gu_mat.set_shader_parameter("gu_c", c)
 	return true
+
+
+## A point on screen turned by angle a about the map's middle (where iso() puts it after the view turns
+## by a more): screen -> tiles, turn, tiles -> screen.
+func _gu_turn_pt(sp: Vector2, a: float) -> Vector2:
+	var c := Vector2(0.0, sim.N * HALF_H)
+	var d := sp - c
+	var tx := (d.x / HALF_W + d.y / HALF_H) * 0.5
+	var ty := (d.y / HALF_H - d.x / HALF_W) * 0.5
+	var ca := cos(a)
+	var sa := sin(a)
+	var rx := tx * ca - ty * sa
+	var ry := tx * sa + ty * ca
+	return c + Vector2((rx - ry) * HALF_W, (rx + ry) * HALF_H)
 
 
 ## Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
@@ -878,9 +942,9 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 						inst[10] = 0.0
 						inst[11] = 1.0 + (1.0 / cs if (st == "move" or st == "return") else 0.0)
 						inst[12] = ci * cs / cw
-						inst[13] = 0.0
+						inst[13] = (cs / 2.0 + 4.0 * sg) / cs     # (its anchor, the unit's feet, in quad units: x...
 						inst[14] = cs / cw
-						inst[15] = 1.0
+						inst[15] = 2.0 + fh * 0.78 / cs           # ...and 2 + y; see the shader)
 						var cb = per.get(ct)
 						if cb == null:
 							per[ct] = inst.duplicate()
@@ -905,8 +969,8 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 					inst[7] = by
 					inst[8] = ddx / 16.0
 					inst[9] = ddy / 3.0
-					inst[10] = 0.0
-					inst[11] = 1.0
+					inst[10] = 0.5                       # (anchor, the unit's feet, in quad units)
+					inst[11] = (UNIT_H + 4.0) / 3.0
 					inst[12] = 0.0
 					inst[13] = 0.0
 					inst[14] = 0.0
@@ -919,6 +983,8 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 					inst[7] = by + 0.5
 					inst[8] = ddx / bw
 					inst[9] = ddy / 2.0
+					inst[10] = 7.5 / bw
+					inst[11] = (UNIT_H + 3.5) / 2.0
 					inst[12] = col.r
 					inst[13] = col.g
 					inst[14] = col.b
@@ -934,9 +1000,9 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 				inst[10] = 0.0
 				inst[11] = 1.0
 				inst[12] = 0.0
-				inst[13] = 0.0
+				inst[13] = 0.5               # (anchor: its middle)
 				inst[14] = 1.0
-				inst[15] = 1.0
+				inst[15] = 2.5
 				shadow.append_array(inst)
 	# into the meshes, back to front
 	var order := bands.keys()
@@ -973,7 +1039,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 func _gu_emit(bi: int, view: Rect2) -> void:
 	var b: Array = _gu_bands[bi]
 	var y: float = b[1]
-	if y < view.position.y - HALF_H * 2.0 or y - 120.0 > view.end.y:
+	if not _gu_turned and (y < view.position.y - HALF_H * 2.0 or y - 120.0 > view.end.y):
 		return
 	for mt in b[2]:
 		draw_multimesh(mt[0], mt[1])
@@ -1018,13 +1084,17 @@ func _gu_wkind_of(e: Dictionary) -> void:
 
 func _gu_start(area: Rect2, view: Rect2) -> void:
 	_gu_tick = sim.tick
+	_gu_va_fill = view_angle
 	_gu_sim = sim
 	_gu_area = area
 	if sim.tick / Sim.TPS != _gu_wkind_at:
-		# (once a second, like _u_kind: an upgrade shows within that) the kinds seen are looked up again
+		# (once a second, like _u_kind: an upgrade shows within that) the kinds seen are looked up again,
+		# in place: a kind whose example unit has died since keeps its entry (dropping it sent every unit
+		# of that kind down the old path for a step: the slowest frames). The table is a new one, so a
+		# finished job's reference to the old one is never written to.
 		_gu_wkind_at = sim.tick / Sim.TPS
 		var reps: Dictionary = _gu_reps
-		_gu_wkind = {}
+		_gu_wkind = _gu_wkind.duplicate()
 		for key in reps:
 			var e = sim.ents.get(reps[key])
 			if e != null:
@@ -1061,6 +1131,7 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 		"seen": vision.seen if fog else PackedByteArray(), "cells": vision.cells if fog else 0,
 		"explored": vision.explored if fog else PackedByteArray(),
 		"last": _gu_wlast, "hit": _gu_whit, "reps": _gu_reps,
+		"vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5, "face_mul": _face_mul, "va": view_angle,
 	}
 	_gu_task = WorkerThreadPool.add_task(_gu_work.bind(_gu_job), false, "gpu_units bands")
 
@@ -1098,6 +1169,11 @@ static func _gu_work(job: Dictionary) -> void:
 	var hitd: Dictionary = job["hit"]
 	var reps: Dictionary = job["reps"]
 	var carry_order: Array = ["food", "wood", "clay", "metal"]
+	var vcos: float = job["vcos"]
+	var vsin: float = job["vsin"]
+	var turned := vsin != 0.0 or vcos != 1.0
+	var mid: float = job["mid"]
+	var face_mul: int = job["face_mul"]
 	var vcell: int = 4                       # (vision.gd's CELL)
 	var new_last := {}
 	var hits: Array = []                     # [id, where its sparks go] of the plain units hit since the last fill
@@ -1192,11 +1268,26 @@ static func _gu_work(job: Dictionary) -> void:
 				if pp != null:
 					px = pp.x / m
 					py = pp.y / m
+				var fc: int = e.get("face", 1)
+				if turned:
+					# (as _gu_build: turned about the map's middle; the facing by its move on screen)
+					var dx := tx - mid
+					var dy := ty - mid
+					tx = mid + dx * vcos - dy * vsin
+					ty = mid + dx * vsin + dy * vcos
+					dx = px - mid
+					dy = py - mid
+					px = mid + dx * vcos - dy * vsin
+					py = mid + dx * vsin + dy * vcos
+					var sdx := ((tx - ty) - (px - py)) * HALF_W
+					if pp != null and absf(sdx) > 0.05:
+						fc = 1 if sdx > 0 else -1
+					else:
+						fc = fc * face_mul
 				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
 				if not area.has_point(p):
 					continue
 				n_plain += 1
-				var fc: int = e.get("face", 1)
 				var fw: int = kind[2]
 				var fh: int = kind[3]
 				# hit since the last fill: its flash, and (on the main thread) its sparks
@@ -1288,9 +1379,9 @@ static func _gu_work(job: Dictionary) -> void:
 						inst[10] = 0.0
 						inst[11] = 1.0 + (1.0 / cs if (st == "move" or st == "return") else 0.0)
 						inst[12] = ci * cs / cw
-						inst[13] = 0.0
+						inst[13] = (cs / 2.0 + 4.0 * sg) / cs     # (its anchor, the unit's feet, in quad units: x...
 						inst[14] = cs / cw
-						inst[15] = 1.0
+						inst[15] = 2.0 + fh * 0.78 / cs           # ...and 2 + y; see the shader)
 						var cb = per.get(ct)
 						if cb == null:
 							per[ct] = inst.duplicate()
@@ -1311,8 +1402,8 @@ static func _gu_work(job: Dictionary) -> void:
 					inst[7] = by
 					inst[8] = ddx / 16.0
 					inst[9] = ddy / 3.0
-					inst[10] = 0.0
-					inst[11] = 1.0
+					inst[10] = 0.5                       # (anchor, the unit's feet, in quad units)
+					inst[11] = (UNIT_H + 4.0) / 3.0
 					inst[12] = 0.0
 					inst[13] = 0.0
 					inst[14] = 0.0
@@ -1324,6 +1415,8 @@ static func _gu_work(job: Dictionary) -> void:
 					inst[7] = by + 0.5
 					inst[8] = ddx / bw
 					inst[9] = ddy / 2.0
+					inst[10] = 7.5 / bw
+					inst[11] = (UNIT_H + 3.5) / 2.0
 					inst[12] = col.r
 					inst[13] = col.g
 					inst[14] = col.b
@@ -1338,9 +1431,9 @@ static func _gu_work(job: Dictionary) -> void:
 				inst[10] = 0.0
 				inst[11] = 1.0
 				inst[12] = 0.0
-				inst[13] = 0.0
+				inst[13] = 0.5               # (anchor: its middle)
 				inst[14] = 1.0
-				inst[15] = 1.0
+				inst[15] = 2.5
 				shadow.append_array(inst)
 	bars.append_array(fills)
 	job["bands"] = bands
@@ -1413,11 +1506,13 @@ func _gu_take(job: Dictionary) -> void:
 	_gu_bar_n = bs.size() / GU_FLOATS
 	_gu_ms = int(job["now"])
 	_gu_shown = int(job["tick"])
+	_gu_va = float(job["va"])
 	_gu_ready = true
 	if not (job["missing_k"] as Dictionary).is_empty() or not (job["missing_a"] as Dictionary).is_empty():
 		_gu_tick = -1             # (filled again at once, now that the tables know them)
 	if _gu_stats and _gu_shown % Sim.TPS == 0:
-		print("gpu_units (thread): tick %d plain %d special %d" % [_gu_shown, int(job["n_plain"]), _gu_special.size()])
+		print("gpu_units (thread): tick %d plain %d special %d kinds missed %d turned %s" % [_gu_shown, int(job["n_plain"]), _gu_special.size(),
+			(job["missing_k"] as Dictionary).size() + (job["missing_a"] as Dictionary).size(), str(_gu_va != view_angle)])
 	# the job may hold the last references to a step's tables the game has since replaced (thousands of
 	# entries: clearing them away takes ms), so it goes to the game's second core to drop, like those
 	_gu_reps = job["reps"]

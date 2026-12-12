@@ -15,10 +15,13 @@ var _gu_shadow_mm: MultiMesh
 var _gu_shadow_n := 0
 var _gu_bar_mm: MultiMesh
 var _gu_bar_n := 0
+var _gu_turned := false                        # the band meshes are moved by the shader to a newer view angle (GU_TURN_CODE)
 var _gs_bands: Array = []                     # ("gpu_statics") [depth threshold (1/256 tiles), top y, bottom y, MultiMesh], back to front
 var _gs_shadows: Array = []                   # [[MultiMesh, shadow texture], ...]
 var _gs_special: Array = []                   # ids of the resources in the area that take the old path (animals, fish, flat)
 var _gs_area := Rect2()
+var _gs_cell: Dictionary = {}                 # ("gpu_statics") bucket -> [signature, rows it has things in, shadow pictures, special ids, ...]
+var _gs_oldb: Dictionary = {}                 # this frame: buildings of buckets not filled yet (their shadows the old way)
 
 
 func _perf(key: String, t0: int) -> void:
@@ -131,7 +134,10 @@ func _draw() -> void:
 	var keys := PackedInt64Array()
 	var big := view.grow(200)
 	# ("gpu_statics": trees, rocks and bushes come from cached band meshes; only the others are looked up)
-	var gs: bool = gpu and Settings.get_v("gpu_statics") and _gs_prepare(big)
+	# (not while the view turns: their pictures and shadows depend on the angle; the old path then)
+	var gs: bool = gpu and Settings.get_v("gpu_statics") and not _gu_turned and not is_turning() and _gs_prepare(big)
+	_gs_oldb.clear()
+	_perf("find:prep", _t0)      # (diagnostic: ent:find up to here, the band meshes' upkeep included)
 	# what's on screen: on a big map it's cheaper to look up the tiles in view than to check every tree
 	var cand: Array = sim.order
 	var c0: Vector2 = world_to_tile(big.position)
@@ -154,10 +160,15 @@ func _draw() -> void:
 	for gy in range(gy0, gy1 + 1):
 		for gx in range(gx0, gx1 + 1):
 			var key := Vector2i(gx, gy)
-			var bl = null if gs else sim._bgrid.get(key)     # ("gpu_statics": the special ones come in _gs_special)
+			# ("gpu_statics": the special ones come in _gs_special; a bucket not filled yet, the old way)
+			var old: bool = not gs or not _gs_cell.has(key)
+			var bl = sim._bgrid.get(key) if old else null
 			if bl:
 				cand.append_array(bl)
-			for rg in ([] if gs else rgrids):
+				if gs:
+					for bid in bl:
+						_gs_oldb[bid] = true
+			for rg in (rgrids if old else []):
 				var rl = rg.get(key)
 				if rl:
 					# trees, rocks and bushes never move or change: where each goes on screen is kept
@@ -242,7 +253,7 @@ func _draw() -> void:
 				continue
 			last = kk
 			var e: Dictionary = sim.ents[kk & 0xffffffff]
-			if e["k"] != "u" and not (gs and e["k"] == "b"):     # ("gpu_statics": buildings' are in the meshes)
+			if e["k"] != "u" and not (gs and e["k"] == "b" and not _gs_oldb.has(kk & 0xffffffff)):     # ("gpu_statics": buildings' are in the meshes)
 				_draw_static(e, view, true)
 	_perf("draw:shadows", _ts)
 	var _t1 := Time.get_ticks_usec()
