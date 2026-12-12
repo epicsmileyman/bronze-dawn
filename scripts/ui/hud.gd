@@ -19,6 +19,7 @@ func _process(delta: float) -> void:
 	game._perf("hud", _t0)
 
 
+var _civ_tip_key := []
 func _process_inner(delta: float) -> void:
 	var sim: Sim = game.sim
 	var p: Dictionary = sim.players[game.my_slot]
@@ -35,19 +36,29 @@ func _process_inner(delta: float) -> void:
 		_food_t = 0.0
 		_update_food(sim, p)
 		_update_res_tips(sim, p)
-	pop_label.text = "%d/%d" % [p.pop, p.pop_cap]
-	civ_label.text = Mods.data.civs.get(p.civ, {}).get("name", p.civ)
+	# (texts are only handed to the labels when they change: setting one makes Godot lay it out again)
+	var pop_txt := "%d/%d" % [p["pop"], p["pop_cap"]]
+	if pop_label.text != pop_txt:
+		pop_label.text = pop_txt
+	var civ_name: String = Mods.data.civs.get(p["civ"], {}).get("name", p["civ"])
+	if civ_label.text != civ_name:
+		civ_label.text = civ_name
 	var wand: bool = sim.is_wanderer(game.my_slot)
 	# civilization points: no limit, the real total is always shown
 	civ_bar.visible = false     # (no progress bar: just the number)
 	civ_pts.visible = true
-	civ_pts.text = str(int(p.tech_points))
-	if wand:
-		var need: int = sim.civ_points_needed()
-		civ_panel.tooltip_text = "%s - %s\nCivilization points: %d (no limit).\nEvery research point you spend on upgrades earns one. With %d or more, found a civilization at your Village Center or in the Upgrades window.\n(These are not research points: research is the blue clay-tablet count.)" % [
-			p.name, civ_label.text, p.tech_points, need]
-	else:
-		civ_panel.tooltip_text = "%s - %s\nCivilization points: %d (no limit): every research point you spend on upgrades earns one." % [p.name, civ_label.text, p.tech_points]
+	var pts_txt := str(int(p["tech_points"]))
+	if civ_pts.text != pts_txt:
+		civ_pts.text = pts_txt
+	var need: int = sim.civ_points_needed() if wand else -1
+	var tip_key := [p["name"], civ_name, p["tech_points"], need]
+	if tip_key != _civ_tip_key:
+		_civ_tip_key = tip_key
+		if wand:
+			civ_panel.tooltip_text = "%s - %s\nCivilization points: %d (no limit).\nEvery research point you spend on upgrades earns one. With %d or more, found a civilization at your Village Center or in the Upgrades window.\n(These are not research points: research is the blue clay-tablet count.)" % [
+				p.name, civ_label.text, p.tech_points, need]
+		else:
+			civ_panel.tooltip_text = "%s - %s\nCivilization points: %d (no limit): every research point you spend on upgrades earns one." % [p.name, civ_label.text, p.tech_points]
 	var full: bool = p.pop >= p.pop_cap
 	if full != _shown_full:
 		_shown_full = full

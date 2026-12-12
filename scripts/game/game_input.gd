@@ -450,11 +450,13 @@ func _after_tick() -> void:
 		if e == null or e["owner"] != my_slot:
 			continue
 		var hp: int = e["hp"]
-		var old: int = _my_hp.get(id, hp)
-		# (only blows from someone: hunger, fire and floods have their own messages)
-		if hp < old and attacked_at == null and int(e.get("hurt", -100)) >= tick_now - 2:
-			attacked_at = unit_screen(e) if e["k"] == "u" else iso(e["tx"] + 1, e["ty"] + 1)
-		_my_hp[id] = hp
+		var old = _my_hp.get(id)
+		# (only written when it changed: most of my things are not hurt in a given step)
+		if old == null or old != hp:
+			# (only blows from someone: hunger, fire and floods have their own messages)
+			if old != null and hp < old and attacked_at == null and int(e.get("hurt", -100)) >= tick_now - 2:
+				attacked_at = unit_screen(e) if e["k"] == "u" else iso(e["tx"] + 1, e["ty"] + 1)
+			_my_hp[id] = hp
 		if e["k"] == "u":
 			var builds = _builder_types.get(e["type"])
 			if builds == null:
@@ -462,12 +464,14 @@ func _after_tick() -> void:
 				_builder_types[e["type"]] = builds
 			if builds:
 				var st: String = e["st"]
-				var was: String = _my_st.get(id, st)
-				if st == "idle" and (was == "gather" or was == "build" or was == "return"):
-					went_idle = true
-				_my_st[id] = st
+				var was = _my_st.get(id)
+				if was == null or was != st:
+					if was != null and st == "idle" and (was == "gather" or was == "build" or was == "return"):
+						went_idle = true
+					_my_st[id] = st
 	# the units on screen (who can be heard at work or fighting, and missed when they fall): looked up
 	# in the game's 8x8-tile buckets under the view, not by asking every unit on the map where it is
+	_snd_done.clear()
 	var vt := _view_tiles()
 	var cl: int = Sim.CELL
 	var tick: int = sim.tick
@@ -488,16 +492,24 @@ func _after_tick() -> void:
 				var st: String = e["st"]
 				if st == "attack":
 					if combat:
+						# (a sound that already played in this pass is held back by its minimum gap for far
+						# longer than the pass takes: no need to work out which one this unit would make)
+						var mel := "melee" if (id + tick) % 2 == 0 else "melee2"
+						if _snd_done.has("arrow") and _snd_done.has(mel):
+							continue
 						if sim.stat(e, "range", 1) > 2.0:
-							Sfx.play("arrow", -6.0, 0.15)
+							_snd_play("arrow", -6.0)
 						else:
-							Sfx.play("melee" if (id + tick) % 2 == 0 else "melee2", -5.0, 0.15)
+							_snd_play(mel, -5.0)
 				elif work and (st == "gather" or st == "build" or st == "craft"):
+					if _snd_done.size() >= 4 and _snd_done.has("chop") and _snd_done.has("mine") \
+							and _snd_done.has("hammer") and _snd_done.has("farm"):
+						continue
 					match _work_action(e):
-						"chop", "butcher": Sfx.play("chop", -12.0, 0.15)
-						"mine", "dig": Sfx.play("mine", -13.0, 0.15)
-						"build": Sfx.play("hammer", -11.0, 0.15)
-						"farm", "pick": Sfx.play("farm", -14.0, 0.15)
+						"chop", "butcher": _snd_play("chop", -12.0)
+						"mine", "dig": _snd_play("mine", -13.0)
+						"build": _snd_play("hammer", -11.0)
+						"farm", "pick": _snd_play("farm", -14.0)
 	if new_units > 0:
 		Sfx.play("trained", -4.0)
 	if attacked_at != null and Settings.get_v("attack_alerts"):
@@ -517,6 +529,16 @@ func _after_tick() -> void:
 			if not sim.ents.has(id):
 				_my_hp.erase(id)
 				_my_st.erase(id)
+
+
+## The sounds of units on screen that really played in this pass of _after_tick (Sfx counts each one
+## it plays): the same sound again in the same pass would fall inside its minimum gap.
+var _snd_done := {}
+func _snd_play(sound: String, db: float) -> void:
+	var c0: int = Sfx.counts.get(sound, 0)
+	Sfx.play(sound, db, 0.15)
+	if int(Sfx.counts.get(sound, 0)) != c0:
+		_snd_done[sound] = true
 
 
 ## What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or

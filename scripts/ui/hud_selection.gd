@@ -9,18 +9,46 @@ var _sig_shape := ""      # the selection/page part of the panel's signature
 var _sig_at := 0          # when the panel was last rebuilt (ms)
 
 
+## How many of my units were pulled off a job to fight (part of the panel's signature: the "back to
+## work" count). Counted once per game step, from the game's list of my own things (as the top bar's
+## census does) rather than every entity on the map; with nothing selected the panel shows no such count.
+var _fa_n := 0
+var _fa_tick := -1
+var _fa_sim: Object = null
+func _fighting_all(sim: Sim, sel: Array) -> int:
+	if sel.is_empty():
+		return 0
+	if _fa_sim == sim and _fa_tick == sim.tick:
+		return _fa_n
+	var mine: int = game.my_slot
+	var ents: Dictionary = sim.ents
+	var ids: Array = sim.active
+	if game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10:
+		ids = game._mine
+	var n := 0
+	for id in ids:
+		var e = ents.get(id)
+		if e != null and e["k"] == "u" and e["owner"] == mine and not e.get("prev", {}).is_empty():
+			n += 1
+	_fa_n = n
+	_fa_tick = sim.tick
+	_fa_sim = sim
+	return n
+
+
 func _refresh_selection() -> void:
 	var sim: Sim = game.sim
 	var sel: Array = game.selected
 	var p: Dictionary = sim.players[game.my_slot]
 	# while the mouse rests on one of the buttons, leave the panel as it is: rebuilding it would
 	# close (or never open) that button's description. It catches up when the mouse moves off.
-	if str(sel) == _page_sel and _over_buttons():
+	var sel_s := str(sel)      # (one text of the selection for all the checks below: hundreds of ids)
+	if sel_s == _page_sel and _over_buttons():
 		return
-	if str(sel) != _page_sel:
-		_page_sel = str(sel)
+	if sel_s != _page_sel:
+		_page_sel = sel_s
 		build_page = ""
-	var sig: String = build_page + str(sel) + "|" + str(p.res) + "|" + str(p.techs.keys()) + "|" + str(p.pop) + p.civ + str(p.tech_points)
+	var sig: String = build_page + sel_s + "|" + str(p.res) + "|" + str(p.techs.keys()) + "|" + str(p.pop) + p.civ + str(p.tech_points)
 	for id in (sel if sel.size() <= 25 else sel.slice(0, 1)):
 		var e: Dictionary = sim.ents.get(id, {})
 		if e.has("queue"):
@@ -28,17 +56,12 @@ func _refresh_selection() -> void:
 		sig += str(e.get("hp", 0)) + str(e.get("amount", 0)) + "g" + str(e.get("garrison", []).size()) + ("L" if e.get("locked", false) else "") + str(e.get("stance", ""))
 		if e.get("k", "") == "u":
 			sig += villager_job(sim, e) + ("!" if not e.get("prev", {}).is_empty() else "")
-	var fighting_all := 0
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == game.my_slot and not e.get("prev", {}).is_empty():
-			fighting_all += 1
-	sig += "f%d" % fighting_all
+	sig += "f%d" % _fighting_all(sim, sel)
 	if sig == _sig:
 		return
 	# the same selection and page, only numbers moved (resources, health, training progress): rebuilt
 	# at most 4 times a second, not on every change (several a second while villagers are working)
-	var shape: String = build_page + str(sel) + str(p.techs.keys()) + p.civ
+	var shape: String = build_page + sel_s + str(p.techs.keys()) + p.civ
 	var now := Time.get_ticks_msec()
 	if shape == _sig_shape and now - _sig_at < 250:
 		return
