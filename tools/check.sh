@@ -146,6 +146,8 @@ net_checks() {
     sleep 2
     BD_FAKE_VERSION=$cv ROLE=client timeout 60 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/version_qa.tscn > "$LOGS/version_${way}_old_client.log" 2>&1
     for _ in $(seq 1 20); do grep -q "===== version_qa host" "$LOGS/version_${way}_old_host.log" 2>/dev/null && break; sleep 1; done
+    # (the host of this pair has to be gone before the next pair hosts on the same port)
+    for _ in $(seq 1 20); do pgrep -f "tests/suite/version_qa.tscn" >/dev/null || break; sleep 1; done
     if grep -q "version_qa host: all passed" "$LOGS/version_${way}_old_host.log" && grep -q "version_qa client: all passed" "$LOGS/version_${way}_old_client.log"; then
       echo "  PASS  version check ($way out of date)"
     else echo "  FAIL  version check ($way out of date; logs: $LOGS/version_${way}_old_*.log)"; echo NETFAIL; fi
