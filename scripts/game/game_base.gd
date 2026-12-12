@@ -691,6 +691,8 @@ func _event_sound(ev: Dictionary) -> void:   # -> game_input.gd
 	pass
 func _make_slot_icons() -> void:   # -> game_input.gd
 	pass
+func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:   # -> game_input.gd
+	pass
 func _update_cursor() -> void:   # -> game_input.gd
 	pass
 func _view_rect() -> Rect2:   # -> game_input.gd

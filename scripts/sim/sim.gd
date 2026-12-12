@@ -521,22 +521,42 @@ func snapshot(helpers := 0) -> Dictionary:
 	var ids: Array = ents.keys()
 	var es := {}
 	var moved := {}        # unit id -> where it stood at the last snapshot, for those that have moved since
+	var news := [[], []]   # [ids hurt since the last snapshot, ids that went idle from work since then]
 	if helpers <= 0 or ids.size() < snap_split_min:
-		_copy_ents(ids, 0, ids.size(), es, moved)
+		_copy_ents(ids, 0, ids.size(), es, moved, news)
 	else:
 		var parts: Array = []
 		var moves: Array = []
+		var newss: Array = []
 		for i in helpers + 1:
 			parts.append({})
 			moves.append({})
+			newss.append([[], []])
 		var n := ids.size()
 		var k := helpers + 1
-		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i]), k, k, true)
+		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i], newss[i]), k, k, true)
 		WorkerThreadPool.wait_for_group_task_completion(group)
 		for p in parts:
 			es.merge(p)
 		for mv in moves:
 			moved.merge(mv)
+		for nw in newss:
+			news[0].append_array(nw[0])
+			news[1].append_array(nw[1])
+	# what the screen asks of the new state after every step, worked out here (on the core that steps)
+	# rather than between two frames: whose is what (ids in the order of `active`), and who was hurt or
+	# went idle since the last snapshot (for the alerts)
+	var owned := {}
+	for id in active:
+		var o: int = ents[id]["owner"]
+		var l = owned.get(o)
+		if l == null:
+			l = []
+			owned[o] = l
+		l.append(id)
+	out["owned"] = owned
+	out["hurt"] = news[0]
+	out["idled"] = news[1]
 	out["ents"] = es
 	out["moved"] = moved
 	_last_es = es
@@ -552,7 +572,8 @@ func snapshot(helpers := 0) -> Dictionary:
 ## Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
 ## `moved`: filled with where each unit that has moved stood at the last snapshot (what's drawn eases on
 ## from there).
-func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Dictionary) -> void:
+## `news`: [ids whose hp went down, ids that went from gathering, building or carrying to idle], since then.
+func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Dictionary, news: Array) -> void:
 	var last: Dictionary = _last_es
 	for i in range(from, to):
 		var id = ids[i]
@@ -563,6 +584,11 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Diction
 		if was != null and was == e:
 			into[id] = was
 			continue
+		if was != null and (e["k"] == "u" or e["k"] == "b"):
+			if e["hp"] < was["hp"]:
+				news[0].append(id)
+			if e["k"] == "u" and e["st"] == "idle" and (was["st"] == "gather" or was["st"] == "build" or was["st"] == "return"):
+				news[1].append(id)
 		if e["k"] == "b":
 			into[id] = e.duplicate(true)
 			continue
@@ -588,7 +614,7 @@ func adopt(snap: Dictionary) -> Dictionary:
 	var pending := events
 	var old := {}
 	for n in snap:
-		if n != "_solid_log" and n != "events" and n != "moved":
+		if n != "_solid_log" and n != "events" and n != "moved" and n != "owned" and n != "hurt" and n != "idled":
 			old[n] = get(n)
 			set(n, snap[n])
 	events = pending + snap["events"]

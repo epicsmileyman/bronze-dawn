@@ -279,6 +279,11 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var _tp := Time.get_ticks_usec()
+	if _screen_due:
+		# (multi-core: the sounds of the units on screen after the step that came in last frame)
+		var _ts := Time.get_ticks_usec()
+		_screen_sounds(_view_rect().grow(40), Settings.get_v("combat_sounds"), Settings.get_v("work_sounds"))
+		_perf("tick:sounds and alerts", _ts)
 	_process_inner(delta)
 	_cursor_t += delta
 	if _cursor_t > 0.05:
@@ -568,6 +573,7 @@ func _set_multi_core(on: bool) -> void:
 		vision.sim = sim
 	_at_begin = {}
 	_mine_at = -1
+	_snap_owned = null
 
 
 ## The thread: makes each step it is handed, until handed none.
@@ -695,6 +701,11 @@ static func _thread_step(s: Sim, ai_list: Array, t: int, cmds: Array, out: Dicti
 	out["us"] = [t1 - t0, t2 - t1, t3 - t2, Time.get_ticks_usec() - t3]
 
 
+var _snap_owned = null            # (multi-core) owner -> ids, from the last step's snapshot, until _after_tick takes it
+var _snap_hurt: Array = []
+var _snap_idled: Array = []
+var _screen_due := false          # (multi-core) the units on screen still to be heard after the last step: next frame
+
 ## The step is done: the copy for drawing takes it over, and the frame carries on as after any step.
 func _thread_finish() -> void:
 	_job = -1
@@ -706,6 +717,10 @@ func _thread_finish() -> void:
 			rec.add(_job_t, pc[0], pc[1])
 	# (where everyone who moved stood before this step, noted as the copy was made: what's drawn eases on from there)
 	_at_begin = out.snap.moved
+	# (worked out on the second core for _after_tick: whose is what, who was hurt, who went idle)
+	_snap_owned = out.snap.owned
+	_snap_hurt = out.snap.hurt
+	_snap_idled = out.snap.idled
 	var _t0 := Time.get_ticks_usec()
 	_trash.append(sim.adopt(out.snap))
 	_trash.append(out)

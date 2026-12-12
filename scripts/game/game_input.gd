@@ -405,6 +405,8 @@ func _after_tick() -> void:
 	var now := Time.get_ticks_msec()
 	var combat: bool = Settings.get_v("combat_sounds")
 	var work: bool = Settings.get_v("work_sounds")
+	if _screen_due:
+		_screen_sounds(view, combat, work)     # (still owed from the last step)
 	# units that were on screen and are gone have fallen
 	if combat:
 		for id in _on_screen:
@@ -425,52 +427,111 @@ func _after_tick() -> void:
 	# added to as new things appear, not by going through everyone on the map after every step
 	var all: Dictionary = sim.ents
 	var act: Array = sim.active
-	var fresh := _mine_at < 0 or sim.tick - _mine_at >= 10 or sim.tick < _mine_at
+	var fresh := _snap_owned == null and (_mine_at < 0 or sim.tick - _mine_at >= 10 or sim.tick < _mine_at)
 	var i := act.size() - 1
 	while i >= 0 and act[i] > _seen_id:       # (the newest things are at the end: ids only go up)
 		var ne: Dictionary = all[act[i]]
 		if ne["owner"] == my_slot:
 			if ne["k"] == "u" and sim.tick > 5:
 				new_units += 1
-			if not fresh:
+			if not fresh and _snap_owned == null:
 				_mine.append(act[i])
 		i -= 1
 	if not act.is_empty():
 		_seen_id = maxi(_seen_id, act[-1])
 	if fresh:
 		_mine_at = sim.tick
-		_mine.clear()
+		_mine = []
 		_builder_types.clear()
 		for id in act:
 			if all[id]["owner"] == my_slot:
 				_mine.append(id)
-	var tick_now: int = sim.tick
-	for id in _mine:
-		var e = all.get(id)
-		if e == null or e["owner"] != my_slot:
-			continue
-		var hp: int = e["hp"]
-		var old = _my_hp.get(id)
-		# (only written when it changed: most of my things are not hurt in a given step)
-		if old == null or old != hp:
-			# (only blows from someone: hunger, fire and floods have their own messages)
-			if old != null and hp < old and attacked_at == null and int(e.get("hurt", -100)) >= tick_now - 2:
+	var owned = _snap_owned
+	_snap_owned = null
+	if owned != null:
+		# multi-core: the core that steps has already listed my things and who was hurt or went idle
+		# since the last step (the same as comparing with what each had after the last step, below)
+		_mine = owned.get(my_slot, [])
+		_mine_at = sim.tick
+		if sim.tick % 10 == 0:
+			_builder_types.clear()
+		_my_hp.clear()
+		_my_st.clear()
+		var tick_now: int = sim.tick
+		for id in _snap_hurt:
+			var e = all.get(id)
+			if e != null and e["owner"] == my_slot and int(e.get("hurt", -100)) >= tick_now - 2:
 				attacked_at = unit_screen(e) if e["k"] == "u" else iso(e["tx"] + 1, e["ty"] + 1)
-			_my_hp[id] = hp
-		if e["k"] == "u":
+				break
+		for id in _snap_idled:
+			var e = all.get(id)
+			if e == null or e["owner"] != my_slot:
+				continue
 			var builds = _builder_types.get(e["type"])
 			if builds == null:
 				builds = bool(sim.udef(e).get("can_build", false))
 				_builder_types[e["type"]] = builds
 			if builds:
-				var st: String = e["st"]
-				var was = _my_st.get(id)
-				if was == null or was != st:
-					if was != null and st == "idle" and (was == "gather" or was == "build" or was == "return"):
-						went_idle = true
-					_my_st[id] = st
-	# the units on screen (who can be heard at work or fighting, and missed when they fall): looked up
-	# in the game's 8x8-tile buckets under the view, not by asking every unit on the map where it is
+				went_idle = true
+				break
+	else:
+		var tick_now: int = sim.tick
+		for id in _mine:
+			var e = all.get(id)
+			if e == null or e["owner"] != my_slot:
+				continue
+			var hp: int = e["hp"]
+			var old = _my_hp.get(id)
+			# (only written when it changed: most of my things are not hurt in a given step)
+			if old == null or old != hp:
+				# (only blows from someone: hunger, fire and floods have their own messages)
+				if old != null and hp < old and attacked_at == null and int(e.get("hurt", -100)) >= tick_now - 2:
+					attacked_at = unit_screen(e) if e["k"] == "u" else iso(e["tx"] + 1, e["ty"] + 1)
+				_my_hp[id] = hp
+			if e["k"] == "u":
+				var builds = _builder_types.get(e["type"])
+				if builds == null:
+					builds = bool(sim.udef(e).get("can_build", false))
+					_builder_types[e["type"]] = builds
+				if builds:
+					var st: String = e["st"]
+					var was = _my_st.get(id)
+					if was == null or was != st:
+						if was != null and st == "idle" and (was == "gather" or was == "build" or was == "return"):
+							went_idle = true
+						_my_st[id] = st
+	# the units on screen (sounds; and who to miss when they fall): with multi-core, in the frame after
+	# the one the step arrives in (the slowest frame there is), a frame late makes no odds to the ear
+	if back != null:
+		_screen_due = true
+	else:
+		_screen_sounds(view, combat, work)
+	if new_units > 0:
+		Sfx.play("trained", -4.0)
+	if attacked_at != null and Settings.get_v("attack_alerts"):
+		if not _view_rect().has_point(attacked_at) and now - _last_alert_ms > 20000:
+			_last_alert_ms = now
+			last_alert_pos = attacked_at
+			messages.append(["You are under attack! (%s to look)" % Settings.key_name("jump_alert"), now])
+			Sfx.play("alert")
+	if sim.tick % 10 == 0:
+		_shortage_alerts(now)
+	if went_idle and Settings.get_v("idle_alerts") and now - _last_idle_ms > 10000:
+		_last_idle_ms = now
+		messages.append(["A villager is idle. (%s to find)" % Settings.key_name("idle_villager"), now])
+	# forget entities that are gone
+	if sim.tick % 50 == 0:
+		for id in _my_hp.keys():
+			if not sim.ents.has(id):
+				_my_hp.erase(id)
+				_my_st.erase(id)
+
+
+## Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
+## notice who fell by the next step). Looked up in the game's 8x8-tile buckets under the view, not by
+## asking every unit on the map where it is.
+func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
+	_screen_due = false
 	_snd_done.clear()
 	var vt := _view_tiles()
 	var cl: int = Sim.CELL
@@ -510,25 +571,6 @@ func _after_tick() -> void:
 						"mine", "dig": _snd_play("mine", -13.0)
 						"build": _snd_play("hammer", -11.0)
 						"farm", "pick": _snd_play("farm", -14.0)
-	if new_units > 0:
-		Sfx.play("trained", -4.0)
-	if attacked_at != null and Settings.get_v("attack_alerts"):
-		if not _view_rect().has_point(attacked_at) and now - _last_alert_ms > 20000:
-			_last_alert_ms = now
-			last_alert_pos = attacked_at
-			messages.append(["You are under attack! (%s to look)" % Settings.key_name("jump_alert"), now])
-			Sfx.play("alert")
-	if sim.tick % 10 == 0:
-		_shortage_alerts(now)
-	if went_idle and Settings.get_v("idle_alerts") and now - _last_idle_ms > 10000:
-		_last_idle_ms = now
-		messages.append(["A villager is idle. (%s to find)" % Settings.key_name("idle_villager"), now])
-	# forget entities that are gone
-	if sim.tick % 50 == 0:
-		for id in _my_hp.keys():
-			if not sim.ents.has(id):
-				_my_hp.erase(id)
-				_my_st.erase(id)
 
 
 ## The sounds of units on screen that really played in this pass of _after_tick (Sfx counts each one
