@@ -1,5 +1,7 @@
 extends Node
-## Screenshot pair: the same frozen moment with "gpu_units" off, then on (units by buildings and trees).
+## Screenshot pair: the same frozen moment with "gpu_units" off, then on: units walking in front of,
+## behind and beside buildings and trees, some of them hurt (health bars), villagers carrying loads.
+## OUT=<prefix> for the PNGs. Prints how many units took the band meshes and how many the old path.
 
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
@@ -17,16 +19,43 @@ func _ready() -> void:
 	var s = g.sim
 	g.vision.reveal_all = true
 	var me: int = g.my_slot
-	var ids := []
-	for id in s.ents:
-		var e: Dictionary = s.ents[id]
-		if e["k"] == "u" and e["owner"] == me:
-			ids.append(id)
 	var st: Vector2i = s.start_tiles[me]
-	g.send({"t": "move", "ids": ids, "x": st.x + 6, "y": st.y - 4})
-	g.cam.zoom = Vector2(2.5, 2.5)
-	g.cam.position = g.iso(st.x + 3, st.y)
-	await get_tree().create_timer(2.6).timeout
+	# a few buildings in the open near the start, units walking around and between them
+	var c: Vector2i = st + Vector2i(7, 3)
+	var built := []
+	for want in [["house", Vector2i(0, 0)], ["storehouse", Vector2i(4, 1)], ["barracks", Vector2i(1, 5)]]:
+		var at: Vector2i = c + want[1]
+		var done := false
+		for r in range(0, 6):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if not done and s.area_free(at.x + dx - 1, at.y + dy - 1, 5):
+						built.append(s.spawn_building(me, want[0], at.x + dx, at.y + dy, true))
+						done = true
+	var ids := []
+	var hurt := 0
+	for k in 18:
+		var u: Dictionary = s.spawn_unit(me, "axeman" if k % 3 else "spearman", c.x - 3 + k % 6, c.y - 3 + k / 6)
+		ids.append(u["id"])
+		if k % 2 == 0:
+			u["hp"] = maxi(1, int(u["hp"]) * (3 + k % 5) / 9)
+			hurt += 1
+	# villagers carrying loads home
+	var vids := []
+	for k in 6:
+		var v: Dictionary = s.spawn_unit(me, "villager", c.x + 8, c.y - 2 + k)
+		v["carry_n"] = 5
+		v["carry_t"] = ["food", "wood", "clay", "metal"][k % 4]
+		vids.append(v["id"])
+	# groups ordered across the buildings (each walks around, in front of, behind)
+	for i in ids.size():
+		var b: Dictionary = built[i % built.size()]
+		var tgt := Vector2i(int(b["tx"]) + (5 if i % 2 else -3), int(b["ty"]) + (4 if i % 4 < 2 else -3))
+		g.send({"t": "move", "ids": [ids[i]], "x": tgt.x, "y": tgt.y})
+	g.send({"t": "move", "ids": vids, "x": c.x - 4, "y": c.y + 6})
+	g.cam.zoom = Vector2(2.0, 2.0)
+	g.cam.position = g.iso(c.x + 2.5, c.y + 2.5)
+	await get_tree().create_timer(float(OS.get_environment("WAIT")) if OS.get_environment("WAIT") != "" else 2.2).timeout
 	Engine.time_scale = 0.0
 	for i in 4:
 		await get_tree().process_frame
@@ -36,7 +65,11 @@ func _ready() -> void:
 		for i in 3:
 			await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png(out + "gu_%s.png" % str(on))
-	print("tick ", g.sim.tick, " specials ", g._gu_special.size(), " bands ", g._gu_bands.size())
+	var plain := 0
+	for b in g._gu_bands:
+		for mt in b[2]:
+			plain += (mt[0] as MultiMesh).instance_count
+	print("tick ", g.sim.tick, " plain ", plain, " special ", g._gu_special.size(), " bands ", g._gu_bands.size(), " hurt ", hurt)
 	Engine.time_scale = 1.0
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit()

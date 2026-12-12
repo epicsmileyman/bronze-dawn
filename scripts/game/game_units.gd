@@ -513,19 +513,42 @@ var _gu_quad: ArrayMesh
 var _gu_mat: ShaderMaterial
 var _gu_old_mat: Material
 var _gu_on := false
+var _gu_sel := {}                             # the selection the bands were filled with
+var _gu_selh := 0
+var _gu_lod := false
+var _gu_ms := 0                               # when the bands were filled (the hit flashes count from it)
+var _gu_stats := OS.get_environment("GU_STATS") != ""   # print plain / special counts once a second
 
 
 func _gu_shader_code() -> String:
-	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;").replace(
+	# instances: custom.w > 0 a sprite (custom = frame's uv corner, signed frame width (< 0: mirrored),
+	# row height; colour rg = how far back it stood, b = slave + 2 * (job frames * 64 + phase) for a job
+	# row animated by gu_t, a = 1 + the carry bob in quad units); custom.w < 0 a flat bar (custom.rgb its
+	# colour, -custom.w its alpha)
+	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;").replace(
 		"void vertex() {\n\tvcol = COLOR;\n}", """void vertex() {
 	if (INSTANCE_CUSTOM.w > 0.0) {
 		VERTEX += COLOR.rg * (1.0 - gu_k);
+		VERTEX.y += (COLOR.a - 1.0) * gu_bob;
 		vec2 uv = UV;
 		if (INSTANCE_CUSTOM.z < 0.0) {
 			uv.x = 1.0 - uv.x;
 		}
-		UV = INSTANCE_CUSTOM.xy + uv * abs(INSTANCE_CUSTOM.zw);
-		vcol = COLOR.b > 0.5 ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0);
+		float code = floor(COLOR.b * 0.5 + 0.01);
+		float slave = COLOR.b - code * 2.0;
+		vec2 c = INSTANCE_CUSTOM.xy;
+		float rem = floor(c.y * 0.5 + 0.001);     // just hit: how many ms of its flash were left at the fill
+		c.y -= rem * 2.0;
+		if (code > 0.5) {
+			float nf = floor(code / 64.0 + 0.001);
+			float ph = code - nf * 64.0;
+			c.x += mod(gu_t + ph, nf) * abs(INSTANCE_CUSTOM.z);
+		}
+		UV = c + uv * abs(INSTANCE_CUSTOM.zw);
+		vcol = gu_dt < rem ? vec4(1.9, 1.5, 1.4, 1.0) : (slave > 0.5 ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0));
+	} else if (INSTANCE_CUSTOM.w < 0.0) {
+		VERTEX += COLOR.rg * (1.0 - gu_k);
+		vcol = vec4(INSTANCE_CUSTOM.rgb, -INSTANCE_CUSTOM.w);
 	} else {
 		vcol = COLOR;
 	}
@@ -581,13 +604,26 @@ func _gu_prepare() -> bool:
 		return false
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
-	if not sim.stepping and (sim.tick != _gu_tick or _gu_sim != sim or not _gu_area.encloses(view)):
+	var selh: int = selected.hash()
+	# (also while a step is under way: a new step has only just begun when the tick changes, and every
+	# unit is placed where it stood when the step began, as _units_under does)
+	if (sim.tick != _gu_tick or _gu_sim != sim or not _gu_area.encloses(view) \
+			or selh != _gu_selh or _lod != _gu_lod):
+		_gu_selh = selh
+		_gu_lod = _lod
+		_gu_sel.clear()
+		for sid in selected:
+			_gu_sel[sid] = true
 		var _t := Time.get_ticks_usec()
-		_gu_build(view.grow(maxf(300.0, vp.x * 0.25)))
+		_gu_build(view.grow(maxf(300.0, vp.x * 0.25)), view)
 		_perf("gpu:build", _t)
 	if _gu_tick < 0:
 		return false              # (nothing filled yet: a step under way)
 	_gu_mat.set_shader_parameter("gu_k", clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
+	var ms := Time.get_ticks_msec()
+	_gu_mat.set_shader_parameter("gu_t", float(ms / 140))
+	_gu_mat.set_shader_parameter("gu_bob", 1.0 if int(ms / 200) % 2 == 0 else 0.0)
+	_gu_mat.set_shader_parameter("gu_dt", float(ms - _gu_ms))
 	return true
 
 
@@ -598,10 +634,10 @@ func _gu_plain(e: Dictionary, kind: Array) -> bool:
 	var st: String = e["st"]
 	if st == "drown" or st == "feast" or st == "cannibal" or st == "craft" or st == "retire":
 		return false
-	if e["hp"] < int(kind[9]) or e.get("cold", false) or e.get("awol", false):
+	if e.get("cold", false) or e.get("awol", false):
 		return false
-	if e["carry_n"] > 0 and kind[7] != null:
-		return false
+	if e["hp"] < int(kind[9]) and _gu_sel.has(e["id"]):
+		return false              # (hurt and selected: its bar is left out; the old path knows)
 	if int(e.get("bloody_until", 0)) > sim.tick:
 		return false
 	var o: int = e["owner"]
@@ -609,15 +645,20 @@ func _gu_plain(e: Dictionary, kind: Array) -> bool:
 		return false
 	if st == "idle" and o == my_slot and kind[8] and not e.get("arms", false):
 		return false              # (the "?" over its head)
-	if _hit_until.has(e["id"]):
-		return false
-	if st != "idle" and st != "move" and _f_anim and sim.tick - e["act_tick"] <= 3 and _work_action(e) != "":
-		return false              # (a job animation)
+	if st != "idle" and st != "move" and _f_anim and sim.tick - e["act_tick"] <= 3:
+		var act := _work_action(e)
+		if act == "fish" or (act != "" and not kind[5].has(act)):
+			return false          # (fishing: the rod and line; a job without its row: as the old path does)
 	return true
 
 
-func _gu_build(area: Rect2) -> void:
+func _gu_build(area: Rect2, view: Rect2) -> void:
 	_gu_tick = sim.tick
+	_gu_ms = Time.get_ticks_msec()
+	var now := _gu_ms
+	var stepping: bool = sim.stepping
+	var fx2: bool = _fx >= 2
+	var n_plain := 0
 	_gu_sim = sim
 	_gu_area = area
 	_gu_special.clear()
@@ -650,6 +691,9 @@ func _gu_build(area: Rect2) -> void:
 	var seen := {}
 	var bands := {}               # diagonal row -> {sheet -> PackedFloat32Array}
 	var shadow := PackedFloat32Array()
+	var bars := PackedFloat32Array()          # the dark backs...
+	var fills := PackedFloat32Array()         # ...then the fills over them (as _units_over draws them)
+	var anim: bool = _f_anim
 	var inst := PackedFloat32Array()
 	inst.resize(GU_FLOATS)
 	for gy in range(gy0, gy1 + 1):
@@ -672,6 +716,11 @@ func _gu_build(area: Rect2) -> void:
 					continue
 				var ex: float = e["x"]
 				var ey: float = e["y"]
+				if stepping:
+					var ab = _at_begin.get(id)
+					if ab != null:
+						ex = ab.x
+						ey = ab.y
 				var tx := ex / m
 				var ty := ey / m
 				var px := tx
@@ -701,6 +750,24 @@ func _gu_build(area: Rect2) -> void:
 						if absf(sdx) > 0.05:
 							_sface[id] = 1 if sdx > 0 else -1
 					fc = int(_sface.get(id, fc * _face_mul))
+				n_plain += 1
+				# hit since the last fill: its flash (and sparks), as _draw_unit does it
+				var rem := 0
+				if fx2:
+					var lh = _last_hp.get(id)
+					var hp: int = e["hp"]
+					if lh != hp:
+						if lh != null and hp < int(lh):
+							_hit_until[id] = now + 140
+							if view.has_point(p):
+								_spawn_sparks(p + Vector2(0, -float(kind[3]) * 0.45), 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+						_last_hp[id] = hp
+					var hu = _hit_until.get(id)
+					if hu != null:
+						rem = int(hu) - now
+						if rem <= 0:
+							_hit_until.erase(id)
+							rem = 0
 				var ddx := (px - py) * HALF_W - p.x       # how far back it stood (eased away by the shader)
 				var ddy := (px + py) * HALF_H - p.y
 				# its frame, as _draw_unit picks it (without job rows: those units take the old path)
@@ -730,16 +797,25 @@ func _gu_build(area: Rect2) -> void:
 				var fw: int = kind[2]
 				var fh: int = kind[3]
 				var rows := float(tex.get_height()) / float(fh)
+				var row := 0
+				var code := 0             # a job row: its frame is picked by the shader from the clock
+				if anim and st != "idle" and st != "move" and tick - e["act_tick"] <= 3:
+					var act := _work_action(e)
+					if act != "":
+						row = int(kind[5][act])
+						var nf: int = kind[6]
+						f = 0
+						code = nf * 64 + (id * 3) % nf
 				inst[0] = fw
 				inst[3] = p.x - fw / 2.0
 				inst[5] = fh
 				inst[7] = p.y - fh + float(kind[4])
 				inst[8] = ddx / fw            # (in the quad's own units: the instance's scale is applied after the shader)
 				inst[9] = ddy / fh
-				inst[10] = 1.0 if e.has("slave") else 0.0
+				inst[10] = (1.0 if e.has("slave") else 0.0) + 2.0 * code
 				inst[11] = 1.0
 				inst[12] = float(f) / frames
-				inst[13] = 0.0
+				inst[13] = float(row) / rows + 2.0 * rem
 				inst[14] = (-1.0 if fc < 0 else 1.0) / frames
 				inst[15] = 1.0 / rows
 				var band := int(floor(tx + ty))
@@ -757,6 +833,69 @@ func _gu_build(area: Rect2) -> void:
 					buf = null
 					pb.append_array(inst)
 					per[tex] = pb
+				# carrying a load home: on the shoulder (as _draw_unit puts it), in the band's carry mesh
+				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not _lod:
+					var ci: int = CARRY_ORDER.find(e["carry_t"])
+					if ci >= 0:
+						var ct: Texture2D = kind[7]
+						var cs := float(ct.get_height())
+						var cw := float(ct.get_width())
+						var sg := -1.0 if fc < 0 else 1.0
+						inst[0] = cs
+						inst[3] = p.x - cs / 2.0 - 4.0 * sg
+						inst[5] = cs
+						inst[7] = p.y - fh * 0.78
+						inst[8] = ddx / cs
+						inst[9] = ddy / cs
+						inst[10] = 0.0
+						inst[11] = 1.0 + (1.0 / cs if (st == "move" or st == "return") else 0.0)
+						inst[12] = ci * cs / cw
+						inst[13] = 0.0
+						inst[14] = cs / cw
+						inst[15] = 1.0
+						var cb = per.get(ct)
+						if cb == null:
+							per[ct] = inst.duplicate()
+						else:
+							per[ct] = PackedFloat32Array()
+							var pc: PackedFloat32Array = cb
+							cb = null
+							pc.append_array(inst)
+							per[ct] = pc
+				# hurt: its health bar (a dark back, then the fill in its side's colour), drawn over all units
+				var mhp := float(kind[9])
+				if e["hp"] < int(kind[9]):
+					var o: int = e["owner"]
+					var col := Color(0.3, 0.9, 0.3) if o == my_slot else (Color(0.9, 0.3, 0.3) if o < 0 or sim.is_enemy(my_slot, o) \
+						else Color(0.35, 0.65, 0.95))
+					var bx := p.x - 8.0
+					var by := p.y - UNIT_H - 4.0
+					var bw := 15.0 * clampf(float(e["hp"]) / maxf(1.0, mhp), 0.0, 1.0)
+					inst[0] = 16.0
+					inst[3] = bx
+					inst[5] = 3.0
+					inst[7] = by
+					inst[8] = ddx / 16.0
+					inst[9] = ddy / 3.0
+					inst[10] = 0.0
+					inst[11] = 1.0
+					inst[12] = 0.0
+					inst[13] = 0.0
+					inst[14] = 0.0
+					inst[15] = -0.7
+					bars.append_array(inst)
+					bw = maxf(bw, 0.01)
+					inst[0] = bw
+					inst[3] = bx + 0.5
+					inst[5] = 2.0
+					inst[7] = by + 0.5
+					inst[8] = ddx / bw
+					inst[9] = ddy / 2.0
+					inst[12] = col.r
+					inst[13] = col.g
+					inst[14] = col.b
+					inst[15] = -1.0
+					fills.append_array(inst)
 				# its ground shadow (24 x 10, under its feet)
 				inst[0] = 24.0
 				inst[3] = p.x - 12.0
@@ -765,7 +904,9 @@ func _gu_build(area: Rect2) -> void:
 				inst[8] = ddx / 24.0
 				inst[9] = ddy / 10.0
 				inst[10] = 0.0
+				inst[11] = 1.0
 				inst[12] = 0.0
+				inst[13] = 0.0
 				inst[14] = 1.0
 				inst[15] = 1.0
 				shadow.append_array(inst)
@@ -791,6 +932,13 @@ func _gu_build(area: Rect2) -> void:
 		_gu_shadow_mm = _gu_new_mm()
 	_gu_fill(_gu_shadow_mm, shadow)
 	_gu_shadow_n = shadow.size() / GU_FLOATS
+	if _gu_bar_mm == null:
+		_gu_bar_mm = _gu_new_mm()
+	bars.append_array(fills)
+	if _gu_stats and sim.tick % Sim.TPS == 0:
+		print("gpu_units: tick %d plain %d special %d" % [sim.tick, n_plain, _gu_special.size()])
+	_gu_fill(_gu_bar_mm, bars)
+	_gu_bar_n = bars.size() / GU_FLOATS
 
 
 ## Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).

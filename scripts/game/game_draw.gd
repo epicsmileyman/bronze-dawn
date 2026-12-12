@@ -13,6 +13,8 @@ var _gu_special: Array = []                   # ids of the units in that area th
 var _gu_bands: Array = []                     # [depth threshold (1/256 tiles), screen y, [[MultiMesh, sheet], ...]], back to front
 var _gu_shadow_mm: MultiMesh
 var _gu_shadow_n := 0
+var _gu_bar_mm: MultiMesh
+var _gu_bar_n := 0
 
 
 func _perf(key: String, t0: int) -> void:
@@ -281,6 +283,8 @@ func _draw() -> void:
 	perf_us["draw:static"] = perf_us.get("draw:static", 0) + Time.get_ticks_usec() - _t1 - _tu
 	_draw_sparks()
 	_perf("ent:draw", _ts)
+	if gpu and _gu_bar_n > 0:
+		draw_multimesh(_gu_bar_mm, null)      # ("gpu_units": the hurt plain units' health bars)
 	_units_over()
 	_perf("entities", _t0)
 	_t0 = Time.get_ticks_usec()
