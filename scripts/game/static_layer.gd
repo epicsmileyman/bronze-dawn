@@ -71,9 +71,17 @@ static func note(t0: int, what: String) -> void:
 	_cost_parts[what] = _cost_parts.get(what, 0) + us
 
 
+## The snow tint: exactly the old path's rect (the view grown by 300, colour and alpha in the drawing
+## itself), redrawn only when the view or the amount changed. (Not a huge fixed rect with a per-frame
+## modulate: coordinates of millions lost precision / were clipped and the modulate was applied
+## differently on a real graphics card's driver than on the software renderer.)
 class Snow extends Node2D:
+	var r := Rect2()
+	var a := 0.0
+
 	func _draw() -> void:
-		draw_rect(Rect2(-1.0e6, -1.0e6, 2.0e6, 2.0e6), Color(0.94, 0.97, 1.0, 0.34))
+		if a > 0.0:
+			draw_rect(r, Color(0.94, 0.97, 1.0, a))
 
 
 class Roads extends Node2D:
@@ -209,12 +217,16 @@ func refresh(snow_amt: float) -> bool:
 
 func _refresh(snow_amt: float) -> bool:
 	var sim = game.sim
-	snow.visible = snow_amt > 0.0
-	snow.modulate = Color(1, 1, 1, snow_amt)
+	# (snow_amt is already the tint's alpha: the old path draws Color(0.94, 0.97, 1.0, 0.34 * snow))
+	var sr: Rect2 = game._view_rect().grow(300) if snow_amt > 0.0 else Rect2()
+	if sr != snow.r or snow_amt != snow.a:
+		snow.r = sr
+		snow.a = snow_amt
+		snow.queue_redraw()
 	if sim == null:
 		return true
 	if _mat != null:
-		_mat.set_shader_parameter("t", Time.get_ticks_msec() / 1000.0)
+		_mat.set_shader_parameter("t", _sway_t())
 	# roads: rebuilt when a road is laid, and at most once a second for the trodden ground fading in
 	if sim.roads.size() != _roads_n or (sim.tick - _roads_tick >= Sim.TPS and sim.wear.hash() != _wear_h):
 		_roads_n = sim.roads.size()
@@ -288,6 +300,11 @@ func _refresh(snow_amt: float) -> bool:
 	return not on_screen_left
 
 
+## The sway's clock, wrapped on the CPU to one period of sin(t * 1.6 - ph) (the shader sees small numbers only).
+static func _sway_t() -> float:
+	return fposmod(Time.get_ticks_msec() / 1000.0, TAU / 1.6)
+
+
 func _redraw_chunk(k: Vector2i, n: int, worn: PackedByteArray) -> void:
 	_sig[k] = _chunk_sig(k, n, worn)
 	chunks[k].visible = true      # (becoming visible redraws it)
@@ -330,7 +347,7 @@ func _rebuild_all() -> void:
 		sh.code = SWAY_SHADER
 		_mat = ShaderMaterial.new()
 		_mat.shader = sh
-		_mat.set_shader_parameter("t", Time.get_ticks_msec() / 1000.0)
+		_mat.set_shader_parameter("t", _sway_t())
 	_pending = []
 	for cy in range(0, n, CHUNK):
 		for cx in range(0, n, CHUNK):

@@ -175,43 +175,60 @@ var _gw_mat: ShaderMaterial
 var _gw_key := ""
 var _gw_mesh: ArrayMesh
 
+## (Kept robust across graphics drivers: the vertex data is two small whole numbers in the mesh's own
+## float positions, all sums in float, and every time-dependent offset is wrapped on the CPU (in
+## doubles) to below the screen size before it goes into a uniform, so the shader never sees the
+## time itself or products of it in the hundreds of thousands, nor large arguments to mod() or sin().)
 const _GW_SHADER := """
 shader_type canvas_item;
-uniform float t;
 uniform vec2 vp;
+uniform float mode;
 uniform float f;
 uniform float gust;
-uniform int mode;
+// snow: sin phase, x drift, y fall (base and per i%5 step)
+uniform float s_ph;
+uniform float s_x;
+uniform float s_y0;
+uniform float s_y1;
+// streaks: x (base and per i%6 step), y (base and per i%6 step); gusts: x base, x per index, y
+uniform float b_x0;
+uniform float b_x1;
+uniform float b_y0;
+uniform float b_y1;
+uniform float g_x0;
+uniform float g_x1;
+uniform float g_y;
+float wrap(float x, float m) {
+	return x - m * floor(x / m);
+}
 void vertex() {
-	float fi = VERTEX.x;
-	int code = int(VERTEX.y + 0.5);
-	int corner = code % 4;
-	int kind = code / 4;
-	vec2 c = vec2((corner == 1 || corner == 2) ? 1.0 : -1.0, corner >= 2 ? 1.0 : -1.0);
-	if (mode == 0) {
-		float g = sin(t * 0.25) * 30.0;
-		float sx = mod(fi * 97.13 + sin(t * 0.7 + fi) * 18.0 + t * (12.0 + g), vp.x);
-		float sy = mod(fi * 53.71 + t * (30.0 + mod(fi, 5.0) * 11.0), vp.y);
-		float r = (1.0 + mod(fi, 4.0) * 0.55) * 1.35;
+	float fi = floor(VERTEX.x + 0.5);
+	float code = floor(VERTEX.y + 0.5);
+	float kind = floor((code + 0.5) / 4.0);
+	float corner = code - kind * 4.0;
+	vec2 c = vec2((corner > 0.5 && corner < 2.5) ? 1.0 : -1.0, corner > 1.5 ? 1.0 : -1.0);
+	if (mode < 0.5) {
+		float sx = wrap(fi * 97.13 + sin(s_ph + fi) * 18.0 + s_x, vp.x);
+		float sy = wrap(fi * 53.71 + s_y0 + wrap(fi, 5.0) * s_y1, vp.y);
+		float r = (1.0 + wrap(fi, 4.0) * 0.55) * 1.35;
 		VERTEX = vec2(sx, sy) + c * r;
 		UV = c * 0.5 + 0.5;
-		COLOR = vec4(1.0, 1.0, 1.0, 0.5 + mod(fi, 3.0) * 0.15);
-	} else if (kind == 3) {
+		COLOR = vec4(1.0, 1.0, 1.0, 0.5 + wrap(fi, 3.0) * 0.15);
+	} else if (kind > 2.5) {
 		// the gloom: 0 all over, 1..24 the edges (6 bands x 4 sides), 25 the white-out
-		int i = int(fi + 0.5);
 		vec2 p0 = vec2(0.0);
 		vec2 p1 = vp;
 		COLOR = vec4(0.55, 0.62, 0.72, f * 0.28);
-		if (i >= 1 && i <= 24) {
-			int k = (i - 1) / 4;
-			int side = (i - 1) % 4;
-			float g = 140.0 * (1.0 - float(k) / 6.0);
+		if (fi > 0.5 && fi < 24.5) {
+			float k = floor((fi - 1.0 + 0.5) / 4.0);
+			float side = fi - 1.0 - k * 4.0;
+			float g = 140.0 * (1.0 - k / 6.0);
 			COLOR = vec4(0.82, 0.86, 0.93, f * 0.09);
-			if (side == 0) { p1 = vec2(vp.x, g); }
-			else if (side == 1) { p0 = vec2(0.0, vp.y - g); }
-			else if (side == 2) { p1 = vec2(g, vp.y); }
+			if (side < 0.5) { p1 = vec2(vp.x, g); }
+			else if (side < 1.5) { p0 = vec2(0.0, vp.y - g); }
+			else if (side < 2.5) { p1 = vec2(g, vp.y); }
 			else { p0 = vec2(vp.x - g, 0.0); }
-		} else if (i == 25) {
+		} else if (fi > 24.5) {
 			COLOR = vec4(0.93, 0.96, 1.0, f * 0.22 * gust);
 		}
 		VERTEX = mix(p0, p1, c * 0.5 + 0.5);
@@ -219,34 +236,34 @@ void vertex() {
 		vec2 a;
 		vec2 b;
 		float w;
-		if (kind == 2) {
-			float y = mod(fi * 61.3 + t * 40.0, vp.y);
-			float x = mod(fi * 211.7 + t * (600.0 + fi * 20.0), vp.x + 400.0) - 200.0;
+		if (kind > 1.5) {
+			float y = wrap(fi * 61.3 + g_y, vp.y);
+			float x = wrap(fi * 211.7 + g_x0 + fi * g_x1, vp.x + 400.0) - 200.0;
 			a = vec2(x, y);
 			b = a + vec2(140.0, 20.0);
 			w = 2.0;
 			COLOR = vec4(1.0, 1.0, 1.0, f * 0.25 * gust);
 		} else {
-			float spd = 260.0 + mod(fi, 6.0) * 70.0;
-			float sx = mod(fi * 97.13 + t * spd * (1.0 + gust), vp.x + 100.0) - 50.0;
-			float sy = mod(fi * 53.71 + t * spd * 0.42, vp.y);
-			float ln = 4.0 + mod(fi, 4.0) * 2.5 + gust * 4.0;
+			float m6 = wrap(fi, 6.0);
+			float sx = wrap(fi * 97.13 + b_x0 + m6 * b_x1, vp.x + 100.0) - 50.0;
+			float sy = wrap(fi * 53.71 + b_y0 + m6 * b_y1, vp.y);
+			float ln = 4.0 + wrap(fi, 4.0) * 2.5 + gust * 4.0;
 			a = vec2(sx, sy);
 			b = a + vec2(ln, ln * 0.42);
 			w = 1.5;
-			if (kind == 0) {
+			if (kind < 0.5) {
 				a.y += 1.0;
 				b.y += 1.0;
 				COLOR = vec4(0.45, 0.52, 0.62, f * 0.35);
 			} else {
-				COLOR = vec4(1.0, 1.0, 1.0, f * (0.7 + 0.1 * mod(fi, 3.0)));
+				COLOR = vec4(1.0, 1.0, 1.0, f * (0.7 + 0.1 * wrap(fi, 3.0)));
 			}
 		}
 		vec2 d = b - a;
 		vec2 nrm = vec2(-d.y, d.x) * (w * 0.5 / max(length(d), 0.0001));
 		// corners as in _thick_lines: a+n, b+n, b-n, a-n
-		vec2 p = (corner == 0 || corner == 3) ? a : b;
-		VERTEX = p + ((corner <= 1) ? nrm : -nrm);
+		vec2 p = (corner < 0.5 || corner > 2.5) ? a : b;
+		VERTEX = p + ((corner < 1.5) ? nrm : -nrm);
 	}
 }
 """
@@ -323,12 +340,30 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 				Color.WHITE, RID() if blizzard else _dot_tex().get_rid())
 	RenderingServer.canvas_item_set_visible(_gw_item, true)
 	var t := Time.get_ticks_msec() / 1000.0
-	_gw_mat.set_shader_parameter("t", t)
-	_gw_mat.set_shader_parameter("vp", get_viewport_rect().size)
-	_gw_mat.set_shader_parameter("mode", 1 if blizzard else 0)
+	var vp := get_viewport_rect().size
+	var m := _gw_mat
+	m.set_shader_parameter("vp", vp)
+	m.set_shader_parameter("mode", 1.0 if blizzard else 0.0)
+	# (the time-dependent terms of _draw_weather / _draw_blizzard, each wrapped here to the size it is
+	# taken modulo of; (a + b) mod m == ((a mod m) + (b mod m)) mod m, so the places are the same)
 	if blizzard:
-		_gw_mat.set_shader_parameter("f", disaster_strength())
-		_gw_mat.set_shader_parameter("gust", 0.5 + 0.5 * sin(t * 0.6) * sin(t * 0.23 + 1.0))
+		var gust := 0.5 + 0.5 * sin(t * 0.6) * sin(t * 0.23 + 1.0)
+		var wx := vp.x + 100.0
+		m.set_shader_parameter("f", disaster_strength())
+		m.set_shader_parameter("gust", gust)
+		m.set_shader_parameter("b_x0", fposmod(t * 260.0 * (1.0 + gust), wx))
+		m.set_shader_parameter("b_x1", fposmod(t * 70.0 * (1.0 + gust), wx))
+		m.set_shader_parameter("b_y0", fposmod(t * 260.0 * 0.42, vp.y))
+		m.set_shader_parameter("b_y1", fposmod(t * 70.0 * 0.42, vp.y))
+		m.set_shader_parameter("g_x0", fposmod(t * 600.0, vp.x + 400.0))
+		m.set_shader_parameter("g_x1", fposmod(t * 20.0, vp.x + 400.0))
+		m.set_shader_parameter("g_y", fposmod(t * 40.0, vp.y))
+	else:
+		var g := sin(t * 0.25) * 30.0
+		m.set_shader_parameter("s_ph", fposmod(t * 0.7, TAU))
+		m.set_shader_parameter("s_x", fposmod(t * (12.0 + g), vp.x))
+		m.set_shader_parameter("s_y0", fposmod(t * 30.0, vp.y))
+		m.set_shader_parameter("s_y1", fposmod(t * 11.0, vp.y))
 	return true
 
 
