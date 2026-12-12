@@ -53,6 +53,21 @@ func _process(delta: float) -> void:
 	_accum += delta
 	var every: float = [1.0, 0.3, 0.1][clampi(int(Settings.get_v("minimap_rate")), 0, 2)]
 	var n: int = game.sim.active.size()
+	# view_threads (only with multi_core: see vision.gd): the going-through on a worker thread, taken
+	# a frame or a few later; the drawing then uses the last result taken
+	_threaded = game.back != null and game.vision != null and Settings.get_v("view_threads")
+	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+		_take_job()
+	if _threaded or _job >= 0:
+		if _job < 0 and _accum > (minf(every, 0.12) if big else every):
+			_accum = 0.0
+			var _t0 := Time.get_ticks_usec()
+			_start_job()
+			if not big:
+				game._perf("minimap", _t0)
+		return
 	if _pre_phase == 1:
 		# (the second half of a big map's things, the frame after the first; then it is drawn)
 		var _t1 := Time.get_ticks_usec()
@@ -186,6 +201,153 @@ func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 				dots[key] = o
 
 
+var _threaded := false
+var _job := -1
+var _job_out := {}
+
+
+func _exit_tree() -> void:
+	if _job >= 0:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+		_job_out = {}
+
+
+## (main thread) Everything the worker reads, taken now: the drawing copy's ents/active (replaced, never
+## changed, by Sim.adopt), copies of the fog arrays, and the sums of where things go on this control.
+func _start_job() -> void:
+	var sim: Sim = game.sim
+	var v: Vision = game.vision
+	var gpu: bool = Settings.get_v("gpu_minimap_fog")
+	var f := _frame()
+	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
+	var cols := PackedInt32Array()
+	var friends: Array = []
+	for o in sim.players.size():
+		var c: Color = Mods.team_color(o).lightened(0.2)
+		cols.append(c.r8 | (c.g8 << 8) | (c.b8 << 16) | (255 << 24))
+		friends.append(v.is_friend(o))
+	var bsize := {}
+	var bdefs: Dictionary = sim.D["buildings"]
+	for ty in bdefs:
+		bsize[ty] = int(bdefs[ty].get("size", 1))
+	var job := {"ents": sim.ents, "active": sim.active, "gpu": gpu, "f": f, "unit_px": unit_px, "cols": cols,
+		"friends": friends, "bsize": bsize, "n": sim.N, "m": float(Sim.M), "all": v.reveal_all, "keep": v.keep_units,
+		"explored": v.explored.duplicate(), "seen": v.seen.duplicate(), "cells": v.cells,
+		"pw": int(size.x / unit_px) + 2, "ph": int(size.y / unit_px) + 2}
+	_job_out = {}
+	_job = WorkerThreadPool.add_task(_gather_job.bind(job, _job_out), false, "minimap")
+
+
+## (main thread) The worker's result becomes what is drawn.
+func _take_job() -> void:
+	var out := _job_out
+	_job_out = {}
+	if not out.has("dots"):
+		return
+	_pre_dots = out["dots"]
+	_pre_blds = out["blds"]
+	_gpu = out["gpu"]
+	if _gpu:
+		if out["pw"] != _px_w or out["ph"] != _px_h:
+			_px_w = out["pw"]
+			_px_h = out["ph"]
+			_px_img = null
+			_px_tex = null
+		_px = out["px"]
+	_pre_ready = true
+	queue_redraw()
+
+
+static func _expl(explored: PackedByteArray, n: int, x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < n and y < n and explored[y * n + x] == 1
+
+
+## (worker thread) The same as _gather over all of sim.active, reading only the job's own references.
+static func _gather_job(job: Dictionary, out: Dictionary) -> void:
+	var ents: Dictionary = job["ents"]
+	var act: Array = job["active"]
+	var gpu: bool = job["gpu"]
+	var f: Rect2 = job["f"]
+	var unit_px: float = job["unit_px"]
+	var cols: PackedInt32Array = job["cols"]
+	var friends: Array = job["friends"]
+	var bsize: Dictionary = job["bsize"]
+	var n_map: int = job["n"]
+	var m: float = job["m"]
+	var all: bool = job["all"]
+	var keep: bool = job["keep"]
+	var explored: PackedByteArray = job["explored"]
+	var seen: PackedByteArray = job["seen"]
+	var cells: int = job["cells"]
+	var pw: int = job["pw"]
+	var ph: int = job["ph"]
+	var cell: int = Vision.CELL
+	var px := PackedInt32Array()
+	if gpu:
+		px.resize(pw * ph)
+	var dots := {}
+	var blds: Array = []
+	var nf := float(n_map)
+	var sx := f.size.x / (2.0 * nf)
+	var sy := f.size.y / (2.0 * nf)
+	var ox := f.position.x + nf * sx
+	var oy := f.position.y
+	var tile_px := f.size.x / nf
+	var np := friends.size()
+	for id in act:
+		var e = ents.get(id)
+		if e == null:
+			continue
+		var o: int = e["owner"]
+		if o < 0 or o >= np:
+			continue
+		if e["k"] == "b":
+			var n: int = bsize.get(e["type"], 1)
+			if not all and not friends[o]:
+				# (Vision.building_known: its middle or a corner explored)
+				# (no shared array literal looped over here: each corner checked by hand)
+				var k := n - 1
+				var x0: int = e["tx"]
+				var y0: int = e["ty"]
+				if not (_expl(explored, n_map, x0 + k / 2, y0 + k / 2) or _expl(explored, n_map, x0, y0) \
+						or _expl(explored, n_map, x0 + k, y0) or _expl(explored, n_map, x0, y0 + k) or _expl(explored, n_map, x0 + k, y0 + k)):
+					continue
+			var bx: float = e["tx"] + n / 2.0
+			var by: float = e["ty"] + n / 2.0
+			blds.append([ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * n * 0.5 + 1.0, o])
+		elif e["k"] == "u":
+			var ux: float = e["x"] / m
+			var uy: float = e["y"] / m
+			if not all and not friends[o]:
+				var tx := int(ux)
+				var ty := int(uy)
+				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:
+					continue
+				if keep:
+					if explored[ty * n_map + tx] != 1:
+						continue
+				elif seen[(ty / cell) * cells + tx / cell] != 1:
+					continue
+			var kx := int((ox + (ux - uy) * sx) / unit_px)
+			var ky := int((oy + (ux + uy) * sy) / unit_px)
+			if gpu:
+				if kx >= 0 and ky >= 0 and kx < pw and ky < ph:
+					var pi := ky * pw + kx
+					if px[pi] == 0:
+						px[pi] = cols[o]
+				continue
+			var key := kx * 8192 + ky
+			if not dots.has(key):
+				dots[key] = o
+	out["dots"] = dots
+	out["blds"] = blds
+	out["gpu"] = gpu
+	out["px"] = px
+	out["pw"] = pw
+	out["ph"] = ph
+
+
 func _draw() -> void:
 	if game == null or game.sim == null or game.vision == null:
 		return
@@ -219,14 +381,15 @@ func _draw_inner() -> void:
 	# overlapping dots otherwise)
 	# With thousands of things the going-through is done ahead of the drawing, half one frame and half
 	# the next (_process), so no single frame carries all of it; otherwise it is done here.
-	if not _pre_ready:
+	if not _pre_ready and not _threaded:
 		_pre_dots = {}
 		_pre_blds = []
 		_gpu = Settings.get_v("gpu_minimap_fog")
 		if _gpu:
 			_px_begin()
 		_gather(0, sim.active.size(), _pre_dots, _pre_blds)
-	_pre_ready = false
+	if not _threaded:
+		_pre_ready = false
 	var np: int = sim.players.size()
 	var edge := Color8(30, 20, 14)
 	for b in _pre_blds:
