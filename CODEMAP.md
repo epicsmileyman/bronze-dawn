@@ -453,7 +453,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `zoom_at(new_level, mouse)` 203 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
   - `_clamp_camera()` 216 - The view kept over the map (its four corners, wherever the view has turned them).
 
-## game/game_input.gd (1022 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
+## game/game_input.gd (1044 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
   - `_input(ev)` 11
   - `_exit_tree()` 25
@@ -473,51 +473,52 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_view_tiles()` 386 - The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
   - `_view_rect()` 396
   - `_after_tick()` 403 - Runs once per simulation tick, only on this computer: sounds, attack and idle warnings.
-  - `pick(world)` 525 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
-  - `_finish_select(add)` 562
-  - `pick_radius()` 594 - How far (in world units) a click may be from a unit's body and still pick it.
-  - `unit_hit_distance(e, world)` 599 - Distance from a world point to a unit's body: the line from its feet up to its head.
-  - `in_kiln(e)` 608 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
-  - `unit_rect(e)` 613 - The screen box a unit's picture takes up.
-  - `box_units(r)` 620 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
-  - `connected_wall(start)` 630 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
-  - `_my_selected_units()` 650
-  - `_context_command()` 654
-  - `start_placing(type)` 733
-  - `start_rally(ids)` 741 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
-  - `_place_rally(keep)` 746
-  - `wall_mask(x, y, slot, extra)` 766 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
-  - `_draw_wall_turned(e, pattern, shadow_only)` 784
-  - `_wall_mask_of(e)` 818
-  - `wall_plan()` 832 - The wall pieces a click right now would place: the line from the first click to the cursor,
-  - `_place_wall(keep)` 846
-  - `_placement_tile()` 879
-  - `_place_building(keep)` 885
-  - `row_plan()` 909 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
-  - `_place_row(keep)` 939
-  - `shortage_text(cost)` 961 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
-  - `_res_label(r)` 971
-  - `_shortage_alerts(now)` 977 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
-  - `rot_steps(type)` 1005 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
-  - `can_rotate(type)` 1009
-  - `_turn_placing()` 1016
+  - `_snd_play(sound, db)` 537
+  - `pick(world)` 547 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
+  - `_finish_select(add)` 584
+  - `pick_radius()` 616 - How far (in world units) a click may be from a unit's body and still pick it.
+  - `unit_hit_distance(e, world)` 621 - Distance from a world point to a unit's body: the line from its feet up to its head.
+  - `in_kiln(e)` 630 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
+  - `unit_rect(e)` 635 - The screen box a unit's picture takes up.
+  - `box_units(r)` 642 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
+  - `connected_wall(start)` 652 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
+  - `_my_selected_units()` 672
+  - `_context_command()` 676
+  - `start_placing(type)` 755
+  - `start_rally(ids)` 763 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
+  - `_place_rally(keep)` 768
+  - `wall_mask(x, y, slot, extra)` 788 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
+  - `_draw_wall_turned(e, pattern, shadow_only)` 806
+  - `_wall_mask_of(e)` 840
+  - `wall_plan()` 854 - The wall pieces a click right now would place: the line from the first click to the cursor,
+  - `_place_wall(keep)` 868
+  - `_placement_tile()` 901
+  - `_place_building(keep)` 907
+  - `row_plan()` 931 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
+  - `_place_row(keep)` 961
+  - `shortage_text(cost)` 983 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
+  - `_res_label(r)` 993
+  - `_shortage_alerts(now)` 999 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
+  - `rot_steps(type)` 1027 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+  - `can_rotate(type)` 1031
+  - `_turn_placing()` 1038
 
-## game/game_draw.gd (697 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
-  - `_perf(key, t0)` 18
-  - `_draw()` 22
-  - `_draw_wall_ghost()` 430 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 481 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 507
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 546
-  - `_draw_ruin_targets(pt)` 582 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 599 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 611 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 643 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 653 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 669
-  - `_dotted(a, b, col)` 674
-  - `_range_ring(c, r, col)` 682
-  - `_ellipse(c, r, col)` 693
+## game/game_draw.gd (701 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+  - `_perf(key, t0)` 20
+  - `_draw()` 24
+  - `_draw_wall_ghost()` 434 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 485 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 511
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 550
+  - `_draw_ruin_targets(pt)` 586 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 603 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 615 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 647 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 657 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 673
+  - `_dotted(a, b, col)` 678
+  - `_range_ring(c, r, col)` 686
+  - `_ellipse(c, r, col)` 697
 
 ## game/game_static.gd (514 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
@@ -538,7 +539,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_cast_shadow(tex, at, n, like)` 445
   - `_bake_shadow(tex, soft, n)` 462
 
-## game/game_units.gd (804 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (952 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -554,13 +555,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_graze_frame(id, frames)` 444 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
   - `_work_action(e)` 455 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 476 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
-  - `_gu_shader_code()` 518
-  - `_gu_new_mm()` 537
-  - `_gu_fill(mm, buf)` 555
-  - `_gu_prepare()` 565 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_plain(e, kind)` 595 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-  - `_gu_build(area)` 619
-  - `_gu_emit(bi, view)` 797 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_gu_shader_code()` 523
+  - `_gu_new_mm()` 560
+  - `_gu_fill(mm, buf)` 578
+  - `_gu_prepare()` 588 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+  - `_gu_plain(e, kind)` 631 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+  - `_gu_build(area, view)` 655
+  - `_gu_emit(bi, view)` 945 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
 
 ## game/game_fx.gd (927 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
@@ -669,32 +670,65 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_idle(sim)` 342 - Count the villagers with no job and light the box up when there are any.
   - `_on_idle_click(ev)` 357
 
-## ui/hud_selection.gd (725 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
-  - `_refresh_selection()` 12
-  - `villager_job(sim, e)` 379 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 397
-  - `_job_label(j)` 433
-  - `_arms_buttons(sim, sel, everyone)` 438 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 472 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 480
-  - `_count_badge(b, n, size)` 489 - A small number in the corner of a button.
-  - `_set_page(pg)` 510
-  - `_wall_panel(sim, sel, mine)` 516 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_stance_buttons(sim, sel)` 568 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_badge(b, txt)` 594 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
-  - `_set_auto(sim, u)` 611 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 625 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 662 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 674
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 713
+## ui/hud_selection.gd (748 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
+  - `_fighting_all(sim, sel)` 18
+  - `_refresh_selection()` 39
+  - `villager_job(sim, e)` 402 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_job_row(sim, sel)` 420
+  - `_job_label(j)` 456
+  - `_arms_buttons(sim, sel, everyone)` 461 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 495 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 503
+  - `_count_badge(b, n, size)` 512 - A small number in the corner of a button.
+  - `_set_page(pg)` 533
+  - `_wall_panel(sim, sel, mine)` 539 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
+  - `_stance_buttons(sim, sel)` 591 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_badge(b, txt)` 617 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
+  - `_set_auto(sim, u)` 634 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 648 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 685 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 697
+  - `_add_button(icon_path, tip, enabled, cb, parent)` 736
 
-## ui/hud.gd (202 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (213 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
-  - `_process_inner(delta)` 22
-  - `_make_hover_tip()` 143
-  - `_update_hover_tip(delta)` 156
+  - `_process_inner(delta)` 23
+  - `_make_hover_tip()` 154
+  - `_update_hover_tip(delta)` 167
 
-## main.gd (948 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## bench/benchmark.gd (829 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+  - `_init(main_node, which, full_run, secs)` 69 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
+  - `level_of(id)` 81
+  - `_ready()` 88
+  - `_input(ev)` 116
+  - `_exit_tree()` 122
+  - `_say(text, done)` 126
+  - `_out(line)` 131
+  - `run()` 135
+  - `_header()` 185
+  - `_progress(part)` 215
+  - `_start(lv, title, online)` 220 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
+  - `_run_level(lv)` 259
+  - `_run_extras(lv)` 282 - The extra scenes of a Full run, all in one more game of this level.
+  - `_start_battle(s)` 348 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
+  - `_fighting()` 366
+  - `_sweep(g, st, title)` 376 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
+  - `_run_multiplayer(lv)` 402 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
+  - `_sync_checks(g)` 447 - How many times this copy and the other have compared their games so far.
+  - `_stop_client(pid)` 455
+  - `fill(s, level_id)` 463 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
+  - `_free_spot(s, near, n)` 493
+  - `_measure(g, level_name, view)` 508 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
+  - `_save_shot(level_name, view_name)` 642 - The game's files and saved data on disk, and the room left there.
+  - `_storage_line()` 652
+  - `_dir_size(dir, deep)` 667 - [bytes, files] under a folder (its subfolders too when `deep`).
+  - `_system_summary(w)` 688 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
+  - `_top_parts(parts, n)` 725
+  - `_compare_with_last()` 736
+  - `_profile_sim(g, what)` 770 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
+  - `_time_jobs(g)` 809 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
+
+## main.gd (951 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 68
@@ -718,41 +752,10 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_on_game_started(seed_value)` 773
   - `start_replay(rep)` 792 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
   - `_bench_client()` 808 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
-  - `_auto_bench()` 823 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `run_benchmark(which, full, secs)` 876
-  - `_show_benchmark(report, path)` 886
-  - `_back_to_menu()` 942
-
-## bench/benchmark.gd (812 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
-  - `_init(main_node, which, full_run, secs)` 64 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
-  - `level_of(id)` 76
-  - `_ready()` 83
-  - `_input(ev)` 111
-  - `_exit_tree()` 117
-  - `_say(text, done)` 121
-  - `_out(line)` 126
-  - `run()` 130
-  - `_header()` 180
-  - `_progress(part)` 210
-  - `_start(lv, title, online)` 215 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
-  - `_run_level(lv)` 254
-  - `_run_extras(lv)` 277 - The extra scenes of a Full run, all in one more game of this level.
-  - `_start_battle(s)` 343 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
-  - `_fighting()` 361
-  - `_sweep(g, st, title)` 371 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
-  - `_run_multiplayer(lv)` 397 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
-  - `_sync_checks(g)` 442 - How many times this copy and the other have compared their games so far.
-  - `_stop_client(pid)` 450
-  - `fill(s, level_id)` 458 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
-  - `_free_spot(s, near, n)` 488
-  - `_measure(g, level_name, view)` 503 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
-  - `_storage_line()` 635 - The game's files and saved data on disk, and the room left there.
-  - `_dir_size(dir, deep)` 650 - [bytes, files] under a folder (its subfolders too when `deep`).
-  - `_system_summary(w)` 671 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
-  - `_top_parts(parts, n)` 708
-  - `_compare_with_last()` 719
-  - `_profile_sim(g, what)` 753 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
-  - `_time_jobs(g)` 792 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
+  - `_auto_bench()` 824 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
+  - `run_benchmark(which, full, secs)` 879
+  - `_show_benchmark(report, path)` 889
+  - `_back_to_menu()` 945
 
 ## sim/ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 24
@@ -881,36 +884,54 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## autoload/settings.gd (437 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 132
-  - `set_quality(i)` 152 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 164
-  - `_apply_fps()` 173
-  - `get_v(key)` 180
-  - `set_v(key, v)` 185 - Change one option, apply it right away and save.
-  - `peek(key)` 212
-  - `has_pending()` 216
-  - `pending_count()` 221 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 231
-  - `stage_name(n)` 238
-  - `stage_quality(i)` 244 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 253 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 263
-  - `staged_key_name(action)` 267
-  - `stage_reset(keys)` 272 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 280
-  - `discard_pending()` 297
-  - `_quality_of(read)` 304 - Which preset these options match (3 = Custom).
-  - `load_settings()` 315
-  - `save_settings()` 336
-  - `reset_section(keys)` 345
-  - `effective_ui_scale()` 355 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 368
-  - `apply()` 377
-  - `key_for(action)` 402
-  - `bind_key(action, keycode)` 407
-  - `apply_keys()` 420
-  - `key_name(action)` 435
+## autoload/settings.gd (438 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 133
+  - `set_quality(i)` 153 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 165
+  - `_apply_fps()` 174
+  - `get_v(key)` 181
+  - `set_v(key, v)` 186 - Change one option, apply it right away and save.
+  - `peek(key)` 213
+  - `has_pending()` 217
+  - `pending_count()` 222 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 232
+  - `stage_name(n)` 239
+  - `stage_quality(i)` 245 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 254 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 264
+  - `staged_key_name(action)` 268
+  - `stage_reset(keys)` 273 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 281
+  - `discard_pending()` 298
+  - `_quality_of(read)` 305 - Which preset these options match (3 = Custom).
+  - `load_settings()` 316
+  - `save_settings()` 337
+  - `reset_section(keys)` 346
+  - `effective_ui_scale()` 356 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 369
+  - `apply()` 378
+  - `key_for(action)` 403
+  - `bind_key(action, keycode)` 408
+  - `apply_keys()` 421
+  - `key_name(action)` 436
+
+## ui/minimap.gd (462 lines) - The map: the small one in the corner and the full-screen one share this code.
+  - `_ready()` 17
+  - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
+  - `tile_to_local(x, y)` 34
+  - `local_to_tile(p)` 40
+  - `_process(delta)` 50
+  - `_px_begin()` 113
+  - `_gather(i0, i1, dots, blds)` 133
+  - `_exit_tree()` 209
+  - `_start_job()` 218 - (main thread) Everything the worker reads, taken now: the drawing copy's ents/active (replaced, never
+  - `_take_job()` 243 - (main thread) The worker's result becomes what is drawn.
+  - `_expl(explored, n, x, y)` 262
+  - `_gather_job(job, out)` 267 - (worker thread) The same as _gather over all of sim.active, reading only the job's own references.
+  - `_draw()` 351
+  - `_draw_inner()` 360
+  - `_gui_input(ev)` 439
+  - `_jump(p)` 457
 
 ## bench/sysmon.gd (331 lines) - What the computer is doing while the benchmark runs: the processor (all its threads, the busiest
   - `start()` 141 - Starts the script beside the game. False (and `why`) when this system has none or it won't start.
@@ -975,19 +996,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_remove_tree(path)` 317
   - `_common_folder(files)` 328
   - `_mb(n)` 342
-
-## ui/minimap.gd (299 lines) - The map: the small one in the corner and the full-screen one share this code.
-  - `_ready()` 17
-  - `_frame()` 23 - Map tile (x, y) -> point on this control (the diamond fits the control, centred).
-  - `tile_to_local(x, y)` 34
-  - `local_to_tile(p)` 40
-  - `_process(delta)` 50
-  - `_px_begin()` 98
-  - `_gather(i0, i1, dots, blds)` 118
-  - `_draw()` 189
-  - `_draw_inner()` 198
-  - `_gui_input(ev)` 276
-  - `_jump(p)` 294
 
 ## game/ground.gd (242 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 155
