@@ -20,9 +20,9 @@ func _ready() -> void:
 	var all_cost := true
 	for t in Mods.data.techs:
 		var rc := int(Mods.data.techs[t].cost.get("research", 0))
-		if rc < 1 or rc > 10:
+		if rc < 1 or rc > 12:
 			all_cost = false
-	ok(all_cost, "every upgrade costs 1-10 research")
+	ok(all_cost, "every upgrade costs 1-12 research")
 	ok(Mods.data.techs.iron_weapons.cost.research > Mods.data.techs.pottery.cost.research, "valuable upgrades cost more")
 	ok(Mods.data.buildings.values().all(func(b): return not b.get("cost", {}).has("research")), "buildings don't cost research")
 	ok(Mods.data.units.values().all(func(u): return not u.get("cost", {}).has("research")), "units don't cost research")

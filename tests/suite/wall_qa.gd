@@ -257,16 +257,16 @@ func _ready() -> void:
 	var da: int = ha - (fa.hp if s2.ents.has(fa.id) else 0)
 	var db: int = hb - (fb.hp if s2.ents.has(fb.id) else 0)
 	ok(da * 2 > db * 3, "archers inside add their arrows (%d damage vs %d)" % [da, db])
-	# ... but only as far as their own bows reach: past that only the tower shoots
+	# ... but only as far as their own bows reach (+1.5 tiles for the height): past that only the tower shoots
 	for f in [fa, fb]:
 		if s2.ents.has(f.id):
 			s2.kill(f)
-	var ga := s2.spawn_unit(1, "champion", tw2.tx + 7, tw2.ty)
+	var ga := s2.spawn_unit(1, "champion", tw2.tx + 8, tw2.ty)
 	var t_far: int = s2.tick
 	for i in 60:
-		ga.x = (tw2.tx + 7) * Sim.M; ga.y = tw2.ty * Sim.M + 500; ga.st = "idle"
+		ga.x = (tw2.tx + 8) * Sim.M; ga.y = tw2.ty * Sim.M + 500; ga.st = "idle"
 		s2.step()
-	ok(tw2.garrison.all(func(u): return int(u.get("act_tick", -1)) < t_far), "archers inside don't shoot past their own range")
+	ok(tw2.garrison.all(func(u): return int(u.get("act_tick", -1)) < t_far), "archers inside don't shoot past their own range + 1.5")
 	if s2.ents.has(ga.id):
 		s2.kill(ga)
 	ga = s2.spawn_unit(1, "champion", tw2.tx + 4, tw2.ty)

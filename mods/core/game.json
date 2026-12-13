@@ -189,7 +189,7 @@
     "hide": 1
   },
   "disasters": {
-    "chance": 10,
+    "chance": 25,
     "list": {
       "spring": {
         "id": "flood",
@@ -208,10 +208,10 @@
         "duration": 90,
         "icon": "sprites/icons/disaster_wildfire.png",
         "text": "Dry heat and a spark: a forest is on fire! The fire spreads from tree to tree and burns the trees down.\nBuildings next to burning trees catch fire and lose health, and anyone standing in the flames is hurt. Keep away from the woods until it dies down.",
-        "spread_chance": 40,
+        "spread_chance": 55,
         "spread_range": 3,
         "burn_seconds": 14,
-        "max_trees": 70,
+        "max_trees": 120,
         "building_dps": 5,
         "unit_dps": 3
       },
@@ -223,13 +223,13 @@
         "text": "A cloud of locusts is sweeping over the land, going from field to field.\nFields under the swarm grow nothing, and the berry bushes it passes over are eaten bare.",
         "radius": 7,
         "speed": 2.2,
-        "hover_seconds": 12,
+        "hover_seconds": 20,
         "bush_eat": 2
       },
       "winter": {
         "id": "blizzard",
         "name": "Blizzard",
-        "duration": 60,
+        "duration": 90,
         "icon": "sprites/icons/disaster_blizzard.png",
         "text": "A blizzard is howling across the whole map! Everyone walks 30% slower, villagers gather 20% slower, you can see less far,\nand villagers need to be much closer to a heated home to keep warm.",
         "warm_radius_mul": 0.5,

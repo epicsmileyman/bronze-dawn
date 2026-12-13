@@ -42,7 +42,7 @@
     "name": "The Wheel",
     "icon": "sprites/icons/tech_wheel.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "requires": [
       "bronze_age"
@@ -110,17 +110,37 @@
     },
     "effects": [
       {
-        "target": "tag:ranged",
+        "target": "tag:archer",
         "stat": "range",
         "add": 1
       },
       {
-        "target": "tag:ranged",
+        "target": "tag:archer",
         "stat": "attack",
         "add": 1
+      },
+      {
+        "target": "unit:slinger",
+        "stat": "range",
+        "add": 0.5
+      },
+      {
+        "target": "unit:slinger",
+        "stat": "attack_cooldown",
+        "mul": 0.9
+      },
+      {
+        "target": "unit:elite_slinger",
+        "stat": "range",
+        "add": 0.5
+      },
+      {
+        "target": "unit:elite_slinger",
+        "stat": "attack_cooldown",
+        "mul": 0.9
       }
     ],
-    "description": "+1 range and +1 attack for ranged units."
+    "description": "Archers +1 range and +1 attack; slingers +0.5 range and shoot 10% faster."
   },
   "masonry": {
     "name": "Masonry",
@@ -147,7 +167,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_iron.png",
     "cost": {
-      "research": 7
+      "research": 11
     },
     "requires": [
       "bronze_age"
@@ -171,7 +191,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_walls.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "effects": [
       {
@@ -192,7 +212,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_bow.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "effects": [
       {
@@ -213,7 +233,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_sheaf.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "effects": [
       {
@@ -234,7 +254,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_iron_sword.png",
     "cost": {
-      "research": 7
+      "research": 11
     },
     "requires": [
       "bronze_age"
@@ -253,7 +273,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_spears.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "effects": [
       {
@@ -274,7 +294,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_tablet.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "effects": [
       {
@@ -290,7 +310,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/civ_babylonians.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "effects": [
       {
@@ -347,10 +367,10 @@
       {
         "target": "tag:villager",
         "stat": "carry",
-        "add": 8
+        "add": 6
       }
     ],
-    "description": "Clay jars to carry more. Villagers carry +8 weight."
+    "description": "Clay jars to carry more. Villagers carry +6 weight."
   },
   "plough": {
     "name": "Wooden Plough",
@@ -446,7 +466,7 @@
       {
         "target": "tag:infantry",
         "stat": "hp",
-        "add": 15
+        "add": 10
       },
       {
         "target": "tag:infantry",
@@ -454,7 +474,7 @@
         "mul": 1.1
       }
     ],
-    "description": "Marching in formation. Infantry +15 HP and move 10% faster."
+    "description": "Marching in formation. Infantry +10 HP and move 10% faster."
   },
   "recurve_practice": {
     "name": "Recurve Practice",
@@ -478,7 +498,7 @@
     "name": "Medicine",
     "icon": "sprites/icons/tech_medicine.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "requires": [
       "bronze_age"
@@ -502,7 +522,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_royalguard.png",
     "cost": {
-      "research": 7
+      "research": 11
     },
     "requires": [
       "bronze_age"
@@ -531,7 +551,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_law.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "effects": [
       {
@@ -547,7 +567,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_pyramid.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "effects": [
       {
@@ -563,7 +583,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_medjay.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "effects": [
       {
@@ -584,7 +604,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_ram.png",
     "cost": {
-      "research": 7
+      "research": 11
     },
     "requires": [
       "bronze_age"
@@ -608,7 +628,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_roads.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "effects": [
       {
@@ -629,7 +649,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_gardens.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "effects": [
       {
@@ -650,7 +670,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_math.png",
     "cost": {
-      "research": 7
+      "research": 11
     },
     "effects": [
       {
@@ -686,7 +706,7 @@
     "name": "Legionary Drill",
     "icon": "sprites/icons/tech_legion.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "civ": "romans",
     "effects": [
@@ -707,7 +727,7 @@
     "name": "Testudo",
     "icon": "sprites/icons/tech_testudo.png",
     "cost": {
-      "research": 7
+      "research": 11
     },
     "requires": [
       "bronze_age"
@@ -726,7 +746,7 @@
     "name": "Roman Concrete",
     "icon": "sprites/icons/tech_concrete.png",
     "cost": {
-      "research": 6
+      "research": 9
     },
     "civ": "romans",
     "effects": [
@@ -747,7 +767,7 @@
     "name": "Aqueducts",
     "icon": "sprites/icons/tech_aqueduct.png",
     "cost": {
-      "research": 5
+      "research": 8
     },
     "civ": "romans",
     "effects": [
@@ -770,7 +790,7 @@
     "cost": {
       "food": 100,
       "metal": 150,
-      "research": 3
+      "research": 5
     },
     "upgrades_unit": {
       "from": "spearman",
@@ -788,7 +808,7 @@
     "cost": {
       "food": 150,
       "metal": 200,
-      "research": 4
+      "research": 6
     },
     "upgrades_unit": {
       "from": "axeman",
@@ -803,7 +823,7 @@
     "cost": {
       "wood": 100,
       "metal": 150,
-      "research": 3
+      "research": 5
     },
     "upgrades_unit": {
       "from": "archer",
@@ -821,7 +841,7 @@
     "cost": {
       "food": 80,
       "metal": 120,
-      "research": 3
+      "research": 5
     },
     "upgrades_unit": {
       "from": "slinger",

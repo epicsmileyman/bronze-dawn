@@ -27,12 +27,18 @@
       "scout"
     ],
     "is_capital": true,
-    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. It doesn't fight back: guard it with soldiers, walls and towers. Founded by your Leader (free).",
+    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside; while anyone is inside it shoots at enemies (3 damage, range 6). Founded by your Leader (free).",
     "built_by": [
       "leader"
     ],
     "first_free": true,
     "research_per_min": 2,
+    "garrison": 8,
+    "garrison_tag": "villager",
+    "attack": 3,
+    "range": 6,
+    "attack_cooldown": 2.0,
+    "attack_needs_garrison": true,
     "warm": true,
     "sight": 10,
     "firewood_per_min": 4
@@ -430,7 +436,7 @@
       },
       "time": 15
     },
-    "description": "Shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach. Can be built on top of a wall.",
+    "description": "Shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach plus 1.5 tiles from the height. Can be built on top of a wall.",
     "garrison": 2,
     "garrison_tag": "ranged",
     "lookout": {
@@ -461,7 +467,7 @@
     "attack": 7,
     "range": 7,
     "attack_cooldown": 1.6,
-    "description": "A tall brick tower that shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach. Can be built on top of a wall.",
+    "description": "A tall brick tower that shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach plus 1.5 tiles from the height. Can be built on top of a wall.",
     "group": "defense",
     "wall": true,
     "on_wall": true,
@@ -512,8 +518,8 @@
     "hp": 1200,
     "build_time": 40,
     "cost": {
-      "wood": 150,
-      "bricks": 50
+      "wood": 100,
+      "bricks": 30
     },
     "requires": [
       "bartering"
@@ -533,8 +539,8 @@
     "hp": 3000,
     "armor": 4,
     "cost": {
-      "wood": 300,
-      "bricks": 200,
+      "wood": 200,
+      "bricks": 150,
       "metal": 100
     },
     "build_time": 90,

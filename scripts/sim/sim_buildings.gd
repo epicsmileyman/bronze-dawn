@@ -1,6 +1,7 @@
 extends "res://scripts/sim/sim_economy.gd"
 ## Buildings each tick: towers, production queues, training, research, upgrades.
 
+const GARRISON_HEIGHT := 1500   # milli-tiles of extra reach for those shooting from inside a tower
 
 func _bflag(type: String) -> int:
 	var f = _bflags.get(type)
@@ -50,20 +51,24 @@ func _update_building(b: Dictionary) -> void:
 	if b["cd"] > 0:
 		b["cd"] -= 1
 	var atk := stat(b, "attack", 0) if flags & 1 else 0.0
+	# a Village Center ("attack_needs_garrison") only shoots while someone shelters inside
+	if atk > 0 and bdef(b).get("attack_needs_garrison", false) and b.get("garrison", []).is_empty():
+		atk = 0.0
 	if atk > 0 and b["cd"] <= 0 and (tick + b["id"]) % 3 == 0:
 		var foe := _find_enemy(b, int(stat(b, "range", 5) * M), true)
 		if not foe.is_empty() and foe["k"] == "u":
 			_deal_damage(b, foe)
 			b["cd"] = maxi(1, int(round(stat(b, "attack_cooldown", 2) * TPS)))
-	# archers inside shoot too, each with their own bow, out to their own range (not the tower's)
-	var g: Array = b.get("garrison", []) if atk > 0 else []
+	# archers inside shoot too, each with their own bow, out to their own range + 1.5 tiles for the
+	# height (not the tower's); villagers sheltering in a Village Center don't
+	var g: Array = b.get("garrison", []) if atk > 0 and str(bdef(b).get("garrison_tag", "")) != "villager" else []
 	if g.size() > 0:
 		var foes := {}   # range in milli-tiles -> nearest foe at that range (lookup only, never iterated)
 		for u in g:
 			if u["cd"] > 0:
 				u["cd"] -= 1
 				continue
-			var ur := int(stat(u, "range", 4) * M)
+			var ur := int(stat(u, "range", 4) * M) + GARRISON_HEIGHT
 			if not foes.has(ur):
 				foes[ur] = _find_enemy(b, ur, true)
 			var foe2: Dictionary = foes[ur]

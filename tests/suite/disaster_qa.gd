@@ -32,7 +32,7 @@ func _ready() -> void:
 	var noseason := Sim.new(Mods.data, plist, 11, {"map": "river", "size": "medium", "disasters": "on", "seasons": "off"})
 	ok(not noseason.disasters_on, "no seasons, no disasters")
 
-	# the roll: about 1 season in 10
+	# the roll: about 1 season in 4
 	var hits := 0
 	for i in 3000:
 		s.disaster = {}
@@ -41,7 +41,7 @@ func _ready() -> void:
 			hits += 1
 			ok(int(s.disaster.end) <= s.tick + s.season_ticks, "it's over before the season ends")
 	s.disaster = {}
-	ok(hits > 220 and hits < 380, "10%% chance a season (%d of 3000)" % hits)
+	ok(hits > 630 and hits < 870, "25%% chance a season (%d of 3000)" % hits)
 
 	# ---- spring: flood
 	var vc := _vc(s, 0)
@@ -121,7 +121,7 @@ func _ready() -> void:
 	run(s, 2)
 	ok(s.disaster.get("active", false) and s.disaster.id == "blizzard", "a blizzard blows")
 	ok(absf(s.pstat(0, "unit:villager", "speed", 1.0) - spd0 * 0.7) < 0.01, "everyone walks 30% slower")
-	run(s, 600)
+	run(s, 900)
 	ok(s.disaster.is_empty() and absf(s.pstat(0, "unit:villager", "speed", 1.0) - spd0) < 0.01, "then back to normal")
 
 	# ---- two computers stay in step with disasters on (every season one, for the test)
