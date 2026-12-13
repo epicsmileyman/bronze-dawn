@@ -271,6 +271,22 @@ func is_paused() -> bool:
 	return paused or (hud != null and hud.menu_open() and Settings.get_v("pause_in_menu"))
 
 
+## The game's clock for this frame: the frame's delta, except when Godot capped it (a frame longer than
+## CLOCK_CAP, below ~7.5 frames a second): then the time that really passed since the last frame, up to
+## a second (the steps it makes due are still made at most STEPS_A_FRAME a frame, and the backlog is
+## capped below), so a slow computer keeps ten steps a second for as long as it can make two a frame
+## instead of holding everyone back. (A delta given by hand, by the tests, is never below what it says.)
+const CLOCK_CAP := 0.13
+var _clock_us := 0
+func _clock_delta(delta: float) -> float:
+	var now := Time.get_ticks_usec()
+	var real := (now - _clock_us) / 1000000.0 * Engine.time_scale if _clock_us > 0 else delta
+	_clock_us = now
+	if delta < CLOCK_CAP * Engine.time_scale:
+		return delta
+	return clampf(real, delta, maxf(delta, Engine.time_scale))
+
+
 func send(cmd: Dictionary) -> void:
 	pending.append(cmd)
 
@@ -298,6 +314,7 @@ func _process(delta: float) -> void:
 
 
 func _process_inner(delta: float) -> void:
+	var gdt := _clock_delta(delta)     # (also while paused: the time paused is not made up for after)
 	_update_view_turn(delta)
 	_update_details()
 	if vision:
@@ -322,9 +339,9 @@ func _process_inner(delta: float) -> void:
 		queue_redraw()
 		return
 	var speed := 1.0 if Net.online else float(Settings.get_v("game_speed"))
-	acc += delta * speed
-	_disp_acc += delta * speed / _disp_span
-	_since_shown += delta * speed
+	acc += gdt * speed
+	_disp_acc += gdt * speed / _disp_span
+	_since_shown += gdt * speed
 	_frame_base = lerpf(_frame_base, clampf(delta - _slice_last / 1000000.0, 0.002, 0.1), 0.1)
 	_slice_last = 0
 	var dt := 1.0 / Sim.TPS
@@ -697,16 +714,33 @@ func _thread_begin(ticks: Array) -> void:
 var _reuse_n := [0, 0]            # copies asked for [without, with] tables filled in again
 var _reuse_say := OS.get_environment("SNAP_CHECK") != ""
 func _copy_read_elsewhere() -> bool:
-	var g = get("_gu_task")
-	if g != null and int(g) >= 0 and not WorkerThreadPool.is_task_completed(int(g)):
+	# (the workers' task numbers are read by name, game_units.gd and minimap.gd coming later than this
+	# file: a name not found would silently let tables be filled in while still read, so it is an error,
+	# and then no table is filled in again at all)
+	if not "_gu_task" in self:
+		_copy_guard_broken("_gu_task (game_units.gd)")
+		return true
+	var g: int = get("_gu_task")
+	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
 		return true
 	if hud != null:
-		for mm in [hud.get("minimap"), hud.get("big_minimap")]:
+		for mm in [hud.minimap, hud.big_minimap]:
 			if mm != null and is_instance_valid(mm):
-				var j = mm.get("_job")
-				if j != null and int(j) >= 0 and not WorkerThreadPool.is_task_completed(int(j)):
+				if not "_job" in mm:
+					_copy_guard_broken("_job (minimap.gd)")
+					return true
+				var j: int = mm.get("_job")
+				if j >= 0 and not WorkerThreadPool.is_task_completed(j):
 					return true
 	return false
+
+
+var _guard_said := false
+func _copy_guard_broken(what: String) -> void:
+	if not _guard_said:
+		_guard_said = true
+		push_error("_copy_read_elsewhere: %s is gone (renamed?): the copies for drawing no longer fill tables in again until this is fixed" % what)
+	assert(false, "_copy_read_elsewhere: " + what + " not found")
 
 
 ## What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for

@@ -65,6 +65,24 @@ func _ready() -> void:
 		if i == 4:
 			print("snap_prof: a snapshot %.1f ms, taking it over %.2f ms; after 5 more steps checksums %s" % [total / 5000.0,
 				(Time.get_ticks_usec() - t) / 1000.0, "SAME" if s.checksum() == f.checksum() else "DIFFERENT"])
+	# the snapshot without and with tables filled in again (Sim.snapshot's `reuse`), over the same
+	# stretch of game: the steps take turns, one without, one with (each copy taken over by the copy
+	# for drawing, as in the game, so nothing but the last copy is held)
+	var both := [[0, 0, 0], [0, 0, 0]]     # [usec, copies, longest] without, with
+	var steps_n := int(OS.get_environment("STEPS")) if OS.get_environment("STEPS") != "" else 40
+	for i in steps_n:
+		s.step()
+		var r := i % 2
+		var t := Time.get_ticks_usec()
+		var snap := s.snapshot(0, r == 1)
+		var us := Time.get_ticks_usec() - t
+		both[r][0] += us
+		both[r][1] += 1
+		both[r][2] = maxi(both[r][2], us)
+		f.adopt(snap).clear()
+	print("snap_prof: a snapshot over the same %d steps, taking turns: new tables %.2f ms (longest %.2f), tables filled in again %.2f ms (longest %.2f); checksums %s" % [steps_n,
+		both[0][0] / 1000.0 / maxi(1, both[0][1]), both[0][2] / 1000.0, both[1][0] / 1000.0 / maxi(1, both[1][1]), both[1][2] / 1000.0,
+		"SAME" if s.checksum() == f.checksum() else "DIFFERENT"])
 	for h in [0, 1, 3, 5]:
 		var best := 1 << 60
 		for i in 3:

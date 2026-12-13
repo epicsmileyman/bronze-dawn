@@ -178,8 +178,9 @@ net_checks() {
     echo "  PASS  market sends stay in sync"
   else echo "  FAIL  market sends (logs: $LOGS/market_*.log)"; echo NETFAIL; fi
   # --- with the multi-core option (the real game stepped on its own thread, up to two steps handed over
-  # at once): on one side, on both, and on both with one side at only 8 frames a second in real time (it needs two steps in every
-  # fourth frame to keep up; under 7.5 frames a second Godot hands the game less time than went by)
+  # at once): on one side, on both, and on both with one side at only 5 frames a second in real time (it needs two steps in every
+  # frame to keep up; under 7.5 frames a second Godot hands the game less time than went by, so the game's clock goes by
+  # the system's clock then: game_net.gd _clock_delta)
   # net_mc <name> <host's settings> <client's settings> <what both get> <checksum tick> <host's extra> <client's extra>
   net_mc() {
     local name=$1 hset=$2 cset=$3 both=$4 at=$5 hx=$6 cx=$7
@@ -212,8 +213,8 @@ net_checks() {
   echo "== network sync with multi-core: on both"
   net_mc mc_both multi_core=true multi_core=true "END_TICK=600" 500 "" ""
   if [ $NET_MC_OK -eq 1 ]; then echo "  PASS  nettest, multi-core both"; else echo "  FAIL  nettest, multi-core both (logs: $LOGS/mc_both_*.log)"; echo NETFAIL; fi
-  echo "== network sync with multi-core on both, in real time (nothing drawn), the host at 60 frames a second, the client at 8"
-  net_mc mc_slow multi_core=true multi_core=true "NET_TEST_REAL=1 NET_HEADLESS=1 END_TICK=600" 500 "NET_FPS=60" "NET_FPS=8"
+  echo "== network sync with multi-core on both, in real time (nothing drawn), the host at 60 frames a second, the client at 5"
+  net_mc mc_slow multi_core=true multi_core=true "NET_TEST_REAL=1 NET_HEADLESS=1 END_TICK=600" 500 "NET_FPS=60" "NET_FPS=5"
   # the ticks both had reached at the same moments of the system's clock (every 10 s): the slow side
   # may be a few steps behind (the orders' delay), never more and more; and it took two steps at once
   gap=$(awk '/^(host|client): wall /{ if ($1=="host:") h[$3]=$5; else c[$3]=$5 }

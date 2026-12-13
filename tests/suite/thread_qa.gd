@@ -152,8 +152,15 @@ func _pace_pair(main: Node, what: String, frame_ms: int, speed: float, secs: flo
 	print("  (%s: one core %d steps in %d frames, most in a frame %d; two cores %d steps in %d frames, most in a frame %d)" % [
 		what, one.steps, one.frames, one.most, two.steps, two.frames, two.most])
 	check(not one.multi and two.multi and two.on_thread >= two.steps, "%s: played on the second core (%d steps there)" % [what, two.on_thread])
-	check(one.steps > secs * 2 and two.steps >= one.steps * 0.8 and two.steps <= one.steps * 1.25 + 2,
-		"%s: as many steps in %.0f s on two cores as on one (%d and %d)" % [what, secs, two.steps, one.steps])
+	# (counted per frame: on a slow or busy machine the frames themselves come slower than paced, one
+	# core's more so, as it makes the steps in them; at most STEPS_A_FRAME a frame either way. So two
+	# cores make at least as many steps a frame as one, less a little, and never more than the clock
+	# made due in the time)
+	var due := secs * Sim.TPS * speed
+	var r1 := float(one.steps) / maxi(1, one.frames)
+	var r2 := float(two.steps) / maxi(1, two.frames)
+	check(one.steps > secs * 2 and r2 >= r1 * 0.8 and two.steps <= due * 1.1 + 2 and one.steps <= due * 1.1 + 2,
+		"%s: as many steps a frame on two cores as on one (%.2f and %.2f; %d and %d steps of the %d due)" % [what, r2, r1, two.steps, one.steps, int(due)])
 	check(two.most >= 2, "%s: more than one step between two frames on the second core (most: %d)" % [what, two.most])
 	check(two.off_frames >= 0 and two.off_frames <= 3 and not two.back, "%s: turned off, back on one core within a few frames (%d)" % [what, two.off_frames])
 	check(one.tick >= upto and two.tick >= upto and one.sums.size() >= upto / 50 and one.sums == two.sums and two.in_order and not two.left,

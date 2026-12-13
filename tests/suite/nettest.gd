@@ -9,9 +9,10 @@ extends Node
 ## MARKET=1 on both (with BD_TEST_START_BUILDINGS=market): both humans keep the market window open and
 ## send each other wood again and again (MP-1); both must end with the same materials and no desync.
 ## Multi-core (the real game stepped on its own thread): BD_SET=multi_core=true on one side or both.
-## NET_FPS=8 on one side: that side draws only 8 frames a second (it has to make two steps in some
-## frames to keep up, the other side waits for its orders; under 7.5 frames a second Godot itself hands
-## the game less time than went by, 0.133 s a frame at most, and the game runs slow whatever it does); END_TICK=n: play to tick n; every 10 s of the
+## NET_FPS=5 on one side (tools/check.sh): that side draws only 5 frames a second (it has to make two steps
+## in every frame to keep up, the other side waits for its orders; under 7.5 frames a second Godot itself
+## hands the game less time than went by, 0.133 s a frame at most, so the game's clock then goes by the
+## system's: game_net.gd _clock_delta); END_TICK=n: play to tick n; every 10 s of the
 ## system's clock each side prints the tick it has reached ("wall <time> tick <n>"), to compare.
 
 func _ready() -> void:
