@@ -334,10 +334,16 @@ func gameplay_checks() -> void:
 	check(p.pop <= p.pop_cap, "training stops at the housing limit (%d/%d)" % [p.pop, p.pop_cap])
 	check(vc.queue.size() > 0, "extra villagers wait in the queue when housing is full")
 	# cancel refunds
+	# (all back if it hasn't started; once started, the share of the training time still to go: one
+	# finished and waiting for a house gets nothing back)
 	var food_b: int = p.res.food
 	var qn: int = vc.queue.size()
+	var back := 50
+	if qn == 1 and vc.qprog > 0:
+		var need: int = s._queue_need(vc, vc.queue[0])
+		back = 50 * maxi(0, need - vc.qprog) / need
 	s.apply_cmd(1, {"t": "cancel", "b": vc.id, "i": qn - 1})
-	check(vc.queue.size() == qn - 1 and p.res.food == food_b + 50, "cancel removes the item and refunds it")
+	check(vc.queue.size() == qn - 1 and p.res.food == food_b + back, "cancel removes the item and refunds it (%d back)" % back)
 	# queue limit
 	for i in 8:
 		s.apply_cmd(1, {"t": "train", "b": vc.id, "u": "villager"})

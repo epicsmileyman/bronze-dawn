@@ -88,8 +88,10 @@ var max_pop := 150           # population limit per player (lobby option)
 var disasters_on := false    # lobby option: one natural disaster per season, 10% chance each
 var slavery_on := false      # hidden lobby option: Slavers can capture enemy villagers as slaves (see _enslave)
 const SLAVE_SPEED := 80      # slaves are fed scraps: they walk at 80% speed
-const SLAVE_UPKEEP := 1.0    # food a slave eats a minute (a villager eats 3); each takes 1 house room
+const SLAVE_UPKEEP := 1.0    # food a slave eats a minute (a villager eats 3; both x1.5 in winter); each takes 1 house room
 const SLAVE_BLIZZARD_SECONDS := 20   # a blizzard kills an unhoused slave in about this long
+const SEND_FEE := 10      # % of what a player sends a teammate that's lost on the way (rounded down)
+const FREE_VILLAGER_SECONDS := 60    # a founded town with no villagers and no way to make one gets a free one this often
 var disaster: Dictionary = {}    # the coming or current disaster: {id, season, start, end, active, n, ...}; {} = none
 var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
 var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when there's no flood)
@@ -101,9 +103,9 @@ var roads := {}           # tile index -> true: a road
 var roads_ver := 0        # goes up whenever a road appears or goes (for drawing)
 # Paved Roads (needs Beaten Paths): a road a villager of a player with it walks on is paved with brick
 # (1 brick a tile from that player; none left = it stays dirt).
-# Paving never grows over (until a building stands on it), and that player's villagers walk 20% faster
-# on it (10% on a dirt road)
-var paved := {}           # tile index -> true: a brick road
+# Paving never grows over (until a building stands on it), and that player's (and teammates') villagers
+# with Paved Roads walk 20% faster on it (10% on a dirt road; an enemy's paving counts as dirt)
+var paved := {}           # tile index -> slot of the player who paved it: a brick road (their side's villagers get the 20%)
 # places that can't be reached (walled in, across water): the first search for a way there walks the
 # whole map (20-30 ms on a huge one), and a unit sent there tries again every second. So what that search
 # found (the nearest spot that can be reached) is kept, per pathing grid, until a blocked tile opens up
@@ -337,9 +339,12 @@ func _trade_run(give_r: String, get_r: String, n: int) -> Array:
 	while left > 0:
 		var sl := mini(left, maxi(1, 100000 / pg))
 		acc += sl * pg * keep * 1000 / pr
-		var step := mini(900, shift * sl * pg / 100000)
-		pg = maxi(lo, pg * (1000 - step) / 1000)
-		pr = mini(hi, pr * (1000 + step) / 1000)
+		# rounded up, and the bought price rounded up too, so no trade is too small to move the prices
+		# (tiny trades used to move nothing: 333 trades of 3 food got 666 wood where one of 1000 got 595)
+		var step := mini(900, (shift * sl * pg + 99999) / 100000)
+		# (never moved the wrong way by the limits, should a price already be outside them)
+		pg = mini(pg, maxi(lo, pg * (1000 - step) / 1000))
+		pr = maxi(pr, mini(hi, (pr * (1000 + step) + 999) / 1000))
 		left -= sl
 	return [acc / 1000000, pg, pr]
 
@@ -588,16 +593,22 @@ func _rtype(t: Dictionary) -> String:   # -> sim_economy.gd
 	return ""
 func _learn(slot: int, tech: String, cost: Dictionary) -> void:   # -> sim_buildings.gd
 	pass
+func _spawn_spot(b: Dictionary) -> Vector2i:   # -> sim_buildings.gd
+	return Vector2i()
 func demolish(slot: int, b: Dictionary) -> Dictionary:   # -> sim_buildings.gd
 	return {}
 func _go_awol(slot: int) -> void:   # -> sim.gd
 	pass
+func _has_or_can_make_villager(p: Dictionary) -> bool:   # -> sim.gd
+	return false
 func _heal(e: Dictionary) -> void:   # -> sim.gd
 	pass
 func _prof(key: String, t0: int) -> void:   # -> sim.gd
 	pass
 func _regen(e: Dictionary) -> void:   # -> sim.gd
 	pass
+func _villager_types() -> Array:   # -> sim.gd
+	return []
 func is_enemy(a: int, b: int) -> bool:   # -> sim.gd
 	return false
 func side_of(slot: int):   # -> sim.gd

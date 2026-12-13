@@ -410,6 +410,16 @@ func _locust_tick() -> void:
 					kill(f)
 
 
+## The season's upkeep multiplier for a slave, in thousandths: the same "unit:*" and "tag:villager"
+## upkeep effects a villager gets (winter: 1.2 x 1.25 = 1500).
+func _slave_upkeep_milli() -> int:
+	var m := 1000
+	for ef in season_def().get("effects", []):
+		if str(ef.get("stat", "")) == "upkeep" and str(ef.get("target", "")) in ["unit:*", "tag:villager"] and ef.has("mul"):
+			m = m * int(round(float(ef["mul"]) * 1000.0)) / 1000
+	return m
+
+
 ## Everyone eats. Every few seconds each player pays for what their units ate since last time.
 ## Kept in whole hundredths of food so every computer gets exactly the same numbers.
 ## Can't pay: food hits 0 and the people starve (slower, weaker, slower to work) until fed again.
@@ -418,12 +428,15 @@ func _eat() -> void:
 	per_min.resize(players.size())
 	per_min.fill(0.0)
 	var memo := []
+	var slaves: Array = []
+	slaves.resize(players.size())
+	slaves.fill(0)
 	for p in players:
 		memo.append({})
 	for id in active:
 		var e: Dictionary = ents[id]
 		if e["k"] == "u" and e["owner"] >= 0 and e.has("slave"):
-			per_min[e["owner"]] += SLAVE_UPKEEP          # (slaves are fed scraps: a third of a villager's ration)
+			slaves[e["owner"]] += 1          # (slaves are fed scraps: a third of a villager's ration)
 		elif e["k"] == "u" and e["owner"] >= 0:
 			var m: Dictionary = memo[e["owner"]]
 			var v = m.get(e["type"])
@@ -434,6 +447,11 @@ func _eat() -> void:
 		elif e["k"] == "b" and e["owner"] >= 0:
 			for u in e.get("garrison", []):
 				per_min[e["owner"]] += stat(u, "upkeep", 0)
+	# slaves eat the season's extra like villagers do (winter: x1.2 x1.25), worked out in whole thousandths
+	var smul := _slave_upkeep_milli()
+	for o in players.size():
+		if slaves[o] > 0:
+			per_min[o] += float(slaves[o] * int(round(SLAVE_UPKEEP * 1000.0)) * smul / 1000) / 1000.0
 	for p in players:
 		if not p["alive"]:
 			continue
@@ -539,6 +557,40 @@ func is_desperate(slot: int) -> bool:
 
 func _is_villager(e: Dictionary) -> bool:
 	return e["k"] == "u" and "civilian" in udef(e).get("tags", []) and int(udef(e).get("carry", 0)) > 0
+
+
+## Checked once a second for a founded player (_check_victory): with no villagers and no way to make
+## one, the standing Village Center gives one free villager every FREE_VILLAGER_SECONDS (whole ticks
+## from the moment it ran out), so a town is never stranded while its Village Center stands.
+func _free_villager(p: Dictionary) -> void:
+	var slot: int = p["slot"]
+	if _has_or_can_make_villager(p):
+		p["free_vil"] = 0
+		return
+	var due := int(p.get("free_vil", 0))
+	if due <= 0:
+		p["free_vil"] = tick + FREE_VILLAGER_SECONDS * TPS
+		return
+	if tick < due:
+		return
+	var vt := _villager_types()
+	for id in buildings_of(slot):
+		var b: Dictionary = ents[id]
+		if not b["done"] or not bdef(b).get("is_capital", false):
+			continue
+		var what := ""
+		for t in bdef(b).get("trains", []):
+			if t in vt:
+				what = t
+				break
+		if what == "":
+			what = "villager"
+		var spot := _spawn_spot(b)
+		spawn_unit(slot, what, spot.x, spot.y)
+		players[slot]["pop"] += int(pstat(slot, "unit:" + what, "pop", 1))
+		p["free_vil"] = tick + FREE_VILLAGER_SECONDS * TPS
+		emit_event(slot, "With no villagers left, your Village Center has called in a new one.")
+		return
 
 
 func _maybe_hunt(p: Dictionary) -> void:

@@ -101,6 +101,16 @@ func _ready() -> void:
 		var p_on := _step_len(v, pt)
 		var p_off := _step_len(v, grass2)
 		check(p_on * 100 >= p_off * 118 and p_on * 100 <= p_off * 122, "on paving 20%% faster (%d vs %d per tick)" % [p_on, p_off])
+		check(int(s.paved[s.idx(pt.x, pt.y)]) == me, "the paving remembers who paved it")
+		# an enemy with Paved Roads gets only the dirt-road 10% on someone else's paving
+		if s.players.size() > 1 and s.is_enemy(me, 1 - me):
+			s.players[1 - me].techs["beaten_paths"] = true
+			s.players[1 - me].techs["paved_roads"] = true
+			var foe: Dictionary = unit("villager", pt.x - st.x, pt.y - st.y, 1 - me)
+			var f_on := _step_len(foe, pt)
+			var f_off := _step_len(foe, grass2)
+			check(f_on * 100 >= f_off * 108 and f_on * 100 <= f_off * 112, "an enemy with Paved Roads: only 10%% on my paving (%d vs %d)" % [f_on, f_off])
+			s.kill(foe)
 	await _shot("paved")
 	real(g)
 	for u in vs:

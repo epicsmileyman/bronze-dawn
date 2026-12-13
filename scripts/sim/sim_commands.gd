@@ -385,11 +385,13 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				return
 			if n <= 0 or n > 10000 or not has_market(slot) or players[slot]["res"].get(r, 0) < n:
 				return
+			# the carriers take a cut: SEND_FEE% of it (rounded down) is lost on the way
+			var fee := n * SEND_FEE / 100
 			players[slot]["res"][r] -= n
-			players[to]["res"][r] = players[to]["res"].get(r, 0) + n
+			players[to]["res"][r] = players[to]["res"].get(r, 0) + n - fee
 			var rn: String = D["game"].get("resource_info", {}).get(r, {}).get("name", r)
-			emit_event(to, "%s sent you %d %s." % [players[slot]["name"], n, rn.to_lower()])
-			emit_event(slot, "Sent %d %s to %s." % [n, rn.to_lower(), players[to]["name"]])
+			emit_event(to, "%s sent you %d %s." % [players[slot]["name"], n - fee, rn.to_lower()])
+			emit_event(slot, "Sent %d %s to %s (%d lost on the way)." % [n - fee, rn.to_lower(), players[to]["name"], fee])
 		"produce":
 			# make goods at a workshop (e.g. bricks at a kiln)
 			var b := ent(int(c.get("b", 0)))
@@ -456,7 +458,17 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			if b.is_empty() or b["k"] != "b" or b["owner"] != slot or b["queue"].is_empty():
 				return
 			var i := clampi(int(c.get("i", b["queue"].size() - 1)), 0, b["queue"].size() - 1)
-			pay(slot, b["queue"][i]["cost"], -1)
+			# all back if it hasn't started; once under way, only the share of the time still to go
+			# (whole numbers, rounded down)
+			var back: Dictionary = b["queue"][i].get("cost", {})
+			if i == 0 and int(b["qprog"]) > 0:
+				var need := _queue_need(b, b["queue"][0])
+				var left := maxi(0, need - int(b["qprog"]))
+				var part := {}
+				for r in back:
+					part[r] = int(back[r]) * left / need
+				back = part
+			pay(slot, back, -1)
 			b["queue"].remove_at(i)
 			if i == 0:
 				b["qprog"] = 0
@@ -582,3 +594,17 @@ func _tech_queued(slot: int, tech: String) -> bool:
 			if q["k"] == "t" and q["id"] == tech:
 				return true
 	return false
+
+
+## How many ticks the first item in a building's queue takes (as _work_queue counts them).
+func _queue_need(b: Dictionary, q: Dictionary) -> int:
+	var slot: int = b["owner"]
+	match str(q.get("k", "")):
+		"u":
+			return maxi(1, int(round(pstat(slot, "unit:" + str(q["id"]), "train_time", 10) * TPS)))
+		"g":
+			return maxi(1, int(round(float(bdef(b).get("upgrade", {}).get("time", 10)) * TPS)))
+		"p":
+			var pd: Dictionary = bdef(b).get("produces", {}).get(str(q["id"]), {})
+			return maxi(1, int(round(float(pd.get("time", 6)) * TPS * 100.0 / maxf(1.0, stat(b, "work_rate", 100.0)))))
+	return 1

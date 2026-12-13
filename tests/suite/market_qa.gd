@@ -61,16 +61,17 @@ func _ready() -> void:
 	# send
 	var p1: Dictionary = s.players[1]
 	var p1w: int = p1.res.wood
+	var p0w: int = p0.res.wood
 	s.apply_cmd(-1, {"t": "send", "to": 1, "r": "wood", "n": 50})
-	ok(p1.res.wood == p1w + 50, "sent wood arrives")
+	ok(p1.res.wood == p1w + 45 and p0.res.wood == p0w - 50, "sent wood arrives, less the 10%% lost on the way (%d of 50)" % (p1.res.wood - p1w))
 	var p2: Dictionary = s.players[2]
 	var p2w: int = p2.res.wood
 	s.apply_cmd(-1, {"t": "send", "to": 2, "r": "wood", "n": 50})
 	ok(p2.res.wood == p2w, "can't send to a player who isn't a teammate")
 	s.apply_cmd(-2, {"t": "send", "to": 0, "r": "wood", "n": 10})
-	ok(p1.res.wood == p1w + 50, "player without a market can't send")
+	ok(p1.res.wood == p1w + 45, "player without a market can't send")
 	s.apply_cmd(-1, {"t": "send", "to": 0, "r": "wood", "n": 10})
-	ok(p1.res.wood == p1w + 50, "can't send to yourself")
+	ok(p1.res.wood == p1w + 45, "can't send to yourself")
 	# kiln: clay + wood -> bricks
 	var k := {}
 	for r in range(6, 30):
@@ -88,6 +89,7 @@ func _ready() -> void:
 	for i in 70:
 		s.step()
 	ok(p0.res.bricks >= 10, "kiln makes 10 bricks (got %d)" % p0.res.bricks)
+	ok(int(p0.stats.made.get("bricks", 0)) == p0.res.bricks, "the kiln's bricks count as made (%d)" % int(p0.stats.made.get("bricks", 0)))
 	s.apply_cmd(-1, {"t": "stop", "ids": [kw.id]})
 	s.apply_cmd(-1, {"t": "produce", "b": k.id, "what": "gold"})
 	ok(k.queue.is_empty(), "kiln only makes what it knows")

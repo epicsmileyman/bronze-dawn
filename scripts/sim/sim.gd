@@ -419,11 +419,10 @@ func _check_victory() -> void:
 			p["alive"] = false
 			emit_event(-1, "%s has been defeated!" % p["name"])
 			_go_awol(p["slot"])
-		# a founded town with no villagers left and no way to make another is finished too
-		elif p.get("founded", false) and not _has_or_can_make_villager(p):
-			p["alive"] = false
-			emit_event(-1, "%s has been defeated (no villagers left)!" % p["name"])
-			_go_awol(p["slot"])
+		# a founded town with no villagers left and no way to make another isn't out while its Village
+		# Center stands: the Village Center calls in a free villager every so often (_free_villager)
+		elif p.get("founded", false):
+			_free_villager(p)
 	if players.size() > 1 and winner == -2:
 		# the game is over when everyone still standing is on one side
 		var sides := {}
@@ -485,7 +484,10 @@ func checksum() -> int:
 	for r in pk:
 		h = (h * 31 + int(prices[r])) & 0x7fffffff
 	h = (h * 31 + int(disaster.get("start", 0)) + int(disaster.get("x", 0)) + int(disaster.get("y", 0)) + disaster.get("burning", {}).size()) & 0x7fffffff
-	h = (h * 31 + roads.size() * 7 + wear.size() + paved.size() * 13) & 0x7fffffff
+	var pv := 0
+	for i in paved:
+		pv += int(paved[i]) + 1     # (who paved what: a sum, so the order doesn't matter)
+	h = (h * 31 + roads.size() * 7 + wear.size() + paved.size() * 13 + pv) & 0x7fffffff
 	return h
 
 
