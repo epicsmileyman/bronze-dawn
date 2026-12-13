@@ -502,7 +502,7 @@ func _draw_fishing_line(e: Dictionary, p: Vector2, fh: float) -> void:
 # into the mesh of its depth band (one diagonal row of tiles: tx + ty after turning the view) and its
 # sheet; the sorted pass in _draw() draws each band's meshes just before the first thing standing in
 # front of that band. Each instance carries where it stands now (transform) and how far back it stood
-# a step ago (colour r, g, in quad units): the node's shader eases it by gu_k, set once a frame. Everything else
+# a step ago (px, in the transform's two spare floats): the node's shader eases it by gu_k, set once a frame. Everything else
 # (special units: see _gu_plain) stays on the old per-unit path, found and drawn each frame as before.
 const GU_FLOATS := 16                         # per instance: 2D transform (8), colour (4), custom (4)
 var _gu_tick := -1
@@ -529,12 +529,13 @@ uniform vec2 gu_rx = vec2(1.0, 0.0);
 uniform vec2 gu_ry = vec2(0.0, 1.0);
 uniform vec2 gu_c = vec2(0.0);
 vec2 gu_moved(vec2 al, vec2 back, mat4 mm) {
-	if (!gu_turned) {
-		return back * (1.0 - gu_k);
-	}
+	// (al: the anchor in the quad's units; back: how far back it stood, px; the result in the quad's units)
 	vec2 sc = vec2(mm[0].x, mm[1].y);
+	if (!gu_turned) {
+		return back * (1.0 - gu_k) / sc;
+	}
 	vec2 aw = (mm * vec4(al, 0.0, 1.0)).xy;
-	vec2 d = aw - gu_c + back * sc * (1.0 - gu_k);
+	vec2 d = aw - gu_c + back * (1.0 - gu_k);
 	return (gu_rx * d.x + gu_ry * d.y + gu_c - aw) / sc;
 }
 // ("gpu_statics") things standing still are placed relative to a point on the ground, given in tiles in
@@ -553,59 +554,77 @@ var _gu_va := 0.0
 
 
 func _gu_shader_code() -> String:
-	# instances: custom.w > 0 a sprite (custom = frame's uv corner, signed frame width (< 0: mirrored),
-	# row height; colour rg = how far back it stood, b = slave + 2 * (job frames * 64 + phase) for a job
-	# row animated by gu_t, a = 1 + the carry bob in quad units); custom.w < 0 a flat bar (custom.rgb its
-	# colour, -custom.w its alpha)
-	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;\n" + GU_TURN_CODE).replace(
+	# What an instance carries, and how exactly (Godot 4.3, GL Compatibility: the 8 floats of the 2D
+	# transform reach the shader as they are, 32-bit, the two spare ones included (MODEL_MATRIX[2].xy);
+	# colour and custom data are squeezed to 16-bit half floats: whole numbers are exact only up to 2048,
+	# fractions to 11 bits). So: places and distances in px go in the transform; custom data holds small
+	# whole numbers or coarse fractions; the colour holds only tints, flags and whole numbers of 8ths /
+	# 255ths within 0..1, read with rounding (they would survive 8-bit storage too).
+	#   custom.w == 0: not an instance (an ordinary draw).
+	#   custom.y < -0.5: a building's picture ("gpu_statics"): custom = its place in the sheet in texels,
+	#     (+-(1 + x), -(1 + y), +-w, h): x < 0 = in its owner's colour, w < 0 = mirrored; colour = the
+	#     team colour or tint, a = fade; spare floats = its ground point (tiles).
+	#   else by colour a, in 8ths: 8 a unit's frame (custom = frame, row, +-frames, rows; colour r = slave
+	#     in 3rds, g = job frames * 16 + phase in 255ths, b = ms left of its hit flash in 255ths);
+	#     7 a one-row picture: carried load, ground shadow (custom = picture, anchor x, pictures in the
+	#     sheet, anchor y; colour g = bobs); 5 a tree, rock, bush or cast shadow ("gpu_statics": custom = its
+	#     part of the sheet, spare floats = ground point); 4 a flat bar (colour rgb, custom = alpha, anchor
+	#     x, y in px, 1); 3 a dust puff (custom = which of the two, 0, facing, 1).
+	#   Units' spare floats: how far back it stood a step ago, px (eased away by gu_k).
+	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;\nuniform float gu_dust = 0.0;\n" + GU_TURN_CODE).replace(
 		"void vertex() {\n\tvcol = COLOR;\n}", """void vertex() {
-	if (INSTANCE_CUSTOM.w > 0.0 && INSTANCE_CUSTOM.y < -0.5) {
-		// ("gpu_statics") a building's picture: custom.y = -(1 + v) in its owner's colour (colour rgb, faded by
-		// colour a, as TEAM_SHADER's raised draw colour), -(3 + v) tinted by the colour as it is
+	int kind = int(floor(COLOR.a * 8.0 + 0.5));
+	if (INSTANCE_CUSTOM.w == 0.0) {
+		vcol = COLOR;
+	} else if (INSTANCE_CUSTOM.y < -0.5) {
 		vec2 uv = UV;
 		if (INSTANCE_CUSTOM.z < 0.0) {
 			uv.x = 1.0 - uv.x;
 		}
-		bool team = INSTANCE_CUSTOM.y > -2.5;
-		float v = -INSTANCE_CUSTOM.y - (team ? 1.0 : 3.0);
-		UV = vec2(INSTANCE_CUSTOM.x, v) + uv * abs(INSTANCE_CUSTOM.zw);
+		bool team = INSTANCE_CUSTOM.x < 0.0;
+		vec2 px = vec2(abs(INSTANCE_CUSTOM.x), -INSTANCE_CUSTOM.y) - 1.0;
+		UV = (px + uv * abs(INSTANCE_CUSTOM.zw)) * TEXTURE_PIXEL_SIZE;
 		vcol = team ? vec4(COLOR.rgb + 2.0, COLOR.a) : COLOR;
 		VERTEX += gs_at(MODEL_MATRIX);
-	} else if (INSTANCE_CUSTOM.w > 0.0 && COLOR.a < -0.5) {
-		// ("gpu_statics") a tree, rock, bush or cast shadow: custom = its part of the sheet
+	} else if (kind == 5) {
 		UV = INSTANCE_CUSTOM.xy + UV * INSTANCE_CUSTOM.zw;
 		vcol = vec4(1.0);
 		VERTEX += gs_at(MODEL_MATRIX);
-	} else if (INSTANCE_CUSTOM.w > 0.0) {
-		// (custom.w > 1.5: a one-row picture (carried load, ground shadow) with its anchor given: custom.y,
-		// custom.w - 2; else a unit's frame, anchored at its feet)
-		bool anch = INSTANCE_CUSTOM.w > 1.5;
-		VERTEX += gu_moved(anch ? vec2(INSTANCE_CUSTOM.y, INSTANCE_CUSTOM.w - 2.0) : vec2(0.5, 0.9), COLOR.rg, MODEL_MATRIX);
-		VERTEX.y += (COLOR.a - 1.0) * gu_bob;
+	} else if (kind == 8) {
+		VERTEX += gu_moved(vec2(0.5, 0.9), MODEL_MATRIX[2].xy, MODEL_MATRIX);
 		vec2 uv = UV;
 		if (INSTANCE_CUSTOM.z < 0.0) {
 			uv.x = 1.0 - uv.x;
 		}
-		float code = floor(COLOR.b * 0.5 + 0.01);
-		float slave = COLOR.b - code * 2.0;
-		vec2 c = anch ? vec2(INSTANCE_CUSTOM.x, 0.0) : INSTANCE_CUSTOM.xy;
-		float rem = floor(c.y * 0.5 + 0.001);     // just hit: how many ms of its flash were left at the fill
-		c.y -= rem * 2.0;
+		float f = INSTANCE_CUSTOM.x;
+		float code = floor(COLOR.g * 255.0 + 0.5);
 		if (code > 0.5) {
-			float nf = floor(code / 64.0 + 0.001);
-			float ph = code - nf * 64.0;
-			c.x += mod(gu_t + ph, nf) * abs(INSTANCE_CUSTOM.z);
+			float nf = floor(code / 16.0 + 0.001);
+			f += mod(gu_t + code - nf * 16.0, nf);
 		}
-		UV = c + uv * (anch ? vec2(abs(INSTANCE_CUSTOM.z), 1.0) : abs(INSTANCE_CUSTOM.zw));
-		vcol = gu_dt < rem ? vec4(1.9, 1.5, 1.4, 1.0) : (slave > 0.5 ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0));
-	} else if (INSTANCE_CUSTOM.w < 0.0) {
-		VERTEX += gu_moved(COLOR.ba, COLOR.rg, MODEL_MATRIX);     // (colour ba: its anchor)
-		vcol = vec4(INSTANCE_CUSTOM.rgb, -INSTANCE_CUSTOM.w);
+		UV = (vec2(f, INSTANCE_CUSTOM.y) + uv) / vec2(abs(INSTANCE_CUSTOM.z), INSTANCE_CUSTOM.w);
+		bool slave = COLOR.r > 0.16;
+		vcol = gu_dt < COLOR.b * 255.0 - 0.5 ? vec4(1.9, 1.5, 1.4, 1.0) : (slave ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0));
+	} else if (kind == 7) {
+		VERTEX += gu_moved(INSTANCE_CUSTOM.yw, MODEL_MATRIX[2].xy, MODEL_MATRIX);
+		if (COLOR.g > 0.5) {
+			VERTEX.y += gu_bob / MODEL_MATRIX[1].y;
+		}
+		UV = vec2((INSTANCE_CUSTOM.x + UV.x) / INSTANCE_CUSTOM.z, UV.y);
+		vcol = vec4(1.0);
+	} else if (kind == 4) {
+		VERTEX += gu_moved(INSTANCE_CUSTOM.yz / vec2(MODEL_MATRIX[0].x, MODEL_MATRIX[1].y), MODEL_MATRIX[2].xy, MODEL_MATRIX);
+		vcol = vec4(COLOR.rgb, INSTANCE_CUSTOM.x);
+	} else if (kind == 3) {
+		// (as _units_under's puffs: out of step by where the walker is, growing, lifting and fading)
+		vec2 mv = gu_moved(vec2(0.0), MODEL_MATRIX[2].xy, MODEL_MATRIX);
+		float ph = fract(gu_dust + (MODEL_MATRIX[3].x + mv.x) * 0.0286 + INSTANCE_CUSTOM.x * 0.5);
+		float r = (1.5 + ph * 2.5) * 1.25;
+		VERTEX = mv + vec2(-INSTANCE_CUSTOM.z * (4.0 + ph * 7.0), -1.0 - ph * 3.0) + (UV * 2.0 - 1.0) * r;
+		vcol = vec4(0.62, 0.52, 0.38, 0.36 * (1.0 - ph));
 	} else {
 		vcol = COLOR;
 	}
-
-
 }""")
 
 
@@ -707,6 +726,7 @@ func _gu_prepare() -> bool:
 	_gu_mat.set_shader_parameter("gu_t", float(ms / 140))
 	_gu_mat.set_shader_parameter("gu_bob", 1.0 if int(ms / 200) % 2 == 0 else 0.0)
 	_gu_mat.set_shader_parameter("gu_dt", float(ms - _gu_ms))
+	_gu_mat.set_shader_parameter("gu_dust", fmod(ms / 1000.0 * 2.2, 1.0))
 	var turned := _gu_va != view_angle
 	if turned or _gu_turned:
 		_gu_turned = turned
@@ -766,6 +786,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var now := _gu_ms
 	var stepping: bool = sim.stepping
 	var fx2: bool = _fx >= 2
+	var want_dust: bool = _fx >= 3
 	var n_plain := 0
 	_gu_sim = sim
 	_gu_area = area
@@ -799,6 +820,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var seen := {}
 	var bands := {}               # diagonal row -> {sheet -> PackedFloat32Array}
 	var shadow := PackedFloat32Array()
+	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
 	var bars := PackedFloat32Array()          # the dark backs...
 	var fills := PackedFloat32Array()         # ...then the fills over them (as _units_over draws them)
 	var anim: bool = _f_anim
@@ -913,19 +935,21 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 						row = int(kind[5][act])
 						var nf: int = kind[6]
 						f = 0
-						code = nf * 64 + (id * 3) % nf
+						code = mini(nf, 15) * 16 + ((id * 3) % nf) % 16
 				inst[0] = fw
 				inst[3] = p.x - fw / 2.0
 				inst[5] = fh
 				inst[7] = p.y - fh + float(kind[4])
-				inst[8] = ddx / fw            # (in the quad's own units: the instance's scale is applied after the shader)
-				inst[9] = ddy / fh
-				inst[10] = (1.0 if e.has("slave") else 0.0) + 2.0 * code
-				inst[11] = 1.0
-				inst[12] = float(f) / frames
-				inst[13] = float(row) / rows + 2.0 * rem
-				inst[14] = (-1.0 if fc < 0 else 1.0) / frames
-				inst[15] = 1.0 / rows
+				inst[2] = ddx                 # (how far back it stood, px: the transform's two spare floats, full 32-bit)
+				inst[8] = (1.0 if e.has("slave") else 0.0) / 3.0
+				inst[6] = ddy
+				inst[9] = code / 255.0         # (a job row: frames * 16 + phase, a whole number of 255ths)
+				inst[10] = clampf(float(rem), 0.0, 255.0) / 255.0
+				inst[11] = 1.0                # (kind 8 of 8: a unit's frame; see the shader)
+				inst[12] = float(f)           # (whole numbers: frame, row, frames in the sheet (< 0: mirrored), rows)
+				inst[13] = float(row)
+				inst[14] = (-1.0 if fc < 0 else 1.0) * frames
+				inst[15] = rows
 				var band := int(floor(tx + ty))
 				var per = bands.get(band)
 				if per == null:
@@ -953,14 +977,16 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 						inst[3] = p.x - cs / 2.0 - 4.0 * sg
 						inst[5] = cs
 						inst[7] = p.y - fh * 0.78
-						inst[8] = ddx / cs
-						inst[9] = ddy / cs
+						inst[2] = ddx
+						inst[8] = 0.0
+						inst[6] = ddy
+						inst[9] = 1.0 if (st == "move" or st == "return") else 0.0     # (bobs as it walks)
 						inst[10] = 0.0
-						inst[11] = 1.0 + (1.0 / cs if (st == "move" or st == "return") else 0.0)
-						inst[12] = ci * cs / cw
+						inst[11] = 0.875              # (kind 7: a one-row picture with its anchor given)
+						inst[12] = float(ci)
 						inst[13] = (cs / 2.0 + 4.0 * sg) / cs     # (its anchor, the unit's feet, in quad units: x...
-						inst[14] = cs / cw
-						inst[15] = 2.0 + fh * 0.78 / cs           # ...and 2 + y; see the shader)
+						inst[14] = cw / cs
+						inst[15] = fh * 0.78 / cs           # ...and y)
 						var cb = per.get(ct)
 						if cb == null:
 							per[ct] = inst.duplicate()
@@ -983,43 +1009,63 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 					inst[3] = bx
 					inst[5] = 3.0
 					inst[7] = by
-					inst[8] = ddx / 16.0
-					inst[9] = ddy / 3.0
-					inst[10] = 0.5                       # (anchor, the unit's feet, in quad units)
-					inst[11] = (UNIT_H + 4.0) / 3.0
-					inst[12] = 0.0
-					inst[13] = 0.0
-					inst[14] = 0.0
-					inst[15] = -0.7
+					inst[2] = ddx
+					inst[8] = 0.0
+					inst[6] = ddy
+					inst[9] = 0.0
+					inst[10] = 0.0
+					inst[11] = 0.5                # (kind 4: a flat bar in the colour; custom = alpha, its anchor (the unit's feet) in px, 1)
+					inst[12] = 0.7
+					inst[13] = 8.0
+					inst[14] = UNIT_H + 4.0
+					inst[15] = 1.0
 					bars.append_array(inst)
 					bw = maxf(bw, 0.01)
 					inst[0] = bw
 					inst[3] = bx + 0.5
 					inst[5] = 2.0
 					inst[7] = by + 0.5
-					inst[8] = ddx / bw
-					inst[9] = ddy / 2.0
-					inst[10] = 7.5 / bw
-					inst[11] = (UNIT_H + 3.5) / 2.0
-					inst[12] = col.r
-					inst[13] = col.g
-					inst[14] = col.b
-					inst[15] = -1.0
+					inst[2] = ddx
+					inst[8] = col.r
+					inst[6] = ddy
+					inst[9] = col.g
+					inst[10] = col.b
+					inst[11] = 0.5
+					inst[12] = 1.0
+					inst[13] = 7.5
+					inst[14] = UNIT_H + 3.5
+					inst[15] = 1.0
 					fills.append_array(inst)
 				# its ground shadow (24 x 10, under its feet)
 				inst[0] = 24.0
 				inst[3] = p.x - 12.0
 				inst[5] = 10.0
 				inst[7] = p.y - 5.0
-				inst[8] = ddx / 24.0
-				inst[9] = ddy / 10.0
+				inst[2] = ddx
+				inst[8] = 0.0
+				inst[6] = ddy
+				inst[9] = 0.0
 				inst[10] = 0.0
-				inst[11] = 1.0
+				inst[11] = 0.875
 				inst[12] = 0.0
 				inst[13] = 0.5               # (anchor: its middle)
 				inst[14] = 1.0
-				inst[15] = 2.5
+				inst[15] = 0.5
 				shadow.append_array(inst)
+				if want_dust and e["pi"] < e["path"].size() and (st == "move" or st == "attack" or st == "return" or st == "gather" or st == "build"):
+					# walking: two dust puffs behind its feet (kind 3: the shader grows, lifts and fades them by the clock)
+					inst[0] = 1.0
+					inst[3] = p.x
+					inst[5] = 1.0
+					inst[7] = p.y
+					inst[11] = 0.375
+					inst[12] = 0.0
+					inst[13] = 0.0
+					inst[14] = float(fc)
+					inst[15] = 1.0
+					dust.append_array(inst)
+					inst[12] = 1.0
+					dust.append_array(inst)
 	# into the meshes, back to front
 	var order := bands.keys()
 	order.sort()
@@ -1042,6 +1088,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 		_gu_shadow_mm = _gu_new_mm()
 	_gu_fill(_gu_shadow_mm, shadow)
 	_gu_shadow_n = shadow.size() / GU_FLOATS
+	_gu_dust_take(dust)
 	if _gu_bar_mm == null:
 		_gu_bar_mm = _gu_new_mm()
 	bars.append_array(fills)
@@ -1049,6 +1096,24 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 		print("gpu_units: tick %d plain %d special %d" % [sim.tick, n_plain, _gu_special.size()])
 	_gu_fill(_gu_bar_mm, bars)
 	_gu_bar_n = bars.size() / GU_FLOATS
+
+
+func _gu_dust_take(dust: PackedFloat32Array) -> void:
+	_gu_dust_n = dust.size() / GU_FLOATS
+	if _gu_dust_mm == null:
+		if _gu_dust_n == 0:
+			return
+		_gu_dust_mm = _gu_new_mm()
+	_gu_fill(_gu_dust_mm, dust)
+
+
+## A white texel: what the flat bars are drawn with (not left to the renderer's stand-in for "no texture").
+func _gu_white() -> Texture2D:
+	if _gu_white_tex == null:
+		var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_gu_white_tex = ImageTexture.create_from_image(img)
+	return _gu_white_tex
 
 
 ## Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
@@ -1141,7 +1206,7 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 		"gy0": floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1,
 		"gy1": floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1,
 		"kinds": _gu_wkind, "acts": _gu_acts, "starving": starving, "friends": friends, "cols": cols,
-		"my_slot": my_slot, "sel": _gu_sel.duplicate(), "lod": _lod, "anim": _f_anim, "fx2": _fx >= 2,
+		"my_slot": my_slot, "sel": _gu_sel.duplicate(), "lod": _lod, "anim": _f_anim, "fx2": _fx >= 2, "want_dust": _fx >= 3,
 		"fog": fog, "keep_units": vision.keep_units if fog else false,
 		"vis": vision.vis if fog else PackedByteArray(), "vis_rect": vision.vis_rect if fog else Rect2i(),
 		"seen": vision.seen if fog else PackedByteArray(), "cells": vision.cells if fog else 0,
@@ -1174,6 +1239,7 @@ static func _gu_work(job: Dictionary) -> void:
 	var lod: bool = job["lod"]
 	var anim: bool = job["anim"]
 	var fx2: bool = job["fx2"]
+	var want_dust: bool = job["want_dust"]
 	var fog: bool = job["fog"]
 	var keep_units: bool = job["keep_units"]
 	var vis: PackedByteArray = job["vis"]
@@ -1199,6 +1265,7 @@ static func _gu_work(job: Dictionary) -> void:
 	var seen := {}
 	var bands := {}
 	var shadow := PackedFloat32Array()
+	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
 	var bars := PackedFloat32Array()
 	var fills := PackedFloat32Array()
 	var inst := PackedFloat32Array()
@@ -1352,19 +1419,21 @@ static func _gu_work(job: Dictionary) -> void:
 					row = int(kind[5][act])
 					var nf: int = kind[6]
 					f = 0
-					code = nf * 64 + (id * 3) % nf
+					code = mini(nf, 15) * 16 + ((id * 3) % nf) % 16
 				inst[0] = fw
 				inst[3] = p.x - fw / 2.0
 				inst[5] = fh
 				inst[7] = p.y - fh + float(kind[4])
-				inst[8] = ddx / fw
-				inst[9] = ddy / fh
-				inst[10] = (1.0 if e.has("slave") else 0.0) + 2.0 * code
-				inst[11] = 1.0
-				inst[12] = float(f) / frames
-				inst[13] = float(row) / rows + 2.0 * rem
-				inst[14] = (-1.0 if fc < 0 else 1.0) / frames
-				inst[15] = 1.0 / rows
+				inst[2] = ddx                 # (how far back it stood, px: the transform's two spare floats, full 32-bit)
+				inst[8] = (1.0 if e.has("slave") else 0.0) / 3.0
+				inst[6] = ddy
+				inst[9] = code / 255.0         # (a job row: frames * 16 + phase, a whole number of 255ths)
+				inst[10] = clampf(float(rem), 0.0, 255.0) / 255.0
+				inst[11] = 1.0                # (kind 8 of 8: a unit's frame; see the shader)
+				inst[12] = float(f)           # (whole numbers: frame, row, frames in the sheet (< 0: mirrored), rows)
+				inst[13] = float(row)
+				inst[14] = (-1.0 if fc < 0 else 1.0) * frames
+				inst[15] = rows
 				var band := int(floor(tx + ty))
 				var per = bands.get(band)
 				if per == null:
@@ -1390,14 +1459,16 @@ static func _gu_work(job: Dictionary) -> void:
 						inst[3] = p.x - cs / 2.0 - 4.0 * sg
 						inst[5] = cs
 						inst[7] = p.y - fh * 0.78
-						inst[8] = ddx / cs
-						inst[9] = ddy / cs
+						inst[2] = ddx
+						inst[8] = 0.0
+						inst[6] = ddy
+						inst[9] = 1.0 if (st == "move" or st == "return") else 0.0     # (bobs as it walks)
 						inst[10] = 0.0
-						inst[11] = 1.0 + (1.0 / cs if (st == "move" or st == "return") else 0.0)
-						inst[12] = ci * cs / cw
+						inst[11] = 0.875              # (kind 7: a one-row picture with its anchor given)
+						inst[12] = float(ci)
 						inst[13] = (cs / 2.0 + 4.0 * sg) / cs     # (its anchor, the unit's feet, in quad units: x...
-						inst[14] = cs / cw
-						inst[15] = 2.0 + fh * 0.78 / cs           # ...and 2 + y; see the shader)
+						inst[14] = cw / cs
+						inst[15] = fh * 0.78 / cs           # ...and y)
 						var cb = per.get(ct)
 						if cb == null:
 							per[ct] = inst.duplicate()
@@ -1416,44 +1487,65 @@ static func _gu_work(job: Dictionary) -> void:
 					inst[3] = bx
 					inst[5] = 3.0
 					inst[7] = by
-					inst[8] = ddx / 16.0
-					inst[9] = ddy / 3.0
-					inst[10] = 0.5                       # (anchor, the unit's feet, in quad units)
-					inst[11] = (UNIT_H + 4.0) / 3.0
-					inst[12] = 0.0
-					inst[13] = 0.0
-					inst[14] = 0.0
-					inst[15] = -0.7
+					inst[2] = ddx
+					inst[8] = 0.0
+					inst[6] = ddy
+					inst[9] = 0.0
+					inst[10] = 0.0
+					inst[11] = 0.5                # (kind 4: a flat bar in the colour; custom = alpha, its anchor (the unit's feet) in px, 1)
+					inst[12] = 0.7
+					inst[13] = 8.0
+					inst[14] = UNIT_H + 4.0
+					inst[15] = 1.0
 					bars.append_array(inst)
 					inst[0] = bw
 					inst[3] = bx + 0.5
 					inst[5] = 2.0
 					inst[7] = by + 0.5
-					inst[8] = ddx / bw
-					inst[9] = ddy / 2.0
-					inst[10] = 7.5 / bw
-					inst[11] = (UNIT_H + 3.5) / 2.0
-					inst[12] = col.r
-					inst[13] = col.g
-					inst[14] = col.b
-					inst[15] = -1.0
+					inst[2] = ddx
+					inst[8] = col.r
+					inst[6] = ddy
+					inst[9] = col.g
+					inst[10] = col.b
+					inst[11] = 0.5
+					inst[12] = 1.0
+					inst[13] = 7.5
+					inst[14] = UNIT_H + 3.5
+					inst[15] = 1.0
 					fills.append_array(inst)
 				inst[0] = 24.0
 				inst[3] = p.x - 12.0
 				inst[5] = 10.0
 				inst[7] = p.y - 5.0
-				inst[8] = ddx / 24.0
-				inst[9] = ddy / 10.0
+				inst[2] = ddx
+				inst[8] = 0.0
+				inst[6] = ddy
+				inst[9] = 0.0
 				inst[10] = 0.0
-				inst[11] = 1.0
+				inst[11] = 0.875
 				inst[12] = 0.0
 				inst[13] = 0.5               # (anchor: its middle)
 				inst[14] = 1.0
-				inst[15] = 2.5
+				inst[15] = 0.5
 				shadow.append_array(inst)
+				if want_dust and e["pi"] < e["path"].size() and (st == "move" or st == "attack" or st == "return" or st == "gather" or st == "build"):
+					# walking: two dust puffs behind its feet (kind 3: the shader grows, lifts and fades them by the clock)
+					inst[0] = 1.0
+					inst[3] = p.x
+					inst[5] = 1.0
+					inst[7] = p.y
+					inst[11] = 0.375
+					inst[12] = 0.0
+					inst[13] = 0.0
+					inst[14] = float(fc)
+					inst[15] = 1.0
+					dust.append_array(inst)
+					inst[12] = 1.0
+					dust.append_array(inst)
 	bars.append_array(fills)
 	job["bands"] = bands
 	job["shadow"] = shadow
+	job["dust"] = dust
 	job["bars"] = bars
 	job["special"] = special
 	job["hits"] = hits
@@ -1515,6 +1607,7 @@ func _gu_take(job: Dictionary) -> void:
 	var sh: PackedFloat32Array = job["shadow"]
 	_gu_fill(_gu_shadow_mm, sh)
 	_gu_shadow_n = sh.size() / GU_FLOATS
+	_gu_dust_take(job["dust"])
 	if _gu_bar_mm == null:
 		_gu_bar_mm = _gu_new_mm()
 	var bs: PackedFloat32Array = job["bars"]

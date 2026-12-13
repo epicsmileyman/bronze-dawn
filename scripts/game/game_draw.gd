@@ -15,6 +15,9 @@ var _gu_shadow_mm: MultiMesh
 var _gu_shadow_n := 0
 var _gu_bar_mm: MultiMesh
 var _gu_bar_n := 0
+var _gu_dust_mm: MultiMesh                  # ("gpu_units") the plain walkers' dust puffs (fx High)
+var _gu_dust_n := 0
+var _gu_white_tex: Texture2D
 var _gu_turned := false                        # the band meshes are moved by the shader to a newer view angle (GU_TURN_CODE)
 var _gs_bands: Array = []                     # ("gpu_statics") [depth threshold (1/256 tiles), top y, bottom y, MultiMesh], back to front
 var _gs_shadows: Array = []                   # [[MultiMesh, shadow texture], ...]
@@ -265,6 +268,8 @@ func _draw() -> void:
 	_units_under(keys, view)
 	if gpu and _f_shadows >= 1 and _gu_shadow_n > 0:
 		draw_multimesh(_gu_shadow_mm, _shadow_tex())
+	if gpu and _gu_dust_n > 0 and _fx >= 3:
+		draw_multimesh(_gu_dust_mm, _dot_tex())
 	_tu = Time.get_ticks_usec() - _t1
 	var bi := 0
 	var nb := _gu_bands.size() if gpu else 0
@@ -328,7 +333,7 @@ func _draw() -> void:
 	_draw_sparks()
 	_perf("ent:draw", _ts)
 	if gpu and _gu_bar_n > 0:
-		draw_multimesh(_gu_bar_mm, null)      # ("gpu_units": the hurt plain units' health bars)
+		draw_multimesh(_gu_bar_mm, _gu_white())     # ("gpu_units": the hurt plain units' health bars)
 	_units_over()
 	_perf("entities", _t0)
 	_t0 = Time.get_ticks_usec()

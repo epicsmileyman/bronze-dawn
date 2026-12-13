@@ -466,7 +466,7 @@ func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:
 	if sh is Texture2D:
 		if _gs_cap != null:
 			# ("gpu_statics": kept for the shadow meshes instead of drawn)
-			var si := PackedFloat32Array([sh.get_width() * 2, 0, _gs_gp.x, at.x - _gs_gs.x, 0, sh.get_height() * 2, _gs_gp.y, at.y - _gs_gs.y, 0, 0, 0, -1, 0, 0, 1, 1])
+			var si := PackedFloat32Array([sh.get_width() * 2, 0, _gs_gp.x, at.x - _gs_gs.x, 0, sh.get_height() * 2, _gs_gp.y, at.y - _gs_gs.y, 0, 0, 0, 0.625, 0, 0, 1, 1])
 			var sb = _gs_cap.get(sh)
 			if sb == null:
 				_gs_cap[sh] = si
@@ -631,6 +631,15 @@ func _gs_turn_pics(bpath: String, base_a: int):
 
 ## Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
 ## rec: [id, picture path, own turn, team colour, row, order in the row, ground point, footprint].
+## Whether a picture's place in its sheet, in texels, is carried exactly by an instance's custom data
+## (16-bit floats: whole numbers below 2048; see _gu_shader_code).
+func _gs_texels_ok(reg: Rect2) -> bool:
+	for v in [reg.position.x + 1.0, reg.position.y + 1.0, reg.size.x, reg.size.y]:
+		if v != floorf(v) or v >= 2048.0 or v < 1.0:
+			return false
+	return true
+
+
 func _gs_turn_items(rec: Array):
 	var pics = _gs_turn_pics(rec[1], rec[2])
 	if pics == null:
@@ -662,13 +671,14 @@ func _gs_turn_items(rec: Array):
 			return null
 		if sheet == null:
 			return null
-		var ss := Vector2(sheet.get_size())
 		var team := mod.r > 1.5
 		var at := gs + off
 		var inst := PackedFloat32Array([size.x, 0, gp.x, off.x, 0, size.y, gp.y, off.y,
 			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a * float(pics[i][2]),
-			reg.position.x / ss.x, -(reg.position.y / ss.y) - (1.0 if team else 3.0),
-			(-1.0 if pics[i][1] else 1.0) * reg.size.x / ss.x, reg.size.y / ss.y])
+			(reg.position.x + 1.0) * (-1.0 if team else 1.0), -(reg.position.y + 1.0),
+			(-1.0 if pics[i][1] else 1.0) * reg.size.x, reg.size.y])
+		if not _gs_texels_ok(reg):
+			return null
 		items.append([(int(rec[5]) << 40) | (int(rec[0]) << 4) | i, sheet, inst, at.y, at.y + size.y, at.x, at.x + size.x])
 	return items
 
@@ -924,7 +934,7 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	_gs_missed = 0
 	var inst := PackedFloat32Array()
 	inst.resize(16)
-	inst[11] = -1.0               # (colour a < 0: a thing standing still, see the shader)
+	inst[11] = 0.625              # (colour a = 5/8: a thing standing still, see the shader in game_units.gd)
 	for rg in sim._rgrid.values():
 		var rl = rg.get(ck)
 		if not rl:
@@ -1169,14 +1179,15 @@ func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
 			return false
 		if sheet == null:
 			return false
-		var ss := Vector2(sheet.get_size())
 		var at: Vector2 = c[1]
 		var mod: Color = c[3]
 		var team := mod.r > 1.5
 		var inst := PackedFloat32Array([size.x, 0, _gs_gp.x, at.x - _gs_gs.x, 0, size.y, _gs_gp.y, at.y - _gs_gs.y,
 			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a,
-			reg.position.x / ss.x, -(reg.position.y / ss.y) - (1.0 if team else 3.0),
-			(-1.0 if c[2] else 1.0) * reg.size.x / ss.x, reg.size.y / ss.y])
+			(reg.position.x + 1.0) * (-1.0 if team else 1.0), -(reg.position.y + 1.0),
+			(-1.0 if c[2] else 1.0) * reg.size.x, reg.size.y])
+		if not _gs_texels_ok(reg):
+			return false          # (the old path draws it)
 		items.append([(sub << 40) | (int(e["id"]) << 4) | i, sheet, inst, at.y, at.y + size.y, at.x, at.x + size.x])
 	var g = brows.get(row)
 	if g == null:

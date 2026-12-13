@@ -733,6 +733,8 @@ func view_tex(path: String, v: int) -> Array:   # -> game_static.gd
 	return []
 func _disc(at: Vector2, r: float, col: Color) -> void:   # -> game_units.gd
 	pass
+func _dot_tex() -> Texture2D:   # -> game_units.gd
+	return null
 func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:   # -> game_units.gd
 	pass
 func _flipped(tex: Texture2D) -> Texture2D:   # -> game_units.gd
@@ -747,6 +749,8 @@ func _gu_new_mm() -> MultiMesh:   # -> game_units.gd
 	return null
 func _gu_prepare() -> bool:   # -> game_units.gd
 	return false
+func _gu_white() -> Texture2D:   # -> game_units.gd
+	return null
 func _units_over() -> void:   # -> game_units.gd
 	pass
 func _units_under(keys: PackedInt64Array, view: Rect2) -> void:   # -> game_units.gd
