@@ -2,7 +2,7 @@ extends "res://tests/kit.gd"
 ## Beaten Paths in a real game: a computer player with the upgrade plays on its own, and its villagers
 ## wear roads between the town and the woods, fields and rocks they work. Pictures of its town after
 ## a few minutes (trodden ground showing) and later (roads), close and wide.
-## PAVE=<minute>: Paved Roads from that game minute on. OUT=<dir> MINS=<game minutes for the last picture, default 20> ANGLE=<view turn, radians>
+## SEASONS=1: after the last picture, one more of the town in each season. PAVE=<minute>: Paved Roads from that game minute on. OUT=<dir> MINS=<game minutes for the last picture, default 20> ANGLE=<view turn, radians>
 func _ready() -> void:
 	checks = false
 	await start({"seed": 77, "map": "plains", "size": "medium", "seasons": "off"}, 1)
@@ -39,6 +39,19 @@ func _ready() -> void:
 				await frame(g)
 			if out != "":
 				get_viewport().get_texture().get_image().save_png("%s/paths_%02dmin_%s.png" % [out, at, z[1]])
+	if OS.get_environment("SEASONS") == "1" and out != "":
+		s = real(g)
+		var order_s: Array = s.D["game"]["seasons"].get("order", [])
+		var c := _town(ai)
+		for k in order_s.size():
+			s.season_ticks = s.tick + 50000       # (pictures only: well into the season, snow fully down)
+			s.season_shift = k
+			g.cam.position = g.iso(c.x + 0.5, c.y + 0.5)
+			g.zoom_level = 1.4
+			g._apply_zoom()
+			for i in 20:
+				await frame(g)
+			get_viewport().get_texture().get_image().save_png("%s/season_%d_%s.png" % [out, k + 1, s.season()])
 	finish("paths_shot")
 
 
