@@ -9,7 +9,8 @@ func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dicti
 	settings = game_settings
 	if seed_value == SHELL and plist.is_empty():
 		return               # (a copy for drawing: everything else comes from the first snapshot)
-	rng_state = (seed_value & 0x7fffffff) | 1
+	# (it was `| 1`: seeds 2 and 3, 4 and 5, ... made exactly the same map)
+	rng_state = seed_value & 0x7fffffff
 	map_seed = seed_value & 0x7fffffff
 	N = int(MAP_SIZES.get(str(settings.get("size", "")), int(D["game"].get("map_size", 64))))
 	map_type = str(settings.get("map", "river"))

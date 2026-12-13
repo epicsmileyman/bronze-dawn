@@ -307,7 +307,72 @@ func _generate_map() -> void:
 					if _free_for_resource(x2, y2, 10):
 						spawn_resource(r, x2, y2)
 						placed += 1
+	_even_out_starts(type_mul)
 	_place_ruins()
+
+
+## Scattered piles fall where they fall, and in two-player test games the side with more wood (or food,
+## clay, metal) within 15-30 tiles won nearly every game on that map. So for each kind, within 20 tiles
+## then 20, then 30, every start poorer than the richest gets piles of it added in that ring, on its
+## own side (well nearer to it than to any other start), until it is within half a pile of the richest.
+func _even_out_starts(type_mul: Dictionary) -> void:
+	if start_tiles.size() < 2:
+		return
+	var sc: Dictionary = D["game"].get("map_resources", {}).get("scattered", {})
+	for kind in ["wood", "food", "clay", "metal"]:
+		# the kind's most common pile on this map that stays put (not an animal, not fish)
+		var pick := ""
+		var pick_w := 0.0
+		for r in sc:
+			var rd: Dictionary = D["resources"].get(r, {})
+			if rd.get("type", "") != kind or rd.get("huntable", false) or rd.get("water", false) or not _lives_here(r):
+				continue
+			var w := float(sc[r]) * float(type_mul.get(r, 1.0))
+			if w > pick_w:
+				pick_w = w
+				pick = r
+		if pick == "":
+			continue
+		var unit := maxi(1, int(round(int(D["resources"][pick].get("amount", 100)) * amount_mul)))
+		for rad in [15, 20, 30]:
+			var have := []
+			var most := 0
+			for st in start_tiles:
+				have.append(_kind_near(st, kind, rad))
+				most = maxi(most, have[-1])
+			for i in start_tiles.size():
+				var st: Vector2i = start_tiles[i]
+				var tries := 0
+				while have[i] + unit / 2 < most and tries < 300:
+					tries += 1
+					var deg := rand(360)
+					var d := maxi(8, rad - 9 + rand(9))
+					var x: int = st.x + d * _isin(deg + 90) / 10000
+					var y: int = st.y + d * _isin(deg) / 10000
+					var own_side := true
+					for o in start_tiles:
+						if o != st and (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) < (d + 10) * (d + 10):
+							own_side = false
+					if not own_side or not _free_for_resource(x, y, 7):
+						continue
+					spawn_resource(pick, x, y)
+					if kind == "wood":
+						for k in 2:
+							var x2 := x + rand(3) - 1
+							var y2 := y + rand(3) - 1
+							if _free_for_resource(x2, y2, 7) and (x2 - st.x) * (x2 - st.x) + (y2 - st.y) * (y2 - st.y) <= rad * rad:
+								spawn_resource(pick, x2, y2)
+					have[i] = _kind_near(st, kind, rad)
+
+
+## How much of one kind (wood, food, clay, metal) lies within `rad` tiles of a start.
+func _kind_near(st: Vector2i, kind: String, rad: int) -> int:
+	var n := 0
+	for id in ents:
+		var e: Dictionary = ents[id]
+		if e["k"] == "r" and e["rtype"] == kind and (e["tx"] - st.x) * (e["tx"] - st.x) + (e["ty"] - st.y) * (e["ty"] - st.y) <= rad * rad:
+			n += int(e["amount"])
+	return n
 
 
 ## Abandoned buildings: every kind once per 64x64 of map, away from the start points and from each
