@@ -9,7 +9,7 @@ extends Node2D
 ## path tiles next to it, wider and lighter the more it is used. Its edges are ragged, its dirt mottled
 ## and dotted with pebbles, and a faint band of trampled grass runs along its sides. Faint trails
 ## (worn but not yet road) are narrow and see-through. Paved roads (the Paved Roads upgrade) are laid in
-## brick instead: a set width, straighter edges, running bond with mortar lines, a darker kerb, an odd
+## pale, faded white brick instead: a set width, straighter edges, running bond with mortar lines, a darker kerb, an odd
 ## brick sunk or gone near the edges, and sand spilled along the sides. The shape is quantised to a fine
 ## grid, so it reads like the rest of the pixel-art ground.
 ##
@@ -84,14 +84,16 @@ vec4 bricks(vec2 at, float best) {
 		return vec4(sand * (0.85 + 0.2 * h01(ivec2(floor(at * 32.0)), 10u)), 0.95);
 	}
 	if (fx < 0.1 || fy < 0.18) {
-		return vec4(0.55, 0.49, 0.40, 1.0);      // mortar
+		return vec4(0.64, 0.60, 0.52, 1.0);      // mortar
 	}
-	vec3 col = r > 0.86 ? vec3(0.73, 0.52, 0.36) : vec3(0.67, 0.36, 0.24);
-	col *= 0.84 + 0.28 * h01(id, 11u);
-	// worn smooth and lighter down the middle, a darker kerb at the edges
-	col *= 0.93 + 0.1 * smoothstep(0.08, 0.26, best);
+	// pale, sun-faded brick: off-white with a little cream or grey, dusty
+	vec3 col = r > 0.85 ? vec3(0.86, 0.80, 0.68) : (r < 0.12 ? vec3(0.78, 0.77, 0.73) : vec3(0.85, 0.83, 0.77));
+	col *= 0.93 + 0.1 * h01(id, 11u);
+	col = mix(col, vec3(0.70, 0.63, 0.50), 0.22 * vnoise(at * 3.0, 12u));
+	// worn smooth and lighter down the middle, a slightly darker kerb at the edges
+	col *= 0.95 + 0.06 * smoothstep(0.08, 0.26, best);
 	if (best < 0.04) {
-		col = vec3(0.47, 0.27, 0.18) * (0.9 + 0.2 * r);
+		col = vec3(0.72, 0.69, 0.62) * (0.93 + 0.1 * r);
 	}
 	return vec4(col, 1.0);
 }
