@@ -86,7 +86,7 @@ vec4 bricks(vec2 at, float best) {
 		return vec4(sand * (0.8 + 0.2 * h01(ivec2(floor(at * 32.0)), 10u)), 0.95);
 	}
 	if (fx < 0.1 || fy < 0.18) {
-		return vec4(0.50, 0.45, 0.36, 1.0);      // mortar, filled with dirt
+		return vec4(0.47, 0.41, 0.32, 1.0);      // mortar, filled with dirt
 	}
 	// pale, sun-faded brick: off-white with a little cream or grey
 	vec3 col = r > 0.85 ? vec3(0.84, 0.78, 0.66) : (r < 0.12 ? vec3(0.76, 0.75, 0.71) : vec3(0.83, 0.81, 0.75));
@@ -96,9 +96,9 @@ vec4 bricks(vec2 at, float best) {
 		col = mix(col, grime, 0.6);
 	}
 	// dirt: big blotches, fine grime, and more of it down the middle where feet and carts go
-	col = mix(col, grime, 0.42 * smoothstep(0.35, 0.85, vnoise(at * 2.2, 12u)));
-	col = mix(col, grime, 0.18 * vnoise(at * 9.0, 14u));
-	col = mix(col, grime * 0.9, 0.2 * smoothstep(0.1, 0.24, best) * vnoise(at * 4.0, 15u));
+	col = mix(col, grime, 0.55 * smoothstep(0.25, 0.8, vnoise(at * 2.2, 12u)));
+	col = mix(col, grime, 0.26 * vnoise(at * 9.0, 14u));
+	col = mix(col, grime * 0.88, 0.3 * smoothstep(0.1, 0.24, best) * vnoise(at * 4.0, 15u));
 	// a darker kerb at the edges
 	if (best < 0.04) {
 		col = vec3(0.64, 0.60, 0.52) * (0.9 + 0.12 * r);
