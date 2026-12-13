@@ -32,9 +32,14 @@ func _ready() -> void:
 	s.apply_cmd(-2, {"t": "attack", "ids": [ally.id], "tgt": vil.id})
 	ok(ally.st != "attack", "can't order an attack on an ally")
 	var foe := s.spawn_unit(2, "spearman", spot.x, spot.y + 1)
+	# (it goes for my villager, or for the ally's spearman or a leader that joins in first: any of
+	# the other team counts)
+	var hit_foe := false
 	for i in 80:
 		s.step()
-	ok(not s.ents.has(vil.id) or vil.hp < s.max_hp(vil), "an enemy soldier does attack")
+		if s.ents.has(foe.id) and foe.st == "attack" and s.is_enemy(2, int(s.ent(int(foe.get("tgt", 0))).get("owner", 2))):
+			hit_foe = true
+	ok(hit_foe or not s.ents.has(vil.id) or vil.hp < s.max_hp(vil), "an enemy soldier does attack")
 	# AI never picks an ally as a target
 	var ai := SimpleAI.new(0, -1, "hard")
 	var tc := {}

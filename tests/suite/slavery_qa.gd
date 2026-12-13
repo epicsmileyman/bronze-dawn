@@ -56,8 +56,16 @@ func _ready() -> void:
 	s.apply_cmd(peer, {"t": "cancel", "b": bar.id})     # (so it doesn't come out mid-capture and count in the pop below)
 	check(bar.queue.is_empty(), "(and the Slaver in training is called off)")
 	# ---- the capture
-	var sl := unit("slaver", 4, 4)
+	# (our own leader walks off first: since the leader fights on its own, it joined in and beat the
+	# villager to death, and that's not what this checks)
 	var st := start_tile()
+	var away: Vector2i = st - s.start_tiles[foe]
+	var side := Vector2i(clampi(st.x - signi(away.y) * 22, 2, s.N - 3), clampi(st.y + signi(away.x) * 22, 2, s.N - 3))
+	for id in s.active:
+		if s.ents[id].k == "u" and int(s.ents[id].owner) == me and s.ents[id].type == "leader":
+			s.apply_cmd(peer, {"t": "move", "ids": [id], "x": side.x, "y": side.y})
+	run(Sim.TPS * 22)
+	var sl := unit("slaver", 4, 4)
 	var vic: Dictionary = s.spawn_unit(foe, "villager", s.tile_of(sl).x + 1, s.tile_of(sl).y)
 	for i in 3:
 		building("house", true)          # (house room for the slave)
