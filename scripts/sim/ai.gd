@@ -52,20 +52,21 @@ func think(sim: Sim) -> Array:
 	var army := []
 	var bld := {}          # type -> Array of buildings
 	var unfinished := []
-	for id in sim.active:
+	# (our own only, in the order of sim.active: the game keeps that list, see Sim.owned_active)
+	for id in sim.owned_active(slot):
 		var e: Dictionary = sim.ents[id]
-		if e.owner != slot:
+		if e["owner"] != slot:
 			continue
-		if e.k == "u":
+		if e["k"] == "u":
 			if sim.udef(e).get("can_build", false):
 				villagers.append(e)
 			else:
 				army.append(e)
-		elif e.k == "b":
-			if not bld.has(e.type):
-				bld[e.type] = []
-			bld[e.type].append(e)
-			if not e.done:
+		elif e["k"] == "b":
+			if not bld.has(e["type"]):
+				bld[e["type"]] = []
+			bld[e["type"]].append(e)
+			if not e["done"]:
 				unfinished.append(e)
 	var tc: Dictionary = {}
 	for t in bld:
@@ -625,9 +626,10 @@ func defend(sim: Sim) -> Array:
 	if not sim.players[slot].alive:
 		return cmds
 	var tc := {}
-	for id in sim.active:
+	# (our first Village Center: our buildings only, in the order they were made, which is sim.active's)
+	for id in sim.buildings_of(slot):
 		var e: Dictionary = sim.ents[id]
-		if e.owner == slot and e.k == "b" and sim.bdef(e).get("is_capital", false):
+		if e["owner"] == slot and e["k"] == "b" and sim.bdef(e).get("is_capital", false):
 			tc = e
 			break
 	if tc.is_empty():
@@ -650,12 +652,13 @@ func defend(sim: Sim) -> Array:
 	var vills := []
 	for id in sim.active:
 		var e: Dictionary = sim.ents[id]
-		if e.k != "u" or e.owner < 0:
+		var eo: int = e["owner"]
+		if e["k"] != "u" or eo < 0:
 			continue
 		var p := sim.center_milli(e)
 		var near: bool = absi(p.x - c.x) < R and absi(p.y - c.y) < R
-		if e.owner != slot:
-			if near and sim.is_military(e) and sim.is_enemy(slot, e.owner):
+		if eo != slot:
+			if near and sim.is_military(e) and sim.is_enemy(slot, eo):
 				intruders.append(e)
 		elif sim.is_military(e):
 			army.append(e)

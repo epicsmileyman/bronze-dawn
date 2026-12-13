@@ -198,7 +198,7 @@ func isqrt(v: int) -> int:
 
 
 func tile_of(e: Dictionary) -> Vector2i:
-	return Vector2i(e.x / M, e.y / M)
+	return Vector2i(e["x"] / M, e["y"] / M)
 
 
 func ent(id) -> Dictionary:
@@ -269,14 +269,18 @@ func center_milli(e: Dictionary) -> Vector2i:
 func dist_to(e: Dictionary, t: Dictionary) -> int:
 	if t["k"] == "u" or t.has("ax"):
 		var c := center_milli(t)
-		var dx: int = c.x - e.x
-		var dy: int = c.y - e.y
+		var dx: int = c.x - e["x"]
+		var dy: int = c.y - e["y"]
 		return isqrt(dx * dx + dy * dy)
 	var n := size_of(t)
-	var px: int = clampi(e.x, t["tx"] * M, (t["tx"] + n) * M)
-	var py: int = clampi(e.y, t["ty"] * M, (t["ty"] + n) * M)
-	var ex: int = px - e.x
-	var ey: int = py - e.y
+	var ux: int = e["x"]
+	var uy: int = e["y"]
+	var tx: int = t["tx"]
+	var ty: int = t["ty"]
+	var px: int = clampi(ux, tx * M, (tx + n) * M)
+	var py: int = clampi(uy, ty * M, (ty + n) * M)
+	var ex: int = px - ux
+	var ey: int = py - uy
 	return isqrt(ex * ex + ey * ey)
 
 

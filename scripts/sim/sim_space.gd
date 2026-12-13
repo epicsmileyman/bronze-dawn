@@ -326,26 +326,31 @@ func _build_grid() -> void:
 		if m == null:
 			m = is_military(e)
 			e["mil"] = m
+		var o: int = e["owner"]
+		var st: String = e["st"]
 		if m:
-			mil_count[e["owner"]] = mil_count.get(e["owner"], 0) + 1
-			if e["st"] == "attack":
-				attackers[e["tgt"]] = int(attackers.get(e["tgt"], 0)) + 1
+			mil_count[o] = mil_count.get(o, 0) + 1
+			if st == "attack":
+				var at = e["tgt"]
+				attackers[at] = int(attackers.get(at, 0)) + 1
 		# who is working which farm (in the order they got there: see below). Only buildings (fields)
 		# are ever asked about, so trees, bushes and mines aren't recorded (that was most of the cost).
-		var st: String = e["st"]
 		if st == "gather" or st == "return" or st == "craft":
-			var tg = ents.get(e["tgt"])
+			var tid = e["tgt"]
+			var tg = ents.get(tid)
 			if tg != null and tg["k"] == "b":
-				if not claims.has(e["tgt"]):
-					claims[e["tgt"]] = []
-				claims[e["tgt"]].append(id)
+				var cl = claims.get(tid)
+				if cl == null:
+					claims[tid] = [id]
+				else:
+					cl.append(id)
 		var key := Vector2i(e["x"] / cm, e["y"] / cm)
 		var cell = _grid.get(key)
 		if cell == null:
-			cell = []
-			_grid[key] = cell
-		cell.append(id)
-		_gmask[key] = _gmask.get(key, 0) | (1 << (e["owner"] + 1))
+			_grid[key] = [id]
+		else:
+			cell.append(id)
+		_gmask[key] = _gmask.get(key, 0) | (1 << (o + 1))
 	# whoever already had a place at a field keeps it (a farmer off at the drop-off isn't bumped
 	# by a villager sent there meanwhile): earlier claimants first, newcomers after them
 	for tgt in claims:
@@ -370,6 +375,6 @@ func units_near(c: Vector2i, r: int) -> Array:
 		for gx in range((c.x - r) / cell, (c.x + r) / cell + 1):
 			for id in _grid.get(Vector2i(gx, gy), []):
 				var u = ents.get(id)
-				if u != null and absi(u.x - c.x) < r and absi(u.y - c.y) < r:
+				if u != null and absi(u["x"] - c.x) < r and absi(u["y"] - c.y) < r:
 					out.append(id)
 	return out

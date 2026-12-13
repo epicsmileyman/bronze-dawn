@@ -99,7 +99,10 @@ func _find_enemy_in(e: Dictionary, radius: int, units_first: bool, spread: bool)
 ## room and eats nothing (so it's slower), can't hurt anyone, and dies in a blizzard (sim_seasons).
 func _enslave(t: Dictionary, slot: int) -> void:
 	var was := int(t["owner"])
+	var listed := _own_remove(t)      # (whose is what: sim_spawn.owned_active)
 	t["owner"] = slot
+	if listed:
+		_own_add(t)
 	t["slave"] = true
 	t["st"] = "idle"
 	t["path"] = []
@@ -283,7 +286,7 @@ func _next_target(e: Dictionary) -> Dictionary:
 		var f := _find_enemy(e, (GUARD_RADIUS + 4) * M, true, true)
 		if f.is_empty():
 			return {}
-		var ft := tile_of(f) if f.k == "u" else Vector2i(f.tx, f.ty)
+		var ft := tile_of(f) if f["k"] == "u" else Vector2i(f["tx"], f["ty"])
 		return f if maxi(absi(ft.x - gp.x), absi(ft.y - gp.y)) <= GUARD_RADIUS else {}
 	return _find_enemy(e, maxi(int(stat(e, "range", 1) * M) + 5 * M, 7 * M), true, true)
 
@@ -329,7 +332,7 @@ func _close_enemy_unit(e: Dictionary, radius: int) -> Dictionary:
 				var u = ents.get(id)
 				if u == null:
 					continue
-				var fk: int = (int(u.y) / M) * 4096 + int(u.x) / M
+				var fk: int = (int(u["y"]) / M) * 4096 + int(u["x"]) / M
 				var cell = _fine.get(fk)
 				if cell == null:
 					_fine[fk] = [id]
@@ -436,6 +439,7 @@ func _do_garrison(e: Dictionary) -> void:
 	ents.erase(e["id"])
 	order.erase(e["id"])
 	active.erase(e["id"])
+	_own_remove(e)
 	var c := center_milli(t)
 	e["x"] = c.x
 	e["y"] = c.y
@@ -462,6 +466,7 @@ func _do_retire(e: Dictionary) -> void:
 	ents.erase(e["id"])
 	order.erase(e["id"])
 	active.erase(e["id"])
+	_own_remove(e)
 	quiet_gone[e["id"]] = true
 	_update_pop()
 
@@ -495,6 +500,7 @@ func eject(b: Dictionary, who := 0) -> void:
 		# back in creation order (everything that loops over units relies on it, ties go by id)
 		order.insert(order.bsearch(u["id"]), u["id"])
 		active.insert(active.bsearch(u["id"]), u["id"])
+		_own_add(u)
 		_moved.append(u["id"])
 
 

@@ -9,9 +9,65 @@ func _add(e: Dictionary) -> Dictionary:
 	order.append(e["id"])
 	if e["k"] != "r":
 		active.append(e["id"])
+		_own_add(e)
 		if e["k"] == "u":
 			_moved.append(e["id"])
 	return e
+
+
+## Whose is what: each player's units and buildings in `active` (ids, ascending: the order of `active`),
+## so the computer players needn't look through everyone on the map for their own each time they think.
+## Kept up as things join and leave `active` (and change hands); made afresh whenever it doesn't hold
+## as many ids as `active` does (the first time it's asked for, or if `active` was changed from outside).
+var _owned_a: Dictionary = {}    # player slot (-1: nobody's) -> ids
+var _owned_n := -1               # how many ids the lists hold together (-1: not made yet)
+
+
+## The units and buildings in `active` that belong to this player, in the order of `active`. Not to be changed.
+func owned_active(slot: int) -> Array:
+	if _owned_n != active.size():
+		_owned_a.clear()
+		for id in active:
+			var o: int = ents[id]["owner"]
+			var l = _owned_a.get(o)
+			if l == null:
+				l = []
+				_owned_a[o] = l
+			l.append(id)
+		_owned_n = active.size()
+	return _owned_a.get(slot, [])
+
+
+## e has just been put into `active`.
+func _own_add(e: Dictionary) -> void:
+	if _owned_n < 0:
+		return
+	var id: int = e["id"]
+	var o: int = e["owner"]
+	var l = _owned_a.get(o)
+	if l == null:
+		_owned_a[o] = [id]
+	elif l.is_empty() or l[-1] < id:
+		l.append(id)
+	else:
+		l.insert(l.bsearch(id), id)
+	_owned_n += 1
+
+
+## e has just been taken out of `active` (or is about to change hands). True if it was listed.
+func _own_remove(e: Dictionary) -> bool:
+	if _owned_n < 0:
+		return false
+	var l = _owned_a.get(int(e["owner"]))
+	if l == null:
+		return false
+	var id: int = e["id"]
+	var i: int = l.bsearch(id)
+	if i >= l.size() or l[i] != id:
+		return false
+	l.remove_at(i)
+	_owned_n -= 1
+	return true
 
 
 func _cell_of(e: Dictionary) -> Vector2i:
@@ -274,6 +330,7 @@ func kill(e: Dictionary) -> void:
 	order.erase(e["id"])
 	if e["k"] != "r":
 		active.erase(e["id"])
+		_own_remove(e)
 	_index_remove(e)
 	if e["k"] != "u":
 		var n := size_of(e)
