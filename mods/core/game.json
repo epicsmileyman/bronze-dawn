@@ -50,7 +50,13 @@
       "metal": 1,
       "gazelle": 3,
       "hare": 2,
+      "deer": 2,
       "fish": 2
+    },
+    "far_from_start": {
+      "aurochs": 20,
+      "boar": 20,
+      "deer": 20
     },
     "scattered": {
       "palm": 60,
@@ -170,6 +176,7 @@
     "per_type": 1,
     "per_64x64": 0.25,
     "min_from_start": 13,
+    "near_start": 30,
     "spacing": 9,
     "claim_range": 2
   },

@@ -125,29 +125,36 @@ func _generate_map() -> void:
 		_:
 			_gen_river()
 
-	# start points spread evenly around the edge of the map, then make sure they're dry
-	var inset := maxi(6, N / 9)
-	var L := N - 1 - 2 * inset
-	var ring := 4 * L
-	var offset := rand(ring)
-	for p in players:
-		var t: int = (offset + p["slot"] * ring / players.size()) % ring
-		var side := t / L
-		var d := t % L
-		var sx: int
-		var sy: int
-		match side:
-			0:
-				sx = inset + d; sy = inset
-			1:
-				sx = N - 1 - inset; sy = inset + d
-			2:
-				sx = N - 1 - inset - d; sy = N - 1 - inset
-			_:
-				sx = inset; sy = N - 1 - inset - d
-		var dry := _dry_spot(sx, sy, inset)
-		sx = dry.x
-		sy = dry.y
+	# start points spread evenly around a circle (every neighbour the same distance away for any
+	# number of players), then moved onto dry ground; of a few turns of the circle, the one where
+	# that leaves the nearest neighbours most alike
+	var inset := maxi(6, N / 12)
+	var rad := (N - 1) / 2 - inset
+	var offset := rand(360)
+	var best: Array = []
+	var best_score := -1
+	for turn in 8:
+		var cand: Array = []
+		for p in players:
+			var deg: int = (offset + turn * 45 / players.size() + p["slot"] * 360 / players.size()) % 360
+			cand.append(_dry_spot((N - 1) / 2 + rad * _isin(deg + 90) / 10000, (N - 1) / 2 + rad * _isin(deg) / 10000, inset))
+		var lo := 1 << 30
+		var hi := 0
+		for i in cand.size():
+			var nd := 1 << 30
+			for j in cand.size():
+				if i != j:
+					var dv: Vector2i = cand[j] - cand[i]
+					nd = mini(nd, dv.x * dv.x + dv.y * dv.y)
+			lo = mini(lo, nd)
+			hi = maxi(hi, nd)
+		var score := lo * 1000 / maxi(hi, 1)
+		if score > best_score:
+			best_score = score
+			best = cand
+	for bt in best:
+		var sx: int = bt.x
+		var sy: int = bt.y
 		for dy in range(-4, 5):
 			for dx in range(-4, 5):
 				if inb(sx + dx, sy + dy) and terrain[idx(sx + dx, sy + dy)] == 3:
@@ -219,30 +226,47 @@ func _generate_map() -> void:
 				_place_fish(r, int(near[r]), st, 16)
 				continue
 			var cnt := int(near[r])
-			# cluster each type in its own direction 6-9 tiles away
+			# cluster each type in its own direction 6-9 tiles away (diagonals as far as straight lines)
 			var ang := rand(8)
 			while ang in used_dirs and used_dirs.size() < 8:
 				ang = (ang + 3) % 8
-			used_dirs.append(ang)
 			var dist := 6 + rand(3)
-			var dv: Array = dirs[ang]
-			var spins := 0
-			while spins < 8 and not (st.x + dv[0] * dist >= 3 and st.x + dv[0] * dist < N - 3 and st.y + dv[1] * dist >= 3 and st.y + dv[1] * dist < N - 3):
-				ang = (ang + 1) % 8
-				dv = dirs[ang]
-				spins += 1
-			var cx: int = st.x + dv[0] * dist
-			var cy: int = st.y + dv[1] * dist
 			var placed := 0
-			var tries := 0
-			while placed < cnt and tries < 200:
-				tries += 1
-				var x := cx + rand(5) - 2
-				var y := cy + rand(5) - 2
-				if _free_for_resource(x, y, 3):
-					spawn_resource(r, x, y)
-					placed += 1
+			# a cluster that lands mostly in water moves on to the next free direction
+			for turn in 8:
+				if ang in used_dirs and used_dirs.size() < 8:
+					ang = (ang + 1) % 8
+					continue
+				used_dirs.append(ang)
+				var dv: Array = dirs[ang]
+				var dd: int = dist if dv[0] == 0 or dv[1] == 0 else maxi(5, (dist * 71 + 50) / 100)
+				var cx: int = st.x + dv[0] * dd
+				var cy: int = st.y + dv[1] * dd
+				ang = (ang + 1) % 8
+				if cx < 3 or cy < 3 or cx >= N - 3 or cy >= N - 3:
+					continue
+				var tries := 0
+				while placed < cnt and tries < 200:
+					tries += 1
+					var x := cx + rand(5) - 2
+					var y := cy + rand(5) - 2
+					if _free_for_resource(x, y, 3):
+						spawn_resource(r, x, y)
+						placed += 1
+				if placed >= cnt:
+					break
+			# still short (water all round): the nearest free ground outward from the start
+			var ring := 5
+			while placed < cnt and ring < N:
+				for k in 8 * ring:
+					var t := _ring_pt(st, ring, k)
+					if placed < cnt and _free_for_resource(t.x, t.y, 3):
+						spawn_resource(r, t.x, t.y)
+						placed += 1
+				ring += 1
 	var sc: Dictionary = g.get("map_resources", {}).get("scattered", {})
+	# big herds keep well away from the starts, so no one's food depends on a lucky herd next door
+	var far: Dictionary = g.get("map_resources", {}).get("far_from_start", {})
 	for r in sc:
 		if not D["resources"].has(r) or not _lives_here(r):
 			continue
@@ -256,7 +280,8 @@ func _generate_map() -> void:
 			tries += 1
 			var x := rand(N)
 			var y := rand(N)
-			if not _free_for_resource(x, y, 10):
+			var gap := int(far.get(r, 10))
+			if not _free_for_resource(x, y, gap):
 				continue
 			# desert life gathers around water
 			if map_type == "desert" and r in ["palm", "bush"] and not _water_near(x, y, 4):
@@ -271,7 +296,7 @@ func _generate_map() -> void:
 				htries += 1
 				var hx := x + rand(5) - 2
 				var hy := y + rand(5) - 2
-				if _free_for_resource(hx, hy, 10):
+				if _free_for_resource(hx, hy, gap):
 					spawn_resource(r, hx, hy)
 					hn += 1
 					placed += 1
@@ -286,7 +311,8 @@ func _generate_map() -> void:
 
 
 ## Abandoned buildings: every kind once per 64x64 of map, away from the start points and from each
-## other, each with clear ground around it so an Outpost can go right beside it.
+## other, each with clear ground around it so an Outpost can go right beside it. Every start has
+## one within reach ("near_start" tiles).
 func _place_ruins() -> void:
 	var cfg: Dictionary = D["game"].get("ruins", {})
 	var kinds := []
@@ -302,8 +328,32 @@ func _place_ruins() -> void:
 			want.append(k)
 	var min_start := int(cfg.get("min_from_start", 13))
 	var spacing := int(cfg.get("spacing", 9))
+	# every start first gets one within `near_start` tiles (taken from the list, more if it runs short)
+	var near := int(cfg.get("near_start", 30))
+	var homes := []
+	for i in start_tiles.size():
+		homes.append(i)
+		if want.size() < start_tiles.size():
+			want.append(kinds[rand(kinds.size())])
+	for i in range(want.size() - 1, 0, -1):
+		var j := rand(i + 1)
+		var w: String = want[i]
+		want[i] = want[j]
+		want[j] = w
+	for i in want.size() - homes.size():
+		homes.append(-1)
 	var spots := []
-	for kind in want:
+	for wi in want.size():
+		var kind: String = want[wi]
+		var home: int = homes[wi]
+		if home >= 0:
+			var hs: Vector2i = start_tiles[home]
+			var got := false
+			for sp in spots:
+				if (sp.x - hs.x) * (sp.x - hs.x) + (sp.y - hs.y) * (sp.y - hs.y) <= near * near:
+					got = true
+			if got:
+				home = -1
 		# small or crowded maps: ease off on the spacing until it fits
 		var placed := false
 		for ease in 4:
@@ -312,6 +362,12 @@ func _place_ruins() -> void:
 			for tries in 500:
 				var x := 3 + rand(N - 8)
 				var y := 3 + rand(N - 8)
+				if home >= 0:
+					var hs: Vector2i = start_tiles[home]
+					x = hs.x + rand(2 * near + 1) - near
+					y = hs.y + rand(2 * near + 1) - near
+					if x < 3 or y < 3 or x > N - 6 or y > N - 6 or (x - hs.x) * (x - hs.x) + (y - hs.y) * (y - hs.y) > (near - 2) * (near - 2):
+						continue
 				if not area_free(x - 1, y - 1, 4) or (ease < 2 and not area_free(x - 2, y - 2, 6)):
 					continue
 				var ok := true
@@ -357,6 +413,30 @@ func ruin_for_outpost(tx: int, ty: int) -> Dictionary:
 ## The ruins a player holds (has a finished Outpost beside).
 func ruins_of(slot: int) -> Array:
 	return ruins.filter(func(id): return ents.has(id) and int(ents[id].get("claim", -1)) == slot)
+
+
+## The k-th tile (0 .. 8r-1) of the square ring r tiles out from c, going round.
+func _ring_pt(c: Vector2i, r: int, k: int) -> Vector2i:
+	var side := k / (2 * r)
+	var d := k % (2 * r)
+	match side:
+		0:
+			return Vector2i(c.x - r + d, c.y - r)
+		1:
+			return Vector2i(c.x + r, c.y - r + d)
+		2:
+			return Vector2i(c.x + r - d, c.y + r)
+	return Vector2i(c.x - r, c.y + r - d)
+
+
+## Sine of a whole number of degrees, times 10000, in integers only (Bhaskara's formula, within
+## 0.2%), so every computer works out the same start points.
+func _isin(deg: int) -> int:
+	deg = posmod(deg, 360)
+	var neg := deg >= 180
+	var x := deg % 180
+	var v := 40000 * x * (180 - x) / (40500 - x * (180 - x))
+	return -v if neg else v
 
 
 ## Nearest spot with no water within 5 tiles, staying near the map edge band.
