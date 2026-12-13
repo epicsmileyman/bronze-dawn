@@ -507,6 +507,8 @@ class DetailChunk extends Node2D:
 var _detail_chunks: Array = []
 ## ("gpu_static" setting) cached snow tint, roads and scenery under the world: scripts/game/static_layer.gd
 var _static_layer: Node2D
+## roads and trodden ground (the Beaten Paths upgrade): scripts/game/road_layer.gd
+var _road_layer: Node2D
 var _detail_key := ""
 const DETAIL_CHUNK := 24
 
@@ -774,8 +776,6 @@ func _draw_drops() -> void:   # -> game_fx.gd
 func _draw_flood() -> void:   # -> game_fx.gd
 	pass
 func _draw_life(view: Rect2) -> void:   # -> game_fx.gd
-	pass
-func _draw_roads(view: Rect2) -> void:   # -> game_fx.gd
 	pass
 func _draw_scorch(view: Rect2) -> void:   # -> game_fx.gd
 	pass

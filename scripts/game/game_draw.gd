@@ -40,6 +40,14 @@ func _draw() -> void:
 	# view turns: their shader places them for the angle of the moment), unless the chunks on screen are
 	# still being redrawn after a change of season or zoom)
 	var _tg := Time.get_ticks_usec()
+	# roads and trodden ground: one shader layer under the world (scripts/game/road_layer.gd), either way
+	if _road_layer == null:
+		_road_layer = preload("res://scripts/game/road_layer.gd").new()
+		_road_layer.setup(self)
+		add_child(_road_layer)
+		if _static_layer != null:
+			move_child(_road_layer, _static_layer.get_index())
+	_road_layer.refresh()
 	var cached: bool = Settings.get_v("gpu_static") and sim != null
 	if cached:
 		if _static_layer == null:
@@ -55,8 +63,6 @@ func _draw() -> void:
 	_draw_stains(_view_rect().grow(60))
 	if sim == null:
 		return
-	if not cached:
-		_draw_roads(_view_rect().grow(80))
 	_draw_scorch(_view_rect().grow(60))
 	_draw_drops()
 	if not cached:
