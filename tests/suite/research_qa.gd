@@ -32,7 +32,7 @@ func _ready() -> void:
 	ok(Mods.data.techs.values().all(func(t): return t.has("upgrades_unit") or t.get("cost", {}).keys() == ["research"]), "every upgrade costs research points only (no materials), except Elite troops")
 	ok(Mods.data.techs.values().all(func(t): return not t.has("upgrades_unit") or int(t.get("cost", {}).get("metal", 0)) > 0), "Elite troop upgrades cost metal")
 	ok(Mods.data.techs.values().all(func(t): return not t.has("time")), "no upgrade has a research time")
-	ok(int(Mods.data.game.civ_unlock_points) == 10, "founding a civilization takes 10 research points spent on upgrades")
+	ok(int(Mods.data.game.civ_unlock_points) == 15, "founding a civilization takes 15 research points spent on upgrades")
 	for r in ["food", "wood", "clay", "metal", "bricks", "leather"]:
 		p.res[r] = 3000
 	var st: Vector2i = s.start_tiles[0]
@@ -45,11 +45,11 @@ func _ready() -> void:
 	# the upgrade needs the Bronze Age
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "palaces"})
 	ok(tc.queue.is_empty(), "Palaces needs the Bronze Age first")
-	# the Village Center writes slowly: 1 a minute
+	# the Village Center writes slowly: 2 a minute
 	var r_tc: int = p.res.research
 	for i in 600:
 		s.step()
-	ok(p.res.research - r_tc == 1, "a Village Center writes 1 research a minute (%d)" % (p.res.research - r_tc))
+	ok(p.res.research - r_tc == 2, "a Village Center writes 2 research a minute (%d)" % (p.res.research - r_tc))
 	p.techs["bronze_age"] = true
 	p.res.research = 40
 	s.recompute(0)
@@ -83,7 +83,7 @@ func _ready() -> void:
 	var r0: int = p.res.research
 	for i in 600:
 		s.step()
-	ok(p.res.research - r0 == 3, "Village Center + Palace: 1 + 2 = 3 a minute (%d)" % (p.res.research - r0))
+	ok(p.res.research - r0 == 4, "Village Center + Palace: 2 + 2 = 4 a minute (%d)" % (p.res.research - r0))
 	# scholars: villagers inside the Palace
 	var vs := []
 	for k in 6:
@@ -92,12 +92,12 @@ func _ready() -> void:
 	s.apply_cmd(-1, {"t": "garrison", "ids": vs.map(func(v): return v.id) + [sp.id], "tgt": pal.id})
 	for i in 150:
 		s.step()
-	ok(pal.get("garrison", []).size() == 5, "5 villagers work inside, no more (%d)" % pal.get("garrison", []).size())
+	ok(pal.get("garrison", []).size() == 3, "3 villagers work inside, no more (%d)" % pal.get("garrison", []).size())
 	ok(sp.st != "garrison" and s.ents.has(sp.id), "soldiers can't be scholars")
 	var r1: int = p.res.research
 	for i in 600:
 		s.step()
-	ok(p.res.research - r1 == 8, "full Palace: 1 + 2 + 5x1 = 8 a minute (%d)" % (p.res.research - r1))
+	ok(p.res.research - r1 == 7, "full Palace: 2 + 2 + 3x1 = 7 a minute (%d)" % (p.res.research - r1))
 	s.apply_cmd(-1, {"t": "ungarrison", "b": pal.id})
 	ok(pal.garrison.is_empty() and vs.all(func(v): return s.ents.has(v.id)), "everyone comes back out")
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "wheel"})
@@ -112,14 +112,14 @@ func _ready() -> void:
 	# an upgrade with no materials at all: only the points go, and it works straight away
 	for r in ["food", "wood", "clay", "metal", "bricks", "leather"]:
 		p.res[r] = 0
-	p.res.research = 3
+	p.res.research = 5
 	var tp0: int = p.tech_points
 	var gather0: float = s.pstat(0, "unit:villager", "gather_rate")
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "tools"})
-	ok(p.techs.has("tools") and p.res.research == 1, "Better Tools with no materials: just 2 research points (left %d)" % p.res.research)
+	ok(p.techs.has("tools") and p.res.research == 1, "Better Tools with no materials: just 4 research points (left %d)" % p.res.research)
 	ok(s.pstat(0, "unit:villager", "gather_rate") > gather0, "...and villagers gather faster that same moment")
 	ok(p.res.food == 0 and p.res.wood == 0 and p.res.clay == 0 and p.res.metal == 0, "no food, wood, clay or metal spent")
-	ok(p.tech_points == tp0 + 2, "the 2 points count towards founding a civilization (%d)" % (p.tech_points - tp0))
+	ok(p.tech_points == tp0 + 4, "the 4 points count towards founding a civilization (%d)" % (p.tech_points - tp0))
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "irrigation"})
 	ok(not p.techs.has("irrigation") and p.res.research == 1, "not enough points: nothing happens")
 	print("research_qa: %d passed, %d failed" % [passes, fails])

@@ -55,18 +55,18 @@ func _update_building(b: Dictionary) -> void:
 		if not foe.is_empty() and foe["k"] == "u":
 			_deal_damage(b, foe)
 			b["cd"] = maxi(1, int(round(stat(b, "attack_cooldown", 2) * TPS)))
-	# archers inside shoot too, each with their own bow, out to the tower's range
+	# archers inside shoot too, each with their own bow, out to their own range (not the tower's)
 	var g: Array = b.get("garrison", []) if atk > 0 else []
 	if g.size() > 0:
-		var foe2 := {}
-		var looked := false
+		var foes := {}   # range in milli-tiles -> nearest foe at that range (lookup only, never iterated)
 		for u in g:
 			if u["cd"] > 0:
 				u["cd"] -= 1
 				continue
-			if not looked:
-				foe2 = _find_enemy(b, int(stat(b, "range", 5) * M), true)
-				looked = true
+			var ur := int(stat(u, "range", 4) * M)
+			if not foes.has(ur):
+				foes[ur] = _find_enemy(b, ur, true)
+			var foe2: Dictionary = foes[ur]
 			if foe2.is_empty() or foe2["k"] != "u" or foe2["hp"] <= 0:
 				continue
 			_deal_damage(u, foe2)

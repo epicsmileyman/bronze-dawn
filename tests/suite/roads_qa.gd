@@ -74,6 +74,7 @@ func _ready() -> void:
 	# Paved Roads: needs Beaten Paths; the roads walked on are paved
 	s.wear = saved_wear
 	s.roads = saved_roads
+	s.players[me].techs["bronze_age"] = true      # (Paved Roads also needs the Bronze Age)
 	s.apply_cmd(peer, {"t": "research", "tech": "paved_roads"})
 	check(s.players[me].techs.has("paved_roads"), "Paved Roads researched")
 	check(s.paved.is_empty(), "nothing is paved until it is walked on")

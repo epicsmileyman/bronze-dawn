@@ -60,7 +60,7 @@ func _ready() -> void:
 	# to winter
 	run(s, 600 * 3)
 	ok(s.season() == "winter", "winter")
-	ok(absf(s.pstat(0, "building:farm", "farm_rate", 1.0) - base_farm * 0.5) < 0.001, "winter: farms grow at half speed")
+	ok(absf(s.pstat(0, "building:farm", "farm_rate", 1.0) - base_farm * 0.7) < 0.001, "winter: farms grow 30% slower")
 	ok(absf(s.pstat(0, "unit:villager", "upkeep", 0.0) - base_eat * 1.5) < 0.001, "winter: villagers eat 50% more to keep warm")
 	ok(s.pstat(0, "unit:villager", "gather_food", 1.0) < 1.0, "winter: foraging is slower")
 	# cold villagers: one by home, one far out

@@ -63,7 +63,7 @@ func _ready() -> void:
 	print("  -> one average farm feeds about %.1f villagers (they eat %d a minute)" % [avg / vil_upkeep, int(vil_upkeep)])
 	ok(int(Mods.data.resources.gazelle.amount) == 15, "a gazelle is 15 food")
 
-	# a hunter brings a whole gazelle home: 15 food and 15 leather
+	# a hunter brings a whole gazelle home: 15 food and 8 leather (1 leather per 2 food, rounded up each load)
 	var s := Sim.new(Mods.data, [{"peer": 1, "name": "a", "civ": "wanderers"}, {"peer": -1, "name": "b", "civ": "wanderers"}], 9)
 	var st: Vector2i = s.start_tiles[0]
 	s.spawn_building(0, "town_center", st.x, st.y, true)
@@ -91,7 +91,7 @@ func _ready() -> void:
 	var hides: int = s.players[0].res.get("leather", 0) - leather0
 	ok(not s.ents.has(gz.id), "the gazelle is used up")
 	ok(gained == 15, "a gazelle brings in 15 food (%d)" % gained)
-	ok(hides == 15, "...and 15 leather (%d)" % hides)
+	ok(int(Mods.data.game.leather_per_food) == 2 and hides == 8, "...and 8 leather (%d)" % hides)
 	# a load that's part gazelle, part berries still brings its hides home
 	var bp := s.nearest_free(Vector2i(gp.x + 2, gp.y))
 	var bush := s.spawn_resource("bush", bp.x, bp.y)
@@ -102,7 +102,7 @@ func _ready() -> void:
 		s.step()
 		if not s.ents.has(gz2.id) and hunter.carry_n == 0 and hunter.get("tgt", 0) == bush.id:
 			break
-	ok(s.players[0].res.get("leather", 0) - leather0 == 15, "a load topped up with berries still brings the gazelle's hides (%d leather)" % (s.players[0].res.get("leather", 0) - leather0))
+	ok(s.players[0].res.get("leather", 0) - leather0 == 8, "a load topped up with berries still brings the gazelle's hides (%d leather)" % (s.players[0].res.get("leather", 0) - leather0))
 
 	# the computer players feed themselves
 	var plist := [{"peer": -2, "name": "AI A", "civ": "hittites"}, {"peer": -1, "name": "AI B", "civ": "egyptians"}]

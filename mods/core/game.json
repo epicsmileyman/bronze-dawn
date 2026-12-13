@@ -86,7 +86,7 @@
     "#8a5a2a"
   ],
   "start_civ": "wanderers",
-  "civ_unlock_points": 10,
+  "civ_unlock_points": 15,
   "starving_effects": [
     {
       "target": "unit:*",
@@ -155,7 +155,7 @@
     "bricks",
     "research"
   ],
-  "leather_per_food": 1,
+  "leather_per_food": 2,
   "market": {
     "values": {
       "food": 1.0,
@@ -185,7 +185,7 @@
     "food": 2,
     "wood": 2,
     "clay": 2.5,
-    "metal": 4,
+    "metal": 3,
     "hide": 1
   },
   "disasters": {
@@ -348,12 +348,12 @@
           1.1
         ],
         "cold": true,
-        "text": "Cold and hungry: farms grow at half speed, foraging -25%. Everyone eats 20% more, villagers 50% more to keep warm.\nHomes burn firewood (wood) to stay warm. Villagers more than 7 tiles from a heated Village Center, house or Palace,\nor anywhere once the firewood runs out, get cold: they work 25% slower and walk 15% slower.",
+        "text": "Cold and hungry: farms grow 30% slower, foraging -25%. Everyone eats 20% more, villagers 50% more to keep warm.\nHomes burn firewood (wood) to stay warm. Villagers more than 7 tiles from a heated Village Center, house or Palace,\nor anywhere once the firewood runs out, get cold: they work 25% slower and walk 15% slower.",
         "effects": [
           {
             "target": "building:farm",
             "stat": "farm_rate",
-            "mul": 0.5
+            "mul": 0.7
           },
           {
             "target": "tag:villager",

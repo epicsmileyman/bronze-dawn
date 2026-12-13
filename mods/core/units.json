@@ -74,7 +74,7 @@
       "melee",
       "elite"
     ],
-    "hp": 85,
+    "hp": 75,
     "attack": 8,
     "armor": 2,
     "range": 1.2,
@@ -83,7 +83,7 @@
     "cost": {
       "food": 40,
       "wood": 20,
-      "metal": 15
+      "metal": 25
     },
     "train_time": 10,
     "pop": 1,
@@ -105,7 +105,7 @@
       "melee",
       "heavy"
     ],
-    "hp": 80,
+    "hp": 86,
     "attack": 10,
     "armor": 2,
     "range": 1.2,
@@ -113,7 +113,7 @@
     "attack_cooldown": 1.6,
     "cost": {
       "food": 60,
-      "metal": 40
+      "metal": 25
     },
     "train_time": 14,
     "pop": 1,
@@ -186,7 +186,7 @@
     "sight": 7,
     "rule": "slavery",
     "captures": 0.4,
-    "description": "Only with the Slavery rule. Beats enemy villagers down and drags them off: one brought below 40% health becomes your slave. Slaves work like villagers but take no house room and eat nothing (so they walk 20% slower), can't fight, and freeze to death in a blizzard. Weak against soldiers."
+    "description": "Only with the Slavery rule. Beats enemy villagers down and drags them off: one brought below 40% health becomes your slave. Slaves work like villagers but walk 20% slower, take 1 house room each and eat 1 food a minute, can't fight, and freeze to death in a blizzard. A Slaver can't capture while you are at the population cap (the blow is then a normal hit). Weak against soldiers."
   },
   "archer": {
     "name": "Archer",
@@ -196,12 +196,12 @@
       "ranged",
       "archer"
     ],
-    "hp": 35,
+    "hp": 45,
     "attack": 5,
     "armor": 0,
     "range": 5.0,
     "speed": 1.15,
-    "attack_cooldown": 1.8,
+    "attack_cooldown": 1.5,
     "cost": {
       "food": 30,
       "wood": 30,
@@ -225,12 +225,12 @@
       "archer",
       "elite"
     ],
-    "hp": 48,
+    "hp": 58,
     "attack": 7,
     "armor": 1,
     "range": 5.5,
     "speed": 1.15,
-    "attack_cooldown": 1.8,
+    "attack_cooldown": 1.5,
     "cost": {
       "food": 30,
       "wood": 30,
@@ -283,8 +283,8 @@
       "ranged",
       "elite"
     ],
-    "hp": 42,
-    "attack": 6,
+    "hp": 33,
+    "attack": 5,
     "armor": 1,
     "range": 4.5,
     "speed": 1.3,

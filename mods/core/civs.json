@@ -8,17 +8,22 @@
   },
   "hittites": {
     "name": "Hittites",
-    "description": "Masters of metal: villagers gather metal 30% faster, infantry +10 HP.",
+    "description": "Masters of metal: villagers gather metal 20% faster and carry +5 weight, infantry +15 HP.",
     "effects": [
       {
         "target": "tag:villager",
         "stat": "gather_metal",
-        "mul": 1.3
+        "mul": 1.2
       },
       {
         "target": "tag:infantry",
         "stat": "hp",
-        "add": 10
+        "add": 15
+      },
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 5
       }
     ],
     "icon": "sprites/icons/civ_hittites.png",
@@ -31,12 +36,12 @@
   },
   "egyptians": {
     "name": "Egyptians",
-    "description": "Nile farmers: farms produce 5% faster, archers +1 range.",
+    "description": "Nile farmers: farms produce 15% faster, archers +1 range.",
     "effects": [
       {
         "target": "building:farm",
         "stat": "farm_rate",
-        "mul": 1.05
+        "mul": 1.15
       },
       {
         "target": "tag:archer",
@@ -77,12 +82,12 @@
   },
   "babylonians": {
     "name": "Babylonians",
-    "description": "Great builders: buildings +20% HP, villagers build 25% faster.",
+    "description": "Great builders: villagers gather 10% faster and build 25% faster.",
     "effects": [
       {
-        "target": "building:*",
-        "stat": "hp",
-        "mul": 1.2
+        "target": "tag:villager",
+        "stat": "gather_rate",
+        "mul": 1.1
       },
       {
         "target": "tag:villager",
@@ -100,10 +105,10 @@
   },
   "romans": {
     "name": "Romans",
-    "description": "Legions and engineers: infantry +1 armour, villagers build 20% faster.",
+    "description": "Legions and engineers: spearmen +1 armour, villagers build 20% faster.",
     "effects": [
       {
-        "target": "tag:infantry",
+        "target": "unit:spearman",
         "stat": "armor",
         "add": 1
       },

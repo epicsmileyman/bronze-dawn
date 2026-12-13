@@ -12,7 +12,7 @@
     "name": "Better Tools",
     "icon": "sprites/icons/tech_tools.png",
     "cost": {
-      "research": 2
+      "research": 4
     },
     "effects": [
       {
@@ -106,7 +106,7 @@
     "name": "Fletching",
     "icon": "sprites/icons/tech_fletching.png",
     "cost": {
-      "research": 2
+      "research": 4
     },
     "effects": [
       {
@@ -147,7 +147,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_iron.png",
     "cost": {
-      "research": 10
+      "research": 7
     },
     "requires": [
       "bronze_age"
@@ -171,7 +171,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_walls.png",
     "cost": {
-      "research": 7
+      "research": 5
     },
     "effects": [
       {
@@ -192,7 +192,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_bow.png",
     "cost": {
-      "research": 7
+      "research": 5
     },
     "effects": [
       {
@@ -213,7 +213,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_sheaf.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "effects": [
       {
@@ -234,7 +234,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_iron_sword.png",
     "cost": {
-      "research": 10
+      "research": 7
     },
     "requires": [
       "bronze_age"
@@ -253,7 +253,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_spears.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "effects": [
       {
@@ -274,7 +274,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_tablet.png",
     "cost": {
-      "research": 9
+      "research": 6
     },
     "effects": [
       {
@@ -290,7 +290,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/civ_babylonians.png",
     "cost": {
-      "research": 7
+      "research": 5
     },
     "effects": [
       {
@@ -331,16 +331,17 @@
       "research": 4
     },
     "requires": [
-      "beaten_paths"
+      "beaten_paths",
+      "bronze_age"
     ],
     "effects": [],
-    "description": "Your villagers pave the roads they walk with fired brick. Paved roads never grow over, and your villagers walk 25% faster on them (10% on dirt roads)."
+    "description": "Your villagers pave the roads they walk with fired brick: each tile paved uses 1 brick (with no bricks it stays a dirt road). Paved roads never grow over, and your villagers walk 20% faster on paving (10% on dirt roads)."
   },
   "pottery": {
     "name": "Pottery",
     "icon": "sprites/icons/tech_pottery.png",
     "cost": {
-      "research": 1
+      "research": 2
     },
     "effects": [
       {
@@ -501,7 +502,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_royalguard.png",
     "cost": {
-      "research": 9
+      "research": 7
     },
     "requires": [
       "bronze_age"
@@ -530,7 +531,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_law.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "effects": [
       {
@@ -546,7 +547,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_pyramid.png",
     "cost": {
-      "research": 7
+      "research": 5
     },
     "effects": [
       {
@@ -562,7 +563,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_medjay.png",
     "cost": {
-      "research": 7
+      "research": 5
     },
     "effects": [
       {
@@ -583,7 +584,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_ram.png",
     "cost": {
-      "research": 9
+      "research": 7
     },
     "requires": [
       "bronze_age"
@@ -607,7 +608,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_roads.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "effects": [
       {
@@ -628,7 +629,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_gardens.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "effects": [
       {
@@ -649,7 +650,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_math.png",
     "cost": {
-      "research": 9
+      "research": 7
     },
     "effects": [
       {
@@ -679,13 +680,13 @@
       "bronze_age"
     ],
     "effects": [],
-    "description": "Unlocks the Palace, your civilization's great landmark. Its scholars write Research faster than the Village Center: up to 5 villagers can work inside."
+    "description": "Unlocks the Palace, your civilization's great landmark. Its scholars write Research faster than the Village Center: up to 3 villagers can work inside."
   },
   "legionary_drill": {
     "name": "Legionary Drill",
     "icon": "sprites/icons/tech_legion.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "civ": "romans",
     "effects": [
@@ -706,7 +707,7 @@
     "name": "Testudo",
     "icon": "sprites/icons/tech_testudo.png",
     "cost": {
-      "research": 9
+      "research": 7
     },
     "requires": [
       "bronze_age"
@@ -716,16 +717,16 @@
       {
         "target": "tag:infantry",
         "stat": "armor",
-        "add": 2
+        "add": 1
       }
     ],
-    "description": "Romans only. The tortoise: shields locked overhead and in front. Infantry +2 armour."
+    "description": "Romans only. The tortoise: shields locked overhead and in front. Infantry +1 armour."
   },
   "roman_concrete": {
     "name": "Roman Concrete",
     "icon": "sprites/icons/tech_concrete.png",
     "cost": {
-      "research": 8
+      "research": 6
     },
     "civ": "romans",
     "effects": [
@@ -746,7 +747,7 @@
     "name": "Aqueducts",
     "icon": "sprites/icons/tech_aqueduct.png",
     "cost": {
-      "research": 7
+      "research": 5
     },
     "civ": "romans",
     "effects": [
@@ -776,7 +777,10 @@
       "to": "elite_spearman"
     },
     "effects": [],
-    "description": "Tier 2: every Spearman you have becomes an Elite Spearman (HP 60 -> 85, attack 6 -> 8, armour 1 -> 2), and the Barracks trains Elite ones from now on."
+    "description": "Tier 2: every Spearman you have becomes an Elite Spearman (HP 60 -> 75, attack 6 -> 8, armour 1 -> 2), and the Barracks trains Elite ones from now on.",
+    "requires": [
+      "bronze_age"
+    ]
   },
   "elite_axemen": {
     "name": "Elite Axemen",
@@ -791,7 +795,7 @@
       "to": "elite_axeman"
     },
     "effects": [],
-    "description": "Tier 2: every Axeman you have becomes an Elite Axeman (HP 80 -> 110, attack 10 -> 13, armour 2 -> 3), and the Barracks trains Elite ones from now on."
+    "description": "Tier 2: every Axeman you have becomes an Elite Axeman (HP 86 -> 110, attack 10 -> 13, armour 2 -> 3), and the Barracks trains Elite ones from now on."
   },
   "elite_archers": {
     "name": "Elite Archers",
@@ -806,7 +810,10 @@
       "to": "elite_archer"
     },
     "effects": [],
-    "description": "Tier 2: every Archer you have becomes an Elite Archer (HP 35 -> 48, attack 5 -> 7, armour 0 -> 1), and the Archery Range trains Elite ones from now on."
+    "description": "Tier 2: every Archer you have becomes an Elite Archer (HP 45 -> 58, attack 5 -> 7, armour 0 -> 1), and the Archery Range trains Elite ones from now on.",
+    "requires": [
+      "bronze_age"
+    ]
   },
   "elite_slingers": {
     "name": "Elite Slingers",
@@ -821,6 +828,9 @@
       "to": "elite_slinger"
     },
     "effects": [],
-    "description": "Tier 2: every Slinger you have becomes an Elite Slinger (HP 30 -> 42, attack 4 -> 6, armour 0 -> 1), and the Archery Range trains Elite ones from now on."
+    "description": "Tier 2: every Slinger you have becomes an Elite Slinger (HP 30 -> 33, attack 4 -> 5, armour 0 -> 1), and the Archery Range trains Elite ones from now on.",
+    "requires": [
+      "bronze_age"
+    ]
   }
 }

@@ -27,12 +27,12 @@
       "scout"
     ],
     "is_capital": true,
-    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 1 research point a minute. It doesn't fight back: guard it with soldiers, walls and towers. Founded by your Leader (free).",
+    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. It doesn't fight back: guard it with soldiers, walls and towers. Founded by your Leader (free).",
     "built_by": [
       "leader"
     ],
     "first_free": true,
-    "research_per_min": 1,
+    "research_per_min": 2,
     "warm": true,
     "sight": 10,
     "firewood_per_min": 4
@@ -320,7 +320,7 @@
     "hp": 900,
     "armor": 4,
     "cost": {
-      "bricks": 8
+      "bricks": 15
     },
     "build_time": 6,
     "group": "defense",
@@ -430,8 +430,8 @@
       },
       "time": 15
     },
-    "description": "Shoots at enemies in range. Up to 4 archers or slingers can go inside to shoot from it too. Can be built on top of a wall.",
-    "garrison": 4,
+    "description": "Shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach. Can be built on top of a wall.",
+    "garrison": 2,
     "garrison_tag": "ranged",
     "lookout": {
       "side_row": 114,
@@ -461,14 +461,14 @@
     "attack": 7,
     "range": 7,
     "attack_cooldown": 1.6,
-    "description": "A tall brick tower that shoots at enemies in range. Up to 4 archers or slingers can go inside to shoot from it too. Can be built on top of a wall.",
+    "description": "A tall brick tower that shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach. Can be built on top of a wall.",
     "group": "defense",
     "wall": true,
     "on_wall": true,
     "tags": [
       "tower"
     ],
-    "garrison": 4,
+    "garrison": 2,
     "garrison_tag": "ranged",
     "sight": 13
   },
@@ -543,10 +543,10 @@
     ],
     "limit": 1,
     "pop_provided": 5,
-    "description": "Your civilization's great landmark. Writes 4 Research a minute, and up to 5 villagers can work inside as scholars: each adds 3 more a minute. One per player.",
+    "description": "Your civilization's great landmark. Writes 2 Research a minute, and up to 3 villagers can work inside as scholars: each adds 1 more a minute. One per player.",
     "research_per_min": 2,
     "research_per_worker": 1,
-    "garrison": 5,
+    "garrison": 3,
     "garrison_tag": "villager",
     "garrison_label": "Scholars",
     "warm": true,

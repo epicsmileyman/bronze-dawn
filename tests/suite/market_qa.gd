@@ -107,7 +107,7 @@ func _ready() -> void:
 		if vil.carry_n == 0:
 			break
 		s.step()
-	ok(p0.res.leather - lea0 == 10, "hunting brings back leather, 1 per food (%d)" % (p0.res.leather - lea0))
+	ok(p0.res.leather - lea0 == 5, "hunting brings back leather, 1 per 2 food (%d)" % (p0.res.leather - lea0))
 	# costs
 	ok(Mods.data.units.archer.cost.has("leather"), "archers need leather")
 	ok(Mods.data.buildings.temple.cost.has("bricks"), "temple needs bricks")

@@ -235,9 +235,9 @@ func _ready() -> void:
 	s2.apply_cmd(-1, {"t": "garrison", "ids": archers.map(func(u): return u.id) + [sp.id], "tgt": tw2.id})
 	ok(sp.st != "garrison", "spearmen can't go in the tower")
 	run(s2, 120)
-	ok(tw2.get("garrison", []).size() == 4, "4 archers inside, no more (%d)" % tw2.get("garrison", []).size())
+	ok(tw2.get("garrison", []).size() == 2, "2 archers inside, no more (%d)" % tw2.get("garrison", []).size())
 	var outside_n := archers.filter(func(u): return s2.ents.has(u.id)).size()
-	ok(outside_n == 2, "the other 2 stay outside")
+	ok(outside_n == 4, "the other 4 stay outside")
 	s2.call("_update_pop")
 	ok(q0.pop == pop0, "archers inside still count as people (%d -> %d)" % [pop0, q0.pop])
 	# the tower with archers kills faster than an empty one
@@ -256,11 +256,31 @@ func _ready() -> void:
 		s2.step()
 	var da: int = ha - (fa.hp if s2.ents.has(fa.id) else 0)
 	var db: int = hb - (fb.hp if s2.ents.has(fb.id) else 0)
-	ok(da > db * 2, "archers inside add their arrows (%d damage vs %d)" % [da, db])
+	ok(da * 2 > db * 3, "archers inside add their arrows (%d damage vs %d)" % [da, db])
+	# ... but only as far as their own bows reach: past that only the tower shoots
+	for f in [fa, fb]:
+		if s2.ents.has(f.id):
+			s2.kill(f)
+	var ga := s2.spawn_unit(1, "champion", tw2.tx + 7, tw2.ty)
+	var t_far: int = s2.tick
+	for i in 60:
+		ga.x = (tw2.tx + 7) * Sim.M; ga.y = tw2.ty * Sim.M + 500; ga.st = "idle"
+		s2.step()
+	ok(tw2.garrison.all(func(u): return int(u.get("act_tick", -1)) < t_far), "archers inside don't shoot past their own range")
+	if s2.ents.has(ga.id):
+		s2.kill(ga)
+	ga = s2.spawn_unit(1, "champion", tw2.tx + 4, tw2.ty)
+	t_far = s2.tick
+	for i in 60:
+		ga.x = (tw2.tx + 4) * Sim.M; ga.y = tw2.ty * Sim.M + 500; ga.st = "idle"
+		s2.step()
+	ok(tw2.garrison.any(func(u): return int(u.get("act_tick", -1)) >= t_far), "...and do shoot within it")
+	if s2.ents.has(ga.id):
+		s2.kill(ga)
 	# let one out, then the tower falls and the rest climb out
 	var first_id: int = tw2.garrison[0].id
 	s2.apply_cmd(-1, {"t": "ungarrison", "b": tw2.id, "u": first_id})
-	ok(s2.ents.has(first_id) and tw2.garrison.size() == 3, "one archer let out")
+	ok(s2.ents.has(first_id) and tw2.garrison.size() == 1, "one archer let out")
 	s2.upgrade_to(tw2, "watchtower")
 	s2.kill(tw2)
 	ok(archers.filter(func(u): return s2.ents.has(u.id)).size() == 6, "the tower falls, everyone climbs out alive")

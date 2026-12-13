@@ -46,6 +46,12 @@ func _ready() -> void:
 	run(3)
 	check(rng.queue.is_empty(), "no upgrade without the metal")
 	s.players[me].res.metal = metal
+	# Elite troops need the Bronze Age
+	cmd({"t": "research", "b": bar.id, "tech": "elite_spearmen"})
+	run(3)
+	check(not s.players[me].techs.has("elite_spearmen"), "no Elite Spearmen before the Bronze Age")
+	s.players[me].techs["bronze_age"] = true
+	s.recompute(me)
 
 	cmd({"t": "research", "b": bar.id, "tech": "elite_spearmen"})
 	run(3)

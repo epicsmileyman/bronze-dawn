@@ -23,7 +23,7 @@
   "bush": {
     "name": "Fruit Bush",
     "type": "food",
-    "amount": 15,
+    "amount": 40,
     "sprites": [
       "sprites/resources/bush_0.png",
       "sprites/resources/bush_1.png"
