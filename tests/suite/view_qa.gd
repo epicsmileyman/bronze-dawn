@@ -108,6 +108,6 @@ func _ready() -> void:
 			g.view_target = g.view_angle
 			g.cam.position = g.iso(o.x + 4, o.y + 3)
 			for i in 20:
-				await get_tree().process_frame
+				await frame(g)
 			get_viewport().get_texture().get_image().save_png("%s/view_%d.png" % [shots, r])
 	finish("view_qa")

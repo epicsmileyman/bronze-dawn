@@ -77,8 +77,11 @@ func _ready() -> void:
 	var out := OS.get_environment("OUT")
 	if out != "":
 		await _grid(Vector2(o.x + 3.5, o.y + 3.0), 1.6, out + "/walls.png")
+		real(g)     # (multi-core: the real game is safe to touch again)
 		await _grid(bc, 1.6, out + "/bridges.png")
+		real(g)     # (multi-core: the real game is safe to touch again)
 		await _grid(rc, 2.2, out + "/ruin.png")
+		real(g)     # (multi-core: the real game is safe to touch again)
 	var spin := OS.get_environment("SPIN")
 	if spin != "":
 		# a full turn round the walls and the bridges, one PNG per frame
@@ -90,7 +93,7 @@ func _ready() -> void:
 			g.view_target = g.view_angle
 			g.cam.position = g.iso(c.x, c.y)
 			for i in (10 if f == 0 else 2):
-				await get_tree().process_frame
+				await frame(g)
 			get_viewport().get_texture().get_image().save_png("%s/f_%03d.png" % [spin, f])
 	finish("turn_all_shot")
 
@@ -104,7 +107,7 @@ func _grid(c: Vector2, zoom: float, path: String) -> void:
 		g.view_target = g.view_angle
 		g.cam.position = g.iso(c.x, c.y)
 		for i in 8:
-			await get_tree().process_frame
+			await frame(g)
 		var im := get_viewport().get_texture().get_image()
 		var w := im.get_width()
 		var h := im.get_height()

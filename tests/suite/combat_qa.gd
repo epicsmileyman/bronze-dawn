@@ -18,8 +18,10 @@ func _ready() -> void:
 	var part := OS.get_environment("PART")
 	if part == "" or part == "1":
 		await cmb1()
+		real(g)     # (multi-core: the real game is safe to touch again)
 	if part == "" or part == "2":
 		await cmb2()
+		real(g)     # (multi-core: the real game is safe to touch again)
 	finish("combat_qa")
 
 
@@ -92,11 +94,12 @@ func cmb1() -> void:
 		grp.append(s.spawn_unit(me, "spearman", c.x + i, c.y - 6))
 	s.apply_cmd(peer, {"t": "stance", "ids": grp.map(func(u): return u.id), "s": "aggressive"})
 	check(grp.all(func(u): return str(u.get("stance", "")) == "aggressive"), "set for a whole group at once")
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = grp.map(func(u): return u.id)
 	g.hud._sig = ""
 	g.cam.position = g.iso(c.x, c.y - 6)
 	for i in 5:
-		await get_tree().process_frame
+		await frame(g)
 	check("Stance: Aggressive" in g.hud.info_detail.text, "the panel shows the stance (%s)" % g.hud.info_detail.text.replace("\n", " | "))
 	var btn: Button = null
 	for b in g.hud.buttons.get_children():
@@ -135,7 +138,7 @@ func cmb2() -> void:
 			shot_taken = true
 			g.cam.position = g.iso(c.x, c.y)
 			for i in 2:
-				await get_tree().process_frame
+				await frame(g)
 			get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_10v10.png")
 		for u in all_u:
 			if not s.ents.has(u.id):

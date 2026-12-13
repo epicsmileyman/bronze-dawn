@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Troops attacking a building: melee troops walk right up to it, ranged troops shoot from range.
 ## Then the same on screen, screenshots to /home/claude/art/siege_<SHOT>.png (SHOT env var, default "after").
 
@@ -81,7 +82,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
-	var s: Sim = g.sim
+	var s: Sim = Kit.real(g)
 	g.ais.clear()
 	g.vision.reveal_all = true
 	var me: int = g.my_slot
@@ -98,7 +99,7 @@ func _ready() -> void:
 	g.zoom_level = 2.0
 	g._apply_zoom()
 	g.cam.position = g.iso(sp.x + 3, sp.y + 3)
-	await get_tree().create_timer(16.0).timeout
+	await Kit.pause(g, 16.0)
 	var spots := {}
 	for id in ids:
 		if s.ents.has(id) and s.ents[id].type != "archer":
@@ -106,8 +107,9 @@ func _ready() -> void:
 			spots[tt - Vector2i(sp.x, sp.y)] = int(spots.get(tt - Vector2i(sp.x, sp.y), 0)) + 1
 	print("melee spots around the Village Center (offset from its corner: count): ", spots)
 	ok(spots.size() >= 4, "melee troops spread out around the building (%d different spots for 7)" % spots.size())
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = ids
-	await get_tree().create_timer(0.3).timeout
+	await Kit.pause(g, 0.3)
 	var tag := OS.get_environment("SHOT")
 	if tag == "":
 		tag = "after"

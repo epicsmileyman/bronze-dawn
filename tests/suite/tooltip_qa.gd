@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Tooltips: a command button's description shows almost at once (other tooltips after 2 seconds) and
 ## stays up while the mouse stays on the button, even while the panel underneath keeps changing (a
 ## villager in training, resources coming in).
@@ -47,7 +48,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
-	var s: Sim = g.sim
+	var s: Sim = Kit.real(g)
 	g.ais.clear()
 	var me: int = g.my_slot
 	ok(is_equal_approx(float(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec", 0.5)), 2.0), "tooltips wait 2 seconds (%s)" % ProjectSettings.get_setting("gui/timers/tooltip_delay_sec", 0.5))
@@ -66,8 +67,9 @@ func _ready() -> void:
 	s.players[me].res.food = 5000
 	for k in 3:
 		g.send({"t": "train", "b": tc.id, "u": "villager"})
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [tc.id]
-	await get_tree().create_timer(0.6).timeout
+	await Kit.pause(g, 0.6)
 	var btn: Button = null
 	for b in g.hud.buttons.get_children():
 		if b is Button and not b.is_queued_for_deletion() and "Villager" in str(b.get_meta("tip", b.tooltip_text)):
@@ -78,25 +80,25 @@ func _ready() -> void:
 	# (polled: on a busy machine a frame can take a few hundred ms)
 	var shown_at := -1.0
 	for i in 20:
-		await get_tree().create_timer(0.1).timeout
+		await Kit.pause(g, 0.1)
 		if tooltip_up():
 			shown_at = (i + 1) * 0.1
 			break
 	ok(shown_at > 0 and shown_at <= 1.0, "command button: its description shows almost at once (%.1fs)" % shown_at)
-	await get_tree().create_timer(2.0).timeout
+	await Kit.pause(g, 2.0)
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/tooltip_up.png")
 	var q0: int = tc.qprog
 	var gone_at := -1.0
 	for i in 30:
-		await get_tree().create_timer(0.2).timeout
+		await Kit.pause(g, 0.2)
 		if not tooltip_up() and gone_at < 0:
 			gone_at = 2.5 + i * 0.2
 	ok(gone_at < 0, "it stays up for 6 more seconds while the villager trains (gone at %.1fs)" % gone_at)
 	ok(tc.qprog != q0 or tc.queue.size() < 3, "(the panel underneath really was changing)")
 	hover(Vector2(640, 300))
-	await get_tree().create_timer(0.6).timeout
+	await Kit.pause(g, 0.6)
 	ok(not tooltip_up(), "moving the mouse away closes it")
-	await get_tree().create_timer(0.5).timeout
+	await Kit.pause(g, 0.5)
 	# the top bar: the People count (its description is rewritten several times a second)
 	var people: Control = null
 	for c in g.hud.find_children("*", "Control", true, false):
@@ -105,16 +107,16 @@ func _ready() -> void:
 	ok(people != null, "the People count has a description")
 	if people:
 		hover(people.get_global_rect().get_center())
-		await get_tree().create_timer(2.5).timeout
+		await Kit.pause(g, 2.5)
 		ok(tooltip_up(), "top bar: the description shows after 2 seconds")
 		var gone := -1.0
 		for i in 20:
-			await get_tree().create_timer(0.2).timeout
+			await Kit.pause(g, 0.2)
 			if not tooltip_up() and gone < 0:
 				gone = 2.5 + i * 0.2
 		ok(gone < 0, "top bar: it stays up while the mouse stays (gone at %.1fs)" % gone)
 		hover(Vector2(640, 300))
-		await get_tree().create_timer(0.6).timeout
+		await Kit.pause(g, 0.6)
 		ok(not tooltip_up(), "top bar: moving away closes it")
 	print("tooltip_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))

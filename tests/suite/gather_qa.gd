@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Gathering before a Village Center, farm worker limits, tool cursors and the worker-slot display.
 ## xvfb-run godot --path . res://tests/suite/gather_qa.tscn
 
@@ -243,28 +244,29 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
-	var my := villagers(g.sim, g.my_slot)
+	var rs: Sim = Kit.real(g)     # the real game (with multi_core on, g.sim is only the copy for drawing)
+	var my := villagers(rs, g.my_slot)
 	var ids: Array = my.map(func(e): return e.id)
-	var r_wood := nearest(g.sim, my[0], "wood")
-	var r_metal := nearest(g.sim, my[0], "metal")
-	var r_clay := nearest(g.sim, my[0], "clay")
-	var r_bush := nearest(g.sim, my[0], "food")
+	var r_wood := nearest(rs, my[0], "wood")
+	var r_metal := nearest(rs, my[0], "metal")
+	var r_clay := nearest(rs, my[0], "clay")
+	var r_bush := nearest(rs, my[0], "food")
 	ok(g.cursor_for(ids, r_wood) == "axe", "axe over a tree")
 	if not r_metal.is_empty():
 		ok(g.cursor_for(ids, r_metal) == "pickaxe", "pickaxe over metal")
 	if not r_clay.is_empty():
 		ok(g.cursor_for(ids, r_clay) == "shovel", "shovel over clay")
 	var animal := {}
-	for id in g.sim.order:
-		var e: Dictionary = g.sim.ents[id]
+	for id in rs.order:
+		var e: Dictionary = rs.ents[id]
 		if e.k == "r" and Mods.data.resources.get(e.type, {}).get("huntable", false):
 			animal = e
 			break
 	if not animal.is_empty():
 		ok(g.cursor_for(ids, animal) == "spear", "spear over a gazelle")
 	var enemy := {}
-	for id in g.sim.order:
-		var e: Dictionary = g.sim.ents[id]
+	for id in rs.order:
+		var e: Dictionary = rs.ents[id]
 		if e.k == "u" and e.owner >= 0 and e.owner != g.my_slot:
 			enemy = e
 			break
@@ -272,19 +274,19 @@ func _ready() -> void:
 		ok(g.cursor_for(ids, enemy) == "sword", "sword over an enemy")
 	# give us a Village Center, a finished farm with one farmer, and a building site
 	var lead := {}
-	for id in g.sim.order:
-		var e: Dictionary = g.sim.ents[id]
-		if e.k == "u" and e.owner == g.my_slot and "leader" in g.sim.udef(e).get("tags", []):
+	for id in rs.order:
+		var e: Dictionary = rs.ents[id]
+		if e.k == "u" and e.owner == g.my_slot and "leader" in rs.udef(e).get("tags", []):
 			lead = e
-	var tcs := free_spot(g.sim, g.my_slot, "town_center", g.sim.tile_of(lead))
-	var gtc: Dictionary = g.sim.spawn_building(g.my_slot, "town_center", tcs.x, tcs.y, true)
-	var f1s := free_spot(g.sim, g.my_slot, "farm", Vector2i(gtc.tx + 5, gtc.ty))
-	var f1: Dictionary = g.sim.spawn_building(g.my_slot, "farm", f1s.x, f1s.y, true)
-	var hs := free_spot(g.sim, g.my_slot, "house", Vector2i(gtc.tx, gtc.ty + 5))
-	var site: Dictionary = g.sim.spawn_building(g.my_slot, "house", hs.x, hs.y, false)
+	var tcs := free_spot(rs, g.my_slot, "town_center", rs.tile_of(lead))
+	var gtc: Dictionary = rs.spawn_building(g.my_slot, "town_center", tcs.x, tcs.y, true)
+	var f1s := free_spot(rs, g.my_slot, "farm", Vector2i(gtc.tx + 5, gtc.ty))
+	var f1: Dictionary = rs.spawn_building(g.my_slot, "farm", f1s.x, f1s.y, true)
+	var hs := free_spot(rs, g.my_slot, "house", Vector2i(gtc.tx, gtc.ty + 5))
+	var site: Dictionary = rs.spawn_building(g.my_slot, "house", hs.x, hs.y, false)
 	g.send({"t": "gather", "ids": [ids[0]], "tgt": f1.id})
 	g.send({"t": "work", "ids": [ids[1], ids[2]], "tgt": site.id})
-	await get_tree().create_timer(1.5).timeout
+	await Kit.pause(g, 1.5)
 	ok(g.cursor_for(ids, f1) == "sickle", "sickle over our farm")
 	ok(g.cursor_for(ids, site) == "hammer", "hammer over a building site")
 	var info: Array = g.worker_slots(f1)
@@ -293,73 +295,79 @@ func _ready() -> void:
 	ok(info.size() == 3 and info[1] == 2, "site shows 2 builders (%s)" % [info])
 	ok(g._slot_full != null and g._slot_empty != null, "villager outline icons made")
 	# real mouse hover: select villagers, move over the farm
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = ids
 	g.cam.position = g.iso(f1.tx + 1, f1.ty + 1)
-	await get_tree().process_frame
+	await Kit.frame(g)
 	var mp: Vector2 = g.to_screen(g.iso(f1.tx + 1, f1.ty + 1))
 	var mm := InputEventMouseMotion.new()
 	mm.position = mp
 	mm.global_position = mp
 	Input.warp_mouse(mp)
 	Input.parse_input_event(mm)
-	await get_tree().create_timer(0.3).timeout
+	await Kit.pause(g, 0.3)
 	ok(g.hover_id == f1.id, "hovering the farm (hover %d, farm %d)" % [g.hover_id, f1.id])
 	ok(Cursors.current == "sickle", "cursor became the sickle (%s)" % Cursors.current)
 	await _snap("hover_farm")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	g.cam.position = g.iso(site.tx + 1, site.ty + 1)
-	await get_tree().process_frame
+	await Kit.frame(g)
 	mp = g.to_screen(g.iso(site.tx + 1, site.ty + 1))
 	mm = InputEventMouseMotion.new()
 	mm.position = mp
 	Input.warp_mouse(mp)
 	Input.parse_input_event(mm)
-	await get_tree().create_timer(0.3).timeout
+	await Kit.pause(g, 0.3)
 	ok(g.hover_id == site.id, "hovering the building site")
 	ok(Cursors.current == "hammer", "cursor became the hammer (%s)" % Cursors.current)
 	await _snap("hover_site")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	# an empty farm shows grey outlines
-	var f2s := free_spot(g.sim, g.my_slot, "farm", Vector2i(gtc.tx - 5, gtc.ty))
-	var f2: Dictionary = g.sim.spawn_building(g.my_slot, "farm", f2s.x, f2s.y, true)
+	var f2s := free_spot(rs, g.my_slot, "farm", Vector2i(gtc.tx - 5, gtc.ty))
+	var f2: Dictionary = rs.spawn_building(g.my_slot, "farm", f2s.x, f2s.y, true)
 	g.selected = []
 	g.cam.position = g.iso(f2.tx + 1, f2.ty + 1)
-	await get_tree().process_frame
+	await Kit.frame(g)
 	mp = g.to_screen(g.iso(f2.tx + 1, f2.ty + 1))
 	mm = InputEventMouseMotion.new()
 	mm.position = mp
 	Input.warp_mouse(mp)
 	Input.parse_input_event(mm)
-	await get_tree().create_timer(0.3).timeout
+	await Kit.pause(g, 0.3)
 	ok(g.worker_slots(f2)[1] == 0, "empty farm has no workers")
 	ok(Cursors.current == "arrow", "nothing selected: normal arrow")
 	await _snap("hover_empty_farm")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	# build list path: one villager, three queued houses
-	var bv: Dictionary = g.sim.ents[ids[3]]
-	g.sim.players[g.my_slot].res.wood = 2000
-	g.sim.players[g.my_slot].res.clay = 2000
-	var anc: Vector2i = g.sim.tile_of(bv)
+	var bv: Dictionary = rs.ents[ids[3]]
+	rs.players[g.my_slot].res.wood = 2000
+	rs.players[g.my_slot].res.clay = 2000
+	var anc: Vector2i = rs.tile_of(bv)
 	var placed := []
 	for i in 3:
 		for tries in 200:
 			var cand: Vector2i = anc + Vector2i(3 + i * 3 + tries % 10 - 5, -2 - tries / 10 + 8)
-			if g.sim.can_place(g.my_slot, "house", cand.x, cand.y):
-				g.sim.apply_cmd(Net.my_id(), {"t": "build", "ids": [bv.id], "b": "house", "x": cand.x, "y": cand.y, "q": true})
+			if rs.can_place(g.my_slot, "house", cand.x, cand.y):
+				rs.apply_cmd(Net.my_id(), {"t": "build", "ids": [bv.id], "b": "house", "x": cand.x, "y": cand.y, "q": true})
 				placed.append(cand)
 				break
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [bv.id]
 	g.cam.position = g.iso(placed[1].x, placed[1].y)
-	await get_tree().create_timer(1.0).timeout
+	await Kit.pause(g, 1.0)
 	ok(placed.size() == 3 and bv.bq.size() == 2, "in game: two houses waiting (placed %d, queued %d)" % [placed.size(), bv.bq.size()])
 	await _snap("build_queue")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	g.selected = []
 	# fields of every soil quality side by side, and the soil map while placing a farm
 	# find a clear strip of ground for five fields in a row
 	var row := []
 	var strip := Vector2i(-1, -1)
-	for y in range(6, g.sim.N - 8):
-		for x in range(6, g.sim.N - 20):
+	for y in range(6, rs.N - 8):
+		for x in range(6, rs.N - 20):
 			var clear := true
 			for k in 5:
-				if not g.sim.area_free(x + k * 3 - 1, y - 1, 4) or not g.sim.can_place(g.my_slot, "farm", x + k * 3, y):
+				if not rs.area_free(x + k * 3 - 1, y - 1, 4) or not rs.can_place(g.my_slot, "farm", x + k * 3, y):
 					clear = false
 					break
 			if clear:
@@ -368,7 +376,7 @@ func _ready() -> void:
 		if strip.x >= 0:
 			break
 	for k in 5:
-		var ff: Dictionary = g.sim.spawn_building(g.my_slot, "farm", strip.x + k * 3, strip.y, true)
+		var ff: Dictionary = rs.spawn_building(g.my_slot, "farm", strip.x + k * 3, strip.y, true)
 		ff.soil = [10, 30, 50, 70, 92][k]
 		row.append(ff)
 	ok(row.all(func(f): return not f.is_empty()), "five sample fields placed")
@@ -376,24 +384,25 @@ func _ready() -> void:
 	g.selected = []
 	var mp2 := Vector2(640, 420)
 	Input.warp_mouse(mp2)
-	await get_tree().create_timer(0.6).timeout
+	await Kit.pause(g, 0.6)
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/farm_soil_row.png")
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [ids[4]]
 	g.start_placing("farm")
 	var c2: Vector2 = g.to_screen(g.iso(gtc.tx + 6, gtc.ty + 2))
 	g.cam.position = g.iso(gtc.tx + 6, gtc.ty + 2)
-	await get_tree().process_frame
+	await Kit.frame(g)
 	c2 = g.to_screen(g.iso(gtc.tx + 6, gtc.ty + 2))
 	Input.warp_mouse(c2)
 	var mm3 := InputEventMouseMotion.new()
 	mm3.position = c2
 	Input.parse_input_event(mm3)
-	await get_tree().create_timer(0.6).timeout
+	await Kit.pause(g, 0.6)
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/farm_soil_place.png")
 	g.placing = ""
 	# food readout in the top bar
-	g.sim.players[g.my_slot].res.food = 500
-	await get_tree().create_timer(2.0).timeout
+	rs.players[g.my_slot].res.food = 500
+	await Kit.pause(g, 2.0)
 	var fr: String = g.hud.food_rate.text
 	ok(fr.ends_with("/m"), "food rate shown (%s)" % fr)
 	var tip: String = g.hud.food_panel.tooltip_text

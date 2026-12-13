@@ -10,7 +10,9 @@ extends Node
 ##       check(v.st == "idle", "villager arrived")
 ##       finish("my_test")
 ##
-## Add it to ALL in tools/check.sh. g = the game node, s = the sim, me = my player slot.
+## Add it to ALL in tools/check.sh. g = the game node, s = the sim (the REAL one, also with multi_core
+## on: see real() below), me = my player slot. `tools/check.sh mc my_test` runs it with multi_core on:
+## a test must pass both ways. After an `await` use `await frame(g)` / `await pause(g, secs)`.
 
 var passes := 0
 var fails := 0
@@ -29,12 +31,15 @@ func check(cond: bool, what: String) -> void:
 
 
 ## Starts a single-player match. settings: any lobby settings (seed, map, size, ...).
+## Environment MC=1 (tools/check.sh mc ...): the multi_core option is left as the settings / BD_SET say,
+## so the test runs with the real game stepped on its own thread. Without it: always off, as before.
 func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	OS.set_environment("BD_TEST", "1")
-	# (kit tests step the game by hand on this core. A run with BD_SET=multi_core=true would have the
-	# game go over to two cores in its first frame, before multi_core_ok below is set, and `s` would then
-	# be the copy for drawing: so the option itself is off here, for this run only)
-	Settings.values["multi_core"] = false
+	var mc_run := OS.get_environment("MC") == "1"
+	# (kit tests step the game by hand on this core. Without MC=1 the option itself is off, for this run
+	# only. With it `s` is the REAL game (see real() below), never the copy for drawing.)
+	if not mc_run:
+		Settings.values["multi_core"] = false
 	Settings.player_name = "Matt"
 	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
@@ -49,10 +54,125 @@ func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	Net.start_game()
 	await get_tree().process_frame
 	g = main.game
-	g.multi_core_ok = false      # (and on this core)
+	if not mc_run:
+		g.multi_core_ok = false      # (and on this core)
 	g.slice_steps = false        # (tests run the game by hand: a step is always done in one go)
-	s = g.sim
+	s = real(g)
 	me = g.my_slot
+
+
+# ---------------------------------------------------------------------------------------------
+# Both ways of running the game (multi_core off / on). Static: tests that don't extend the kit use
+# them as  const Kit = preload("res://tests/kit.gd")  ->  Kit.real(g), await Kit.pause(g, 0.3) ...
+#
+# With multi_core on, g.sim is a COPY for drawing, replaced after every step: what a test writes
+# into it is lost, and entity dictionaries taken from it go stale. The real game is real(g).
+#   - WRITE (spawn_unit, apply_cmd, players[..].res, e["hp"] = ...) and read what must be current
+#     through real(g) / ent(g, id). Its entity dictionaries stay the same ones from step to step.
+#   - the real game may only be touched while no step is under way: real(g) waits for one. A step
+#     can begin in any frame, so after EVERY await call real(g) again before touching it (pause()
+#     and frame() below do that for you).
+#   - what the player SEES (drawn positions, HUD, selection, fog) is g.sim: a write shows there
+#     only after the next step (shown(g), or any pause()/frame(), waits for that).
+# With multi_core off all of these are the plain g.sim and wait for nothing.
+
+## True when the real game is being stepped on its own thread right now.
+static func mc_on(game: Node) -> bool:
+	return game != null and game.back != null
+
+
+## The real game, safe to read and to change until the next await.
+static func real(game: Node) -> Sim:
+	if not _mc_said and mc_on(game):
+		_mc_said = true
+		print("(multi_core is on: this test is working on the real game, stepped on its own thread)")
+	return game.authority()
+
+static var _mc_said := false
+
+
+## An entity of the real game by id, as it is now ({} when gone): instead of keeping a dictionary
+## read from g.sim across steps.
+static func ent(game: Node, id: int) -> Dictionary:
+	return game.authority().ents.get(id, {})
+
+
+## Multi-core: the step under way is taken over by the copy for drawing and no new one is begun, so
+## g.sim and real(g) show the same moment. (Off: nothing to do.)
+static func settle(game: Node) -> void:
+	if not mc_on(game):
+		return
+	game.authority()
+	if game._job >= 0:
+		var a: float = game.acc
+		game.acc = -1.0              # (no time owed: the frame below only takes the step over)
+		game._process(0.0)
+		game.acc = a
+
+
+## n more steps, made right now by hand (no frames go by), in either mode; then settle().
+## Returns how many were made (fewer than n only if the game is paused or over-long).
+static func step(game: Node, n: int = 1) -> int:
+	var r: Sim = game.authority()
+	var from: int = r.tick
+	var guard := n * 6 + 30
+	while r.tick < from + n and guard > 0:
+		game._process(0.1)
+		r = game.authority()
+		guard -= 1
+	settle(game)
+	return r.tick - from
+
+
+## Waits (frames go by, the game runs itself) until n more steps were made AND are on screen.
+static func wait_steps(game: Node, n: int = 1, max_secs: float = 30.0) -> void:
+	var to: int = game.authority().tick + n
+	var until := Time.get_ticks_msec() + int(max_secs * 1000.0)
+	while (game.authority().tick < to or game.sim.tick < to) and Time.get_ticks_msec() < until:
+		await game.get_tree().process_frame
+	game.authority()
+
+
+## Multi-core: waits until what the test just wrote into the real game is in the copy for drawing
+## (one step later). Off: returns at once. Gives up after 3 s (a paused game makes no steps).
+static func shown(game: Node) -> void:
+	if not mc_on(game):
+		return
+	var to: int = game.authority().tick + 1
+	var until := Time.get_ticks_msec() + 3000
+	while mc_on(game) and game.sim.tick < to and Time.get_ticks_msec() < until and not game.is_paused():
+		await game.get_tree().process_frame
+	game.authority()
+
+
+## `await get_tree().create_timer(secs).timeout` for both modes: what the test wrote before it is
+## on screen after it (multi-core: it waits for one more step if need be, unless the game is paused),
+## and the real game is safe to touch again.
+static func pause(game: Node, secs: float) -> void:
+	var to := -1
+	if mc_on(game):
+		to = game.authority().tick + 1
+	await (Engine.get_main_loop() as SceneTree).create_timer(secs).timeout
+	await _after_wait(game, to)
+
+
+## `await get_tree().process_frame` for both modes (see pause()).
+static func frame(game: Node) -> void:
+	var to := -1
+	if mc_on(game):
+		to = game.authority().tick + 1
+	await (Engine.get_main_loop() as SceneTree).process_frame
+	await _after_wait(game, to)
+
+
+static func _after_wait(game: Node, to: int) -> void:
+	if game == null or not is_instance_valid(game):
+		return
+	if to >= 0:
+		var until := Time.get_ticks_msec() + 3000
+		while mc_on(game) and game.sim.tick < to and Time.get_ticks_msec() < until and not game.is_paused():
+			await (Engine.get_main_loop() as SceneTree).process_frame
+	game.authority()
 
 
 ## Runs n ticks through the real game loop (commands, AIs, sim, recording), checking the game's
@@ -62,10 +182,12 @@ var _seen := {}
 
 
 func run(n: int) -> void:
+	s = real(g)
 	var to: int = s.tick + n
 	var guard := n * 4 + 20
 	while s.tick < to and guard > 0:
 		g._process(0.1)
+		s = real(g)          # (multi-core: waits for the step this frame began)
 		guard -= 1
 		if checks:
 			for v in SimChecks.run(s, s.tick % 50 == 0):
@@ -73,6 +195,14 @@ func run(n: int) -> void:
 				if not _seen.has(kind):
 					_seen[kind] = true
 					check(false, "rule broken at tick %d: %s" % [s.tick, v])
+	settle(g)
+
+
+## Multi-core: one step by hand, so that what the test just wrote is in g.sim (the HUD, the drawing).
+## Off: nothing (there g.sim is the game itself).
+func sync_view() -> void:
+	if mc_on(g):
+		run(1)
 
 
 ## A command as if this player clicked (goes through game.send like the UI does).
@@ -85,12 +215,14 @@ func start_tile() -> Vector2i:
 
 
 func unit(type: String, dx: int = 0, dy: int = 0, slot: int = -1) -> Dictionary:
+	s = real(g)
 	var st := start_tile()
 	return s.spawn_unit(me if slot < 0 else slot, type, st.x + dx, st.y + dy)
 
 
 ## A finished (or not) building at the first free spot near my start.
 func building(type: String, done: bool = true, slot: int = -1) -> Dictionary:
+	s = real(g)
 	var st := start_tile()
 	var sz := int(Mods.data.buildings[type].get("size", 2))
 	for r in range(2, 30):
@@ -102,6 +234,7 @@ func building(type: String, done: bool = true, slot: int = -1) -> Dictionary:
 
 
 func give(res: Dictionary) -> void:
+	s = real(g)
 	for r in res:
 		s.players[me].res[r] = int(res[r])
 

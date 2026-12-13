@@ -56,6 +56,7 @@ func _ready() -> void:
 			var o_off := _step_len(other, grass)
 			check(o_on == o_off, "without the upgrade no bonus on the road (%d vs %d)" % [o_on, o_off])
 	await _shot("roads")
+	real(g)     # (multi-core: the real game is safe to touch again)
 	# left alone, roads grow over
 	for u in vs:
 		s.apply_cmd(peer, {"t": "stop", "ids": [u.id]})
@@ -138,5 +139,5 @@ func _shot(name: String) -> void:
 	g.zoom_level = 1.6
 	g._apply_zoom()
 	for i in 4:
-		await get_tree().process_frame
+		await frame(g)
 	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

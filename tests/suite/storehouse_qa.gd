@@ -12,10 +12,11 @@ func _ready() -> void:
 	check(s.tech_buildings("bronze_axes").has("smithy") and not s.tech_buildings("bronze_axes").has("storehouse"), "the game knows where to research them")
 	# the panels
 	for b in [sh, sm]:
+		sync_view()     # (multi-core: the selection is of what is on screen)
 		g.selected = [b.id]
 		g.hud._sig = ""
 		for i in 4:
-			await get_tree().process_frame
+			await frame(g)
 		var tips := []
 		for c in g.hud.buttons.get_children():
 			if c is Button and not c.is_queued_for_deletion():

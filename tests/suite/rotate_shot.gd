@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## The view turned: a small town (Village Center, houses, a field, a wall with a gate and a tower, a
 ## bridge) seen at 0, 90, 180 and 270 degrees and at a free 30 degrees; checks that the tile under the
 ## mouse is still the right one, and that units keep walking the right way on screen.
@@ -36,7 +37,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.5).timeout
 	var g = main.game
-	var s: Sim = g.sim
+	var s: Sim = Kit.real(g)
 	g.vision.reveal_all = true
 	var me: int = g.my_slot
 	var st: Vector2i = s.start_tiles[me]
@@ -72,12 +73,12 @@ func _ready() -> void:
 	g.zoom_level = 1.5
 	g._apply_zoom()
 	g.cam.position = g.iso(mid.x, mid.y)
-	await get_tree().create_timer(0.8).timeout
+	await Kit.pause(g, 0.8)
 	for deg in [0, 90, 180, 270, 30]:
 		g.view_target = deg_to_rad(deg)
 		g.set_view_angle(deg_to_rad(deg))
 		g.cam.position = g.iso(mid.x, mid.y)
-		await get_tree().create_timer(0.7).timeout
+		await Kit.pause(g, 0.7)
 		get_viewport().get_texture().get_image().save_png("/home/claude/art/rot_%03d.png" % deg)
 		# the tile under a point is the tile that point was drawn from
 		var tile := Vector2(vc.tx + 2.5, vc.ty + 2.5)
@@ -95,21 +96,21 @@ func _ready() -> void:
 	g.view_target = 0.0
 	g.turn_view(1)
 	for i in 10:
-		await get_tree().process_frame
+		await Kit.frame(g)
 	ok(g.view_angle == 0.0, "free mode: E doesn't snap a quarter turn")
 	# Quarter turns: Q / E turn 90 degrees, eased
 	Settings.set_v("view_rotation", 1)
 	g.turn_view(1)
 	for i in 30:
-		await get_tree().process_frame
+		await Kit.frame(g)
 	ok(absf(g.view_angle - PI / 2.0) < 0.01, "E turns the view a quarter (%.2f)" % g.view_angle)
 	Settings.set_v("view_rotation", 0)
 	for i in 30:
-		await get_tree().process_frame
+		await Kit.frame(g)
 	ok(g.view_angle == 0.0, "turning it Off puts the view back")
 	g.turn_view(1)
 	for i in 10:
-		await get_tree().process_frame
+		await Kit.frame(g)
 	ok(g.view_angle == 0.0, "and Q / E do nothing while it's Off")
 	print("rotate_shot: %d failures" % fails)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))

@@ -33,6 +33,7 @@ func _ready() -> void:
 	check(s.players[me].pop == s.players[me].pop_cap and s.players[me].pop > pop0, "villagers keep coming until the houses are full (%d/%d, from %d)" % [s.players[me].pop, s.players[me].pop_cap, pop0])
 	check(tc.queue.is_empty() and str(tc.get("auto_wait", "")) == "housing", "then it holds off, nothing paid for (%s, %d queued)" % [tc.get("auto_wait", ""), tc.queue.size()])
 	await _panel(tc, "auto_tc")
+	real(g)     # (multi-core: the real game is safe to touch again)
 	# a new house: it carries on by itself
 	building("house", true)
 	s._update_pop()
@@ -64,6 +65,7 @@ func _ready() -> void:
 	check(str(bk.get("auto_wait", "")) == short or str(bk.get("auto_wait", "")) == "housing", "short of %s: it waits (%s)" % [short, bk.get("auto_wait", "")])
 	check(s.players[me].res[short] >= 0, "and never goes into debt")
 	await _panel(bk, "auto_barracks")
+	real(g)     # (multi-core: the real game is safe to touch again)
 	finish("auto_qa")
 
 
@@ -77,11 +79,12 @@ func _count(u: String) -> int:
 
 
 func _panel(b: Dictionary, name: String) -> void:
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [b.id]
 	g.hud._sig = ""
 	g.cam.position = g.iso(b.tx + 1, b.ty + 1)
 	for i in 5:
-		await get_tree().process_frame
+		await frame(g)
 	var ab: Button = null
 	for c in g.hud.buttons.get_children():
 		if c is Button and c.has_meta("auto_train") and not c.is_queued_for_deletion():

@@ -13,7 +13,7 @@ func _ready() -> void:
 	g.zoom_level = 1.0
 	g._apply_zoom()
 	g.cam.position = g.iso(house.tx, house.ty + 1)
-	await get_tree().process_frame
+	await frame(g)
 	var feet: Vector2 = g.unit_screen(v)
 	# clicks around the villager's body, a little off, all pick it, not the house
 	for off in [Vector2(0, -2), Vector2(0, -UNIT_H_TEST()), Vector2(10, -14), Vector2(-11, -6), Vector2(0, 4)]:
@@ -27,7 +27,7 @@ func _ready() -> void:
 	# zoomed right out, the catch area stays at least ~12 screen pixels
 	g.zoom_level = 0.6
 	g._apply_zoom()
-	await get_tree().process_frame
+	await frame(g)
 	check(g.pick_radius() * g.cam.zoom.x >= 11.9, "zoomed out the click area is still ~12 px on screen (%.1f)" % [g.pick_radius() * g.cam.zoom.x])
 	g.zoom_level = 1.0
 	g._apply_zoom()
@@ -36,7 +36,7 @@ func _ready() -> void:
 	s.apply_cmd(_peer(), {"t": "move", "ids": [v.id], "x": far.x, "y": far.y})
 	run(4)
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	check(g.pick(g.unit_screen(v) + Vector2(3, -12)).get("id", -1) == v.id, "a walking villager is picked where it's drawn")
 	# box select: a box just touching the edge of a villager's picture takes it
 	var r: Rect2 = g.unit_rect(v2)
@@ -44,21 +44,24 @@ func _ready() -> void:
 	check(v2.id in g.box_units(box), "a box touching a villager's edge takes it")
 	check(not v2.id in g.box_units(Rect2(r.position + Vector2(r.size.x + 3, 0), Vector2(40, 40))), "a box just beside it doesn't")
 	# hover: what's under the mouse is highlighted (and is what a click would pick)
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [v.id]
 	g.cam.position = g.unit_screen(v2)
 	g.zoom_level = 2.0
 	g._apply_zoom()
-	await get_tree().process_frame
+	await frame(g)
 	var sp: Vector2 = g.get_canvas_transform() * (g.unit_screen(v2) + Vector2(4, -12))
 	get_viewport().warp_mouse(sp)
 	g._over_world = true
 	for i in 4:
-		await get_tree().process_frame
+		await frame(g)
 		g._over_world = true
 	check(g.hover_id == v2.id, "the villager under the mouse is the one highlighted (%d)" % g.hover_id)
 	await _shot("hover")
+	real(g)     # (multi-core: the real game is safe to touch again)
 	# Ctrl-click (like Shift-click) adds one more to the group; a plain click replaces it
 	for mods in [["ctrl", true], ["shift", true], ["plain", false]]:
+		sync_view()     # (multi-core: the selection is of what is on screen)
 		g.selected = [v.id]
 		g._dbl = false
 		for down in [true, false]:
@@ -88,5 +91,5 @@ func _peer() -> int:
 func _shot(name: String) -> void:
 	if OS.get_environment("OUT") == "":
 		return
-	await get_tree().process_frame
+	await frame(g)
 	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

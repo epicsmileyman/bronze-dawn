@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## The Leader settles into the Village Center he finishes and leaves the map (not a death).
 ## Then the same in a real game on screen, with screenshots to /home/claude/art/leader_*.png.
 
@@ -148,7 +149,7 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
-	var s: Sim = g.sim
+	var s: Sim = Kit.real(g)
 	var me: int = g.my_slot
 	var ld: Dictionary = leaders(s, me)[0]
 	var sp := free_spot(s, me, "town_center", s.tile_of(ld))
@@ -159,7 +160,7 @@ func _ready() -> void:
 	var tc := {}
 	var t0 := s.tick
 	while s.tick - t0 < 1500:
-		await get_tree().create_timer(0.1).timeout
+		await Kit.pause(g, 0.1)
 		for id in s.buildings_of(me):
 			if s.ents[id].type == "town_center":
 				tc = s.ents[id]
@@ -167,14 +168,15 @@ func _ready() -> void:
 			break
 	Engine.time_scale = 1.0
 	g.cam.position = g.iso(tc.tx + 1, tc.ty + 1)
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [ld.id]
-	await get_tree().create_timer(0.6).timeout
+	await Kit.pause(g, 0.6)
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/leader_building.png")
 	t0 = s.tick
 	while s.ents.has(ld.id) and s.tick - t0 < 1500:
-		await get_tree().create_timer(0.1).timeout
+		await Kit.pause(g, 0.1)
 	ok(tc.done and not s.ents.has(ld.id), "in the game: the Leader finished the Village Center and went inside")
-	await get_tree().create_timer(0.8).timeout
+	await Kit.pause(g, 0.8)
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/leader_settled.png")
 	print("leader_qa: %d failed" % fails if fails else "leader_qa: all passed")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))

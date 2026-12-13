@@ -128,26 +128,30 @@ func _ready() -> void:
 	var h2 := s.ent(s.occ[s.idx(spot.x, spot.y)])
 	h2.done = true
 	h2.hp = s.max_hp(h2)
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [h2.id]
 	g.cam.position = g.iso(h2.tx + 1, h2.ty + 1)
 	g.hud._sig = ""
 	for i in 6:
-		await get_tree().process_frame
+		await frame(g)
 	var btn: Button = g.hud.buttons.find_child("Demolish", true, false)
 	check(btn != null, "the house's panel has a Demolish button")
 	if btn != null:
 		await _shot("0_button")
+		real(g)     # (multi-core: the real game is safe to touch again)
 		check("half" in str(btn.get_meta("tip", "")) and "15 wood" in str(btn.get_meta("tip", "")), "it says what comes back (%s)" % str(btn.get_meta("tip", "")).replace("\n", " | "))
 		btn.pressed.emit()
 		run(2)
 		check(s.ents.has(h2.id) and btn.text == "Sure?", "one click only asks 'Sure?'")
 		await _shot("1_sure")
+		real(g)     # (multi-core: the real game is safe to touch again)
 		btn.pressed.emit()
 		run(3)
 		check(not s.ents.has(h2.id), "the second click demolishes it")
 		for i in 6:
-			await get_tree().process_frame
+			await frame(g)
 		await _shot("2_done")
+		real(g)     # (multi-core: the real game is safe to touch again)
 	finish("demolish_qa")
 
 
@@ -165,6 +169,6 @@ func _free(n: int) -> Vector2i:
 func _shot(name: String) -> void:
 	if OS.get_environment("OUT") == "":
 		return
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await frame(g)
+	await frame(g)
 	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

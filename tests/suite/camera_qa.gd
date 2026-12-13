@@ -26,17 +26,17 @@ func _ready() -> void:
 	# the HUD: hovering the resource bar along the top doesn't move the map; the very top edge does
 	get_viewport().warp_mouse(Vector2(60, 14))
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	var over_bar: bool = get_viewport().gui_get_hovered_control() != null
 	check(over_bar and g.edge_push() == Vector2.ZERO, "hovering the resource bar doesn't pan (on the bar: %s)" % over_bar)
 	get_viewport().warp_mouse(Vector2(sz.x / 2, 1))
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	check(get_viewport().gui_get_hovered_control() == null and g.edge_push().y < -0.5 or not DisplayServer.window_is_focused(),
 		"right at the top edge, above the bar, it still pans up")
 	get_viewport().warp_mouse(sz / 2)          # (back in the middle, or the rest would pan away)
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	# smooth: the speed builds up over a few frames instead of jumping
 	g._cam_vel = Vector2.ZERO
 	var p0: Vector2 = g.cam.position
@@ -55,18 +55,18 @@ func _ready() -> void:
 		g.zoom_level = z[0]
 		g._apply_zoom()
 		g.cam.position = g.iso(b.tx + 1, b.ty + 1) + Vector2(-120, 80)
-		await get_tree().process_frame
+		await frame(g)
 		var m := Vector2(sz.x * 0.7, sz.y * 0.35)
 		var before := _world_at(m)
 		g.zoom_at(z[1], m)
-		await get_tree().process_frame
+		await frame(g)
 		var after := _world_at(m)
 		check(before.distance_to(after) < 1.5, "zoom %.1f -> %.1f keeps the spot under the mouse (moved %.2f px)" % [z[0], z[1], before.distance_to(after)])
 	# CAM-3: middle-drag moves the map 1:1 with the mouse
 	g.zoom_level = 1.5
 	g._apply_zoom()
 	g.cam.position = g.iso(b.tx + 1, b.ty + 1)
-	await get_tree().process_frame
+	await frame(g)
 	var m2 := Vector2(sz.x / 2, sz.y / 2)
 	var grab := _world_at(m2)
 	var press := InputEventMouseButton.new()
@@ -78,7 +78,7 @@ func _ready() -> void:
 	mv.relative = Vector2(140, -60)
 	mv.position = m2 + mv.relative
 	g._unhandled_input(mv)
-	await get_tree().process_frame
+	await frame(g)
 	var now := _world_at(m2 + mv.relative)
 	check(grab.distance_to(now) < 1.5, "middle-drag: the grabbed spot stays under the mouse (off by %.2f)" % grab.distance_to(now))
 	var angle0: float = g.view_angle

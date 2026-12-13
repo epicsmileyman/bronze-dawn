@@ -8,12 +8,12 @@ func _press(k: Key) -> void:
 	ev.physical_keycode = k
 	ev.pressed = true
 	Input.parse_input_event(ev)
-	await get_tree().process_frame
+	await frame(g)
 	var up := ev.duplicate()
 	up.pressed = false
 	Input.parse_input_event(up)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await frame(g)
+	await frame(g)
 
 
 func _ready() -> void:
@@ -21,6 +21,7 @@ func _ready() -> void:
 	run(30)
 	check(not g.hud.score_panel.visible, "no scoreboard to begin with")
 	await _press(KEY_TAB)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	check(g.hud.score_panel.visible, "Tab opens the scoreboard")
 	var rows0: int = g.hud.score_box.get_child_count()
 	check(rows0 > 2, "with a row per player (%d lines)" % rows0)
@@ -28,10 +29,11 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT"))
 	# kept up to date while open
 	var ms0: int = g.hud._score_ms
-	await get_tree().create_timer(1.3).timeout
-	await get_tree().process_frame
+	await pause(g, 1.3)
+	await frame(g)
 	check(g.hud._score_ms > ms0, "it refreshes itself while open")
 	await _press(KEY_TAB)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	check(not g.hud.score_panel.visible, "Tab again closes it")
 	# a button with the focus (Tab would normally move between buttons): still the scoreboard
 	var b: Button = g.hud.menu_btn if "menu_btn" in g.hud else null
@@ -42,9 +44,11 @@ func _ready() -> void:
 				break
 	if b:
 		b.grab_focus()
-		await get_tree().process_frame
+		await frame(g)
 	await _press(KEY_TAB)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	check(g.hud.score_panel.visible, "Tab works with a button focused too")
 	await _press(KEY_ESCAPE)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	check(not g.hud.score_panel.visible, "Esc closes it")
 	finish("scoreboard_qa")

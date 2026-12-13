@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Checks every settings tab and that the options really change the game.
 ## xvfb-run godot --path . res://tests/suite/settings_qa.tscn
 
@@ -184,42 +185,49 @@ func _ready() -> void:
 	var a0: float = g.view_angle
 	Input.action_press("view_right")
 	for i in 3:
-		await get_tree().process_frame
+		await Kit.frame(g)
 	Input.action_release("view_right")
 	var turned: float = fposmod(g.view_angle - a0, TAU)      # (turning right only ever adds)
 	var off_quarter: float = absf(fmod(g.view_angle, PI / 2.0))
 	ok(turned > 0.005 and off_quarter > 0.01 and absf(off_quarter - PI / 2.0) > 0.01, "free rotation: holding the key turns the view smoothly (%.2f rad, now %.2f)" % [turned, g.view_angle])
 	var held: float = g.view_angle
 	for i in 10:
-		await get_tree().process_frame
+		await Kit.frame(g)
 	ok(absf(g.view_angle - held) < 0.0001, "and it stays where it was let go")
 	Settings.set_v("view_rotation", 1)
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
 	ok(absf(g.brightness.color.r - 1.2) < 0.001, "brightness applied in game")
 	var t0: int = g.sim.tick
-	await get_tree().create_timer(2.0).timeout
+	var f0 := Engine.get_process_frames()
+	await Kit.pause(g, 2.0)
 	var fast: int = g.sim.tick - t0
-	ok(fast >= 30, "game speed 2x runs ~20 ticks/s (%d in 2s)" % fast)
+	var frames := Engine.get_process_frames() - f0
+	# (multi-core takes over one step a frame at most: on a machine drawing under 20 frames a second
+	# 2x cannot be reached, so there it must have made a step in every frame, give or take the ends)
+	ok(fast >= 30 or (Kit.mc_on(g) and fast >= frames - 3), "game speed 2x runs ~20 ticks/s (%d in 2s, %d frames)" % [fast, frames])
 	Settings.set_v("game_speed", 1.0)
 	g.hud.toggle_menu()
 	t0 = g.sim.tick
-	await get_tree().create_timer(1.0).timeout
+	await Kit.pause(g, 1.0)
 	ok(g.sim.tick == t0, "paused while menu open")
 	await _snap("ingame_menu_sp")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	g.hud.menu_panel.visible = false
 	g.hud.settings_panel.visible = true
 	g.hud.settings_panel.show_tab("Gameplay")
 	await _snap("ingame_settings")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	ok(g.is_paused(), "paused while settings open")
 	g.hud.settings_panel.close()
 	ok(g.hud.menu_panel.visible, "closing settings returns to the menu")
 	g.hud.toggle_menu()
 	g.paused = true
 	t0 = g.sim.tick
-	await get_tree().create_timer(0.6).timeout
+	await Kit.pause(g, 0.6)
 	ok(g.sim.tick == t0, "pause key pauses")
 	await _snap("ingame_paused")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	g.paused = false
 	# resign needs two clicks
 	g.hud.toggle_menu()
@@ -227,13 +235,13 @@ func _ready() -> void:
 	ok(g.hud.menu_panel.visible and g.hud.resign_btn.text.begins_with("Click again"), "resign asks first")
 	g.hud.toggle_menu()
 	Settings.set_v("show_fps", true)
-	await get_tree().create_timer(0.5).timeout
+	await Kit.pause(g, 0.5)
 	ok(g.hud.fps_label.visible and g.hud.fps_label.text.ends_with("FPS"), "fps counter")
 	Settings.set_v("show_fps", false)
 
 	# attack alert: hurt one of my buildings while looking away
 	Settings.set_v("brightness", 1.0)
-	await get_tree().create_timer(3.0).timeout
+	await Kit.pause(g, 3.0)
 	var mine := -1
 	for id in g.sim.order:
 		var e: Dictionary = g.sim.ents[id]
@@ -242,9 +250,10 @@ func _ready() -> void:
 			break
 	g.cam.position = g.iso(g.sim.N, g.sim.N)
 	g._last_alert_ms = -100000
-	g.sim.ents[mine].hp -= 1
-	g.sim.ents[mine].hurt = g.sim.tick      # a blow from someone (hunger doesn't sound the alarm)
-	await get_tree().create_timer(0.4).timeout
+	var hit: Dictionary = Kit.ent(g, mine)     # (written into the real game: g.sim may be the copy for drawing)
+	hit["hp"] -= 1
+	hit["hurt"] = Kit.real(g).tick      # a blow from someone (hunger doesn't sound the alarm)
+	await Kit.pause(g, 0.4)
 	var saw := false
 	for m in g.messages:
 		if str(m[0]).begins_with("You are under attack"):
@@ -276,7 +285,7 @@ func _ready() -> void:
 	g.send({"t": "gather", "ids": vills, "tgt": tree_id})
 	g.cam.position = g.unit_screen(v0)
 	for i in 12:
-		await get_tree().create_timer(1.0).timeout
+		await Kit.pause(g, 1.0)
 		g.cam.position = g.unit_screen(g.sim.ents[vills[0]])
 	print("sound counts: ", Sfx.counts)
 	g.hud.settings_panel.tab_buttons["Audio"].pressed.emit()

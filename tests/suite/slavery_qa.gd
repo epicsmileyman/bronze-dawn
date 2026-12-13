@@ -13,11 +13,11 @@ func _ready() -> void:
 	Settings.player_name = "Matt"
 	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await frame(g)
+	await frame(g)
 	Net.single_player("Matt")
 	Net.add_ai()
-	await get_tree().process_frame
+	await frame(g)
 	main._refresh_lobby()
 	check(main.hidden_rows.size() == 2 and not main.hidden_rows[1].visible, "the Slavery option is hidden in the lobby")
 	var k := InputEventKey.new()
@@ -34,14 +34,14 @@ func _ready() -> void:
 	main._unhandled_key_input(k)
 	check(main.hidden_rows[1].visible, "once on, it stays showing (everyone can see it's on)")
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	if OS.get_environment("OUT") != "":
 		get_viewport().get_texture().get_image().save_png("%s_lobby.png" % OS.get_environment("OUT"))
 	Net.set_setting("seed", 4242)
 	Net.start_game()
-	await get_tree().process_frame
+	await frame(g)
 	g = main.game
-	s = g.sim
+	s = real(g)
 	me = g.my_slot
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -99,6 +99,7 @@ func _ready() -> void:
 		run(5)
 	check(int(vic.get("carry_n", 0)) > 0, "and chops wood like any villager (%d)" % int(vic.get("carry_n", 0)))
 	await _shot(vic)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	# ---- a blizzard kills slaves (not villagers)
 	s.disaster = {"id": "blizzard", "season": "winter", "active": true, "start": s.tick, "end": s.tick + Sim.TPS * 60, "n": 1, "x": 0, "y": 0}
 	run(Sim.TPS * (Sim.SLAVE_BLIZZARD_SECONDS + 3))
@@ -147,11 +148,12 @@ func _nearest_tree(c: Vector2i) -> Dictionary:
 func _shot(u: Dictionary) -> void:
 	if OS.get_environment("OUT") == "":
 		return
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [u.id]
 	g.hud._sig = ""
 	g.cam.position = g.unit_screen(u)
 	g.zoom_level = 2.4
 	g._apply_zoom()
 	for i in 5:
-		await get_tree().process_frame
+		await frame(g)
 	get_viewport().get_texture().get_image().save_png("%s_slave.png" % OS.get_environment("OUT"))

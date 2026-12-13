@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), settle(g): both multi_core modes
 ## Replays: a real match (player + 2 AIs) is recorded, then played back from the file and must end
 ## in exactly the same state. Also checks the F9 bug report folder.
 
@@ -43,10 +44,13 @@ func _ready() -> void:
 		if i == 500 or i == 1000:
 			g.rec.save()     # autosaves mid-match: the file is built from several chunks
 		g._process(0.1)
+		Kit.real(g)          # (multi-core: waits for the step this frame began, so every frame makes one)
+	Kit.settle(g)            # (...and the last one is on screen: g.sim and the real game at the same tick)
+	var rs: Sim = Kit.real(g)
 	check(g.rec.chunks.size() > 10, "commands packed in many chunks (%d)" % g.rec.chunks.size())
-	var end_tick: int = g.sim.tick
-	var end_sum: int = g.sim.checksum()
-	var n_ents: int = g.sim.ents.size()
+	var end_tick: int = rs.tick
+	var end_sum: int = rs.checksum()
+	var n_ents: int = rs.ents.size()
 	check(end_tick > 300, "match ran (%d ticks)" % end_tick)
 	check(g.rec.all_cmds().size() > 0, "commands recorded (%d ticks with commands)" % g.rec.all_cmds().size())
 	var player_cmds := 0

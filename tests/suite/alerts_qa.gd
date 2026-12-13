@@ -16,6 +16,7 @@ func _ready() -> void:
 	g.messages.clear()
 	# a failed action names the material
 	s.players[me].res.wood = 10
+	sync_view()     # (multi-core: the message is worked out from what is on screen, a step later)
 	var t: String = g.shortage_text(s.build_cost(me, "house"))
 	check("wood" in t and "20 more" in t, "a failed build says which material and how much (%s)" % t)
 	# the houses fill up: one alert, not one a tick

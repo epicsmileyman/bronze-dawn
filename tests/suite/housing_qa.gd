@@ -19,18 +19,21 @@ func _ready() -> void:
 	s.apply_cmd(peer, {"t": "upgrade", "ids": [h1.id]})
 	check(h1.queue.is_empty() and int(s.players[me].res.bricks) == 100, "before Stone Housing a house can't be upgraded")
 	var btn := await _button(h1)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	check(btn != null and btn.disabled and "Stone Housing" in str(btn.get_meta("tip")), "the house's stone button is greyed out, naming Stone Housing")
 	# research it once, then: one house at a time
 	s.apply_cmd(peer, {"t": "research", "tech": "stone_housing"})
 	check(s.players[me].techs.has("stone_housing"), "Stone Housing researched")
 	btn = await _button(h1)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	check(btn != null and not btn.disabled and "10 people" in str(btn.get_meta("tip")), "now the button works (tip: %s)" % [str(btn.get_meta("tip")).replace("\n", " | ") if btn else "none"])
 	s.apply_cmd(peer, {"t": "upgrade", "ids": [h1.id, h2.id]})
 	check(h1.queue.size() == 1 and h2.queue.is_empty() and int(s.players[me].res.bricks) == 75, "two houses sent together: only one upgraded, 25 bricks paid (%d left)" % int(s.players[me].res.bricks))
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [h1.id, h2.id]
 	g.hud._sig = ""
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	run(Sim.TPS * 13)
 	s._update_pop()
 	check(h1.type == "stone_house" and h2.type == "house", "the first house is now stone, the other still mud brick")
@@ -48,13 +51,14 @@ func _ready() -> void:
 	s._update_pop()
 	check(h2.type == "stone_house" and s.players[me].pop_cap == cap0 + 10, "the second house next (cap %d)" % s.players[me].pop_cap)
 	if OS.get_environment("OUT") != "":
+		sync_view()     # (multi-core: the selection is of what is on screen)
 		g.selected = [h1.id]
 		g.hud._sig = ""
 		g.cam.position = g.iso(h1.tx + 1, h1.ty + 1)
 		g.zoom_level = 2.2
 		g._apply_zoom()
 		for i in 5:
-			await get_tree().process_frame
+			await frame(g)
 		get_viewport().get_texture().get_image().save_png("%s_stone.png" % OS.get_environment("OUT"))
 	finish("housing_qa")
 
@@ -68,11 +72,12 @@ func _has_type(t: String, n: int) -> bool:
 
 
 func _button(b: Dictionary) -> Button:
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [b.id]
 	g.hud._sig = ""
 	g.cam.position = g.iso(b.tx + 1, b.ty + 1)
 	for i in 6:
-		await get_tree().process_frame
+		await frame(g)
 	for c in g.hud.buttons.get_children():
 		if c is Button and not c.is_queued_for_deletion() and "Stone House" in str(c.get_meta("tip", "")):
 			if OS.get_environment("OUT") != "" and not c.disabled:

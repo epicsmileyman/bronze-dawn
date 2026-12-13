@@ -11,6 +11,7 @@ func _ready() -> void:
 			peer = p
 	give({"wood": 600, "clay": 600, "food": 600, "metal": 600})
 	await job1()
+	real(g)     # (multi-core: the real game is safe to touch again)
 	job2()
 	finish("jobs_qa")
 
@@ -35,12 +36,12 @@ func job1() -> void:
 	g._apply_zoom()
 	g.cam.position = g.iso(k.tx + 1, k.ty + 1)
 	for i in 3:
-		await get_tree().process_frame
+		await frame(g)
 	if OS.get_environment("OUT") != "":
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_firing.png")
 	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
 	for i in 4:
-		await get_tree().process_frame
+		await frame(g)
 		g._over_world = true
 	check(g.hover_id == k.id, "the mouse is on the kiln")
 	if OS.get_environment("OUT") != "":
@@ -74,10 +75,11 @@ func job1() -> void:
 	run(Sim.TPS * 10)
 	check(int(s.players[me].res.get("bricks", 0)) == b2, "with the worker gone it stops")
 	# the panel says what's going on
+	sync_view()     # (multi-core: the selection is of what is on screen)
 	g.selected = [k.id]
 	g.hud._sig = ""
 	for i in 4:
-		await get_tree().process_frame
+		await frame(g)
 	check("worker" in g.hud.info_detail.text.to_lower(), "the panel talks about its worker (%s)" % g.hud.info_detail.text.replace("\n", " | "))
 
 

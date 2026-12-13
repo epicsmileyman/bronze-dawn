@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Health bars on buildings under attack, turning buildings, "?" over idle villagers, farmers going back
 ## to their field, fog of war over the game world, and winning by holding the last Village Center
 ## (with the scoreboard). xvfb-run godot --path . res://tests/suite/bugfix_qa.tscn
@@ -148,11 +149,11 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
-	var s: Sim = g.sim
+	var s: Sim = Kit.real(g)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	Engine.time_scale = 6.0
 	while s.tick < 2400:
-		await get_tree().create_timer(0.5).timeout
+		await Kit.pause(g, 0.5)
 	Engine.time_scale = 1.0
 	g.ais = g.ais.filter(func(a): return a.slot != g.my_slot)
 	var tc := {}
@@ -176,8 +177,9 @@ func _ready() -> void:
 	g.zoom_level = 0.7
 	g._apply_zoom()
 	g.cam.position = g.iso(tc.tx + 1, tc.ty + 1)
-	await get_tree().create_timer(0.5).timeout
+	await Kit.pause(g, 0.5)
 	await snap("fog_world")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	# ---- a new villager with a "?"
 	g.zoom_level = 2.2
 	g._apply_zoom()
@@ -194,12 +196,13 @@ func _ready() -> void:
 	var before: int = units_of(s, g.my_slot, "villager").size()
 	var t0 := s.tick
 	while units_of(s, g.my_slot, "villager").size() <= before and s.tick - t0 < 400:
-		await get_tree().process_frame     # every frame: under load a 0.2 s wait let it find work first
+		await Kit.frame(g)     # every frame: under load a 0.2 s wait let it find work first
 	var newest: Dictionary = units_of(s, g.my_slot, "villager").back()
 	ok(newest.st == "idle", "the new villager waits by the Village Center (state %s, %d ticks after training, pop %d/%d, queue %d)" % [newest.st, s.tick - t0, s.players[g.my_slot].pop, s.players[g.my_slot].pop_cap, tc.queue.size()])
 	g.cam.position = g.unit_screen(newest)
-	await get_tree().create_timer(0.4).timeout
+	await Kit.pause(g, 0.4)
 	await snap("new_villager_question")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	# ---- health bar on a building under attack
 	var house := {}
 	for id in s.buildings_of(g.my_slot):
@@ -212,8 +215,9 @@ func _ready() -> void:
 	g.zoom_level = 2.0
 	g._apply_zoom()
 	g.cam.position = g.iso(house.tx + 1, house.ty + 1)
-	await get_tree().create_timer(0.3).timeout
+	await Kit.pause(g, 0.3)
 	await snap("building_health")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	s.kill(raider)
 	# ---- turning buildings: one each way, side by side, and the ghost while placing
 	var vil: Dictionary = newest
@@ -227,13 +231,15 @@ func _ready() -> void:
 	g.zoom_level = 1.6
 	g._apply_zoom()
 	g.cam.position = (g.iso(b1.tx + 1, b1.ty + 1) + g.iso(b2.tx + 1, b2.ty + 1)) / 2.0
+	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [vil.id]
 	g.start_placing("house")
 	g.place_rot = 1
 	var gp := free_spot(s, g.my_slot, "house", Vector2i(p1.x, p1.y + 5), 1)
 	get_viewport().warp_mouse(g.to_screen(g.iso(gp.x + 1, gp.y + 1)))
-	await get_tree().create_timer(0.3).timeout
+	await Kit.pause(g, 0.3)
 	await snap("rotate_buildings")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	ok(g.can_rotate("house") and not g.can_rotate("brick_wall" if Mods.data.buildings.has("brick_wall") else "zz"), "houses turn, walls don't")
 	g.placing = ""
 	# ---- win: the enemy's Village Centers fall
@@ -246,12 +252,13 @@ func _ready() -> void:
 		p.founded = true
 	var t1 := s.tick
 	while s.winner == -2 and s.tick - t1 < 100:
-		await get_tree().create_timer(0.2).timeout
+		await Kit.pause(g, 0.2)
 	ok(s.is_winner(g.my_slot), "victory once only my Village Center is left")
-	await get_tree().create_timer(0.8).timeout
+	await Kit.pause(g, 0.8)
 	ok(g.hud.score_panel.visible, "the scoreboard comes up")
 	ok(g.vision.reveal_all, "the whole map is shown when the game ends")
 	await snap("scoreboard")
+	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	print("===== BUGFIX QA: %d passed, %d failed =====" % [passes, fails])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit(1 if fails else 0)

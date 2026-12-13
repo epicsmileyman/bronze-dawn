@@ -4,12 +4,26 @@
 #   tools/check.sh all        syntax + every QA/feature test + two-machine network sync
 #   tools/check.sh wall_qa combat ...   syntax + just these tests
 #   tools/check.sh syntax     syntax check only
+#   tools/check.sh mc wall_qa ...   the same tests with the multi-core option on (the real game stepped on
+#                             its own thread): BD_SET=multi_core=true,view_threads=true MC=1, logs in
+#                             $LOGS/mc. `mc all`: every test (not the network checks); `mc`: the quick set.
 # Runs tests in parallel, prints one line per test, puts full logs in /tmp/bd_logs/<test>.log.
 # Exit code 0 only if everything passed.
 set -u
 G=${G:-/home/claude/godot/Godot_v4.3-stable_linux.x86_64}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOGS=${LOGS:-/tmp/bd_logs}
+MCMODE=0
+if [ "${1:-}" = mc ]; then
+  # multi-core run: the settings are forced for every test started below (scripts/autoload/settings.gd
+  # reads BD_SET), and MC=1 tells tests/kit.gd not to turn the option off
+  MCMODE=1; shift
+  LOGS="$LOGS/mc"
+  export BD_SET="${BD_SET:+$BD_SET,}multi_core=true,view_threads=true"
+  export MC=1
+  # (multi-core takes over one step a frame at most: tests that fast-forward a match take about twice as long)
+  export TEST_TIMEOUT=${TEST_TIMEOUT:-800}
+fi
 # (tests get a settings folder of their own, emptied for each run: they start from the game's
 # defaults whatever was last saved on this machine, and never change the player's own settings)
 export XDG_DATA_HOME="$LOGS/_userdata"
@@ -24,7 +38,7 @@ ALL="settings_sweep updater_qa benchmark_qa thread_qa slice_qa slavery_qa stuck_
 mode=${1:-quick}
 case "$mode" in
   quick) tests=$QUICK ;;
-  all) tests=$ALL ;;
+  all) tests=$ALL; [ $MCMODE -eq 1 ] && mode=mcall ;;     # (mc all: the tests only, no network checks)
   syntax) tests="" ;;
   *) tests="$*" ;;
 esac
@@ -160,7 +174,7 @@ NET_ALONGSIDE=${NET_ALONGSIDE:-$([ "$JOBS" -gt 2 ] && echo 1 || echo 0)}
 netpid=""
 [ "$mode" = all ] && [ "$NET_ALONGSIDE" = 1 ] && { net_checks > "$LOGS/_net.txt" 2>&1 & netpid=$!; }
 
-echo "== tests ($JOBS at a time, logs in $LOGS)"
+echo "== tests$( [ $MCMODE -eq 1 ] && echo " with multi_core on" ) ($JOBS at a time, logs in $LOGS)"
 t0=$(date +%s)
 printf "%s\n" $tests | xargs -P "$JOBS" -I{} bash -c 'run_one {}' > "$LOGS/_summary.txt"
 cat "$LOGS/_summary.txt"
