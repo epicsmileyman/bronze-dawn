@@ -140,7 +140,8 @@ func _prev_of(id: int):
 ## The game's clock for things that move between steps (arrows in flight, effects): the last finished
 ## step plus the part of a step gone by since.
 func tick_f() -> float:
-	return float(_disp_tick) + _disp_acc * Sim.TPS
+	# (_disp_acc runs 0..1 step over _disp_span steps' time: more than one when several steps were taken over together)
+	return float(_disp_tick) + 1.0 + (_disp_acc * Sim.TPS - 1.0) * _disp_span
 
 
 func mouse_world() -> Vector2:

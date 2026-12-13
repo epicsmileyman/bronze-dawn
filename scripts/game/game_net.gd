@@ -323,7 +323,8 @@ func _process_inner(delta: float) -> void:
 		return
 	var speed := 1.0 if Net.online else float(Settings.get_v("game_speed"))
 	acc += delta * speed
-	_disp_acc += delta * speed
+	_disp_acc += delta * speed / _disp_span
+	_since_shown += delta * speed
 	_frame_base = lerpf(_frame_base, clampf(delta - _slice_last / 1000000.0, 0.002, 0.1), 0.1)
 	_slice_last = 0
 	var dt := 1.0 / Sim.TPS
@@ -583,6 +584,8 @@ func _set_multi_core(on: bool) -> void:
 	if vision != null:
 		vision.sim = sim
 	_at_begin = {}
+	_disp_span = 1.0
+	_since_shown = 0.0
 	_mine_at = -1
 	_snap_owned = null
 
@@ -732,6 +735,8 @@ static func _thread_step(s: Sim, ai_list: Array, todo: Array, out: Dictionary, h
 	out["us"] = us
 
 
+var _disp_span := 1.0             # how many steps' time what's drawn takes to ease to the last snapshot (multi-core: 1 to STEPS_A_FRAME)
+var _since_shown := 0.0           # (multi-core) game time since the last steps were taken over
 var _snap_owned = null            # (multi-core) owner -> ids, from the last step's snapshot, until _after_tick takes it
 var _snap_hurt: Array = []
 var _snap_idled: Array = []
@@ -775,6 +780,11 @@ func _thread_finish() -> int:
 	var each := float(us[1]) / maxi(1, made.size())
 	_step_cost = each if _step_cost <= 0.0 else lerpf(_step_cost, each, 0.25)
 	_step_frames = 2
+	# several steps taken over together: what's drawn eases over the time they stand for instead of
+	# one step's, when that is how long they took to come (a game too heavy for ten steps a second, or
+	# a slow frame rate); not while catching up after a hitch, when the next are in within a moment
+	_disp_span = clampf(_since_shown * Sim.TPS, 1.0, float(maxi(1, made.size())))
+	_since_shown = 0.0
 	# what belongs to each step (the recording, the sync check with the other players, the rule checks):
 	# for every one of them, in order; what is drawn and heard: once, for the game as it now stands
 	_tick_shown()
@@ -791,6 +801,7 @@ func _tick_end() -> void:
 	_step_edge += Time.get_ticks_usec() - _edge1
 	_step_edges = float(_step_edge) if _step_edges <= 0.0 else lerpf(_step_edges, float(_step_edge), 0.25)
 	_perf("tick:finish", _te)
+	_disp_span = 1.0
 	_tick_shown()
 	_tick_sync(sim.tick, null, null, null)
 

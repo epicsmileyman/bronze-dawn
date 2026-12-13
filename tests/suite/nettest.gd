@@ -8,6 +8,11 @@ extends Node
 ## (a row of houses, a wall job, auto-train, stances, the kiln's worker, demolishing); same checksums.
 ## MARKET=1 on both (with BD_TEST_START_BUILDINGS=market): both humans keep the market window open and
 ## send each other wood again and again (MP-1); both must end with the same materials and no desync.
+## Multi-core (the real game stepped on its own thread): BD_SET=multi_core=true on one side or both.
+## NET_FPS=8 on one side: that side draws only 8 frames a second (it has to make two steps in some
+## frames to keep up, the other side waits for its orders; under 7.5 frames a second Godot itself hands
+## the game less time than went by, 0.133 s a frame at most, and the game runs slow whatever it does); END_TICK=n: play to tick n; every 10 s of the
+## system's clock each side prints the tick it has reached ("wall <time> tick <n>"), to compare.
 
 func _ready() -> void:
 	var role := OS.get_environment("ROLE")
@@ -21,6 +26,10 @@ func _ready() -> void:
 	var laggy := OS.get_environment("NET_TEST_REAL") != ""
 	Engine.time_scale = 1.0 if laggy else 8.0
 	var end_tick := 900 if laggy else (2100 if OS.get_environment("FEATURES") == "1" else 1000)   # (the Slaver needs time to get there)
+	if OS.get_environment("END_TICK") != "":
+		end_tick = int(OS.get_environment("END_TICK"))
+	if OS.get_environment("NET_FPS") != "":
+		Engine.max_fps = int(OS.get_environment("NET_FPS"))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame
@@ -70,9 +79,23 @@ func _ready() -> void:
 	var max_delay := 0
 	var most_slaves := 0
 	var last := Time.get_ticks_msec()
+	var wall_mark := int(Time.get_unix_time_from_system()) / 10
+	var frames := 0
+	var two_step := 0
+	var tick_was: int = g.sim.tick
+	var t_start := Time.get_ticks_msec()
+	print(role, ": multi_core ", Settings.get_v("multi_core"), " max fps ", Engine.max_fps)
 	while g.sim.tick < end_tick:
 		await get_tree().process_frame
 		var now := Time.get_ticks_msec()
+		frames += 1
+		if g.sim.tick - tick_was >= 2:
+			two_step += 1          # (two steps shown at once: made in one frame, or by the second core together)
+		tick_was = g.sim.tick
+		var mark := int(Time.get_unix_time_from_system()) / 10
+		if mark != wall_mark:
+			wall_mark = mark
+			print(role, ": wall ", mark * 10, " tick ", g.sim.tick)
 		if g.waiting and g.sim.tick > 3:
 			stall += (now - last) / 1000.0
 		last = now
@@ -103,7 +126,7 @@ func _ready() -> void:
 			for id in g.sim.active:
 				if g.sim.ents[id].k == "u":
 					broke = id
-					g.sim.ents[id].hp -= 1
+					g.authority().ents[id].hp -= 1     # (the real game: with multi-core g.sim is only the copy for drawing)
 					print("client: broke #", id)
 					break
 		if OS.get_environment("FEATURES") == "1":
@@ -146,6 +169,8 @@ func _ready() -> void:
 						bd = d
 						best = e
 			g.send({"t": "gather", "ids": vs, "tgt": best.id})
+	var secs := (Time.get_ticks_msec() - t_start) / 1000.0
+	print(role, ": multi_core in use ", g.back != null, ", %d frames in %.1f s (%.1f a second), %.1f steps a second, two steps at once %d times" % [frames, secs, frames / maxf(secs, 0.001), g.sim.tick / maxf(secs, 0.001), two_step])
 	# the host waits (in real seconds) so the other side can finish before it leaves
 	await get_tree().create_timer(6.0 if role == "host" else 2.0, true, false, true).timeout
 	if OS.get_environment("BREAK") == "1":
@@ -159,7 +184,7 @@ func _ready() -> void:
 	if OS.get_environment("MARKET") == "1":
 		print(role, ": MARKET sends %d, materials at tick 1000: %s" % [sends, " ".join(at_1000)])
 	print(role, ": tick ", g.sim.tick, " my food ", g.sim.players[g.my_slot].res.food, " checksum@1000 ", g.my_sums.get(1000), " desync ", g.desync, " checksum@2000 ", g.my_sums.get(2000), " slaves ", most_slaves, " worn ", g.sim.wear.size(), " roads ", g.sim.roads.size(), " paths ", g.sim.players[g.my_slot].techs.has("beaten_paths"))
-	print(role, ": checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
+	print(role, ": checksum@500 ", g.my_sums.get(500), " checksum@900 ", g.my_sums.get(900), "  waited %.1f s in all, %d stalls (old banner flashes), new banner shown %d times, command delay now %d ticks (max %d)" % [stall, raw_flicks, flashes, g.delay, max_delay])
 	get_tree().quit()
 
 

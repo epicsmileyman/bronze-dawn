@@ -398,9 +398,16 @@ func _view_rect() -> Rect2:
 	return Rect2(cam.position - vp / 2, vp)
 
 
-## Runs once per simulation tick, only on this computer: sounds, attack and idle warnings.
+var _heard_tick := -1         # the last step _after_tick ran for
+var _snd_tick := -1           # the last step _screen_sounds ran for
+
+## Runs after a step, only on this computer: sounds, attack and idle warnings. With multi-core once
+## for the steps taken over together (up to STEPS_A_FRAME): whatever asks "did this happen in this
+## step?" asks "since the last time this ran?" (`last`), so nothing made by the first of them is missed.
 ## It only reads the simulation, so it can't cause a desync.
 func _after_tick() -> void:
+	var last: int = _heard_tick if _heard_tick >= 0 and _heard_tick < sim.tick else sim.tick - 1
+	_heard_tick = sim.tick
 	var view := _view_rect().grow(40)
 	var now := Time.get_ticks_msec()
 	var combat: bool = Settings.get_v("combat_sounds")
@@ -416,7 +423,7 @@ func _after_tick() -> void:
 	_on_screen.clear()
 	# someone fell in the water (a bridge went down) where we can see
 	for sf in sim.splash_fx:
-		if int(sf.tick) == sim.tick and view.has_point(iso(float(sf.x) / Sim.M, float(sf.y) / Sim.M)) \
+		if int(sf.tick) > last and view.has_point(iso(float(sf.x) / Sim.M, float(sf.y) / Sim.M)) \
 				and Sfx.streams.has("splash"):
 			Sfx.play("splash", -2.0, 0.1)
 			break
@@ -453,7 +460,7 @@ func _after_tick() -> void:
 		# since the last step (the same as comparing with what each had after the last step, below)
 		_mine = owned.get(my_slot, [])
 		_mine_at = sim.tick
-		if sim.tick % 10 == 0:
+		if sim.tick / 10 != last / 10:
 			_builder_types.clear()
 		_my_hp.clear()
 		_my_st.clear()
@@ -514,7 +521,7 @@ func _after_tick() -> void:
 			last_alert_pos = attacked_at
 			messages.append(["You are under attack! (%s to look)" % Settings.key_name("jump_alert"), now])
 			Sfx.play("alert")
-	if sim.tick % 10 == 0:
+	if sim.tick / 10 != last / 10:        # (once a second, whichever steps came together)
 		if back != null:
 			_short_due = true         # (multi-core: with the sounds, in the frame after the step arrives)
 		else:
@@ -523,7 +530,7 @@ func _after_tick() -> void:
 		_last_idle_ms = now
 		messages.append(["A villager is idle. (%s to find)" % Settings.key_name("idle_villager"), now])
 	# forget entities that are gone
-	if sim.tick % 50 == 0:
+	if sim.tick / 50 != last / 50:
 		for id in _my_hp.keys():
 			if not sim.ents.has(id):
 				_my_hp.erase(id)
@@ -539,6 +546,9 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 	var vt := _view_tiles()
 	var cl: int = Sim.CELL
 	var tick: int = sim.tick
+	# (who struck or worked in any of the steps since this last ran: one step, or those taken over together)
+	var last: int = _snd_tick if _snd_tick >= 0 and _snd_tick < tick else tick - 1
+	_snd_tick = tick
 	for gy in range(floori(float(vt.position.y - 2) / cl), floori(float(vt.end.y + 2) / cl) + 1):
 		for gx in range(floori(float(vt.position.x - 2) / cl), floori(float(vt.end.x + 2) / cl) + 1):
 			var ul = sim._grid.get(Vector2i(gx, gy))
@@ -551,7 +561,7 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 				if not view.has_point(unit_screen(e)):
 					continue
 				_on_screen[id] = true
-				if e["act_tick"] != tick:
+				if e["act_tick"] <= last:
 					continue
 				var st: String = e["st"]
 				if st == "attack":

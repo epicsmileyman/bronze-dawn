@@ -153,6 +153,55 @@ net_checks() {
   if [ -n "$mh" ] && [ "$mh" = "$mc" ] && grep -q "MARKET sends 12" "$LOGS/market_client.log" && ! grep -q "desync true" "$LOGS/market_host.log" "$LOGS/market_client.log"; then
     echo "  PASS  market sends stay in sync"
   else echo "  FAIL  market sends (logs: $LOGS/market_*.log)"; echo NETFAIL; fi
+  # --- with the multi-core option (the real game stepped on its own thread, up to two steps handed over
+  # at once): on one side, on both, and on both with one side at only 8 frames a second in real time (it needs two steps in every
+  # fourth frame to keep up; under 7.5 frames a second Godot hands the game less time than went by)
+  # net_mc <name> <host's settings> <client's settings> <what both get> <checksum tick> <host's extra> <client's extra>
+  net_mc() {
+    local name=$1 hset=$2 cset=$3 both=$4 at=$5 hx=$6 cx=$7
+    # (NET_HEADLESS=1 among "what both get": nothing drawn, so the frame rates are what the check sets, whatever the machine)
+    local run="xvfb-run -a $G --rendering-driver opengl3"
+    case "$both" in *NET_HEADLESS=1*) run="$G --headless" ;; esac
+    (env $both $hx BD_SET="$hset" ROLE=host timeout 200 $run --path . res://tests/suite/nettest.tscn > "$LOGS/${name}_host.log" 2>&1 &)
+    sleep 4
+    env $both $cx BD_SET="$cset" ROLE=client timeout 200 $run --path . res://tests/suite/nettest.tscn > "$LOGS/${name}_client.log" 2>&1
+    wait_host "$LOGS/${name}_host.log"
+    # (the host of this pair has to be gone before the next pair hosts on the same port)
+    for _ in $(seq 1 20); do pgrep -f "tests/suite/nettest.tscn" >/dev/null || break; sleep 1; done
+    local ok=1 r l sum_h="" sum_c=""
+    for r in host client; do
+      l=$(grep -h "^$r: multi_core in use" "$LOGS/${name}_$r.log"); echo "  $l"
+      [ -n "$l" ] || ok=0
+      grep -qE "desync true|SCRIPT ERROR|DESYNC" "$LOGS/${name}_$r.log" && ok=0
+    done
+    sum_h=$(grep -ohE "checksum@$at [0-9]+" "$LOGS/${name}_host.log" | tail -1); sum_c=$(grep -ohE "checksum@$at [0-9]+" "$LOGS/${name}_client.log" | tail -1)
+    echo "  host $sum_h, client $sum_c"
+    [ -n "$sum_h" ] && [ "$sum_h" = "$sum_c" ] || ok=0
+    # each side really played the way it was told to
+    case "$hset" in *multi_core=true*) grep -q "^host: multi_core in use true" "$LOGS/${name}_host.log" || ok=0 ;; esac
+    case "$cset" in *multi_core=true*) grep -q "^client: multi_core in use true" "$LOGS/${name}_client.log" || ok=0 ;; esac
+    NET_MC_OK=$ok
+  }
+  echo "== network sync with multi-core: on the host only"
+  net_mc mc_host multi_core=true multi_core=false "END_TICK=600" 500 "" ""
+  if [ $NET_MC_OK -eq 1 ]; then echo "  PASS  nettest, multi-core host"; else echo "  FAIL  nettest, multi-core host (logs: $LOGS/mc_host_*.log)"; echo NETFAIL; fi
+  echo "== network sync with multi-core: on both"
+  net_mc mc_both multi_core=true multi_core=true "END_TICK=600" 500 "" ""
+  if [ $NET_MC_OK -eq 1 ]; then echo "  PASS  nettest, multi-core both"; else echo "  FAIL  nettest, multi-core both (logs: $LOGS/mc_both_*.log)"; echo NETFAIL; fi
+  echo "== network sync with multi-core on both, in real time (nothing drawn), the host at 60 frames a second, the client at 8"
+  net_mc mc_slow multi_core=true multi_core=true "NET_TEST_REAL=1 NET_HEADLESS=1 END_TICK=600" 500 "NET_FPS=60" "NET_FPS=8"
+  # the ticks both had reached at the same moments of the system's clock (every 10 s): the slow side
+  # may be a few steps behind (the orders' delay), never more and more; and it took two steps at once
+  gap=$(awk '/^(host|client): wall /{ if ($1=="host:") h[$3]=$5; else c[$3]=$5 }
+    END { n=0; worst=0; for (k in h) if (k in c) { d=h[k]-c[k]; if (d<0) d=-d; if (d>worst) worst=d; n++; printf "    at %s: host tick %d, client tick %d\n", k, h[k], c[k] | "sort" }
+      close("sort"); printf "GAP %d %d\n", n, worst }' "$LOGS/mc_slow_host.log" "$LOGS/mc_slow_client.log")
+  echo "$gap" | grep -v "^GAP"
+  marks=$(echo "$gap" | awk '/^GAP/{print $2}'); worst=$(echo "$gap" | awk '/^GAP/{print $3}')
+  rate=$(grep -oE "[0-9.]+ steps a second" "$LOGS/mc_slow_client.log" | grep -oE "^[0-9]+"); twos=$(grep -oE "two steps at once [0-9]+" "$LOGS/mc_slow_client.log" | grep -oE "[0-9]+$")
+  echo "  compared at ${marks:-0} moments: furthest apart ${worst:-?} steps; slow side ${rate:-?} steps a second (10 is full speed), two steps at once ${twos:-0} times"
+  if [ $NET_MC_OK -eq 1 ] && [ "${marks:-0}" -ge 3 ] && [ "${worst:-99}" -le 12 ] && [ "${rate:-0}" -ge 9 ] && [ "${twos:-0}" -ge 50 ]; then
+    echo "  PASS  nettest, multi-core with a slow side"
+  else echo "  FAIL  nettest, multi-core with a slow side (logs: $LOGS/mc_slow_*.log)"; echo NETFAIL; fi
   echo "== different game versions: the older game is told to update (both ways round)"
   for way in client host; do
     hv=""; cv=""; [ $way = client ] && hv=9.9; [ $way = host ] && cv=9.9
