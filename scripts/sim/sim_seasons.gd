@@ -266,16 +266,32 @@ func _start_fire() -> bool:
 	var keys := cells.keys().filter(func(k): return cells[k].size() > 0)
 	if keys.is_empty():
 		return false
-	# a proper wood: the best of a few random tries
+	# a proper wood: the best of a few random tries, at least FIRE_CLEAR tiles from every Village Center
+	# (a fire that starts in a town's own woodlot is a lottery: one town loses a third of its villagers)
+	var caps := []
+	for id in active:
+		var b: Dictionary = ents[id]
+		if b["k"] == "b" and bdef(b).get("is_capital", false):
+			caps.append(center_milli(b))
 	var best := 0
 	var best_n := -1
-	for k in 24:
+	for k in 48:
 		var cell: Array = cells[keys[rand(keys.size())]]
 		var t: Dictionary = ents[cell[rand(cell.size())]]
+		var tc := Vector2i(t["tx"] * M + M / 2, t["ty"] * M + M / 2)
+		var near_town := false
+		for c in caps:
+			if (c.x - tc.x) * (c.x - tc.x) + (c.y - tc.y) * (c.y - tc.y) < FIRE_CLEAR * FIRE_CLEAR * M * M:
+				near_town = true
+				break
+		if near_town:
+			continue
 		var n := _trees_near(t["tx"], t["ty"], 2).size()
 		if n > best_n:
 			best_n = n
 			best = t["id"]
+	if best_n < 0:
+		return false        # (no wood far enough from every town this time: no fire)
 	var first: Dictionary = ents[best]
 	disaster["burning"] = {best: tick}
 	disaster["lit"] = 1
@@ -561,18 +577,25 @@ func _is_villager(e: Dictionary) -> bool:
 
 ## Checked once a second for a founded player (_check_victory): with no villagers and no way to make
 ## one, the standing Village Center gives one free villager every FREE_VILLAGER_SECONDS (whole ticks
-## from the moment it ran out), so a town is never stranded while its Village Center stands.
-func _free_villager(p: Dictionary) -> void:
+## from the moment it ran out), up to FREE_VILLAGER_MAX a game (none more once one is deleted).
+## Returns false when the player is finished: free villagers used up, no villager and no soldier.
+func _free_villager(p: Dictionary) -> bool:
 	var slot: int = p["slot"]
 	if _has_or_can_make_villager(p):
 		p["free_vil"] = 0
-		return
+		return true
+	if int(p.get("free_n", 0)) >= FREE_VILLAGER_MAX:
+		for id in active:
+			var e: Dictionary = ents[id]
+			if e["owner"] == slot and e["k"] == "u" and not e.get("slave", false):
+				return true         # (soldiers, a Leader, a scout: still in the game)
+		return false
 	var due := int(p.get("free_vil", 0))
 	if due <= 0:
 		p["free_vil"] = tick + FREE_VILLAGER_SECONDS * TPS
-		return
+		return true
 	if tick < due:
-		return
+		return true
 	var vt := _villager_types()
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]
@@ -586,11 +609,14 @@ func _free_villager(p: Dictionary) -> void:
 		if what == "":
 			what = "villager"
 		var spot := _spawn_spot(b)
-		spawn_unit(slot, what, spot.x, spot.y)
+		var nu := spawn_unit(slot, what, spot.x, spot.y)
+		nu["freev"] = true
 		players[slot]["pop"] += int(pstat(slot, "unit:" + what, "pop", 1))
 		p["free_vil"] = tick + FREE_VILLAGER_SECONDS * TPS
-		emit_event(slot, "With no villagers left, your Village Center has called in a new one.")
-		return
+		p["free_n"] = int(p.get("free_n", 0)) + 1
+		emit_event(slot, "With no villagers left, your Village Center has called in a new one (%d of %d)." % [int(p["free_n"]), FREE_VILLAGER_MAX])
+		return true
+	return true
 
 
 func _maybe_hunt(p: Dictionary) -> void:

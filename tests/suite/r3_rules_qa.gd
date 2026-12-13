@@ -4,6 +4,12 @@ extends Node
 ## Center stands is never out for lack of villagers (a free one every 60 s); kiln bricks and wildfire
 ## deaths are counted; slaves eat the winter extra; cancelling refunds only the time still to go;
 ## sending to a teammate loses 10% on the way.
+## Round 5: prices top out at 2x and come back faster; sends under 50 refused, the fee rounded up;
+## demolishing refunds the queue like a cancel; a Village Center shoots 1 more arrow per 2 villagers
+## inside; a gatherer gives up a target it can't reach in 30 s; wildfires start 12+ tiles from any
+## Village Center and woodcutters walk away from a burning tree; free villagers: 3 a game (none more
+## once one is deleted), then out; a finished Palace counts as a capital; 90 s to found again with a
+## Leader and 10+ soldiers.
 ## xvfb-run godot --path . res://tests/suite/r3_rules_qa.tscn
 
 var fails := 0
@@ -80,7 +86,7 @@ func _ready() -> void:
 	# ---- 2. a big sale tops the bought price out at 3x; buying back after it isn't a windfall
 	var got := sold_in_pieces("food", "wood", 10000, 10000)
 	var wp := s._price("wood")
-	ok(wp <= 3000, "after selling 10000 food wood is at most 3x (%.2f; was 5.16)" % (wp / 1000.0))
+	ok(wp <= 2000, "after selling 10000 food wood is at most 2x (%.2f; was 3.0)" % (wp / 1000.0))
 	p0.res.wood = 1000
 	p0.res.food = 0
 	s.apply_cmd(-1, {"t": "trade", "give": "wood", "get": "food", "n": 1000})
@@ -88,12 +94,21 @@ func _ready() -> void:
 	ok(int(p0.res.food) < 2500, "then 1000 wood buys %d food (was 3168)" % p0.res.food)
 	s.prices.clear()
 
-	# ---- 8. sending: 10% lost on the way (rounded down)
-	for c in [[100, 90], [15, 14], [9, 9], [10000, 9000]]:
+	# prices come back 30% of the way every 10 s: from 2x, after 10 s 1.7x
+	var wr0: int = s._price("wood")
+	for k in 10 * Sim.TPS:
+		s.step()
+	var wr1: int = s._price("wood")
+	ok(wr0 - wr1 >= (wr0 - 1000) * 29 / 100 and wr0 - wr1 <= (wr0 - 1000) * 31 / 100, "10 s later wood's price came back 30%% of the way (%d -> %d)" % [wr0, wr1])
+	s.prices.clear()
+
+	# ---- 8. sending: 10% lost on the way (rounded up); under 50 refused
+	for c in [[100, 90], [55, 49], [50, 45], [49, 0], [9, 0], [10000, 9000]]:
 		p0.res.clay = 20000
 		var before: int = p1.res.clay
 		s.apply_cmd(-1, {"t": "send", "to": 1, "r": "clay", "n": c[0]})
-		ok(int(p1.res.clay) - before == c[1] and int(p0.res.clay) == 20000 - c[0], "send %d clay: %d arrives" % [c[0], int(p1.res.clay) - before])
+		var gone: int = c[0] if c[1] > 0 else 0
+		ok(int(p1.res.clay) - before == c[1] and int(p0.res.clay) == 20000 - gone, "send %d clay: %d arrives (%d taken)" % [c[0], int(p1.res.clay) - before, 20000 - int(p0.res.clay)])
 
 	# ---- 7. cancelling: all back before it starts, the share of the time left once it has
 	var tc: Dictionary = {}
@@ -168,6 +183,134 @@ func _ready() -> void:
 		ok(int(p0.stats.units_lost) == lost0 + 1, "...and counts as a unit lost (%d -> %d)" % [lost0, p0.stats.units_lost])
 		s.disaster = {}
 
+	# ---- R5-6. demolishing a building refunds its queue as a cancel would (the one under way in part)
+	var tc2p := spot(0, "town_center", s.start_tiles[0] + Vector2i(0, 12))
+	var tc2 := s.spawn_building(0, "town_center", tc2p.x, tc2p.y, true)
+	p0.res = {"food": 1000, "wood": 1000, "clay": 1000, "metal": 1000, "leather": 0, "bricks": 0, "research": 0}
+	s.apply_cmd(-1, {"t": "train", "b": tc2.id, "u": "villager"})
+	s.apply_cmd(-1, {"t": "train", "b": tc2.id, "u": "villager"})
+	var need2: int = s._queue_need(tc2, tc2.queue[0])
+	while int(tc2.qprog) < need2 / 2:
+		s.step()
+	var prog2: int = tc2.qprog
+	var fd0: int = p0.res.food
+	var half: Dictionary = s.demolish_refund(tc2)
+	s.apply_cmd(-1, {"t": "delete", "ids": [tc2.id]})
+	var vf := int(cost.get("food", 0))
+	var want2: int = vf + vf * (need2 - prog2) / need2 + int(half.get("food", 0))
+	ok(not s.ents.has(tc2.id) and int(p0.res.food) - fd0 == want2, "demolished with one villager half trained and one waiting: %d food back (want %d, not %d)" % [int(p0.res.food) - fd0, want2, 2 * vf + int(half.get("food", 0))])
+
+	# ---- R5-4. Village Center shelter: 1 arrow + 1 more per 2 villagers inside
+	for id in s.active.duplicate():
+		if s.ents[id].k == "u":
+			s.kill(s.ents[id])          # (nobody else about to hit or be hit)
+	p1.team = 2
+	s._emask.clear()
+	var losses := []
+	for inside in [1, 2, 4, 8]:
+		tc.garrison = []
+		for k in inside:
+			var gv := s.spawn_unit(0, "villager", tc.tx - 1, tc.ty)
+			gv.st = "garrison"
+			gv.tgt = tc.id
+			s._do_garrison(gv)
+		ok(tc.garrison.size() == inside, "(setup) %d inside" % inside)
+		var foe := s.spawn_unit(1, "spearman", tc.tx + 5, tc.ty + 1)
+		foe.hp = 100000
+		foe.st = "idle"
+		s._build_grid()
+		# one volley: the hit the foe takes on the tick the Village Center shoots
+		var volley := -1
+		for k in 10 * Sim.TPS:
+			foe.st = "idle"
+			foe.path = []
+			var h0: int = foe.hp
+			var cd0: int = tc.cd
+			s.step()
+			if int(tc.cd) > cd0 + 1 and volley < 0:
+				volley = h0 - int(foe.hp)
+		losses.append(volley)
+		s.kill(foe)
+	tc.garrison = []
+	p1.team = 1
+	s._emask.clear()
+	print("  one volley's damage with 1/2/4/8 inside: ", losses)
+	ok(losses[0] > 0 and losses[1] == losses[0] * 2 and losses[2] == losses[0] * 3 and losses[3] == losses[0] * 5,
+		"1/2/4/8 villagers inside: 1/2/3/5 arrows (%s)" % [losses])
+
+	# ---- R5-1. a gatherer sent to a tree it can't reach (walled in) gives it up after 30 s
+	var wspot := spot(0, "house", s.start_tiles[0] + Vector2i(-10, -6))
+	var wt := s.spawn_resource("cedar", wspot.x + 1, wspot.y + 1)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx != 0 or dy != 0:
+				s.spawn_building(0, "palisade", wt.tx + dx, wt.ty + dy, true)
+	var gv1 := s.spawn_unit(0, "villager", wt.tx - 3, wt.ty)
+	s.apply_cmd(-1, {"t": "gather", "ids": [gv1.id], "tgt": wt.id})
+	for k in 25 * Sim.TPS:
+		s.step()
+	ok(gv1.st == "gather" and int(gv1.tgt) == wt.id, "the walled-in tree: still trying after 25 s")
+	for k in 15 * Sim.TPS:
+		s.step()
+	ok(int(gv1.tgt) != wt.id, "after 30+ s it gave the tree up (%s #%d)" % [gv1.st, int(gv1.tgt)])
+	for k in 20 * Sim.TPS:
+		s.step()
+	ok(int(gv1.tgt) != wt.id and (int(gv1.carry_n) > 0 or gv1.st == "return"),
+		"and works another (%s, carrying %d)" % [gv1.st, int(gv1.carry_n)])
+	s.kill(gv1)
+
+	# ---- R5-8. wildfires: never within 12 tiles of a Village Center
+	var caps := []
+	for id in s.active:
+		if s.ents[id].k == "b" and s.ents[id].type == "town_center":
+			caps.append(s.center_milli(s.ents[id]))
+	var closest := 1 << 30
+	for k in 40:
+		s.disaster = {"id": "wildfire", "season": "summer", "start": s.tick, "end": s.tick + 600, "active": true}
+		if s._start_fire():
+			for c in caps:
+				closest = mini(closest, Vector2(c).distance_to(Vector2(int(s.disaster.x), int(s.disaster.y))) / Sim.M)
+	s.disaster = {}
+	ok(closest >= 12 and closest < (1 << 30), "40 fires started: the nearest %d tiles from a Village Center" % closest)
+	# a woodcutter whose tree catches fire walks away
+	var ct: Dictionary = {}
+	var cbd := 1 << 30
+	var cfrom: Vector2i = s.start_tiles[0]
+	for id in s.ents:
+		var t: Dictionary = s.ents[id]
+		if t.k == "r" and str(t.get("rtype", "")) == "wood":
+			var d: int = absi(t.tx - cfrom.x) + absi(t.ty - cfrom.y)
+			if d < cbd:
+				cbd = d
+				ct = t
+	var cv := s.spawn_unit(0, "villager", ct.tx, ct.ty + 2)
+	s.apply_cmd(-1, {"t": "gather", "ids": [cv.id], "tgt": ct.id})
+	var tw := 0
+	while tw < 30 * Sim.TPS and int(cv.timer) == 0:
+		s.step()
+		tw += 1
+	ok(int(cv.timer) > 0, "(setup) a villager cutting a tree")
+	s.disaster = {"id": "wildfire", "season": "summer", "start": s.tick, "end": s.tick + 600, "active": true,
+		"burning": {ct.id: s.tick}, "lit": 1, "x": ct.tx * Sim.M, "y": ct.ty * Sim.M}
+	s.step()
+	var nt: Dictionary = s.ents.get(int(cv.tgt), {})
+	ok(not nt.is_empty() and nt.id != ct.id and maxi(absi(nt.tx - ct.tx), absi(nt.ty - ct.ty)) > Sim.FIRE_AVOID_TILES,
+		"its tree caught fire: it takes another away from the fire (%s)" % [[nt.get("tx"), nt.get("ty")]])
+	for k in 6 * Sim.TPS:
+		s.step()
+	var cvt := s.tile_of(cv)
+	ok(s.ents.has(cv.id) and maxi(absi(cvt.x - ct.tx), absi(cvt.y - ct.ty)) >= 3,
+		"...and walks off (%d tiles away 6 s later, %s)" % [maxi(absi(cvt.x - ct.tx), absi(cvt.y - ct.ty)), cv.st])
+	s.disaster = {}
+	s.kill(cv)
+
+	# deleting a free villager: no more of them
+	var fv := s.spawn_unit(1, "villager", s.start_tiles[1].x, s.start_tiles[1].y + 3)
+	fv["freev"] = true
+	s.apply_cmd(-2, {"t": "delete", "ids": [fv.id]})
+	ok(int(p1.get("free_n", 0)) == Sim.FREE_VILLAGER_MAX, "a free villager deleted: no more free ones for that player")
+	p1.erase("free_n")
+
 	# ---- 3. no villagers, nothing to make one with, Village Center standing: still in, free villager
 	for id in s.active.duplicate():
 		var e: Dictionary = s.ents[id]
@@ -204,11 +347,47 @@ func _ready() -> void:
 		if first < 0 and count.call() > 0:
 			first = s.tick - t0
 	ok(p0.alive and first >= 59 * Sim.TPS and first <= 62 * Sim.TPS, "and another 60 s after losing that one (%d ticks)" % first)
-	# the Village Center falls: out
-	for id in s.buildings_of(0).duplicate():
-		s.kill(s.ents[id])
-	s._check_victory()
-	ok(not p0.alive, "with the Village Center gone: defeated")
+	# a third, deleted; then none more, and with nobody left: out
+	for id in s.active.duplicate():
+		var e: Dictionary = s.ents[id]
+		if e.owner == 0 and e.k == "u":
+			s.kill(e)
+	t0 = s.tick
+	while s.tick < t0 + 62 * Sim.TPS and count.call() == 0:
+		s.step()
+	ok(count.call() == 1 and int(p0.free_n) == 3, "a third free villager (%d given)" % int(p0.free_n))
+	var del := []
+	for id in s.active:
+		if s.ents[id].owner == 0 and s.ents[id].k == "u":
+			del.append(id)
+	s.apply_cmd(-1, {"t": "delete", "ids": del})
+	t0 = s.tick
+	while s.tick < t0 + 70 * Sim.TPS and p0.alive:
+		s.step()
+	ok(count.call() == 0 and not p0.alive, "3 free villagers used up, nobody left: defeated (alive %s, after %d s)" % [p0.alive, (s.tick - t0) / Sim.TPS])
+
+	# ---- R5-3. a finished Palace counts as a capital; with a Leader and 10+ soldiers, 90 s to found again
+	var st1: Vector2i = s.start_tiles[1]
+	p1.techs["palaces"] = true
+	var pal_at := spot(1, "palace", st1 + Vector2i(-8, 8))
+	var pal := s.spawn_building(1, "palace", pal_at.x, pal_at.y, true)
+	for id in s.buildings_of(1).duplicate():
+		if s.ents[id].type == "town_center":
+			s.kill(s.ents[id])
+	for k in 3 * Sim.TPS:
+		s.step()
+	ok(p1.alive, "Village Center gone, a finished Palace standing: still in")
+	var army := []
+	for k in 10:
+		army.append(s.spawn_unit(1, "spearman", st1.x + k % 5, st1.y + 3 + k / 5))
+	var ld := s.spawn_unit(1, "leader", st1.x, st1.y + 6)
+	s.kill(pal)
+	for k in 85 * Sim.TPS:
+		s.step()
+	ok(p1.alive, "the last capital fallen, a Leader and 10 soldiers: still in 85 s later")
+	for k in 6 * Sim.TPS:
+		s.step()
+	ok(not p1.alive, "...and out once the 90 s are up with no new Village Center")
 
 	print("R3 RULES QA ", "PASS" if fails == 0 else "FAIL")
 	get_tree().quit()

@@ -62,6 +62,20 @@ func _rtype(t: Dictionary) -> String:
 
 
 func _do_gather(e: Dictionary) -> void:
+	# the tree being worked (or walked to) has caught fire: drop it and go for another (or just get away)
+	if disaster.has("burning") and disaster["burning"].has(e["tgt"]) and ents.has(e["tgt"]):
+		var ft: Dictionary = ents[e["tgt"]]
+		e["timer"] = 0
+		e["fire_at"] = [ft["tx"], ft["ty"], tick + FIRE_AVOID * TPS]     # (no trees near it for a while)
+		_give_up_target(e, ft, _rtype(ft))
+		if e["st"] == "idle":
+			var away := tile_of(e) - Vector2i(ft["tx"], ft["ty"])
+			if away == Vector2i.ZERO:
+				away = Vector2i(1, 0)
+			var n := maxi(absi(away.x), absi(away.y))
+			e["st"] = "move"
+			set_path(e, tile_of(e) + Vector2i(away.x * 6 / n, away.y * 6 / n))
+		return
 	# on the way there along a planned route: just walk (arrival is checked when the route ends)
 	if e["timer"] == 0 and e["pi"] < e["path"].size() and e["pi"] > 0 and ents.has(e["tgt"]):
 		step_move(e)
@@ -107,8 +121,20 @@ func _do_gather(e: Dictionary) -> void:
 	# already standing at it and working: no need to measure the distance again
 	var working: bool = e["timer"] > 0 and e["path"].is_empty() and not hunting
 	if not working and dist_to(e, t) > (HUNT_RANGE if hunting else REACH):
+		# not there yet: the ticks spent here with no route left to walk (standing at the end of a way
+		# that doesn't reach it: walled in by buildings, trees or water) are counted; GATHER_GIVE_UP
+		# seconds of that and the villager gives this one up and takes another
+		if int(e.get("gw", 0)) != int(e["tgt"]):
+			e["gw"] = e["tgt"]
+			e["gw_n"] = 0
+		if e["pi"] >= e["path"].size() or e["pi"] == 0:
+			e["gw_n"] = int(e["gw_n"]) + 1
+			if int(e["gw_n"]) >= GATHER_GIVE_UP * TPS:
+				_give_up_target(e, t, rtype)
+				return
 		_move_near(e, t)
 		return
+	e["gw_n"] = 0
 	e["path"] = []
 	e["act_tick"] = tick
 	var tc := center_milli(t)
@@ -288,7 +314,8 @@ func _gathered_one(e: Dictionary, t: Dictionary) -> void:
 func _retarget(e: Dictionary, rtype: String) -> bool:
 	# a farmer goes back to their own field whenever there's room on it
 	var field := ent(int(e.get("field", 0)))
-	if not field.is_empty() and _rtype(field) == rtype and _is_gatherable(e, field):
+	var skips: bool = not e.get("gskip", []).is_empty()
+	if not field.is_empty() and _rtype(field) == rtype and _is_gatherable(e, field) and not (skips and _skipped(e, field)):
 		e["tgt"] = field["id"]
 		e["path"] = []
 		_claim(field, e)
@@ -298,7 +325,7 @@ func _retarget(e: Dictionary, rtype: String) -> bool:
 	var best := {}
 	if int(e.get("field", 0)) == 0:
 		var nd := resource_near_dropoff(e["owner"], rtype, Vector2i(e["x"], e["y"]), RETARGET_RADIUS)
-		if not nd.is_empty() and _dist_pt(Vector2i(e["x"], e["y"]), nd) <= RETARGET_RADIUS * M:
+		if not nd.is_empty() and _dist_pt(Vector2i(e["x"], e["y"]), nd) <= RETARGET_RADIUS * M and not (skips and _skipped(e, nd)):
 			e["tgt"] = nd["id"]
 			e["path"] = []
 			_claim(nd, e)
@@ -307,10 +334,11 @@ func _retarget(e: Dictionary, rtype: String) -> bool:
 	if e.has("wx"):
 		origins.push_front(Vector2i(int(e["wx"]), int(e["wy"])))
 	for from in origins:
-		best = nearest_resource(from, rtype, RETARGET_RADIUS)
+		best = nearest_resource(from, rtype, RETARGET_RADIUS, func(r): return not _skipped(e, r)) if skips \
+			else nearest_resource(from, rtype, RETARGET_RADIUS)
 		var best_d := _dist_pt(from, best) if not best.is_empty() else RETARGET_RADIUS * M
 		for t in fields_of(e["owner"]):
-			if _is_gatherable(e, t) and _rtype(t) == rtype:
+			if _is_gatherable(e, t) and _rtype(t) == rtype and not (skips and _skipped(e, t)):
 				var d := _dist_pt(from, t)
 				if d < best_d:
 					best_d = d
@@ -323,6 +351,44 @@ func _retarget(e: Dictionary, rtype: String) -> bool:
 	e["path"] = []
 	_claim(best, e)
 	return true
+
+
+## A gatherer gives up a target it couldn't get to (see _do_gather): it is kept out of this villager's
+## choices for GATHER_SKIP seconds (e.gskip: [id, until tick, ...], a list replaced, never changed in
+## place) and another of the kind is taken; none: it goes home with what it carries, or stands idle.
+func _give_up_target(e: Dictionary, t: Dictionary, rtype: String) -> void:
+	var keep := []
+	var old: Array = e.get("gskip", [])
+	for i in range(0, old.size() - 1, 2):
+		if int(old[i + 1]) > tick and keep.size() < 14:
+			keep.append(int(old[i]))
+			keep.append(int(old[i + 1]))
+	keep.append(int(t["id"]))
+	keep.append(tick + GATHER_SKIP * TPS)
+	e["gskip"] = keep
+	e["gw_n"] = 0
+	if t["k"] == "b" and claims.has(t["id"]):
+		claims[t["id"]].erase(e["id"])
+	if int(e.get("field", 0)) == int(t["id"]):
+		e["field"] = 0
+	if not _retarget(e, rtype):
+		e["st"] = "return" if e["carry_n"] > 0 else "idle"
+		e["path"] = []
+
+
+## Whether e has given up on t lately (see _give_up_target).
+func _skipped(e: Dictionary, t: Dictionary) -> bool:
+	if disaster.has("burning") and disaster["burning"].has(t["id"]):
+		return true         # (a tree on fire)
+	var fa: Array = e.get("fire_at", [])
+	if fa.size() == 3 and int(fa[2]) > tick and t["k"] == "r" and absi(int(t["tx"]) - int(fa[0])) <= FIRE_AVOID_TILES \
+			and absi(int(t["ty"]) - int(fa[1])) <= FIRE_AVOID_TILES:
+		return true         # (a tree next to one that caught fire: it is likely to burn next)
+	var sk: Array = e.get("gskip", [])
+	for i in range(0, sk.size() - 1, 2):
+		if int(sk[i]) == int(t["id"]) and int(sk[i + 1]) > tick:
+			return true
+	return false
 
 
 func _dist_pt(from: Vector2i, t: Dictionary) -> int:

@@ -385,8 +385,11 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				return
 			if n <= 0 or n > 10000 or not has_market(slot) or players[slot]["res"].get(r, 0) < n:
 				return
-			# the carriers take a cut: SEND_FEE% of it (rounded down) is lost on the way
-			var fee := n * SEND_FEE / 100
+			if n < SEND_MIN:
+				emit_event(slot, "Send at least %d at a time." % SEND_MIN)
+				return
+			# the carriers take a cut: SEND_FEE% of it (rounded up) is lost on the way
+			var fee := (n * SEND_FEE + 99) / 100
 			players[slot]["res"][r] -= n
 			players[to]["res"][r] = players[to]["res"].get(r, 0) + n - fee
 			var rn: String = D["game"].get("resource_info", {}).get(r, {}).get("name", r)
@@ -459,16 +462,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				return
 			var i := clampi(int(c.get("i", b["queue"].size() - 1)), 0, b["queue"].size() - 1)
 			# all back if it hasn't started; once under way, only the share of the time still to go
-			# (whole numbers, rounded down)
-			var back: Dictionary = b["queue"][i].get("cost", {})
-			if i == 0 and int(b["qprog"]) > 0:
-				var need := _queue_need(b, b["queue"][0])
-				var left := maxi(0, need - int(b["qprog"]))
-				var part := {}
-				for r in back:
-					part[r] = int(back[r]) * left / need
-				back = part
-			pay(slot, back, -1)
+			pay(slot, queue_refund(b, i), -1)
 			b["queue"].remove_at(i)
 			if i == 0:
 				b["qprog"] = 0
@@ -492,6 +486,8 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 						for r in got:
 							back[r] = int(back.get(r, 0)) + int(got[r])
 					else:
+						if e.get("freev", false):
+							players[slot]["free_n"] = FREE_VILLAGER_MAX     # (a free villager thrown away: no more of them)
 						kill(e)
 			if names.size() > 0:
 				var parts := []

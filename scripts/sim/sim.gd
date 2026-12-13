@@ -410,20 +410,44 @@ func _check_victory() -> void:
 				if b["done"]:
 					p["founded"] = true
 				break
-		if not has_cap and not p.get("founded", false):
+			if b["done"] and b["type"] in EXTRA_CAPITALS:
+				has_cap = true          # (a finished Palace holds the realm together too)
+				break
+		var leader := false
+		var soldiers := 0
+		if not has_cap:
 			for id in active:
 				var e: Dictionary = ents[id]
-				if e["owner"] == p["slot"] and e["k"] == "u" and "leader" in udef(e).get("tags", []):
-					has_cap = true
-					break
+				if e["owner"] == p["slot"] and e["k"] == "u":
+					if "leader" in udef(e).get("tags", []):
+						leader = true
+					elif is_military(e) and not e.get("slave", false):
+						soldiers += 1
+			if not p.get("founded", false):
+				has_cap = leader
+		if has_cap:
+			p.erase("grace")
+		elif leader and soldiers >= CAPITAL_GRACE_SOLDIERS:
+			# the last capital has fallen, but a big army and the Leader (who founds a new Village Center
+			# for free: first_free) are still about: CAPITAL_GRACE_SECONDS to found it again (once per fall)
+			if not p.has("grace"):
+				p["grace"] = tick + CAPITAL_GRACE_SECONDS * TPS
+				emit_event(p["slot"], "Your capital has fallen! Your Leader has %d seconds to found a new Village Center." % CAPITAL_GRACE_SECONDS)
+			has_cap = tick < int(p["grace"])
+		elif p.has("grace") and tick < int(p["grace"]):
+			has_cap = true          # (the grace, once given, runs its course)
 		if not has_cap:
 			p["alive"] = false
 			emit_event(-1, "%s has been defeated!" % p["name"])
 			_go_awol(p["slot"])
 		# a founded town with no villagers left and no way to make another isn't out while its Village
-		# Center stands: the Village Center calls in a free villager every so often (_free_villager)
-		elif p.get("founded", false):
-			_free_villager(p)
+		# Center stands: the Village Center calls in a free villager every so often (_free_villager),
+		# up to FREE_VILLAGER_MAX a game; those used up, with no villagers or soldiers left, it is out
+		elif p.get("founded", false) and not p.has("grace"):
+			if not _free_villager(p):
+				p["alive"] = false
+				emit_event(-1, "%s has been defeated!" % p["name"])
+				_go_awol(p["slot"])
 	if players.size() > 1 and winner == -2:
 		# the game is over when everyone still standing is on one side
 		var sides := {}

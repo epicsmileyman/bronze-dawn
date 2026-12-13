@@ -59,6 +59,14 @@ func _update_building(b: Dictionary) -> void:
 		if not foe.is_empty() and foe["k"] == "u":
 			_deal_damage(b, foe)
 			b["cd"] = maxi(1, int(round(stat(b, "attack_cooldown", 2) * TPS)))
+			# a Village Center shoots 1 more arrow for every 2 villagers sheltering inside (8 inside: 5)
+			if bdef(b).get("attack_needs_garrison", false):
+				for k in b.get("garrison", []).size() / 2:
+					if foe.is_empty() or int(foe["hp"]) <= 0 or not ents.has(foe["id"]):
+						foe = _find_enemy(b, int(stat(b, "range", 5) * M), true)
+						if foe.is_empty() or foe["k"] != "u" or int(foe["hp"]) <= 0:
+							break
+					_deal_damage(b, foe)
 	# archers inside shoot too, each with their own bow, out to their own range + 1.5 tiles for the
 	# height (not the tower's); villagers sheltering in a Village Center don't
 	var g: Array = b.get("garrison", []) if atk > 0 and str(bdef(b).get("garrison_tag", "")) != "villager" else []
@@ -270,18 +278,33 @@ func demolish_refund(b: Dictionary) -> Dictionary:
 
 
 ## Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
-## still waiting in its queue in full (as if cancelled). Returns the half given back.
+## still waiting in its queue as if cancelled (in full, the one under way only in part). Returns the half given back.
 func demolish(slot: int, b: Dictionary) -> Dictionary:
 	if b.is_empty() or b["k"] != "b" or b["owner"] != slot or bdef(b).has("ruin"):
 		return {}
 	var back := demolish_refund(b)
 	for e in [b, ent(int(b.get("pair", 0)))]:
-		for q in e.get("queue", []):
-			pay(slot, q.get("cost", {}), -1)
+		var qs: Array = e.get("queue", [])
+		for i in qs.size():
+			pay(slot, queue_refund(e, i), -1)
 	if b.get("cbatch", false) and bdef(b).has("crafts"):
 		pay(slot, bdef(b).crafts.values()[0].get("cost", {}), -1)       # (the batch in the kiln)
 	pay(slot, back, -1)
 	kill(b)
+	return back
+
+
+## What cancelling item i of b's queue gives back: all of it if it hasn't started; once under way, only
+## the share of the time still to go (whole numbers, rounded down). (Cancel and demolish alike.)
+func queue_refund(b: Dictionary, i: int) -> Dictionary:
+	var back: Dictionary = b["queue"][i].get("cost", {})
+	if i == 0 and int(b.get("qprog", 0)) > 0:
+		var need := maxi(1, _queue_need(b, b["queue"][0]))
+		var left := maxi(0, need - int(b["qprog"]))
+		var part := {}
+		for r in back:
+			part[r] = int(back[r]) * left / need
+		back = part
 	return back
 
 

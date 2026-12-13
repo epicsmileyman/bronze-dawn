@@ -148,7 +148,7 @@ func _ready() -> void:
 				if p.slot != g.my_slot and int(p.peer) > 0 and p.alive:
 					other = p.slot
 			if other >= 0:
-				g.send({"t": "send", "to": other, "r": "wood" if role == "host" else "food", "n": 7 + sends})
+				g.send({"t": "send", "to": other, "r": "wood" if role == "host" else "food", "n": 50 + sends})
 			sends += 1
 			next_send = g.sim.tick + 25
 		if not sent and g.sim.tick > 20:

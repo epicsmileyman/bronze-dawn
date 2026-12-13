@@ -1,7 +1,7 @@
 extends "res://tests/kit.gd"
 ## Beaten Paths: villagers of a player with the upgrade wear roads where they walk most, and walk 10%
 ## faster on them; without the upgrade nothing wears; unused roads grow over. Paved Roads: the roads they
-## walk are paved with brick (1 brick a tile; none = stays dirt), 20% faster, and paving never grows over. OUT=<prefix> saves a picture.
+## walk are paved with brick (1 brick every 2 tiles; none = stays dirt), 35% faster, and paving never grows over. OUT=<prefix> saves a picture.
 
 var peer := 0
 var c := Vector2i.ZERO
@@ -83,7 +83,7 @@ func _ready() -> void:
 	check(s.paved.is_empty() and not s.roads.is_empty(), "no bricks: the roads stay dirt (%d paved)" % s.paved.size())
 	s.players[me].res["bricks"] = 500
 	_walk(ids, c, 2)
-	check(s.players[me].res["bricks"] == 500 - s.paved.size(), "each paved tile costs 1 brick (%d paved, %d bricks left)" % [s.paved.size(), s.players[me].res["bricks"]])
+	check(s.players[me].res["bricks"] == 500 - (s.paved.size() + 1) / 2, "a brick paves 2 tiles (%d paved, %d bricks left)" % [s.paved.size(), s.players[me].res["bricks"]])
 	var both := 0
 	for i in s.paved:
 		if s.roads.has(i):
@@ -100,7 +100,7 @@ func _ready() -> void:
 		var grass2 := _grass(c)
 		var p_on := _step_len(v, pt)
 		var p_off := _step_len(v, grass2)
-		check(p_on * 100 >= p_off * 118 and p_on * 100 <= p_off * 122, "on paving 20%% faster (%d vs %d per tick)" % [p_on, p_off])
+		check(p_on * 100 >= p_off * 133 and p_on * 100 <= p_off * 137, "on paving 35%% faster (%d vs %d per tick)" % [p_on, p_off])
 		check(int(s.paved[s.idx(pt.x, pt.y)]) == me, "the paving remembers who paved it")
 		# an enemy with Paved Roads gets only the dirt-road 10% on someone else's paving
 		if s.players.size() > 1 and s.is_enemy(me, 1 - me):

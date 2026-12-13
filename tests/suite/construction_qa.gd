@@ -70,9 +70,18 @@ func con1() -> void:
 func con2() -> void:
 	var st := start_tile()
 	# a row of half-built palisade right across a villager's way
-	var dy := 8 if st.y < s.N / 2 else -8
-	var y0 := st.y + dy
+	var sg := 1 if st.y < s.N / 2 else -1
 	var x0 := st.x - 4
+	var dy := 8 * sg
+	var found := false
+	for d in [8, 9, 10, 11]:      # (a stretch of open land: what lies near the start depends on the map)
+		for sx in [0, 2, -2, 4, -4, 6, -6]:
+			if not found and _rows_ok(st.y + (d - 3) * sg, st.y + (d + 3) * sg, st.x + sx - 2, st.x + sx + 2, false) \
+					and _rows_ok(st.y + d * sg, st.y + d * sg, st.x + sx - 10, st.x + sx + 10):
+				dy = d * sg
+				x0 = st.x + sx - 4
+				found = true
+	var y0 := st.y + dy
 	var v := s.spawn_unit(me, "villager", x0 + 4, y0 - 3 * signi(dy))
 	var builder := s.spawn_unit(me, "villager", st.x, st.y)
 	var pts := []
@@ -116,6 +125,10 @@ func con2() -> void:
 func con3() -> void:
 	var st := start_tile()
 	var dy := 6 if st.y < s.N / 2 else -6
+	for d in [6, 5, 4, 3]:      # (a row of open land: what lies near the start depends on the map)
+		if _rows_ok(st.y + d * signi(dy), st.y + d * signi(dy), st.x - 6, st.x + 5):
+			dy = d * signi(dy)
+			break
 	var y0 := st.y + dy
 	var pts := []
 	for x in range(st.x - 6, st.x + 6):
@@ -198,6 +211,10 @@ func con4() -> void:
 	# a spot that's blocked is skipped, the rest still go
 	g.placing = "house"
 	var y1 := y0 + (4 if st.y < s.N / 2 else -4)
+	for d in [4, 5, 6, 7, 8]:      # (open land: not on a ruin or a building)
+		y1 = y0 + (d if st.y < s.N / 2 else -d)
+		if _rows_ok(y1 - 1, y1 + 2, x0 - 1, x0 + 12):
+			break
 	for y in range(y1 - 1, y1 + 3):
 		for x in range(x0 - 1, x0 + 13):
 			var k: int = s.occ[s.idx(x, y)]
@@ -211,6 +228,24 @@ func con4() -> void:
 	check(p2[1].has(false) and p2[1].has(true) and p2[2] == p2[1], "blocked spots are skipped, the rest still go (%s)" % [p2[1]])
 	g.row_anchor = Vector2i(-1, -1)
 	g.placing = ""
+
+
+## Every tile from (xa, ya) to (xb, yb) is open ground (or, with res, a resource that can be cleared away).
+func _rows_ok(ya: int, yb: int, xa: int, xb: int, res := true) -> bool:
+	for y in range(mini(ya, yb), maxi(ya, yb) + 1):
+		for x in range(xa, xb + 1):
+			if not s.inb(x, y):
+				return false
+			var k: int = s.occ[s.idx(x, y)]
+			if k != 0 and s.ents.has(k) and s.ents[k].k == "r" and res and not D_obstacle(s.ents[k]):
+				continue
+			if k != 0 or not s.walkable(Vector2i(x, y)):
+				return false
+	return true
+
+
+func D_obstacle(r: Dictionary) -> bool:
+	return Mods.data.resources.get(r.type, {}).get("obstacle", false)
 
 
 func _shot(name: String) -> void:

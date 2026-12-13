@@ -90,8 +90,16 @@ var slavery_on := false      # hidden lobby option: Slavers can capture enemy vi
 const SLAVE_SPEED := 80      # slaves are fed scraps: they walk at 80% speed
 const SLAVE_UPKEEP := 1.0    # food a slave eats a minute (a villager eats 3; both x1.5 in winter); each takes 1 house room
 const SLAVE_BLIZZARD_SECONDS := 20   # a blizzard kills an unhoused slave in about this long
-const SEND_FEE := 10      # % of what a player sends a teammate that's lost on the way (rounded down)
+const SEND_FEE := 10      # % of what a player sends a teammate that's lost on the way (rounded up)
+const SEND_MIN := 50      # the least a player can send at a time
 const FREE_VILLAGER_SECONDS := 60    # a founded town with no villagers and no way to make one gets a free one this often
+const FIRE_CLEAR := 12     # tiles: a wildfire never starts closer than this to a Village Center
+const FIRE_AVOID := 30     # seconds a woodcutter whose tree caught fire keeps away from the trees around it...
+const FIRE_AVOID_TILES := 4   # ...this many tiles
+const FREE_VILLAGER_MAX := 3         # ...at most this many a game
+const EXTRA_CAPITALS := ["palace"]   # finished, these keep a founded player in the game as a Village Center does
+const CAPITAL_GRACE_SECONDS := 90    # the last capital fallen: time to found again, with a Leader and...
+const CAPITAL_GRACE_SOLDIERS := 10   # ...at least this many soldiers
 var disaster: Dictionary = {}    # the coming or current disaster: {id, season, start, end, active, n, ...}; {} = none
 var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
 var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when there's no flood)
@@ -181,6 +189,8 @@ const ARMS_RADIUS := 14
 ## How far (tiles) a villager looks for more of the same once their tree, deposit, animal or shoal is
 ## used up, before giving up and standing idle.
 const RETARGET_RADIUS := 20
+const GATHER_GIVE_UP := 30   # seconds a gatherer stands unable to reach its target before taking another
+const GATHER_SKIP := 120     # seconds a target given up stays out of that villager's choices
 ## What a kind of building does each tick, worked out once per type: 1 shoots, 2 writes research,
 ## 4 generates something. Most buildings (houses, walls, farms...) do none of these.
 var _bflags := {}
@@ -596,6 +606,8 @@ func _learn(slot: int, tech: String, cost: Dictionary) -> void:   # -> sim_build
 func _spawn_spot(b: Dictionary) -> Vector2i:   # -> sim_buildings.gd
 	return Vector2i()
 func demolish(slot: int, b: Dictionary) -> Dictionary:   # -> sim_buildings.gd
+	return {}
+func queue_refund(b: Dictionary, i: int) -> Dictionary:   # -> sim_buildings.gd
 	return {}
 func _go_awol(slot: int) -> void:   # -> sim.gd
 	pass

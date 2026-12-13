@@ -6,8 +6,17 @@ extends "res://tests/kit.gd"
 func _ready() -> void:
 	await start()
 	var st := start_tile()
-	var v := unit("villager", 3, 3)
-	var w := unit("villager", 3, 5)
+	# (a spot with open ground for 9 tiles to the right: what lies near the start depends on the map)
+	var oy := 3
+	for cand in [3, 4, 2, 5, 1, 6, 7, 8]:
+		var ok := true
+		for k in 9:
+			ok = ok and s.walkable_for(me, st + Vector2i(3 + k, cand))
+		if ok:
+			oy = cand
+			break
+	var v := unit("villager", 3, oy)
+	var w := unit("villager", 3, oy + 2)
 	var t0 := s.tile_of(v)
 	var goal := t0 + Vector2i(8, 0)
 	# v paces between two tiles (its path goes back and forth), but its goal is 8 tiles away
