@@ -564,8 +564,10 @@ func _gu_shader_code() -> String:
 	#   custom.y < -0.5: a building's picture ("gpu_statics"): custom = its place in the sheet in texels,
 	#     (+-(1 + x), -(1 + y), +-w, h): x < 0 = in its owner's colour, w < 0 = mirrored; colour = the
 	#     team colour or tint, a = fade; spare floats = its ground point (tiles).
-	#   else by colour a, in 8ths: 8 a unit's frame (custom = frame, row, +-frames, rows; colour r = slave
-	#     in 3rds, g = job frames * 16 + phase in 255ths, b = ms left of its hit flash in 255ths);
+	#   else by colour a, in 8ths: 8 a unit's frame, from the units' atlas (custom = its row's top left in
+	#     texels, +-frame width (< 0: mirrored), frame height; colour r = frame * 2 + slave in 255ths,
+	#     g = job frames * 16 + phase in 255ths, b = ms left of its hit flash in 255ths); 6 a carried load,
+	#     from the atlas too (custom = picture's top left, +-size, height on the unit px; colour g = bobs);
 	#     7 a one-row picture: carried load, ground shadow (custom = picture, anchor x, pictures in the
 	#     sheet, anchor y; colour g = bobs); 5 a tree, rock, bush or cast shadow ("gpu_statics": custom = its
 	#     part of the sheet, spare floats = ground point); 4 a flat bar (colour rgb, custom = alpha, anchor
@@ -596,14 +598,18 @@ func _gu_shader_code() -> String:
 		if (INSTANCE_CUSTOM.z < 0.0) {
 			uv.x = 1.0 - uv.x;
 		}
-		float f = INSTANCE_CUSTOM.x;
+		// (in the units' atlas, _gu_slot: custom = the frame row's top left in texels, +-frame width, height;
+		// colour r = frame * 2 + slave, in 255ths)
+		float fs = floor(COLOR.r * 255.0 + 0.5);
+		float f = floor(fs * 0.5 + 0.01);
+		bool slave = fs - f * 2.0 > 0.5;
 		float code = floor(COLOR.g * 255.0 + 0.5);
 		if (code > 0.5) {
 			float nf = floor(code / 16.0 + 0.001);
 			f += mod(gu_t + code - nf * 16.0, nf);
 		}
-		UV = (vec2(f, INSTANCE_CUSTOM.y) + uv) / vec2(abs(INSTANCE_CUSTOM.z), INSTANCE_CUSTOM.w);
-		bool slave = COLOR.r > 0.16;
+		vec2 fsz = abs(INSTANCE_CUSTOM.zw);
+		UV = (vec2(INSTANCE_CUSTOM.x + f * fsz.x, INSTANCE_CUSTOM.y) + uv * fsz) * TEXTURE_PIXEL_SIZE;
 		vcol = gu_dt < COLOR.b * 255.0 - 0.5 ? vec4(1.9, 1.5, 1.4, 1.0) : (slave ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0));
 	} else if (kind == 7) {
 		VERTEX += gu_moved(INSTANCE_CUSTOM.yw, MODEL_MATRIX[2].xy, MODEL_MATRIX);
@@ -611,6 +617,17 @@ func _gu_shader_code() -> String:
 			VERTEX.y += gu_bob / MODEL_MATRIX[1].y;
 		}
 		UV = vec2((INSTANCE_CUSTOM.x + UV.x) / INSTANCE_CUSTOM.z, UV.y);
+		vcol = vec4(1.0);
+	} else if (kind == 6) {
+		// a carried load in the units' atlas: custom = its picture's top left in texels, +-its size (< 0: the
+		// unit faces left), how high on the unit (px); colour g = bobs
+		float cs = abs(INSTANCE_CUSTOM.z);
+		float sg = INSTANCE_CUSTOM.z < 0.0 ? -1.0 : 1.0;
+		VERTEX += gu_moved(vec2((cs * 0.5 + 4.0 * sg) / cs, INSTANCE_CUSTOM.w / cs), MODEL_MATRIX[2].xy, MODEL_MATRIX);
+		if (COLOR.g > 0.5) {
+			VERTEX.y += gu_bob / MODEL_MATRIX[1].y;
+		}
+		UV = (INSTANCE_CUSTOM.xy + UV * cs) * TEXTURE_PIXEL_SIZE;
 		vcol = vec4(1.0);
 	} else if (kind == 4) {
 		VERTEX += gu_moved(INSTANCE_CUSTOM.yz / vec2(MODEL_MATRIX[0].x, MODEL_MATRIX[1].y), MODEL_MATRIX[2].xy, MODEL_MATRIX);
@@ -818,7 +835,8 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var mid := sim.N * 0.5
 	var tick: int = sim.tick
 	var seen := {}
-	var bands := {}               # diagonal row -> {sheet -> PackedFloat32Array}
+	var ubuf := PackedFloat32Array()            # the units (each with its load after it), as met...
+	var keys := PackedInt64Array()              # ...and their band and order (_gu_key)
 	var btab := _gu_btab(gx0, gx1, gy0, gy1)
 	var shadow := PackedFloat32Array()
 	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
@@ -840,8 +858,12 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 				if e == null or e["k"] != "u":
 					continue
 				var kind := _unit_kind(e)
-				if not _gu_plain(e, kind):
+				if not _gu_plain(e, kind) or keys.size() * 2 >= GU_K_MAXI:
 					_gu_special.append(id)
+					continue
+				var slot := _gu_slot(kind[0])
+				if slot.x < 0:
+					_gu_special.append(id)          # (its sheet isn't in the atlas: the old path)
 					continue
 				if fog and not (e["owner"] >= 0 and friends[e["owner"]]) and not vision.can_see(e):
 					continue
@@ -924,10 +946,8 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 							f = 1 + int((tick / 2 + id) % 2)
 				var frames: int = kind[1]
 				f = mini(f, frames - 1)
-				var tex: Texture2D = kind[0]
 				var fw: int = kind[2]
 				var fh: int = kind[3]
-				var rows := float(tex.get_height()) / float(fh)
 				var row := 0
 				var code := 0             # a job row: its frame is picked by the shader from the clock
 				if anim and st != "idle" and st != "move" and tick - e["act_tick"] <= 3:
@@ -942,15 +962,15 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 				inst[5] = fh
 				inst[7] = p.y - fh + float(kind[4])
 				inst[2] = ddx                 # (how far back it stood, px: the transform's two spare floats, full 32-bit)
-				inst[8] = (1.0 if e.has("slave") else 0.0) / 3.0
+				inst[8] = float(f * 2 + (1 if e.has("slave") else 0)) / 255.0
 				inst[6] = ddy
 				inst[9] = code / 255.0         # (a job row: frames * 16 + phase, a whole number of 255ths)
 				inst[10] = clampf(float(rem), 0.0, 255.0) / 255.0
 				inst[11] = 1.0                # (kind 8 of 8: a unit's frame; see the shader)
-				inst[12] = float(f)           # (whole numbers: frame, row, frames in the sheet (< 0: mirrored), rows)
-				inst[13] = float(row)
-				inst[14] = (-1.0 if fc < 0 else 1.0) * frames
-				inst[15] = rows
+				inst[12] = float(slot.x)      # (whole texels in the atlas: its row's top left, +-frame width (< 0: mirrored), height)
+				inst[13] = float(slot.y + row * fh)
+				inst[14] = (-1.0 if fc < 0 else 1.0) * fw
+				inst[15] = fh
 				var band := int(floor(tx + ty))
 				# (a building of the same row that stands in front of this unit and may overlap it: the unit
 				# goes with the row behind, drawn before that building, as the sorted pass would have it)
@@ -962,27 +982,16 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 						if (brow[q] > ukey or (brow[q] == ukey and brow[q + 1] > id)) and absf(brow[q + 2] - uacross) < brow[q + 3]:
 							band -= 1
 							break
-				var per = bands.get(band)
-				if per == null:
-					per = {}
-					bands[band] = per
-				var buf = per.get(tex)
-				if buf == null:
-					per[tex] = inst.duplicate()
-				else:
-					# (packed arrays are copied on write: take it out of the dictionary, grow it, put it back)
-					per[tex] = PackedFloat32Array()
-					var pb: PackedFloat32Array = buf
-					buf = null
-					pb.append_array(inst)
-					per[tex] = pb
-				# carrying a load home: on the shoulder (as _draw_unit puts it), in the band's carry mesh
+				var at := ubuf.size() / GU_FLOATS
+				ubuf.append_array(inst)
+				var carried := false
+				# carrying a load home: on the shoulder (as _draw_unit puts it), right after the unit
 				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not _lod:
 					var ci: int = CARRY_ORDER.find(e["carry_t"])
-					if ci >= 0:
+					var cslot := _gu_slot(kind[7])
+					if ci >= 0 and cslot.x >= 0:
 						var ct: Texture2D = kind[7]
 						var cs := float(ct.get_height())
-						var cw := float(ct.get_width())
 						var sg := -1.0 if fc < 0 else 1.0
 						inst[0] = cs
 						inst[3] = p.x - cs / 2.0 - 4.0 * sg
@@ -993,20 +1002,14 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 						inst[6] = ddy
 						inst[9] = 1.0 if (st == "move" or st == "return") else 0.0     # (bobs as it walks)
 						inst[10] = 0.0
-						inst[11] = 0.875              # (kind 7: a one-row picture with its anchor given)
-						inst[12] = float(ci)
-						inst[13] = (cs / 2.0 + 4.0 * sg) / cs     # (its anchor, the unit's feet, in quad units: x...
-						inst[14] = cw / cs
-						inst[15] = fh * 0.78 / cs           # ...and y)
-						var cb = per.get(ct)
-						if cb == null:
-							per[ct] = inst.duplicate()
-						else:
-							per[ct] = PackedFloat32Array()
-							var pc: PackedFloat32Array = cb
-							cb = null
-							pc.append_array(inst)
-							per[ct] = pc
+						inst[11] = 0.75               # (kind 6: a load from the atlas)
+						inst[12] = float(cslot.x) + ci * cs     # (its picture's top left, texels)
+						inst[13] = float(cslot.y)
+						inst[14] = cs * sg                      # (its size; < 0: facing left)
+						inst[15] = fh * 0.78                    # (how high on the unit, px)
+						ubuf.append_array(inst)
+						carried = true
+				keys.append(_gu_key(band, floor((tx + ty) * 256.0), id, carried, at))
 				# hurt: its health bar (a dark back, then the fill in its side's colour), drawn over all units
 				var mhp := float(kind[9])
 				if e["hp"] < int(kind[9]):
@@ -1078,23 +1081,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 					inst[12] = 1.0
 					dust.append_array(inst)
 	# into the meshes, back to front
-	var order := bands.keys()
-	order.sort()
-	var used := 0
-	_gu_bands.clear()
-	for band in order:
-		var list: Array = []
-		var per: Dictionary = bands[band]
-		for tex in per:
-			if used >= _gu_pool.size():
-				_gu_pool.append(_gu_new_mm())
-			var mm: MultiMesh = _gu_pool[used]
-			used += 1
-			_gu_fill(mm, per[tex])
-			list.append([mm, tex])
-		_gu_bands.append([(int(band) + 1) * 256, (int(band) + 1) * HALF_H, list])
-	for i in range(used, _gu_pool.size()):
-		_gu_fill(_gu_pool[i], PackedFloat32Array())
+	_gu_put_bands(_gu_order(ubuf, keys))
 	if _gu_shadow_mm == null:
 		_gu_shadow_mm = _gu_new_mm()
 	_gu_fill(_gu_shadow_mm, shadow)
@@ -1127,6 +1114,120 @@ func _gu_white() -> Texture2D:
 	return _gu_white_tex
 
 
+# ---- The units' atlas: every unit sheet (each side's own colours) and carry sheet the bands use, copied
+# into one texture as they are first met, so that a depth row's units, of whatever kind, go in ONE mesh
+# in the sorted pass's order (depth, then id) with their loads right after them. 2048 wide, as tall as
+# needed in powers of two up to 2048 (16 MB at most; one side's sheets take ~0.1 M texels). Sheets sit on
+# whole texels with 2 clear texels between them; texel places stay below 2048 (exact in the 16-bit
+# custom data). A sheet that doesn't fit gets (-1, -1): its units take the old path.
+const GU_ATLAS_W := 2048
+const GU_ATLAS_PAD := 2
+var _gu_atlas_img: Image
+var _gu_atlas: ImageTexture
+var _gu_at: Dictionary = {}                   # sheet -> Vector2i its top left in the atlas ((-1, -1): not in it)
+var _gu_shelf := Vector3i(0, 0, 0)            # the shelf being filled: x, y, height
+var _gu_atlas_dirty := false
+
+
+func _gu_slot(tex: Texture2D) -> Vector2i:
+	if tex == null:
+		return Vector2i(-1, -1)
+	var s = _gu_at.get(tex)
+	if s != null:
+		return s
+	var out := Vector2i(-1, -1)
+	var img: Image = tex.get_image()
+	if img != null:
+		img = img.duplicate()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width() + GU_ATLAS_PAD
+		var h := img.get_height() + GU_ATLAS_PAD
+		if _gu_shelf.x + w > GU_ATLAS_W:
+			_gu_shelf = Vector3i(0, _gu_shelf.y + _gu_shelf.z, 0)
+		if w <= GU_ATLAS_W and _gu_shelf.y + h <= GU_ATLAS_W:
+			var ah := 256 if _gu_atlas_img == null else _gu_atlas_img.get_height()
+			while ah < _gu_shelf.y + h:
+				ah *= 2
+			if _gu_atlas_img == null or ah != _gu_atlas_img.get_height():
+				var grown := Image.create(GU_ATLAS_W, ah, false, Image.FORMAT_RGBA8)
+				if _gu_atlas_img != null:
+					grown.blit_rect(_gu_atlas_img, Rect2i(Vector2i.ZERO, _gu_atlas_img.get_size()), Vector2i.ZERO)
+				_gu_atlas_img = grown
+			out = Vector2i(_gu_shelf.x, _gu_shelf.y)
+			_gu_atlas_img.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), out)
+			_gu_shelf.x += w
+			_gu_shelf.z = maxi(_gu_shelf.z, h)
+			_gu_atlas_dirty = true
+	_gu_at[tex] = out
+	return out
+
+
+## The atlas as the meshes draw it (sent to the graphics card again after sheets were added).
+func _gu_atlas_tex() -> Texture2D:
+	if _gu_atlas_dirty:
+		_gu_atlas_dirty = false
+		if _gu_atlas == null:
+			_gu_atlas = ImageTexture.create_from_image(_gu_atlas_img)
+		elif _gu_atlas.get_size() != Vector2(_gu_atlas_img.get_size()):
+			_gu_atlas.set_image(_gu_atlas_img)
+		else:
+			_gu_atlas.update(_gu_atlas_img)
+	return _gu_atlas
+
+
+# The band of each unit record, packed into one 64-bit sort key with the sorted pass's order inside it:
+# band + 2 (12 bits) | depth in 1/256 tiles past the band's start (9: a unit moved to the row behind is
+# 256..511) | id (25) | a load follows (1) | its first instance (16).
+const GU_K_BAND := 51
+const GU_K_DEPTH := 42
+const GU_K_ID := 17
+const GU_K_MAXI := 65535
+
+
+static func _gu_key(band: int, ukey: float, id: int, carry: bool, at: int) -> int:
+	return (clampi(band + 2, 0, 4095) << GU_K_BAND) | (clampi(int(ukey) - band * 256, 0, 511) << GU_K_DEPTH) \
+		| ((id & 0x1FFFFFF) << GU_K_ID) | ((1 << 16) if carry else 0) | at
+
+
+## The records (unit, then its load) sorted by their keys and cut into bands: [[band, instances], ...]
+## back to front. (Static: the worker does it too.)
+static func _gu_order(ubuf: PackedFloat32Array, keys: PackedInt64Array) -> Array:
+	keys.sort()
+	var out: Array = []
+	var cur := -999999
+	var buf := PackedFloat32Array()
+	for k in keys:
+		var b: int = (k >> GU_K_BAND) - 2
+		if b != cur:
+			if cur != -999999:
+				out.append([cur, buf])
+			cur = b
+			buf = PackedFloat32Array()
+		var i: int = (k & 0xFFFF) * GU_FLOATS
+		buf.append_array(ubuf.slice(i, i + (GU_FLOATS * 2 if (k & 0x10000) != 0 else GU_FLOATS)))
+	if cur != -999999:
+		out.append([cur, buf])
+	return out
+
+
+## The sorted bands into the meshes (one each, drawn with the atlas).
+func _gu_put_bands(order: Array) -> void:
+	var used := 0
+	_gu_bands.clear()
+	var at := _gu_atlas_tex()
+	for ob in order:
+		if used >= _gu_pool.size():
+			_gu_pool.append(_gu_new_mm())
+		var mm: MultiMesh = _gu_pool[used]
+		used += 1
+		_gu_fill(mm, ob[1])
+		_gu_bands.append([(int(ob[0]) + 1) * 256, (int(ob[0]) + 1) * HALF_H, [[mm, at]]])
+	for i in range(used, _gu_pool.size()):
+		_gu_fill(_gu_pool[i], PackedFloat32Array())
+
+
 ## Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
 func _gu_emit(bi: int, view: Rect2) -> void:
 	var b: Array = _gu_bands[bi]
@@ -1149,7 +1250,7 @@ var _gu_task := -1
 var _gu_job: Dictionary = {}
 var _gu_ready := false                        # a result is in the meshes
 var _gu_shown := -1                           # the tick of the batches in the meshes
-var _gu_wkind: Dictionary = {}                # "owner:type" -> [tex, frames, fw, fh, foot, anim rows, anim frames, carry tex, builds, full hp, rows, carry size, carry width]
+var _gu_wkind: Dictionary = {}                # "owner:type" -> [tex, frames, fw, fh, foot, anim rows, anim frames, carry tex, builds, full hp, rows, carry size, carry width, sheet's place in the atlas, carry sheet's]
 var _gu_wkind_at := -1
 var _gu_acts: Dictionary = {}                 # "k:type[:a]" of a target -> its job animation
 var _gu_wlast: Dictionary = {}                # the worker's own: unit id -> hp at its last fill
@@ -1171,7 +1272,8 @@ func _gu_wkind_of(e: Dictionary) -> void:
 		return
 	var ct: Texture2D = k[7]
 	_gu_wkind["%d:%s" % [e["owner"], e["type"]]] = [tex, k[1], k[2], k[3], k[4], (k[5] as Dictionary).duplicate(), k[6], ct, k[8], k[9],
-		float(tex.get_height()) / float(k[3]), float(ct.get_height()) if ct != null else 0.0, float(ct.get_width()) if ct != null else 0.0]
+		float(tex.get_height()) / float(k[3]), float(ct.get_height()) if ct != null else 0.0, float(ct.get_width()) if ct != null else 0.0,
+		_gu_slot(tex), _gu_slot(ct)]
 
 
 ## The buildings in the buckets the bands are filled from, by depth row: [sort key's depth (1/256 tiles),
@@ -1320,7 +1422,8 @@ static func _gu_work(job: Dictionary) -> void:
 	var missing_a: Dictionary = {}           # "k:type[:a]" -> a target of it
 	var special: Array = []
 	var seen := {}
-	var bands := {}
+	var ubuf := PackedFloat32Array()         # (as _gu_build)
+	var keys := PackedInt64Array()
 	var btab: Dictionary = job["btab"]
 	var shadow := PackedFloat32Array()
 	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
@@ -1351,7 +1454,7 @@ static func _gu_work(job: Dictionary) -> void:
 					special.append(id)
 					continue
 				reps[kkey] = id
-				if kind.is_empty():
+				if kind.is_empty() or kind[13].x < 0 or keys.size() * 2 >= GU_K_MAXI:
 					special.append(id)
 					continue
 				# (as _gu_plain)
@@ -1469,8 +1572,7 @@ static func _gu_work(job: Dictionary) -> void:
 							f = 1 + int((tick / 2 + id) % 2)
 				var frames: int = kind[1]
 				f = mini(f, frames - 1)
-				var tex: Texture2D = kind[0]
-				var rows: float = kind[10]
+				var slot: Vector2i = kind[13]
 				var row := 0
 				var code := 0
 				if act != "":
@@ -1483,15 +1585,15 @@ static func _gu_work(job: Dictionary) -> void:
 				inst[5] = fh
 				inst[7] = p.y - fh + float(kind[4])
 				inst[2] = ddx                 # (how far back it stood, px: the transform's two spare floats, full 32-bit)
-				inst[8] = (1.0 if e.has("slave") else 0.0) / 3.0
+				inst[8] = float(f * 2 + (1 if e.has("slave") else 0)) / 255.0
 				inst[6] = ddy
 				inst[9] = code / 255.0         # (a job row: frames * 16 + phase, a whole number of 255ths)
 				inst[10] = clampf(float(rem), 0.0, 255.0) / 255.0
 				inst[11] = 1.0                # (kind 8 of 8: a unit's frame; see the shader)
-				inst[12] = float(f)           # (whole numbers: frame, row, frames in the sheet (< 0: mirrored), rows)
-				inst[13] = float(row)
-				inst[14] = (-1.0 if fc < 0 else 1.0) * frames
-				inst[15] = rows
+				inst[12] = float(slot.x)      # (whole texels in the atlas: its row's top left, +-frame width (< 0: mirrored), height)
+				inst[13] = float(slot.y + row * fh)
+				inst[14] = (-1.0 if fc < 0 else 1.0) * fw
+				inst[15] = fh
 				var band := int(floor(tx + ty))
 				# (a building of the same row that stands in front of this unit and may overlap it: the unit
 				# goes with the row behind, drawn before that building, as the sorted pass would have it)
@@ -1503,25 +1605,14 @@ static func _gu_work(job: Dictionary) -> void:
 						if (brow[q] > ukey or (brow[q] == ukey and brow[q + 1] > id)) and absf(brow[q + 2] - uacross) < brow[q + 3]:
 							band -= 1
 							break
-				var per = bands.get(band)
-				if per == null:
-					per = {}
-					bands[band] = per
-				var buf = per.get(tex)
-				if buf == null:
-					per[tex] = inst.duplicate()
-				else:
-					per[tex] = PackedFloat32Array()
-					var pb: PackedFloat32Array = buf
-					buf = null
-					pb.append_array(inst)
-					per[tex] = pb
-				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not lod:
+				var at := ubuf.size() / GU_FLOATS
+				ubuf.append_array(inst)
+				var carried := false
+				var cslot: Vector2i = kind[14]
+				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not lod and cslot.x >= 0:
 					var ci: int = carry_order.find(e["carry_t"])
 					if ci >= 0:
-						var ct: Texture2D = kind[7]
 						var cs: float = kind[11]
-						var cw: float = kind[12]
 						var sg := -1.0 if fc < 0 else 1.0
 						inst[0] = cs
 						inst[3] = p.x - cs / 2.0 - 4.0 * sg
@@ -1532,20 +1623,14 @@ static func _gu_work(job: Dictionary) -> void:
 						inst[6] = ddy
 						inst[9] = 1.0 if (st == "move" or st == "return") else 0.0     # (bobs as it walks)
 						inst[10] = 0.0
-						inst[11] = 0.875              # (kind 7: a one-row picture with its anchor given)
-						inst[12] = float(ci)
-						inst[13] = (cs / 2.0 + 4.0 * sg) / cs     # (its anchor, the unit's feet, in quad units: x...
-						inst[14] = cw / cs
-						inst[15] = fh * 0.78 / cs           # ...and y)
-						var cb = per.get(ct)
-						if cb == null:
-							per[ct] = inst.duplicate()
-						else:
-							per[ct] = PackedFloat32Array()
-							var pc: PackedFloat32Array = cb
-							cb = null
-							pc.append_array(inst)
-							per[ct] = pc
+						inst[11] = 0.75               # (kind 6: a load from the atlas)
+						inst[12] = float(cslot.x) + ci * cs
+						inst[13] = float(cslot.y)
+						inst[14] = cs * sg
+						inst[15] = fh * 0.78
+						ubuf.append_array(inst)
+						carried = true
+				keys.append(_gu_key(band, floor((tx + ty) * 256.0), id, carried, at))
 				if hp < mhp:
 					var col: Color = cols[o + 1] if o + 1 < cols.size() else Color(0.9, 0.3, 0.3)
 					var bx := p.x - 8.0
@@ -1611,7 +1696,7 @@ static func _gu_work(job: Dictionary) -> void:
 					inst[12] = 1.0
 					dust.append_array(inst)
 	bars.append_array(fills)
-	job["bands"] = bands
+	job["bands"] = _gu_order(ubuf, keys)         # (sorted and cut here, off the main thread)
 	job["shadow"] = shadow
 	job["dust"] = dust
 	job["bars"] = bars
@@ -1652,24 +1737,7 @@ func _gu_take(job: Dictionary) -> void:
 				a = str(rd.get("action", "pick"))
 		_gu_acts[key] = a
 	_gu_special = job["special"]
-	var bands: Dictionary = job["bands"]
-	var order := bands.keys()
-	order.sort()
-	var used := 0
-	_gu_bands.clear()
-	for band in order:
-		var list: Array = []
-		var per: Dictionary = bands[band]
-		for tex in per:
-			if used >= _gu_pool.size():
-				_gu_pool.append(_gu_new_mm())
-			var mm: MultiMesh = _gu_pool[used]
-			used += 1
-			_gu_fill(mm, per[tex])
-			list.append([mm, tex])
-		_gu_bands.append([(int(band) + 1) * 256, (int(band) + 1) * HALF_H, list])
-	for i in range(used, _gu_pool.size()):
-		_gu_fill(_gu_pool[i], PackedFloat32Array())
+	_gu_put_bands(job["bands"])
 	if _gu_shadow_mm == null:
 		_gu_shadow_mm = _gu_new_mm()
 	var sh: PackedFloat32Array = job["shadow"]

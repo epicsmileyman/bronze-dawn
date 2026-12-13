@@ -195,6 +195,33 @@ func _ready() -> void:
 		for mt in b[2]:
 			plain += (mt[0] as MultiMesh).instance_count
 	check(plain >= 6, "gpu_units drew units from its meshes (%d)" % plain)
+	# one mesh per depth row, all drawn from the units' atlas (kept within 2048 x 2048)
+	var one_each := true
+	for b in g._gu_bands:
+		one_each = one_each and b[2].size() == 1 and b[2][0][1] == g._gu_atlas
+	check(one_each and g._gu_atlas != null, "gpu_units: one mesh per row, from the atlas (%d rows)" % g._gu_bands.size())
+	var asz: Vector2 = g._gu_atlas.get_size() if g._gu_atlas != null else Vector2(99999, 0)
+	check(asz.x <= 2048 and asz.y <= 2048, "gpu_units: atlas %dx%d" % [asz.x, asz.y])
+	# the records of a row in the sorted pass's order (depth, then id), each unit's load right after it
+	var ub := PackedFloat32Array()
+	var ks := PackedInt64Array()
+	for r in [[3, 800.0, 9, false], [3, 790.0, 50, true], [2, 600.0, 4, false], [3, 800.0, 7, false]]:
+		var at: int = ub.size() / g.GU_FLOATS
+		var one := PackedFloat32Array()
+		one.resize(g.GU_FLOATS)
+		one.fill(float(r[2]))
+		ub.append_array(one)
+		if r[3]:
+			one.fill(-float(r[2]))
+			ub.append_array(one)
+		ks.append(g._gu_key(r[0], r[1], r[2], r[3], at))
+	var ord: Array = g._gu_order(ub, ks)
+	var seq: Array = []
+	for ob in ord:
+		var pb: PackedFloat32Array = ob[1]
+		for i in range(0, pb.size(), g.GU_FLOATS):
+			seq.append(int(pb[i]))
+	check(ord.size() == 2 and int(ord[0][0]) == 2 and seq == [4, 50, -50, 7, 9], "gpu_units: band order %s" % str(seq))
 	_compare(await _shot(["gpu_units", "gpu_statics"], "gpu_statics"), refs, "gpu_units + gpu_statics", LIMIT)
 	_compare(await _shot(["gpu_static"], "gpu_static"), refs, "gpu_static", LIMIT)
 	_compare(await _shot(["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather"], "all"), refs, "all drawing switches (still)", LIMIT)
