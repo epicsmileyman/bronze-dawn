@@ -917,7 +917,9 @@ func _gs_sig(ck: Vector2i, watch: Array, rgs: Array, bgrid: Dictionary, ents: Di
 				+ (16411 if sim.tick - int(e.get("ctick", -100)) <= 5 else 0) + int(e.get("soil", 0)) * 263
 		if fog and not vision.can_see(e):
 			h += 977
-		sig = (sig * 1000003 + h + int(e["owner"]) * 13) & 0xfffffffffffff
+		# (the owner mixed in on its own, not added to the rest: a change of owner can't be cancelled out by
+		# a change of hp or garrison in the same step)
+		sig = ((sig * 1000003 + h) * 31 + int(e["owner"]) + 2) & 0xfffffffffffff
 	return sig
 
 

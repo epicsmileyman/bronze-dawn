@@ -200,6 +200,37 @@ func _ready() -> void:
 	_compare(await _shot(["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather"], "all"), refs, "all drawing switches (still)", LIMIT)
 	_compare(await _shot([], "still_same"), refs, "nothing switched (still)", LIMIT)
 
+	# ---- a cached bucket's signature follows a building's owner; the units' table of buildings by row
+	_switch(["gpu_units", "gpu_statics"])
+	g.queue_redraw()
+	await _frames(6)
+	var sig_ok := false
+	var sig_seen := false
+	var fogged: bool = g.vision != null and not g.vision.reveal_all
+	for ck in g._gs_cell:
+		var cell: Array = g._gs_cell[ck]
+		if cell[4].is_empty() or not g.sim.ents.has(cell[4][0]):
+			continue
+		sig_seen = true
+		var be: Dictionary = g.sim.ents[cell[4][0]]
+		var was: int = be["owner"]
+		var s0: int = g._gs_sig(ck, cell[4], g.sim._rgrid.values(), g.sim._bgrid, g.sim.ents, fogged)
+		be["owner"] = 1 - was
+		var s1: int = g._gs_sig(ck, cell[4], g.sim._rgrid.values(), g.sim._bgrid, g.sim.ents, fogged)
+		be["owner"] = was
+		sig_ok = s0 == cell[0] and s1 != s0
+		break
+	check(sig_seen and sig_ok, "gpu_statics: a bucket's signature changes when a building in it changes owner")
+	var cbs: Array = g._gs_cells(g._gs_area)
+	var bt: Dictionary = g._gu_btab(cbs[0], cbs[1], cbs[2], cbs[3])
+	var bt_ok := not bt.is_empty()
+	for row in bt:
+		var arr: PackedFloat64Array = bt[row]
+		for q in range(0, arr.size(), 4):
+			if floori(arr[q] / 256.0) != int(row) or not g.sim.ents.has(int(arr[q + 1])):
+				bt_ok = false
+	check(bt_ok, "gpu_units: the buildings in view are listed by depth row (for units standing behind one of their own row)")
+
 	# ---- part 2: the clock running, everyone standing (fog and minimap only refresh with the clock)
 	_switch([])
 	Engine.time_scale = 1.0

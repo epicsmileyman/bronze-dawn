@@ -819,6 +819,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var tick: int = sim.tick
 	var seen := {}
 	var bands := {}               # diagonal row -> {sheet -> PackedFloat32Array}
+	var btab := _gu_btab(gx0, gx1, gy0, gy1)
 	var shadow := PackedFloat32Array()
 	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
 	var bars := PackedFloat32Array()          # the dark backs...
@@ -951,6 +952,16 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 				inst[14] = (-1.0 if fc < 0 else 1.0) * frames
 				inst[15] = rows
 				var band := int(floor(tx + ty))
+				# (a building of the same row that stands in front of this unit and may overlap it: the unit
+				# goes with the row behind, drawn before that building, as the sorted pass would have it)
+				var brow = btab.get(band)
+				if brow != null:
+					var ukey: float = floor((tx + ty) * 256.0)
+					var uacross: float = tx - ty
+					for q in range(0, brow.size(), 4):
+						if (brow[q] > ukey or (brow[q] == ukey and brow[q + 1] > id)) and absf(brow[q + 2] - uacross) < brow[q + 3]:
+							band -= 1
+							break
 				var per = bands.get(band)
 				if per == null:
 					per = {}
@@ -1163,6 +1174,48 @@ func _gu_wkind_of(e: Dictionary) -> void:
 		float(tex.get_height()) / float(k[3]), float(ct.get_height()) if ct != null else 0.0, float(ct.get_width()) if ct != null else 0.0]
 
 
+## The buildings in the buckets the bands are filled from, by depth row: [sort key's depth (1/256 tiles),
+## id, across (x - y after the view's turn, tiles), how near across a unit must be to overlap it, ...].
+## The units of a row are drawn as one mesh after everything further back; a unit that the sorted pass
+## would draw BEFORE a building of its own row (further back by a fraction of a tile at a turned view, or
+## at the same depth and older, as ties go by id) is moved to the row behind with this: see the band
+## choice in _gu_build / _gu_work. (Bridges are drawn under everyone: not in it.)
+func _gu_btab(gx0: int, gx1: int, gy0: int, gy1: int) -> Dictionary:
+	var out := {}
+	var bgrid: Dictionary = sim._bgrid
+	if bgrid.is_empty():
+		return out
+	var fog := vision != null and not vision.reveal_all
+	var ents: Dictionary = sim.ents
+	for gy in range(gy0, gy1 + 1):
+		for gx in range(gx0, gx1 + 1):
+			var bl = bgrid.get(Vector2i(gx, gy))
+			if not bl:
+				continue
+			for bid in bl:
+				var e = ents.get(bid)
+				if e == null or e["k"] != "b" or (fog and not vision.can_see(e)):
+					continue
+				if sim.bdef(e).get("bridge", false):
+					continue
+				var n := sim.size_of(e)
+				var cx: float = e["tx"] + n * 0.5
+				var cy: float = e["ty"] + n * 0.5
+				var depth := dsum(cx, cy)
+				var row := floori(depth)
+				var g = out.get(row)
+				if g == null:
+					g = PackedFloat64Array()
+				else:
+					out[row] = null           # (packed arrays are copied on write)
+				g.append(floor(depth * 256.0))
+				g.append(float(bid))
+				g.append(iso(cx, cy).x / HALF_W)
+				g.append(n + 0.8)
+				out[row] = g
+	return out
+
+
 func _gu_start(area: Rect2, view: Rect2) -> void:
 	_gu_tick = sim.tick
 	_gu_va_fill = view_angle
@@ -1199,6 +1252,10 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 	var c3: Vector2 = world_to_tile(area.position + Vector2(0, area.size.y))
 	var cellf := float(Sim.CELL)
 	_gu_job = {
+		"btab": _gu_btab(floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1,
+			floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), 0, sim.N - 1) / cellf) + 1,
+			floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1,
+			floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1),
 		"ents": sim.ents, "grid": sim._grid, "prev": prev_pos, "at_begin": _at_begin, "stepping": sim.stepping,
 		"tick": sim.tick, "now": Time.get_ticks_msec(), "N": sim.N, "area": area, "view": view,
 		"gx0": floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1,
@@ -1264,6 +1321,7 @@ static func _gu_work(job: Dictionary) -> void:
 	var special: Array = []
 	var seen := {}
 	var bands := {}
+	var btab: Dictionary = job["btab"]
 	var shadow := PackedFloat32Array()
 	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
 	var bars := PackedFloat32Array()
@@ -1435,6 +1493,16 @@ static func _gu_work(job: Dictionary) -> void:
 				inst[14] = (-1.0 if fc < 0 else 1.0) * frames
 				inst[15] = rows
 				var band := int(floor(tx + ty))
+				# (a building of the same row that stands in front of this unit and may overlap it: the unit
+				# goes with the row behind, drawn before that building, as the sorted pass would have it)
+				var brow = btab.get(band)
+				if brow != null:
+					var ukey: float = floor((tx + ty) * 256.0)
+					var uacross: float = tx - ty
+					for q in range(0, brow.size(), 4):
+						if (brow[q] > ukey or (brow[q] == ukey and brow[q + 1] > id)) and absf(brow[q + 2] - uacross) < brow[q + 3]:
+							band -= 1
+							break
 				var per = bands.get(band)
 				if per == null:
 					per = {}
