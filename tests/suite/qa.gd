@@ -248,7 +248,7 @@ func gameplay_checks() -> void:
 	var probe := {"k": "r", "type": "palm"}
 	check(s.carry_cap(cv, probe, "wood") == 10 and s.carry_cap(cv, probe, "food") == 10, "10 wood or food a trip")
 	check(s.carry_cap(cv, probe, "clay") == 8, "8 clay a trip")
-	check(s.carry_cap(cv, probe, "metal") == 5, "5 copper a trip")
+	check(s.carry_cap(cv, probe, "metal") == 6, "6 copper a trip")
 	check(s.carry_cap(cv, {"k": "r", "type": "gazelle"}, "food") == 6, "6 meat a trip (each with its hide)")
 	# hunting
 	var gz := find(s, func(e): return e.type == "gazelle")

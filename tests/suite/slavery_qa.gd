@@ -53,6 +53,8 @@ func _ready() -> void:
 	var bar := building("barracks", true)
 	s.apply_cmd(peer, {"t": "train", "b": bar.id, "u": "slaver"})
 	check(bar.queue.size() == 1, "the barracks trains Slavers")
+	s.apply_cmd(peer, {"t": "cancel", "b": bar.id})     # (so it doesn't come out mid-capture and count in the pop below)
+	check(bar.queue.is_empty(), "(and the Slaver in training is called off)")
 	# ---- the capture
 	var sl := unit("slaver", 4, 4)
 	var st := start_tile()
@@ -62,6 +64,13 @@ func _ready() -> void:
 	s._update_pop()
 	var pop0: int = s.players[me].pop
 	var foe_pop0: int = s.players[foe].pop
+	# (the computer player keeps going meanwhile: units it trains, and its leader settling into its new
+	# Village Center, don't count below)
+	var id0: int = s.next_id
+	var foe_leaders := []
+	for id in s.active:
+		if s.ents[id].k == "u" and int(s.ents[id].owner) == foe and s.ents[id].type == "leader":
+			foe_leaders.append(id)
 	s.apply_cmd(peer, {"t": "attack", "ids": [sl.id], "tgt": vic.id})
 	var t0 := s.tick
 	while s.tick - t0 < Sim.TPS * 30 and int(vic.owner) != me and s.ents.has(vic.id):
@@ -71,7 +80,15 @@ func _ready() -> void:
 	check(sl.st != "attack", "the Slaver stops hitting it")
 	run(Sim.TPS * 2)
 	s._update_pop()
-	check(s.players[me].pop == pop0 + 1 and s.players[foe].pop == foe_pop0 - 1, "takes 1 house room (pop %d, was %d); the enemy has one fewer" % [s.players[me].pop, pop0])
+	var foe_new := 0
+	for id in s.active:
+		var fe: Dictionary = s.ents[id]
+		if fe.k == "u" and int(fe.owner) == foe and int(fe.id) >= id0:
+			foe_new += int(s.stat(fe, "pop", 1))
+	for id in foe_leaders:
+		if not s.ents.has(id):
+			foe_new -= 1
+	check(s.players[me].pop == pop0 + 1 and s.players[foe].pop - foe_new == foe_pop0 - 1, "takes 1 house room (pop %d, was %d); the enemy has one fewer (%d, was %d, %+d trained or settled)" % [s.players[me].pop, pop0, s.players[foe].pop, foe_pop0, foe_new])
 	# fed scraps: a slave eats 1 food a minute
 	var due := 0.0
 	for id in s.active:
@@ -111,7 +128,7 @@ func _ready() -> void:
 	# ---- rule off: no Slavers, no capturing
 	s.slavery_on = false
 	s.apply_cmd(peer, {"t": "train", "b": bar.id, "u": "slaver"})
-	check(bar.queue.size() <= 1, "rule off: no Slavers trained")
+	check(bar.queue.is_empty(), "rule off: no Slavers trained")
 	var sl2 := unit("slaver", 4, 4)
 	var vic2: Dictionary = s.spawn_unit(foe, "villager", s.tile_of(sl2).x + 1, s.tile_of(sl2).y)
 	vic2.hp = 10

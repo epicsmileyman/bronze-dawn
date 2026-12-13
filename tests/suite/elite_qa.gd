@@ -94,7 +94,8 @@ func _ready() -> void:
 
 	# garrisoned archers get upgraded inside towers too
 	var tw := building("wood_tower")
-	var ar := unit("archer", 3, 6)
+	var at := s.nearest_free(start_tile() + Vector2i(3, 6))     # (on open ground, not inside a building)
+	var ar := s.spawn_unit(me, "archer", at.x, at.y)
 	cmd({"t": "garrison", "ids": [ar.id], "tgt": tw.id})
 	run(150)
 	var inside: bool = tw.get("garrison", []).any(func(g): return g.id == ar.id)

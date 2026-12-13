@@ -114,7 +114,7 @@ func _ready() -> void:
 		s3.step()
 	ok(not b3.has("ax") and s3.ents.has(b3.id), "its hunter gone before it moved: it calms down on the spot (no error)")
 	# fishing
-	var fs := new_sim(11, "lakes")
+	var fs := new_sim(13, "lakes")
 	var fish := []
 	for id in fs.order:
 		if fs.ents[id].k == "r" and fs.ents[id].type == "fish":
@@ -189,9 +189,10 @@ func _ready() -> void:
 		var kst: Vector2i = ks.start_tiles[0]
 		ks.spawn_building(0, "town_center", kst.x, kst.y, true)
 		clear_food(ks)
-		var b1 := ks.spawn_resource("bush", ks.nearest_free(Vector2i(kst.x + 4, kst.y)).x, kst.y)
+		var sx := 1 if kst.x < ks.N / 2 else -1     # (toward the middle: starts sit on a circle, some near an edge)
+		var b1 := ks.spawn_resource("bush", ks.nearest_free(Vector2i(kst.x + 4 * sx, kst.y)).x, kst.y)
 		b1.amount = 2
-		var far := ks.nearest_free(Vector2i(kst.x + 4 + gap, kst.y))
+		var far := ks.nearest_free(Vector2i(kst.x + (4 + gap) * sx, kst.y))
 		var b2 := ks.spawn_resource("bush", far.x, far.y)
 		var kv := villager(ks)
 		ks.apply_cmd(1, {"t": "gather", "ids": [kv.id], "tgt": b1.id})

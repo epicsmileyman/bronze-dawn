@@ -63,6 +63,15 @@ func _ready() -> void:
 	for y in range(wy - 6, wy):
 		if s.area_free(vcp.x - 4, y, 1):
 			s.spawn_building(me, "palisade", vcp.x - 4, y, true)
+	# the starting villagers and leader wait well off (one standing next to the Village Center is drawn
+	# over its middle when the view is turned, and a click there rightly picks the unit)
+	for id in s.order:
+		var su: Dictionary = s.ents[id]
+		if su.k == "u" and su.owner == me:
+			var away := s.nearest_free(vcp + Vector2i(-10, -10), 8)
+			su.x = away.x * Sim.M + Sim.M / 2
+			su.y = away.y * Sim.M + Sim.M / 2
+			su.path = []
 	# villagers walking east (along x)
 	var vs := []
 	for k in 3:
