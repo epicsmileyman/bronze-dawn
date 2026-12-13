@@ -772,8 +772,9 @@ func _context_command() -> void:
 			if others.size() > 0:
 				send({"t": "move", "ids": others, "x": ti.x, "y": ti.y})
 			return
-		# archers into a tower
-		if tg["k"] == "b" and tg["owner"] == my_slot and tg["done"] and int(sim.bdef(tg).get("garrison", 0)) > 0:
+		# archers into a tower (into the Village Center, which villagers otherwise drop goods off at: only with Alt held)
+		if tg["k"] == "b" and tg["owner"] == my_slot and tg["done"] and int(sim.bdef(tg).get("garrison", 0)) > 0 \
+				and (not sim.bdef(tg).get("attack_needs_garrison", false) or Input.is_key_pressed(KEY_ALT)):
 			var fits := units.filter(func(id): return sim.unit_fits(tg, sim.ents[id]))
 			if fits.size() > 0:
 				var room: int = int(sim.bdef(tg).get("garrison", 0)) - tg.get("garrison", []).size()

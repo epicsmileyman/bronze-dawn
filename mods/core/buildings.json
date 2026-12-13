@@ -27,7 +27,7 @@
       "scout"
     ],
     "is_capital": true,
-    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside; while anyone is inside it shoots at enemies (3 damage, range 6). Founded by your Leader (free).",
+    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside (Alt + right-click it with villagers selected); while anyone is inside it shoots at enemies (3 damage, range 6). Founded by your Leader (free).",
     "built_by": [
       "leader"
     ],
