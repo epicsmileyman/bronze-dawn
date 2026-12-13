@@ -75,9 +75,14 @@
         "target": "tag:infantry",
         "stat": "attack",
         "add": 2
+      },
+      {
+        "target": "unit:slinger",
+        "stat": "attack",
+        "add": 1
       }
     ],
-    "description": "+2 attack for infantry."
+    "description": "+2 attack for infantry; slingers +1 attack."
   },
   "bronze_armor": {
     "name": "Bronze Armour",
@@ -469,12 +474,12 @@
         "add": 10
       },
       {
-        "target": "tag:infantry",
+        "target": "unit:axeman",
         "stat": "speed",
         "mul": 1.1
       }
     ],
-    "description": "Marching in formation. Infantry +10 HP and move 10% faster."
+    "description": "Marching in formation. Infantry +10 HP; axemen also move 10% faster."
   },
   "recurve_practice": {
     "name": "Recurve Practice",
