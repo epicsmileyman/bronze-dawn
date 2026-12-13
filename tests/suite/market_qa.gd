@@ -17,7 +17,7 @@ func ok(c: bool, what: String) -> void:
 func _ready() -> void:
 	var plist := []
 	for k in 3:
-		plist.append({"peer": -1 - k, "name": "p%d" % k, "civ": "", "team": 0})
+		plist.append({"peer": -1 - k, "name": "p%d" % k, "civ": "", "team": 1 if k < 2 else 0})     # p0, p1 teammates
 	var s := Sim.new(Mods.data, plist, 7, {"map": "plains", "size": "large"})
 	ok("leather" in s.resources() and "bricks" in s.resources(), "leather and bricks exist")
 	var p0: Dictionary = s.players[0]
@@ -63,6 +63,10 @@ func _ready() -> void:
 	var p1w: int = p1.res.wood
 	s.apply_cmd(-1, {"t": "send", "to": 1, "r": "wood", "n": 50})
 	ok(p1.res.wood == p1w + 50, "sent wood arrives")
+	var p2: Dictionary = s.players[2]
+	var p2w: int = p2.res.wood
+	s.apply_cmd(-1, {"t": "send", "to": 2, "r": "wood", "n": 50})
+	ok(p2.res.wood == p2w, "can't send to a player who isn't a teammate")
 	s.apply_cmd(-2, {"t": "send", "to": 0, "r": "wood", "n": 10})
 	ok(p1.res.wood == p1w + 50, "player without a market can't send")
 	s.apply_cmd(-1, {"t": "send", "to": 0, "r": "wood", "n": 10})

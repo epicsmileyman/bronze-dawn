@@ -364,21 +364,24 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				return
 			if not has_market(slot) or players[slot]["res"].get(give_r, 0) < n:
 				return
-			var out := trade_quote(give_r, get_r, n)
+			var tr := _trade_run(give_r, get_r, n)
+			var out: int = tr[0]
 			if out <= 0:
 				return
 			players[slot]["res"][give_r] -= n
 			players[slot]["res"][get_r] = players[slot]["res"].get(get_r, 0) + out
-			# each 100 traded moves the prices by "shift" (in thousandths, capped so a price never hits 0)
-			var step := mini(900, int(round(float(D["game"].get("market", {}).get("shift", 0.03)) * 1000.0)) * n / 100)
-			prices[give_r] = maxi(200, _price(give_r) * (1000 - step) / 1000)
-			prices[get_r] = mini(10000, _price(get_r) * (1000 + step) / 1000)
+			# the trade moved the prices slice by slice (_trade_run); keep where they ended
+			prices[give_r] = int(tr[1])
+			prices[get_r] = int(tr[2])
 		"send":
 			# give materials to another player (needs a market)
 			var to := int(c.get("to", -1))
 			var r := str(c.get("r", ""))
 			var n := int(c.get("n", 0))
 			if to < 0 or to >= players.size() or to == slot or not players[to]["alive"] or not r in tradeable():
+				return
+			if is_enemy(slot, to):     # only to teammates (no feeding an enemy, or a friend in a free-for-all)
+				emit_event(slot, "You can only send materials to a teammate.")
 				return
 			if n <= 0 or n > 10000 or not has_market(slot) or players[slot]["res"].get(r, 0) < n:
 				return

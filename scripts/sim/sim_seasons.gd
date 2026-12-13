@@ -422,7 +422,9 @@ func _eat() -> void:
 		memo.append({})
 	for id in active:
 		var e: Dictionary = ents[id]
-		if e["k"] == "u" and e["owner"] >= 0 and not e.has("slave"):     # (slaves are fed nothing)
+		if e["k"] == "u" and e["owner"] >= 0 and e.has("slave"):
+			per_min[e["owner"]] += SLAVE_UPKEEP          # (slaves are fed scraps: a third of a villager's ration)
+		elif e["k"] == "u" and e["owner"] >= 0:
 			var m: Dictionary = memo[e["owner"]]
 			var v = m.get(e["type"])
 			if v == null:

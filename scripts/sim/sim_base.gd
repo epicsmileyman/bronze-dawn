@@ -87,7 +87,8 @@ var season_shift := 0        # the year starts this many seasons on (the benchma
 var max_pop := 150           # population limit per player (lobby option)
 var disasters_on := false    # lobby option: one natural disaster per season, 10% chance each
 var slavery_on := false      # hidden lobby option: Slavers can capture enemy villagers as slaves (see _enslave)
-const SLAVE_SPEED := 80      # slaves are fed nothing: they walk at 80% speed
+const SLAVE_SPEED := 80      # slaves are fed scraps: they walk at 80% speed
+const SLAVE_UPKEEP := 1.0    # food a slave eats a minute (a villager eats 3); each takes 1 house room
 const SLAVE_BLIZZARD_SECONDS := 20   # a blizzard kills an unhoused slave in about this long
 var disaster: Dictionary = {}    # the coming or current disaster: {id, season, start, end, active, n, ...}; {} = none
 var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
@@ -98,8 +99,9 @@ var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when t
 var wear := {}            # tile index -> how worn (only tiles that have any)
 var roads := {}           # tile index -> true: a road
 var roads_ver := 0        # goes up whenever a road appears or goes (for drawing)
-# Paved Roads (needs Beaten Paths): a road a villager of a player with it walks on is paved with brick.
-# Paving never grows over (until a building stands on it), and that player's villagers walk 25% faster
+# Paved Roads (needs Beaten Paths): a road a villager of a player with it walks on is paved with brick
+# (1 brick a tile from that player; none left = it stays dirt).
+# Paving never grows over (until a building stands on it), and that player's villagers walk 20% faster
 # on it (10% on a dirt road)
 var paved := {}           # tile index -> true: a brick road
 # places that can't be reached (walled in, across water): the first search for a way there walks the
@@ -313,10 +315,33 @@ func market_value(r: String) -> float:
 
 ## How much of `get_r` you receive for `n` of `give_r`.
 func trade_quote(give_r: String, get_r: String, n: int) -> int:
+	return _trade_run(give_r, get_r, n)[0]
+
+
+## A trade worked out in slices worth about 100 (at the usual food price): each slice is paid at the
+## prices of the moment and then moves them by "shift" (seller's price down, bought price up), so a big
+## trade pays its own slippage and no round trip of any size gives back more than went in.
+## Returns [amount received, give price after, get price after]. Changes nothing.
+func _trade_run(give_r: String, get_r: String, n: int) -> Array:
+	var pg := _price(give_r)
+	var pr := _price(get_r)
 	if give_r == get_r or n <= 0:
-		return 0
-	var keep := int(round(float(D["game"].get("market", {}).get("keep", 0.75)) * 1000.0))
-	return n * _price(give_r) * keep / (_price(get_r) * 1000)
+		return [0, pg, pr]
+	var mk: Dictionary = D["game"].get("market", {})
+	var keep := int(round(float(mk.get("keep", 0.75)) * 1000.0))
+	var shift := int(round(float(mk.get("shift", 0.03)) * 1000.0))
+	var lo := int(round(float(mk.get("min_price", 0.5)) * 1000.0))
+	var hi := int(round(float(mk.get("max_price", 10.0)) * 1000.0))
+	var acc := 0          # received, in millionths
+	var left := n
+	while left > 0:
+		var sl := mini(left, maxi(1, 100000 / pg))
+		acc += sl * pg * keep * 1000 / pr
+		var step := mini(900, shift * sl * pg / 100000)
+		pg = maxi(lo, pg * (1000 - step) / 1000)
+		pr = mini(hi, pr * (1000 + step) / 1000)
+		left -= sl
+	return [acc / 1000000, pg, pr]
 
 
 func has_market(slot: int) -> bool:
@@ -331,7 +356,8 @@ func _drift_prices() -> void:
 	for r in prices.keys():
 		var b := _base_price(r)
 		var p := int(prices[r])
-		var step := (b - p) / 20          # 5% of the way back each time
+		# "recover" of the way back each time (every 10 s)
+		var step := (b - p) * int(round(float(D["game"].get("market", {}).get("recover", 0.15)) * 1000.0)) / 1000
 		prices[r] = b if step == 0 else p + step
 
 

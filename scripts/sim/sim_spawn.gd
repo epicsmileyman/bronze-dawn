@@ -529,7 +529,9 @@ func _update_pop() -> void:
 		if o < 0:
 			continue
 		if e["k"] == "u":
-			if not e.has("slave"):          # (slaves need no house room)
+			if e.has("slave"):              # a slave takes 1 house room
+				players[o]["pop"] += 1
+			else:
 				var m: Dictionary = memo[o]
 				var v = m.get(e["type"])
 				if v == null:

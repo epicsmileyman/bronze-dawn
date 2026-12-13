@@ -95,8 +95,9 @@ func _find_enemy_in(e: Dictionary, radius: int, units_first: bool, spread: bool)
 	return best_b
 
 
-## A villager captured by a Slaver: now the captor's slave. It works like a villager but takes no house
-## room and eats nothing (so it's slower), can't hurt anyone, and dies in a blizzard (sim_seasons).
+## A villager captured by a Slaver: now the captor's slave. It works like a villager but takes 1 house
+## room and eats 1 food a minute (so it's slower), can't hurt anyone, and dies in a blizzard (sim_seasons).
+## A player with no house room left can't take slaves: the Slaver's blows just hurt (and can kill).
 func _enslave(t: Dictionary, slot: int) -> void:
 	var was := int(t["owner"])
 	var listed := _own_remove(t)      # (whose is what: sim_spawn.owned_active)
@@ -129,6 +130,7 @@ func _deal_damage(a: Dictionary, t: Dictionary) -> void:
 	# a Slaver beating a villager down past its capture point takes it alive instead
 	if slavery_on and a["k"] == "u" and t["k"] == "u" and float(udef(a).get("captures", 0.0)) > 0.0 \
 			and "villager" in tags_of(t) and int(t["owner"]) >= 0 and a["owner"] != t["owner"] \
+			and int(players[a["owner"]]["pop"]) < int(players[a["owner"]]["pop_cap"]) \
 			and t["hp"] - dmg <= int(max_hp(t) * float(udef(a).captures)):
 		t["hp"] = maxi(1, t["hp"] - dmg)
 		_enslave(t, int(a["owner"]))

@@ -141,11 +141,11 @@ func step_move(e: Dictionary) -> bool:
 		e["spd"] = spd
 	if dx - dy != 0:
 		e["face"] = 1 if dx - dy > 0 else -1
-	# on a road, with the upgrade: villagers 10% faster (25% on paving, with Paved Roads)
+	# on a road, with the upgrade: villagers 10% faster (20% on paving, with Paved Roads)
 	if not roads.is_empty():
 		var ri := idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))
 		if roads.has(ri) and _road_user(e):
-			spd = spd * 5 / 4 if paved.has(ri) and _paver(e) else spd * 11 / 10
+			spd = spd * 6 / 5 if paved.has(ri) and _paver(e) else spd * 11 / 10
 	if dist <= spd:
 		e["x"] = tx
 		e["y"] = ty
@@ -224,7 +224,7 @@ func _paver(e: Dictionary) -> bool:
 
 
 ## A villager has stepped onto tile t: it gets a little more worn, and may become road (or, with Paved
-## Roads, a road is paved).
+## Roads, a road is paved: 1 brick from the paver's player a tile; with no bricks it stays dirt).
 func _tread(e: Dictionary, t: Vector2i) -> void:
 	if not _road_user(e):
 		return
@@ -236,7 +236,8 @@ func _tread(e: Dictionary, t: Vector2i) -> void:
 	if w >= ROAD_AT and not roads.has(i):
 		roads[i] = true
 		roads_ver += 1
-	if roads.has(i) and not paved.has(i) and _paver(e):
+	if roads.has(i) and not paved.has(i) and _paver(e) and int(players[e["owner"]]["res"].get("bricks", 0)) > 0:
+		players[e["owner"]]["res"]["bricks"] -= 1
 		paved[i] = true
 		roads_ver += 1
 

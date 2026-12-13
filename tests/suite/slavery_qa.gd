@@ -1,6 +1,6 @@
 extends "res://tests/kit.gd"
 ## The hidden Slavery rule: the lobby option (Ctrl+Shift+H shows it), Slavers from the barracks, a
-## villager beaten below 40% becomes the Slaver's side's slave: no house room, no food, 20% slower,
+## villager beaten below 40% becomes the Slaver's side's slave: 1 house room, 1 food a minute, 20% slower,
 ## can't hurt anyone, still works; a blizzard kills slaves (not other villagers). Off: none of it.
 ## OUT=<prefix> saves pictures (the lobby option, a slave).
 
@@ -57,6 +57,8 @@ func _ready() -> void:
 	var sl := unit("slaver", 4, 4)
 	var st := start_tile()
 	var vic: Dictionary = s.spawn_unit(foe, "villager", s.tile_of(sl).x + 1, s.tile_of(sl).y)
+	for i in 3:
+		building("house", true)          # (house room for the slave)
 	s._update_pop()
 	var pop0: int = s.players[me].pop
 	var foe_pop0: int = s.players[foe].pop
@@ -69,15 +71,15 @@ func _ready() -> void:
 	check(sl.st != "attack", "the Slaver stops hitting it")
 	run(Sim.TPS * 2)
 	s._update_pop()
-	check(s.players[me].pop == pop0 and s.players[foe].pop == foe_pop0 - 1, "takes no house room (pop %d, was %d); the enemy has one fewer" % [s.players[me].pop, pop0])
-	# no food: upkeep counts every unit but slaves
+	check(s.players[me].pop == pop0 + 1 and s.players[foe].pop == foe_pop0 - 1, "takes 1 house room (pop %d, was %d); the enemy has one fewer" % [s.players[me].pop, pop0])
+	# fed scraps: a slave eats 1 food a minute
 	var due := 0.0
 	for id in s.active:
 		var e: Dictionary = s.ents[id]
 		if e.k == "u" and e.owner == me and not e.get("slave", false):
 			due += s.stat(e, "upkeep", 0)
 	s._eat()
-	check(is_equal_approx(float(s.players[me].upkeep_rate), due), "eats nothing (upkeep %.1f/min = everyone else's %.1f)" % [s.players[me].upkeep_rate, due])
+	check(is_equal_approx(float(s.players[me].upkeep_rate), due + 1.0), "eats 1 food a minute (upkeep %.1f/min = everyone else's %.1f + 1)" % [s.players[me].upkeep_rate, due])
 	# slower
 	var v := unit("villager", 6, 6)
 	var spot := s.tile_of(v)

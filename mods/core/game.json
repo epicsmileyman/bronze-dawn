@@ -160,7 +160,11 @@
       "bricks": 2.0
     },
     "keep": 0.75,
-    "shift": 0.03
+    "shift": 0.03,
+    "_note": "Each trade is worked out in slices worth about 100: every slice moves the seller's price down and the bought price up by 'shift' before the next. Prices stay between min_price and max_price and come back 'recover' of the way to their value every 10 seconds.",
+    "min_price": 0.5,
+    "max_price": 10.0,
+    "recover": 0.15
   },
   "ruins": {
     "per_type": 1,
