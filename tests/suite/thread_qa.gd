@@ -49,6 +49,7 @@ func _play(main: Node, multi: bool, ticks: int, flip_at := -1) -> Dictionary:
 		if g.back != null:
 			if not seen_multi:
 				g.authority().snap_split_min = 0      # (the copy shared out between cores, small as this game is)
+				g.authority()._snap_check = 1         # (and every copy compared, field by field, with the game it was made of)
 			seen_multi = true
 			g._helpers = 2
 		if g.sim.tick != last:
@@ -68,7 +69,8 @@ func _play(main: Node, multi: bool, ticks: int, flip_at := -1) -> Dictionary:
 	for id in movers:
 		if g.sim.ents.has(id) and (Vector2(g.sim.ents[id].x, g.sim.ents[id].y) / Sim.M).distance_to(mid) < far0[id] - 5.0:
 			moved += 1
-	var out := {"moved": moved, "sums": g.my_sums.duplicate(), "tick": g.sim.tick, "copy_ok": copy_ok, "multi": seen_multi, "reached": reached,
+	var real_end: Sim = g.authority()
+	var out := {"checked": real_end.snap_checked, "diffs": real_end.snap_diffs, "moved": moved, "sums": g.my_sums.duplicate(), "tick": g.sim.tick, "copy_ok": copy_ok, "multi": seen_multi, "reached": reached,
 		"desync": g.desync, "steps": g.thread_us[4]}
 	main._back_to_menu()
 	await get_tree().process_frame
@@ -177,6 +179,7 @@ func _ready() -> void:
 		print("    one core:  ", a.sums)
 		print("    two cores: ", b.sums)
 	check(b.copy_ok, "the copy on screen is the real game exactly, every time it was checked")
+	check(b.checked > ticks / 4 and b.diffs == 0, "each copy for drawing equal, field by field, to the game it was made of (%d compared, %d differences)" % [b.checked, b.diffs])
 	check(b.reached, "the real game can be reached while it runs")
 	var c: Dictionary = await _play(main, false, ticks, 70)
 	check(c.multi and c.sums == a.sums, "turned on at step 70: still the same game (on the second core: %s, %d steps there)" % [c.multi, c.steps])
@@ -185,6 +188,7 @@ func _ready() -> void:
 		print("    turned on: ", c.sums)
 	var d: Dictionary = await _play(main, true, ticks, 130)
 	check(d.sums == a.sums and d.copy_ok, "turned off at step 130: still the same game")
+	check(c.checked > 20 and c.diffs == 0 and d.diffs == 0, "the copies equal to the game also when turned on or off mid-game (%d and %d compared, %d and %d differences)" % [c.checked, d.checked, c.diffs, d.diffs])
 	var speed_was = Settings.values.get("game_speed", 1.0)
 	await _pace_pair(main, "4 frames a second", 250, 1.0, 5.0, 110)
 	await _pace_pair(main, "game speed 2x at 10 frames a second", 100, 2.0, 5.0, 160)

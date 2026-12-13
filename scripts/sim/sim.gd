@@ -500,13 +500,28 @@ const SNAP_NONE: Array = []     # the empty list every copied unit with nothing 
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "ents", "events"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "ents", "events", "_spare", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
+
+
+## With `reuse`, a unit that changed since the last snapshot is not given a new table each time: it has
+## two, taken in turn. The one written is never the one in the last snapshot (which the screen may be
+## reading right now) but the one that snapshot replaced: no memory asked for, none to clear away.
+## So `reuse` may only be asked for when nothing but the LAST snapshot of this game can be read while
+## the next is made: no other core still at work on an older one (game_net.gd: _copy_read_elsewhere).
+var _spare := {}          # unit id -> its table that is not in the last snapshot
+var _snap_reuse := false
+var _snap_n := 0
+## The self-check (the environment's SNAP_CHECK=N): every Nth snapshot is compared, field by field,
+## with the game itself, which is what a copy made in full would hold.
+var _snap_check := -1     # -1: not asked yet; 0: off
+var snap_checked := 0     # snapshots compared so far
+var snap_diffs := 0       # ...and the things in them that differed (must stay 0)
 
 
 ## Everything the copy needs, as of now. Called on the core that steps, between steps.
 ## `helpers`: how many more cores share the copying of the units, buildings and resources (0: none;
 ## that is most of the work, and nothing changes the game while it is copied, so it splits cleanly).
-func snapshot(helpers := 0) -> Dictionary:
+func snapshot(helpers := 0, reuse := false) -> Dictionary:
 	if _snap_names.is_empty():
 		for p in get_property_list():
 			if (p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and p["type"] != TYPE_OBJECT and not SNAP_SKIP.has(p["name"]):
@@ -521,7 +536,15 @@ func snapshot(helpers := 0) -> Dictionary:
 	var ids: Array = ents.keys()
 	var es := {}
 	var moved := {}        # unit id -> where it stood at the last snapshot, for those that have moved since
-	var news := [[], []]   # [ids hurt since the last snapshot, ids that went idle from work since then]
+	var news := [[], [], []]   # [ids hurt since the last snapshot, ids that went idle from work since then, [id, table set aside, ...]]
+	if _last_es.is_empty():
+		_spare = {}
+	_snap_n += 1
+	_snap_reuse = reuse
+	if _snap_n % 64 == 0:
+		for id in _spare.keys():
+			if not ents.has(id):
+				_spare.erase(id)
 	if helpers <= 0 or ids.size() < snap_split_min:
 		_copy_ents(ids, 0, ids.size(), es, moved, news)
 	else:
@@ -531,7 +554,7 @@ func snapshot(helpers := 0) -> Dictionary:
 		for i in helpers + 1:
 			parts.append({})
 			moves.append({})
-			newss.append([[], []])
+			newss.append([[], [], []])
 		var n := ids.size()
 		var k := helpers + 1
 		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i], newss[i]), k, k, true)
@@ -543,6 +566,14 @@ func snapshot(helpers := 0) -> Dictionary:
 		for nw in newss:
 			news[0].append_array(nw[0])
 			news[1].append_array(nw[1])
+			news[2].append_array(nw[2])
+	var aside: Array = news[2]
+	for i in range(0, aside.size(), 2):
+		_spare[aside[i]] = aside[i + 1]
+	if _snap_check < 0:
+		_snap_check = int(OS.get_environment("SNAP_CHECK"))
+	if _snap_check > 0 and _snap_n % _snap_check == 0:
+		_check_copy(es)
 	# what the screen asks of the new state after every step, worked out here (on the core that steps)
 	# rather than between two frames: whose is what (ids in the order of `active`), and who was hurt or
 	# went idle since the last snapshot (for the alerts)
@@ -592,19 +623,70 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Diction
 		if e["k"] == "b":
 			into[id] = e.duplicate(true)
 			continue
-		var c := e.duplicate()
-		if e["k"] == "u":
-			if was != null and (was["x"] != e["x"] or was["y"] != e["y"]):
+		if e["k"] != "u":
+			into[id] = e.duplicate()
+			continue
+		var c: Dictionary
+		var sp = _spare.get(id) if was != null and _snap_reuse else null
+		if sp != null:
+			# (its other table, the one the last snapshot replaced: filled in again)
+			c = sp
+			c.merge(e, true)
+			if c.size() != e.size():
+				c.clear()
+				c.merge(e)
+		else:
+			c = e.duplicate()
+		if was != null:
+			news[2].append(id)
+			news[2].append(was)
+			if was["x"] != e["x"] or was["y"] != e["y"]:
 				moved[id] = Vector2(was["x"], was["y"])
-			# (a villager's list of sites still to build is added to in place, and an order set aside
-			# holds one too: those two are the unit's own in the copy)
-			var q = e.get("bq")
-			if q != null:
-				c["bq"] = SNAP_NONE if q.is_empty() else q.duplicate()
-			var pv = e.get("prev")
-			if pv != null and not pv.is_empty():
-				c["prev"] = pv.duplicate(true)
+		# (a villager's list of sites still to build is added to in place, and an order set aside
+		# holds one too: those two are the unit's own in the copy)
+		var q = e.get("bq")
+		if q != null:
+			c["bq"] = SNAP_NONE if q.is_empty() else q.duplicate()
+		var pv = e.get("prev")
+		if pv != null and not pv.is_empty():
+			c["prev"] = pv.duplicate(true)
 		into[id] = c
+
+
+## The self-check: `es`, the copy just made, against the game itself (a copy made in full is equal to
+## the game, field by field, lists and all). Counts and prints what differs.
+func _check_copy(es: Dictionary) -> void:
+	snap_checked += 1
+	var bad := 0
+	if es.size() != ents.size():
+		bad += 1
+		print("SNAP_CHECK tick %d: %d things copied, %d in the game" % [tick, es.size(), ents.size()])
+	for id in ents:
+		var e: Dictionary = ents[id]
+		var c = es.get(id)
+		if c == null or c != e or c.size() != e.size() or c != e.duplicate(true):
+			bad += 1
+			if bad < 6:
+				var which := []
+				if c != null:
+					for f in e:
+						if not c.has(f) or c[f] != e[f]:
+							which.append(f)
+					for f in c:
+						if not e.has(f):
+							which.append("-" + str(f))
+				print("SNAP_CHECK tick %d: %s %s differs: %s" % [tick, str(e.get("t", e["k"])), str(id), "missing" if c == null else ", ".join(which)])
+			continue
+		# (and a unit's own lists are its own: not the game's)
+		if e["k"] == "b":
+			continue
+		var q = e.get("bq")
+		if q != null and not q.is_empty() and is_same(q, c["bq"]):
+			bad += 1
+			print("SNAP_CHECK tick %d: %s shares its list of sites with the game" % [tick, str(id)])
+	snap_diffs += bad
+	if snap_checked % 50 == 0:
+		print("SNAP_CHECK: %d copies compared so far (last at tick %d, %d things), %d differences" % [snap_checked, tick, ents.size(), snap_diffs])
 
 
 ## The copy takes over a snapshot. Called between two frames, on the core that draws.

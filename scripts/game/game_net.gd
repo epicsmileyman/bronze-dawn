@@ -677,7 +677,10 @@ func _thread_begin(ticks: Array) -> void:
 					cmds.append([p, c])
 		buffer.erase(t)
 		todo.append([t, cmds, Net.online and t % 100 == 0])
-	_job_out = {"want_checks": replay.is_empty()}
+	_job_out = {"want_checks": replay.is_empty(), "reuse": not _copy_read_elsewhere()}
+	_reuse_n[1 if _job_out["reuse"] else 0] += 1
+	if _reuse_say and (_reuse_n[0] + _reuse_n[1]) % 50 == 0:
+		print("SNAP_CHECK: of %d copies, %d could fill tables in again, %d could not (a helper core still read an older copy)" % [_reuse_n[0] + _reuse_n[1], _reuse_n[1], _reuse_n[0]])
 	_job_waited = false
 	_drop_later(_trash)
 	_trash = []
@@ -685,6 +688,25 @@ func _thread_begin(ticks: Array) -> void:
 	_step_job.append_array([back, ais, todo, _job_out, _helpers])
 	_job = ticks[0]
 	_step_go.post()
+
+
+## Is a helper core still reading a copy for drawing (the units' drawing lists, the minimap's dots: each
+## reads the tables of the copy as it was when its work began, perhaps an older one than `sim` holds
+## now)? Then the next copy must not fill in tables of older copies again (see Sim.snapshot's `reuse`).
+## ANY new work on another core that reads sim.ents across frames must be asked about here.
+var _reuse_n := [0, 0]            # copies asked for [without, with] tables filled in again
+var _reuse_say := OS.get_environment("SNAP_CHECK") != ""
+func _copy_read_elsewhere() -> bool:
+	var g = get("_gu_task")
+	if g != null and int(g) >= 0 and not WorkerThreadPool.is_task_completed(int(g)):
+		return true
+	if hud != null:
+		for mm in [hud.get("minimap"), hud.get("big_minimap")]:
+			if mm != null and is_instance_valid(mm):
+				var j = mm.get("_job")
+				if j != null and int(j) >= 0 and not WorkerThreadPool.is_task_completed(int(j)):
+					return true
+	return false
 
 
 ## What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
@@ -729,7 +751,7 @@ static func _thread_step(s: Sim, ai_list: Array, todo: Array, out: Dictionary, h
 		us[2] += Time.get_ticks_usec() - t2
 	var t3 := Time.get_ticks_usec()
 	out["bver"] = s._bver
-	out["snap"] = s.snapshot(helpers)
+	out["snap"] = s.snapshot(helpers, out.get("reuse", false))
 	us[3] = Time.get_ticks_usec() - t3
 	out["steps"] = made
 	out["us"] = us
