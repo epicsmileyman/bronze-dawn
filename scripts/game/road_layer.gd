@@ -9,7 +9,7 @@ extends Node2D
 ## path tiles next to it, wider and lighter the more it is used. Its edges are ragged, its dirt mottled
 ## and dotted with pebbles, and a faint band of trampled grass runs along its sides. Faint trails
 ## (worn but not yet road) are narrow and see-through. Paved roads (the Paved Roads upgrade) are laid in
-## pale, faded white brick instead: a set width, straighter edges, running bond with mortar lines, a darker kerb, an odd
+## pale, faded, dirty white brick instead: a set width, straighter edges, running bond with mortar lines, a darker kerb, an odd
 ## brick sunk or gone near the edges, and sand spilled along the sides. The shape is quantised to a fine
 ## grid, so it reads like the rest of the pixel-art ground.
 ##
@@ -79,21 +79,29 @@ vec4 bricks(vec2 at, float best) {
 	float fy = fract(q.y * 6.0);
 	float r = h01(id, 8u);
 	vec3 sand = vec3(0.66, 0.56, 0.41);
-	// an odd brick sunk or gone near the edges
-	if (best < 0.09 && h01(id, 9u) > 0.78) {
-		return vec4(sand * (0.85 + 0.2 * h01(ivec2(floor(at * 32.0)), 10u)), 0.95);
+	vec3 grime = vec3(0.55, 0.47, 0.35);
+	// bricks sunk or gone: often near the edges, now and then in the middle
+	float gone = h01(id, 9u);
+	if ((best < 0.09 && gone > 0.75) || gone > 0.95) {
+		return vec4(sand * (0.8 + 0.2 * h01(ivec2(floor(at * 32.0)), 10u)), 0.95);
 	}
 	if (fx < 0.1 || fy < 0.18) {
-		return vec4(0.64, 0.60, 0.52, 1.0);      // mortar
+		return vec4(0.50, 0.45, 0.36, 1.0);      // mortar, filled with dirt
 	}
-	// pale, sun-faded brick: off-white with a little cream or grey, dusty
-	vec3 col = r > 0.85 ? vec3(0.86, 0.80, 0.68) : (r < 0.12 ? vec3(0.78, 0.77, 0.73) : vec3(0.85, 0.83, 0.77));
-	col *= 0.93 + 0.1 * h01(id, 11u);
-	col = mix(col, vec3(0.70, 0.63, 0.50), 0.22 * vnoise(at * 3.0, 12u));
-	// worn smooth and lighter down the middle, a slightly darker kerb at the edges
-	col *= 0.95 + 0.06 * smoothstep(0.08, 0.26, best);
+	// pale, sun-faded brick: off-white with a little cream or grey
+	vec3 col = r > 0.85 ? vec3(0.84, 0.78, 0.66) : (r < 0.12 ? vec3(0.76, 0.75, 0.71) : vec3(0.83, 0.81, 0.75));
+	col *= 0.9 + 0.14 * h01(id, 11u);
+	// chipped corners
+	if (fx < 0.24 && fy < 0.42 && h01(id, 13u) > 0.6) {
+		col = mix(col, grime, 0.6);
+	}
+	// dirt: big blotches, fine grime, and more of it down the middle where feet and carts go
+	col = mix(col, grime, 0.42 * smoothstep(0.35, 0.85, vnoise(at * 2.2, 12u)));
+	col = mix(col, grime, 0.18 * vnoise(at * 9.0, 14u));
+	col = mix(col, grime * 0.9, 0.2 * smoothstep(0.1, 0.24, best) * vnoise(at * 4.0, 15u));
+	// a darker kerb at the edges
 	if (best < 0.04) {
-		col = vec3(0.72, 0.69, 0.62) * (0.93 + 0.1 * r);
+		col = vec3(0.64, 0.60, 0.52) * (0.9 + 0.12 * r);
 	}
 	return vec4(col, 1.0);
 }
