@@ -288,9 +288,9 @@ func think(sim: Sim) -> Array:
 		# a Temple once there are bricks to spare (royal guard, medicine and the like are researched there)
 		if bld.has("smithy") and not bld.has("temple") and (bld.has("palace") or not me.techs.has("palaces")):
 			_build(sim, cmds, villagers, tc, "temple", 6)
-	# scholars: villagers into the Palace to write research faster (3 of them, 5 in a big village)
+	# scholars: villagers into the Palace to write research faster (it holds 3)
 	for pb in bld.get("palace", []):
-		var want_s := 5 if villagers.size() >= 26 else (3 if villagers.size() >= 16 else 0)
+		var want_s := mini(int(sim.bdef(pb).get("garrison", 3)), 3) if villagers.size() >= 16 else 0
 		if pb.done and pb.get("garrison", []).size() < want_s and _n % _every(60) == 0:
 			for v in villagers:
 				if v.st in ["gather", "idle"] and v.carry_n == 0:
