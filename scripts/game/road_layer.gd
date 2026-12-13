@@ -4,12 +4,14 @@ extends Node2D
 ## setting).
 ##
 ## The script only keeps a small picture of the map, one pixel a tile: how worn each tile on a path is
-## (0: not a path). The shader works out the rest per pixel on screen: a track runs from each path
+## (red; 0: not a path) and whether it is paved (green). The shader works out the rest per pixel on screen: a track runs from each path
 ## tile's middle (shifted a little at random, so tracks wander instead of following the grid) to the
 ## path tiles next to it, wider and lighter the more it is used. Its edges are ragged, its dirt mottled
 ## and dotted with pebbles, and a faint band of trampled grass runs along its sides. Faint trails
-## (worn but not yet road) are narrow and see-through. The shape is quantised to a fine grid, so it
-## reads like the rest of the pixel-art ground.
+## (worn but not yet road) are narrow and see-through. Paved roads (the Paved Roads upgrade) are laid in
+## brick instead: a set width, straighter edges, running bond with mortar lines, a darker kerb, an odd
+## brick sunk or gone near the edges, and sand spilled along the sides. The shape is quantised to a fine
+## grid, so it reads like the rest of the pixel-art ground.
 ##
 ## The node's transform is the view's own tile -> screen mapping (iso() is affine), so the drawing is
 ## made in tile units once and simply follows the view as it turns and moves.
@@ -63,9 +65,35 @@ float vnoise(vec2 p, uint salt) {
 vec2 mid(ivec2 t) {
 	return vec2(t) + 0.5 + (vec2(h01(t, 1u), h01(t, 2u)) - 0.5) * 0.36;
 }
-// half the track's width at this much wear
-float half_w(float s) {
-	return mix(0.08, 0.33, s);
+// half the track's width at this much wear (paving: a set width)
+float half_w(float s, float paved) {
+	return paved > 0.5 ? 0.34 : mix(0.08, 0.33, s);
+}
+// a paved road: brick in running bond, laid along the tiles
+vec4 bricks(vec2 at, float best) {
+	vec2 q = (floor(at * 32.0) + 0.5) / 32.0;
+	float row = floor(q.y * 6.0);
+	float bx = q.x * 3.0 + mod(row, 2.0) * 0.5;
+	ivec2 id = ivec2(int(floor(bx)), int(row));
+	float fx = fract(bx);
+	float fy = fract(q.y * 6.0);
+	float r = h01(id, 8u);
+	vec3 sand = vec3(0.66, 0.56, 0.41);
+	// an odd brick sunk or gone near the edges
+	if (best < 0.09 && h01(id, 9u) > 0.78) {
+		return vec4(sand * (0.85 + 0.2 * h01(ivec2(floor(at * 32.0)), 10u)), 0.95);
+	}
+	if (fx < 0.1 || fy < 0.18) {
+		return vec4(0.55, 0.49, 0.40, 1.0);      // mortar
+	}
+	vec3 col = r > 0.86 ? vec3(0.73, 0.52, 0.36) : vec3(0.67, 0.36, 0.24);
+	col *= 0.84 + 0.28 * h01(id, 11u);
+	// worn smooth and lighter down the middle, a darker kerb at the edges
+	col *= 0.93 + 0.1 * smoothstep(0.08, 0.26, best);
+	if (best < 0.04) {
+		col = vec3(0.47, 0.27, 0.18) * (0.9 + 0.2 * r);
+	}
+	return vec4(col, 1.0);
 }
 
 void fragment() {
@@ -74,15 +102,19 @@ void fragment() {
 	ivec2 b = ivec2(floor(p));
 	// how worn the 5 x 5 tiles round this one are
 	float g[25];
+	float pv[25];
 	for (int y = 0; y < 5; y++) {
 		for (int x = 0; x < 5; x++) {
 			ivec2 t = b + ivec2(x - 2, y - 2);
 			bool inside = t.x >= 0 && t.y >= 0 && t.x < n && t.y < n;
-			g[y * 5 + x] = inside ? texelFetch(data, t, 0).r : 0.0;
+			vec2 d = inside ? texelFetch(data, t, 0).rg : vec2(0.0);
+			g[y * 5 + x] = d.r;
+			pv[y * 5 + x] = d.g;
 		}
 	}
 	float best = -1.0;      // how far inside the nearest track (tiles; below 0: outside it)
 	float bs = 0.0;         // how worn that track is
+	float bp = 0.0;         // whether it is paved (1) or dirt (0)
 	for (int y = 1; y < 4; y++) {
 		for (int x = 1; x < 4; x++) {
 			float s = g[y * 5 + x];
@@ -91,10 +123,12 @@ void fragment() {
 			}
 			ivec2 t = b + ivec2(x - 2, y - 2);
 			vec2 c = mid(t);
-			float v = half_w(s) - length(p - c);
+			float pp = pv[y * 5 + x];
+			float v = half_w(s, pp) - length(p - c);
 			if (v > best) {
 				best = v;
 				bs = s;
+				bp = pp;
 			}
 			for (int dy = -1; dy <= 1; dy++) {
 				for (int dx = -1; dx <= 1; dx++) {
@@ -113,49 +147,60 @@ void fragment() {
 					vec2 ab = cu - c;
 					float h = clamp(dot(p - c, ab) / dot(ab, ab), 0.0, 1.0);
 					float ss = mix(s, su, h);
-					float vv = half_w(ss) - length(p - c - ab * h);
+					float pp = h < 0.5 ? pv[y * 5 + x] : pv[(y + dy) * 5 + x + dx];
+					float vv = half_w(ss, pp) - length(p - c - ab * h);
 					if (vv > best) {
 						best = vv;
 						bs = ss;
+						bp = pp;
 					}
 				}
 			}
 		}
 	}
-	// ragged edges
-	best += (vnoise(p * 4.0, 3u) - 0.5) * 0.10 + (vnoise(p * 11.0, 4u) - 0.5) * 0.05;
+	// ragged edges (paving: only a little)
+	best += ((vnoise(p * 4.0, 3u) - 0.5) * 0.10 + (vnoise(p * 11.0, 4u) - 0.5) * 0.05) * (bp > 0.5 ? 0.3 : 1.0);
 	float feather = 0.08;
 	if (best < -feather) {
 		discard;
 	}
-	// faint trails are see-through, roads almost solid
-	float o = mix(0.42, 0.95, smoothstep(0.08, 0.62, bs));
-	vec3 trampled = vec3(0.47, 0.43, 0.25);
-	vec3 dirt_edge = vec3(0.56, 0.44, 0.29);
-	vec3 dirt_mid = vec3(0.76, 0.64, 0.46);
-	vec3 col;
-	float a;
-	if (best < 0.0) {
-		// the trampled grass along the sides
-		col = trampled;
-		a = (1.0 + best / feather) * 0.30 * o;
-	} else {
-		// soft from the edge in: packed pale dust in the middle, no hard outline
-		float k = smoothstep(0.0, mix(0.05, 0.13, bs), best);
-		col = mix(dirt_edge, dirt_mid, k * mix(0.55, 1.0, smoothstep(0.15, 0.6, bs)));
-		// mottled dirt, palest where it is walked most
-		col *= 0.91 + 0.16 * vnoise(p * 7.0, 5u);
-		col += vec3(0.035, 0.03, 0.02) * smoothstep(0.12, 0.24, best);
-		// grass showing through the middle of a faint trail
-		col = mix(col, trampled, (1.0 - smoothstep(0.1, 0.45, bs)) * 0.45 * vnoise(p * 9.0, 7u));
-		// pebbles
-		float r = h01(ivec2(floor(tp * 22.0)), 6u);
-		if (best > 0.04 && r > 0.972) {
-			col = r > 0.988 ? vec3(0.84, 0.80, 0.72) : vec3(0.44, 0.35, 0.25);
+	if (bp > 0.5) {
+		if (best < 0.0) {
+			// sand spilled along the sides
+			COLOR = vec4(0.64, 0.55, 0.40, (1.0 + best / feather) * 0.45);
+		} else {
+			COLOR = bricks(tp, best);
 		}
-		a = o * mix(0.45, 1.0, k);
+	} else {
+		// faint trails are see-through, roads almost solid
+		float o = mix(0.42, 0.95, smoothstep(0.08, 0.62, bs));
+		vec3 trampled = vec3(0.47, 0.43, 0.25);
+		vec3 dirt_edge = vec3(0.56, 0.44, 0.29);
+		vec3 dirt_mid = vec3(0.76, 0.64, 0.46);
+		vec3 col;
+		float a;
+		if (best < 0.0) {
+			// the trampled grass along the sides
+			col = trampled;
+			a = (1.0 + best / feather) * 0.30 * o;
+		} else {
+			// soft from the edge in: packed pale dust in the middle, no hard outline
+			float k = smoothstep(0.0, mix(0.05, 0.13, bs), best);
+			col = mix(dirt_edge, dirt_mid, k * mix(0.55, 1.0, smoothstep(0.15, 0.6, bs)));
+			// mottled dirt, palest where it is walked most
+			col *= 0.91 + 0.16 * vnoise(p * 7.0, 5u);
+			col += vec3(0.035, 0.03, 0.02) * smoothstep(0.12, 0.24, best);
+			// grass showing through the middle of a faint trail
+			col = mix(col, trampled, (1.0 - smoothstep(0.1, 0.45, bs)) * 0.45 * vnoise(p * 9.0, 7u));
+			// pebbles
+			float r = h01(ivec2(floor(tp * 22.0)), 6u);
+			if (best > 0.04 && r > 0.972) {
+				col = r > 0.988 ? vec3(0.84, 0.80, 0.72) : vec3(0.44, 0.35, 0.25);
+			}
+			a = o * mix(0.45, 1.0, k);
+		}
+		COLOR = vec4(col, a);
 	}
-	COLOR = vec4(col, a);
 }
 """
 
@@ -180,15 +225,15 @@ func refresh() -> void:
 	var n: int = sim.N
 	if n != _n:
 		_n = n
-		_img = Image.create(n, n, false, Image.FORMAT_R8)
+		_img = Image.create(n, n, false, Image.FORMAT_RG8)
 		_tex = ImageTexture.create_from_image(_img)
 		_mat.set_shader_parameter("data", _tex)
 		_mat.set_shader_parameter("n", n)
 		_roads_n = -1
 		_va = INF
-	if sim.roads.size() != _roads_n or (sim.tick - _tick >= Sim.TPS and sim.wear.hash() != _wear_h) \
+	if sim.roads.size() + sim.paved.size() * 100003 != _roads_n or (sim.tick - _tick >= Sim.TPS and sim.wear.hash() != _wear_h) \
 			or (sim != _sim and sim.tick < _tick):
-		_roads_n = sim.roads.size()
+		_roads_n = sim.roads.size() + sim.paved.size() * 100003
 		_wear_h = sim.wear.hash()
 		_tick = sim.tick
 		_rebuild(sim)
@@ -214,13 +259,15 @@ static func strength(sim, i: int) -> float:
 func _rebuild(sim) -> void:
 	var n: int = sim.N
 	var data := PackedByteArray()
-	data.resize(n * n)
+	data.resize(n * n * 2)
 	var near := {}
 	for i in sim.wear:
 		var s := strength(sim, i)
 		if s <= 0.0:
 			continue
-		data[i] = clampi(int(s * 255.0), 1, 255)
+		data[i * 2] = clampi(int(s * 255.0), 1, 255)
+		if sim.paved.has(i):
+			data[i * 2 + 1] = 255
 		var x: int = i % n
 		var y: int = i / n
 		for dy in range(-1, 2):
@@ -230,8 +277,10 @@ func _rebuild(sim) -> void:
 				if tx >= 0 and ty >= 0 and tx < n and ty < n:
 					near[ty * n + tx] = true
 	for i in sim.roads:
-		if data[i] == 0:
-			data[i] = 140
+		if data[i * 2] == 0:
+			data[i * 2] = 140
+			if sim.paved.has(i):
+				data[i * 2 + 1] = 255
 			var x: int = i % n
 			var y: int = i / n
 			for dy in range(-1, 2):
@@ -240,7 +289,7 @@ func _rebuild(sim) -> void:
 					var ty := y + dy
 					if tx >= 0 and ty >= 0 and tx < n and ty < n:
 						near[ty * n + tx] = true
-	_img.set_data(n, n, false, Image.FORMAT_R8, data)
+	_img.set_data(n, n, false, Image.FORMAT_RG8, data)
 	_tex.update(_img)
 	var pts := PackedVector2Array()
 	pts.resize(near.size() * 6)

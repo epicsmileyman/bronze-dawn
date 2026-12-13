@@ -1,6 +1,7 @@
 extends "res://tests/kit.gd"
 ## Beaten Paths: villagers of a player with the upgrade wear roads where they walk most, and walk 10%
-## faster on them; without the upgrade nothing wears; unused roads grow over. OUT=<prefix> saves a picture.
+## faster on them; without the upgrade nothing wears; unused roads grow over. Paved Roads: the roads they
+## walk are paved with brick, 25% faster, and paving never grows over. OUT=<prefix> saves a picture.
 
 var peer := 0
 var c := Vector2i.ZERO
@@ -62,12 +63,52 @@ func _ready() -> void:
 		s.apply_cmd(peer, {"t": "stop", "ids": [u.id]})
 	run(Sim.TPS * 2)
 	var had := s.roads.size()
+	var saved_wear: Dictionary = s.wear.duplicate()
+	var saved_roads: Dictionary = s.roads.duplicate()
 	var rounds := 0
 	while rounds < 40 and not s.roads.is_empty():
 		s._decay_roads()          # (what happens every ROAD_DECAY seconds)
 		rounds += 1
 	check(had > 0 and s.roads.is_empty(), "unused roads grow over (%d left after %d min)" % [s.roads.size(), rounds * Sim.ROAD_DECAY / 60])
 	check(rounds * Sim.ROAD_DECAY >= 10 * 60, "but not too quickly (%d min)" % [rounds * Sim.ROAD_DECAY / 60])
+	# Paved Roads: needs Beaten Paths; the roads walked on are paved
+	s.wear = saved_wear
+	s.roads = saved_roads
+	s.apply_cmd(peer, {"t": "research", "tech": "paved_roads"})
+	check(s.players[me].techs.has("paved_roads"), "Paved Roads researched")
+	check(s.paved.is_empty(), "nothing is paved until it is walked on")
+	_walk(ids, c, 2)
+	var both := 0
+	for i in s.paved:
+		if s.roads.has(i):
+			both += 1
+	check(s.paved.size() >= 4 and both == s.paved.size(), "the roads they walk are paved (%d paved, all on roads: %s)" % [s.paved.size(), both == s.paved.size()])
+	var pt := Vector2i(-1, -1)
+	for i in s.paved:
+		var x: int = i % s.N
+		var y: int = i / s.N
+		if s.paved.has(s.idx(x + 1, y)):
+			pt = Vector2i(x, y)
+	check(pt.x >= 0, "two paved tiles side by side to test on")
+	if pt.x >= 0:
+		var grass2 := _grass(c)
+		var p_on := _step_len(v, pt)
+		var p_off := _step_len(v, grass2)
+		check(p_on * 100 >= p_off * 123 and p_on * 100 <= p_off * 127, "on paving 25%% faster (%d vs %d per tick)" % [p_on, p_off])
+	await _shot("paved")
+	real(g)
+	for u in vs:
+		s.apply_cmd(peer, {"t": "stop", "ids": [u.id]})
+	run(Sim.TPS * 2)
+	var n_paved := s.paved.size()
+	for k in 40:
+		s._decay_roads()
+	check(n_paved > 0 and s.paved.size() == n_paved, "paving never grows over (%d of %d left after %d min)" % [s.paved.size(), n_paved, 40 * Sim.ROAD_DECAY / 60])
+	var unpaved := 0
+	for i in s.roads:
+		if not s.paved.has(i):
+			unpaved += 1
+	check(unpaved == 0, "dirt roads still grow over beside it (%d left)" % unpaved)
 	finish("roads_qa")
 
 

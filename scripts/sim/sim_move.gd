@@ -141,9 +141,11 @@ func step_move(e: Dictionary) -> bool:
 		e["spd"] = spd
 	if dx - dy != 0:
 		e["face"] = 1 if dx - dy > 0 else -1
-	# on a road, with the upgrade: villagers 10% faster
-	if not roads.is_empty() and roads.has(idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))) and _road_user(e):
-		spd = spd * 11 / 10
+	# on a road, with the upgrade: villagers 10% faster (25% on paving, with Paved Roads)
+	if not roads.is_empty():
+		var ri := idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))
+		if roads.has(ri) and _road_user(e):
+			spd = spd * 5 / 4 if paved.has(ri) and _paver(e) else spd * 11 / 10
 	if dist <= spd:
 		e["x"] = tx
 		e["y"] = ty
@@ -216,7 +218,13 @@ func _road_user(e: Dictionary) -> bool:
 	return players[e["owner"]]["techs"].has(tech) and "villager" in udef(e).get("tags", [])
 
 
-## A villager has stepped onto tile t: it gets a little more worn, and may become road.
+## A villager whose player has Paved Roads (they pave the roads they walk, and go faster on paving).
+func _paver(e: Dictionary) -> bool:
+	return players[e["owner"]]["techs"].has(str(D["game"].get("paved_tech", "paved_roads")))
+
+
+## A villager has stepped onto tile t: it gets a little more worn, and may become road (or, with Paved
+## Roads, a road is paved).
 func _tread(e: Dictionary, t: Vector2i) -> void:
 	if not _road_user(e):
 		return
@@ -228,12 +236,21 @@ func _tread(e: Dictionary, t: Vector2i) -> void:
 	if w >= ROAD_AT and not roads.has(i):
 		roads[i] = true
 		roads_ver += 1
+	if roads.has(i) and not paved.has(i) and _paver(e):
+		paved[i] = true
+		roads_ver += 1
 
 
 ## Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
+## Paving stays, unless a building now stands on it.
 func _decay_roads() -> void:
 	var gone := []
 	for i in wear:
+		if paved.has(i):
+			if occ[i] == 0:
+				continue
+			paved.erase(i)
+			roads_ver += 1
 		var w: int = wear[i]
 		w -= maxi(1, w / 8)
 		if w <= 0:

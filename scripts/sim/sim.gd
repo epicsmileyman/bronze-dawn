@@ -485,7 +485,7 @@ func checksum() -> int:
 	for r in pk:
 		h = (h * 31 + int(prices[r])) & 0x7fffffff
 	h = (h * 31 + int(disaster.get("start", 0)) + int(disaster.get("x", 0)) + int(disaster.get("y", 0)) + disaster.get("burning", {}).size()) & 0x7fffffff
-	h = (h * 31 + roads.size() * 7 + wear.size()) & 0x7fffffff
+	h = (h * 31 + roads.size() * 7 + wear.size() + paved.size() * 13) & 0x7fffffff
 	return h
 
 

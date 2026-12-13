@@ -2,7 +2,7 @@ extends "res://tests/kit.gd"
 ## Beaten Paths in a real game: a computer player with the upgrade plays on its own, and its villagers
 ## wear roads between the town and the woods, fields and rocks they work. Pictures of its town after
 ## a few minutes (trodden ground showing) and later (roads), close and wide.
-## OUT=<dir> MINS=<game minutes for the last picture, default 20> ANGLE=<view turn, radians>
+## PAVE=<minute>: Paved Roads from that game minute on. OUT=<dir> MINS=<game minutes for the last picture, default 20> ANGLE=<view turn, radians>
 func _ready() -> void:
 	checks = false
 	await start({"seed": 77, "map": "plains", "size": "medium", "seasons": "off"}, 1)
@@ -18,12 +18,18 @@ func _ready() -> void:
 	var out := OS.get_environment("OUT")
 	var mins := int(OS.get_environment("MINS")) if OS.get_environment("MINS") != "" else 20
 	var done := 0
+	var pave := int(OS.get_environment("PAVE")) if OS.get_environment("PAVE") != "" else -1
 	for at in [4, 10, mins]:
+		if pave >= 0 and pave <= at and not s.players[ai].techs.has("paved_roads"):
+			run((pave - done) * 60 * Sim.TPS)
+			done = pave
+			s = real(g)
+			s._learn(ai, "paved_roads", {})
 		run((at - done) * 60 * Sim.TPS)
 		done = at
 		s = real(g)
 		var c := _town(ai)
-		print("PATHS at %d min: %d worn tiles, %d road tiles, %d people" % [at, s.wear.size(), s.roads.size(), s.units_of(ai).size() if s.has_method("units_of") else -1])
+		print("PATHS at %d min: %d worn tiles, %d road tiles, %d paved" % [at, s.wear.size(), s.roads.size(), s.paved.size()])
 		g.selected = []
 		for z in [[1.4, "close"], [0.75, "wide"]]:
 			g.cam.position = g.iso(c.x + 0.5, c.y + 0.5)

@@ -98,6 +98,10 @@ var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when t
 var wear := {}            # tile index -> how worn (only tiles that have any)
 var roads := {}           # tile index -> true: a road
 var roads_ver := 0        # goes up whenever a road appears or goes (for drawing)
+# Paved Roads (needs Beaten Paths): a road a villager of a player with it walks on is paved with brick.
+# Paving never grows over (until a building stands on it), and that player's villagers walk 25% faster
+# on it (10% on a dirt road)
+var paved := {}           # tile index -> true: a brick road
 # places that can't be reached (walled in, across water): the first search for a way there walks the
 # whole map (20-30 ms on a huge one), and a unit sent there tries again every second. So what that search
 # found (the nearest spot that can be reached) is kept, per pathing grid, until a blocked tile opens up
