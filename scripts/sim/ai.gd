@@ -88,6 +88,13 @@ func think(sim: Sim) -> Array:
 	if tc.is_empty():
 		return _found_village(sim, cmds, villagers + army, unfinished)
 	var res: Dictionary = me.res
+	# food brought in over the last minute (from the game's own gathered tally), for the army's upkeep check
+	if sim.tick - _food_tick >= 600:
+		var got := int(me.get("stats", {}).get("gathered", {}).get("food", 0))
+		if _food_tick > 0:
+			_food_inc = (got - _food_mark) * 600 / maxi(1, sim.tick - _food_tick)
+		_food_mark = got
+		_food_tick = sim.tick
 	# saving up for the first barracks: past ten villagers, every other building waits until we can
 	# also pay for it (otherwise houses and fields ate every bit of wood and clay, and some towns never
 	# got a barracks or a single soldier)
@@ -136,8 +143,13 @@ func think(sim: Sim) -> Array:
 	# saving up for the Palace (it's what makes research fast): metal is what usually runs short,
 	# soldiers and elite upgrades spent every bit of it
 	_palace_save = upgrades and me.techs.has("palaces") and not bld.has("palace") and villagers.size() >= 18
-	if _palace_save and int(res.get("metal", 0)) < int(sim.build_cost(slot, "palace").get("metal", 0)) + 20:
+	var pal_cost: Dictionary = sim.build_cost(slot, "palace") if sim.D.buildings.has("palace") else {}
+	if _palace_save and int(res.get("metal", 0)) < int(pal_cost.get("metal", 0)) + 20:
 		want.metal += 0.1
+	# (and wood: houses, fields and soldiers spent it as fast as it came, so the Palace never got its 300)
+	if _palace_save and int(res.get("wood", 0)) < int(pal_cost.get("wood", 0)) + 20:
+		want.wood += 0.12
+		_reserve["wood"] = maxi(int(_reserve.get("wood", 0)), int(pal_cost.get("wood", 0)))
 	# (in the winter itself too, while it lasts: no more mouths than the store can feed)
 	if winter_short and villagers.size() > 0:
 		var short_part := clampf(float(winter_goal - int(res.get("food", 0))) / maxf(1.0, float(winter_goal)), 0.0, 1.0)
@@ -305,14 +317,19 @@ func think(sim: Sim) -> Array:
 	# (the kiln leaves enough clay for the barracks and a house: it used to burn every lump into
 	# bricks, and an AI with no barracks never got one)
 	var clay_keep := 20
-	if bld.get("barracks", []).size() < army_buildings:
+	# (only for the first two: hard's third one kept the kiln cold all game)
+	if bld.get("barracks", []).size() < mini(army_buildings, 2):
 		clay_keep += int(sim.build_cost(slot, "barracks").get("clay", 0))
 	if not _reserve.is_empty():
 		clay_keep = maxi(clay_keep, int(_reserve.get("clay", 0)) + 20)
 	for k in bld.get("kiln", []):
 		# the kiln only works with a villager in it (JOB-1): put one there while bricks are wanted and
 		# clay can be spared, take them off again when not
-		var brick_goal := 260 if me.techs.has("palaces") and not bld.has("palace") else 160
+		var brick_goal := 160
+		if me.techs.has("palaces") and not bld.has("palace"):
+			brick_goal = int(pal_cost.get("bricks", 200))
+		elif bld.get("watchtower", []).size() < 2:
+			brick_goal = 160 + int(sim.build_cost(slot, "watchtower").get("bricks", 0))
 		if me.techs.has("bronze_age") and not bld.has("temple"):
 			brick_goal = maxi(brick_goal, 200)
 		var want_bricks: bool = k.done and res.get("bricks", 0) < brick_goal and res.get("clay", 0) >= 60 + clay_keep
@@ -329,6 +346,11 @@ func think(sim: Sim) -> Array:
 			cmds.append({"t": "stop", "ids": at})
 	if villagers.size() >= 16 and not bld.has("smithy"):
 		_build(sim, cmds, villagers, tc, "smithy", 5)
+	# one or two watchtowers by the Village Center by mid game (raids on the villagers decided most games)
+	var towers: int = bld.get("watchtower", []).size()
+	if villagers.size() >= 15 and towers < (1 if sim.tick < 9000 and not bld.has("palace") else 2) and bld.has("kiln") \
+			and not unfinished.any(func(b): return b.type == "watchtower") and int(res.get("bricks", 0)) >= int(sim.build_cost(slot, "watchtower").get("bricks", 0)) + (int(pal_cost.get("bricks", 0)) if _palace_save and towers > 0 else 0):
+		_build(sim, cmds, villagers, tc, "watchtower", 3)
 	# later on: Bartering, a market, and swapping big surpluses for what's short
 	if upgrades and me.techs.has("tools") and villagers.size() >= 20:
 		if me.techs.has("bartering") and not bld.has("market"):
@@ -365,9 +387,16 @@ func think(sim: Sim) -> Array:
 			if sim.D.civs[c].get("selectable", true):
 				opts.append(c)
 		if opts.size() > 0:
-			# from the map's seed and the seat (it was the seat alone: seat 1 was always the Romans)
-			var h: int = (sim.map_seed % 1000003) * 7 + (sim.map_seed / 1000003) % 97
-			cmds.append({"t": "choose_civ", "civ": opts[(h + slot * 3 + 1) % opts.size()]})
+			# the civs shuffled by the map's seed, seat i gets the i-th (seats k and k+5 used to get the
+			# same civ, and seat 1 was always seat 0's plus three). Integer LCG: the same on every machine.
+			var h: int = (sim.map_seed % 1000003) * 7 + (sim.map_seed / 1000003) % 97 + 1
+			for i in range(opts.size() - 1, 0, -1):
+				h = (h * 1103515245 + 12345) % 2147483648
+				var j: int = (h / 65536) % (i + 1)
+				var sw = opts[i]
+				opts[i] = opts[j]
+				opts[j] = sw
+			cmds.append({"t": "choose_civ", "civ": opts[slot % opts.size()]})
 
 	# ---- army
 	# defend: enemies close to the town center get attacked by everyone free
@@ -386,7 +415,27 @@ func think(sim: Sim) -> Array:
 	# whole town, villagers first): unless we're being attacked, wait until there's a minute's food put by
 	var hungry: bool = me.get("starving", false) or (int(res.get("food", 0)) < int(float(me.get("upkeep_rate", 0.0))) and army.size() >= 5)
 	# (and through autumn and winter, while the winter's food isn't put by, past a guard of ten)
+	# (and while the food coming in each minute doesn't cover what everyone eats, more so before winter,
+	# unless a good ten minutes of food is put by)
+	if _food_inc >= 0 and army.size() >= 5 and int(res.get("food", 0)) < int(float(me.get("upkeep_rate", 0.0)) * 10.0):
+		var need: float = float(me.get("upkeep_rate", 0.0)) * (1.25 if cold_next else 1.0)
+		if float(_food_inc) < need:
+			hungry = true
 	var hold: bool = (hungry or (winter_short and army.size() >= 10)) and intruder.is_empty()
+	# Slavery rule on: two or three Slavers, kept apart from the army and sent after enemy villagers
+	var slavers := army.filter(func(u): return "slaver" in sim.udef(u).get("tags", []))
+	if sim.slavery_on and slavers.size() > 0:
+		army = army.filter(func(u): return not "slaver" in sim.udef(u).get("tags", []))
+		if _n % _every(50) == 0:
+			var prey := _enemy_villager(sim, tc)
+			var free_s := slavers.filter(func(u): return u.st != "attack")
+			if not prey.is_empty() and free_s.size() > 0:
+				cmds.append({"t": "attack", "ids": free_s.map(func(u): return u.id), "tgt": prey.id})
+	if sim.slavery_on and slavers.size() < 3 and army.size() >= 5 and not hold and not booming:
+		for b in bld.get("barracks", []):
+			if b.done and b.queue.size() < 2 and "slaver" in sim.bdef(b).get("trains", []) and _afford(sim, sim.unit_cost(slot, "slaver")):
+				cmds.append({"t": "train", "b": b.id, "u": "slaver"})
+				break
 	for b in [] if booming or army_full or hold else bld.get("barracks", []) + bld.get("archery_range", []):
 		if b.done and b.queue.size() < 2 and villagers.size() >= mini(12, max_villagers - 2):
 			var opts: Array = sim.bdef(b).get("trains", []).filter(func(u): return not sim.D.units.get(u, {}).has("rule"))
@@ -396,11 +445,17 @@ func think(sim: Sim) -> Array:
 				pick = opts[0]
 				if int(sim.unit_cost(slot, pick).get("metal", 0)) > 0 and int(res.get("metal", 0)) - int(sim.unit_cost(slot, pick).get("metal", 0)) < int(sim.build_cost(slot, "palace").get("metal", 0)):
 					continue
+			# (nor the Palace's wood)
+			if _palace_save and army.size() >= 10 and int(res.get("wood", 0)) - int(sim.unit_cost(slot, pick).get("wood", 0)) < int(pal_cost.get("wood", 0)):
+				continue
 			if sim.has_reqs(slot, sim.D.units[pick].get("requires", [])) and _afford(sim, sim.unit_cost(slot, pick)):
 				cmds.append({"t": "train", "b": b.id, "u": pick})
 			elif _afford(sim, sim.unit_cost(slot, opts[0])):
 				cmds.append({"t": "train", "b": b.id, "u": opts[0]})
 	var idle_army := army.filter(func(u): return u.st == "idle")
+	if intruder.is_empty() and int(me.get("team", 0)) != 0 and _n % _every(50) == 0:
+		if _help_team(sim, cmds, me, army):
+			return cmds
 	if not intruder.is_empty():
 		var defenders := army.filter(func(u): return u.st != "attack")
 		if defenders.size() > 0:
@@ -414,7 +469,17 @@ func think(sim: Sim) -> Array:
 	# strong enough? Measured against the army of the player we'd be attacking (with several enemies,
 	# all their armies added together are almost never smaller than ours)
 	var their_army: int = int(sim.mil_count.get(int(target.get("owner", -1)), 0)) if not target.is_empty() else 0
-	if not target.is_empty() and (army.size() >= their_army * attack_ratio or army_full):
+	var ratio := attack_ratio
+	var alive := sim.players.filter(func(p): return p.alive).size()
+	if alive >= 5 and not target.is_empty():
+		# many neighbours: only what stands at home by their Village Center counts (the rest is out fighting
+		# someone else), and 1.1 is enough (at 1.3 nobody ever moved before their army was full)
+		ratio = minf(ratio, 1.1)
+		their_army = _army_at_home(sim, int(target.owner))
+	elif sim.tick > 18000:
+		# late in a small game: a bit less caution every five minutes past the half hour, down to even
+		ratio = maxf(1.0, ratio - 0.1 * float((sim.tick - 18000) / 3000 + 1))
+	if not target.is_empty() and (army.size() >= their_army * ratio or army_full):
 		cmds.append({"t": "attack", "ids": idle_army.map(func(u): return u.id), "tgt": target.id})
 		attack_wave += 1
 	elif idle_army.size() > 0 and _n % _every(100) == 0:
@@ -472,6 +537,83 @@ func _enemy_target(sim: Sim, tc: Dictionary) -> Dictionary:
 				best_d = d
 				best = t
 	return best
+
+
+## A player's finished Village Center (their first), or {}.
+func _capital_of(sim: Sim, who: int) -> Dictionary:
+	for id in sim.buildings_of(who):
+		var b: Dictionary = sim.ents[id]
+		if b["done"] and sim.bdef(b).get("is_capital", false):
+			return b
+	return {}
+
+
+## The first (lowest id) enemy soldier within 14 tiles of a player's Village Center, or {}.
+func _raider_near(sim: Sim, who: int, cap: Dictionary) -> Dictionary:
+	var best := {}
+	for id in sim.units_near(sim.center_milli(cap), 14 * Sim.M):
+		var e: Dictionary = sim.ents[id]
+		if sim.is_enemy(who, e["owner"]) and e["owner"] >= 0 and sim.is_military(e) and (best.is_empty() or e["id"] < best["id"]):
+			best = e
+	return best
+
+
+## How many soldiers a player has standing within 20 tiles of their own Village Center.
+func _army_at_home(sim: Sim, who: int) -> int:
+	var cap := _capital_of(sim, who)
+	if cap.is_empty():
+		return int(sim.mil_count.get(who, 0))
+	var n := 0
+	for id in sim.units_near(sim.center_milli(cap), 20 * Sim.M):
+		var e: Dictionary = sim.ents[id]
+		if e["owner"] == who and sim.is_military(e):
+			n += 1
+	return n
+
+
+## The nearest enemy villager to our Village Center (for the Slavers), or {}.
+func _enemy_villager(sim: Sim, tc: Dictionary) -> Dictionary:
+	var best := {}
+	var best_d := 1 << 60
+	var c := sim.center_milli(tc)
+	for id in sim.active:
+		var e: Dictionary = sim.ents[id]
+		if e["k"] != "u" or e["owner"] < 0 or not sim.is_enemy(slot, e["owner"]) or e.has("slave") or not sim.udef(e).get("can_build", false):
+			continue
+		if "leader" in sim.udef(e).get("tags", []):
+			continue
+		var p := sim.center_milli(e)
+		var d: int = (p.x - c.x) * (p.x - c.x) + (p.y - c.y) * (p.y - c.y)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+## Teammates: the army goes to one whose Village Center is being raided, and (with a market) spare
+## materials go to one that is starving, short or under attack. True when the army was sent.
+func _help_team(sim: Sim, cmds: Array, me: Dictionary, army: Array) -> bool:
+	var sent_army := false
+	for p in sim.players:
+		var who: int = p["slot"]
+		if who == slot or not p["alive"] or sim.is_enemy(slot, who):
+			continue
+		var cap := _capital_of(sim, who)
+		if cap.is_empty():
+			continue
+		var raider := _raider_near(sim, who, cap)
+		if not raider.is_empty() and not sent_army:
+			var go := army.filter(func(u): return u.st != "attack")
+			if go.size() >= 5:
+				cmds.append({"t": "attack", "ids": go.map(func(u): return u.id), "tgt": raider.id})
+				sent_army = true
+		if sim.has_market(slot) and (_n / _every(50)) % 6 == 0:
+			var pr: Dictionary = p["res"]
+			for r in ["food", "wood", "clay", "metal"]:
+				var short: bool = int(pr.get(r, 0)) < 150 or (r == "food" and p.get("starving", false))
+				if (short or not raider.is_empty() and int(pr.get(r, 0)) < 300) and int(me.res.get(r, 0)) >= 500 and r in sim.tradeable():
+					cmds.append({"t": "send", "to": who, "r": r, "n": 200})
+	return sent_army
 
 
 func _claim_ruin(sim: Sim, cmds: Array, villagers: Array, tc: Dictionary) -> void:
@@ -539,6 +681,14 @@ const RESEARCH_LOOKAHEAD := 3
 ## These are always saved up for (the Bronze Age opens most of the rest, the Palace writes research
 ## several times faster): nothing further down is bought while one of them is waiting.
 const RESEARCH_KEY := ["bronze_age", "palaces"]
+## Each civilization's own upgrades, strongest first (any others follow in the data's order).
+const CIV_TECH_FIRST := {
+	"hittites": ["iron_smelting", "hittite_law", "royal_guard", "hattusa_walls"],
+	"assyrians": ["iron_weapons", "standing_army", "royal_roads", "siege_craft"],
+	"egyptians": ["nile_granaries", "composite_bows", "pyramid_builders", "medjay"],
+	"babylonians": ["code_of_laws", "babylonian_math", "hanging_gardens", "ziggurat_builders"],
+	"romans": ["legionary_drill", "aqueducts", "testudo", "roman_concrete"],
+}
 
 
 func _research(sim: Sim, cmds: Array, me: Dictionary, bld: Dictionary, upgrades: bool, villagers: int) -> void:
@@ -547,10 +697,18 @@ func _research(sim: Sim, cmds: Array, me: Dictionary, bld: Dictionary, upgrades:
 	# bricks: being made (a finished kiln) or already in store
 	var bricks: bool = int(me.res.get("bricks", 0)) > 0 or bld.get("kiln", []).any(func(k): return k.done)
 	var order: Array = ["bronze_age"] if not upgrades else RESEARCH_ORDER.duplicate()
+	var key_own := ""
 	if upgrades and not sim.is_wanderer(slot):
-		var own: Array = sim.D.civs.get(me.civ, {}).get("techs", [])
+		var own: Array = sim.D.civs.get(me.civ, {}).get("techs", []).duplicate()
+		# strongest first (CIV_TECH_FIRST); the first one is saved up for right after the Bronze Age,
+		# the rest come after the Palace (it speeds them up)
+		var lead: Array = CIV_TECH_FIRST.get(me.civ, []).filter(func(t): return t in own)
+		own = lead + own.filter(func(t): return not t in lead)
 		var after := order.find("palaces") + 1      # (a Palace first: it speeds up all the rest)
-		order = order.slice(0, after) + own + order.slice(after)
+		var ba := order.find("bronze_age") + 1
+		if own.size() > 0:
+			key_own = own[0]
+			order = order.slice(0, ba) + [own[0]] + order.slice(ba, after) + own.slice(1) + order.slice(after)
 	var looked := 0
 	for t in order:
 		if me.techs.has(t) or not sim.D.techs.has(t) or not sim.tech_allowed(slot, t):
@@ -571,7 +729,7 @@ func _research(sim: Sim, cmds: Array, me: Dictionary, bld: Dictionary, upgrades:
 			continue        # no building for it yet: on to the next one
 		if not _afford(sim, td.get("cost", {})):
 			looked += 1
-			if looked >= RESEARCH_LOOKAHEAD or t in RESEARCH_KEY:
+			if looked >= RESEARCH_LOOKAHEAD or t in RESEARCH_KEY or t == key_own:
 				return      # save up for these rather than running down to the cheap ones at the bottom
 			continue
 		cmds.append({"t": "research", "b": 0 if anywhere else at.id, "tech": t})
@@ -718,6 +876,9 @@ func defend(sim: Sim) -> Array:
 				if not u.is_empty() and sim.is_enemy(slot, u.owner) and sim.is_military(u):
 					any = true
 	if not any:
+		# all clear: let the villagers out of the Village Center again (back to work, see think)
+		if tc.get("garrison", []).any(func(u): return sim.udef(u).get("can_build", false)):
+			cmds.append({"t": "ungarrison", "b": tc.id})
 		return cmds
 	var intruders := []
 	var army := []
@@ -742,6 +903,14 @@ func defend(sim: Sim) -> Array:
 	var free := army.filter(func(u): return u.st != "attack" or sim.ent(u.tgt).get("k", "") == "b")
 	if free.size() > 0:
 		cmds.append({"t": "attack", "ids": free.map(func(u): return u.id), "tgt": tgt.id})
+	# villagers near the raiders into the Village Center while it has room (it holds them if the data
+	# says so: "garrison" on the town center); the rest may still be armed below
+	var room: int = int(sim.bdef(tc).get("garrison", 0)) - tc.get("garrison", []).size()
+	if room > 0 and tc["done"]:
+		var hide := vills.filter(func(u): return u.st != "garrison").slice(0, room)
+		if hide.size() > 0:
+			cmds.append({"t": "garrison", "ids": hide.map(func(u): return u.id), "tgt": tc.id})
+			vills = vills.filter(func(u): return not u in hide)
 	if difficulty != "easy" and army.size() < intruders.size():
 		var n := mini(vills.size(), int(intruders.size() * 1.5) - army.size())
 		var militia := vills.slice(0, maxi(0, n)).filter(func(u): return u.st != "attack")
@@ -753,6 +922,9 @@ func defend(sim: Sim) -> Array:
 ## Like can_afford, but keeps about half a minute of food so the people don't go hungry.
 var _reserve: Dictionary = {}
 var _palace_save := false
+var _food_inc := -1      # food brought in over the last minute (-1: not measured yet)
+var _food_mark := 0
+var _food_tick := 0
 
 
 ## Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
@@ -760,7 +932,7 @@ var _palace_save := false
 func _spare(sim: Sim, cost: Dictionary, type: String) -> bool:
 	if not sim.can_afford(slot, cost):
 		return false
-	if _reserve.is_empty() or type == "barracks":
+	if _reserve.is_empty() or type in ["barracks", "palace"]:
 		return true
 	var me: Dictionary = sim.players[slot]
 	if type == "house" and me.pop_cap - me.pop <= 3:
