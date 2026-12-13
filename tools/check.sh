@@ -7,12 +7,29 @@
 #   tools/check.sh mc wall_qa ...   the same tests with the multi-core option on (the real game stepped on
 #                             its own thread): BD_SET=multi_core=true,view_threads=true MC=1, logs in
 #                             $LOGS/mc. `mc all`: every test (not the network checks); `mc`: the quick set.
+#   tools/check.sh both wall_qa ...   the normal pass, then the mc pass, and one report of the two side by
+#                             side (`both all`, `both`: as above for each pass). Logs: $LOGS and $LOGS/mc.
+#   SYNTAX=0 tools/check.sh ...   skips the syntax check (when the scripts were just checked)
 # Runs tests in parallel, prints one line per test, puts full logs in /tmp/bd_logs/<test>.log.
 # Exit code 0 only if everything passed.
 set -u
 G=${G:-/home/claude/godot/Godot_v4.3-stable_linux.x86_64}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOGS=${LOGS:-/tmp/bd_logs}
+if [ "${1:-}" = both ]; then
+  # both modes, one after the other (never at once: they would share the cores), then one table
+  shift
+  "$0" "$@"; rc1=$?
+  [ -f "$LOGS/_summary.txt" ] || exit $rc1        # (the syntax check failed: nothing was run)
+  SYNTAX=0 "$0" mc "$@"; rc2=$?
+  echo "== both modes (normal | multi_core on)"
+  awk 'FNR == NR { if ($1 == "PASS" || $1 == "FAIL") a[$2] = $1; next }
+       $1 == "PASS" || $1 == "FAIL" { printf "  %-16s %-5s | %-5s%s\n", $2, ($2 in a ? a[$2] : "-"), $1, (a[$2] == $1 ? "" : "   <- differs"); seen[$2] = 1 }
+       END { for (t in a) if (!(t in seen)) printf "  %-16s %-5s | -\n", t, a[t] }' "$LOGS/_summary.txt" "$LOGS/mc/_summary.txt"
+  echo "== normal: $( [ $rc1 -eq 0 ] && echo passed || echo FAILED ), multi_core: $( [ $rc2 -eq 0 ] && echo passed || echo FAILED )"
+  [ $rc1 -eq 0 ] && [ $rc2 -eq 0 ]
+  exit
+fi
 MCMODE=0
 if [ "${1:-}" = mc ]; then
   # multi-core run: the settings are forced for every test started below (scripts/autoload/settings.gd
@@ -24,12 +41,14 @@ if [ "${1:-}" = mc ]; then
   # (multi-core takes over one step a frame at most: tests that fast-forward a match take about twice as long)
   export TEST_TIMEOUT=${TEST_TIMEOUT:-800}
 fi
-# (tests get a settings folder of their own, emptied for each run: they start from the game's
-# defaults whatever was last saved on this machine, and never change the player's own settings)
+# (tests get settings folders of their own, emptied for each run, one per test (see run_one): they
+# start from the game's defaults whatever was last saved on this machine or by a test running beside
+# them, and never change the player's own settings)
 export XDG_DATA_HOME="$LOGS/_userdata"
 rm -rf "$XDG_DATA_HOME"
 JOBS=${JOBS:-$(nproc)}
 mkdir -p "$LOGS"
+rm -f "$LOGS/_summary.txt"
 cd "$ROOT"
 
 QUICK="qa test bugfix_qa recording_qa"
@@ -53,6 +72,7 @@ if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
   python3 tools/art/gen_buildings_all.py || exit 1
   timeout 600 "$G" --headless --path . --import >/dev/null 2>&1
 fi
+[ "${SYNTAX:-1}" = 0 ] || {
 echo "== syntax"
 # every script checked by its own Godot, several at once (they mostly wait on loading)
 check_one() {
@@ -74,6 +94,7 @@ bad=0
 [ -n "$syn" ] && { echo "$syn"; bad=1; }
 [ $bad -eq 0 ] && echo "  all scripts parse"
 [ $bad -ne 0 ] && { echo "SYNTAX FAILED - fix before running tests"; exit 1; }
+}
 [ -z "$tests" ] && exit 0
 
 # --- 2. tests, in parallel
@@ -84,7 +105,10 @@ run_one() {
   local lim=${TEST_TIMEOUT:-400}
   [ "$t" = settings_sweep ] && lim=${TEST_TIMEOUT:-800}
   [ "$t" = thread_qa ] && lim=${TEST_TIMEOUT:-800}      # (it plays the same game twice, and uses several cores itself)
-  timeout $lim xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://$(ls tests/*/"$t".tscn 2>/dev/null | head -1)" > "$LOGS/$t.log" 2>&1
+  # (a settings folder per test: settings_sweep, settings_qa and ui_qa save settings and rebind keys
+  # as they go, and a test started beside them in the same folder began with those: Tab unbound...)
+  mkdir -p "$XDG_DATA_HOME/$t"
+  XDG_DATA_HOME="$XDG_DATA_HOME/$t" timeout $lim xvfb-run -a -s "-screen 0 1600x900x24" "$G" --rendering-driver opengl3 --path . "res://$(ls tests/*/"$t".tscn 2>/dev/null | head -1)" > "$LOGS/$t.log" 2>&1
   rc=$?
   verdict=PASS
   if [ $rc -eq 124 ]; then verdict="FAIL(timeout)"
@@ -102,7 +126,7 @@ run_one() {
   fi
 }
 export -f run_one
-export G LOGS
+export G LOGS XDG_DATA_HOME
 
 # the host stays a few seconds after the client leaves: wait for its last line (at most 40 s)
 wait_host() {

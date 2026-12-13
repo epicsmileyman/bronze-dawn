@@ -93,14 +93,14 @@ func _ready() -> void:
 				var b := -24
 				while b <= 24:
 					var t0: Vector2i = c + (Vector2i(b, a) if axis == 0 else Vector2i(a, b))
-					var step := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
-					if s.inb(t0.x, t0.y) and s.terrain[s.idx(t0.x, t0.y)] != 3 and s.inb(t0.x + step.x, t0.y + step.y) \
-							and s.terrain[s.idx(t0.x + step.x, t0.y + step.y)] == 3:
+					var dstep := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+					if s.inb(t0.x, t0.y) and s.terrain[s.idx(t0.x, t0.y)] != 3 and s.inb(t0.x + dstep.x, t0.y + dstep.y) \
+							and s.terrain[s.idx(t0.x + dstep.x, t0.y + dstep.y)] == 3:
 						var run := []
-						var t1: Vector2i = t0 + step
+						var t1: Vector2i = t0 + dstep
 						while s.inb(t1.x, t1.y) and s.terrain[s.idx(t1.x, t1.y)] == 3 and run.size() < 7:
 							run.append(t1)
-							t1 += step
+							t1 += dstep
 						var clear := run.size() >= 1 and run.size() <= 6 and s.inb(t1.x, t1.y) and s.terrain[s.idx(t1.x, t1.y)] != 3
 						for t2 in run:
 							if s.occ[s.idx(t2.x, t2.y)] != 0:

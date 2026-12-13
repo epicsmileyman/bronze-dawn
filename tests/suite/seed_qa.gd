@@ -27,7 +27,19 @@ func _ready() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
-	Net.host("Matt")
+	# (hosting needs the game's port: another test hosting on this machine right now (the network
+	# checks, another checkout's run) has it. Wait for it rather than go on without a lobby, and say
+	# so and stop instead of hanging if it never comes free)
+	var hosted := Net.host("Matt")
+	var waited := 0
+	while hosted != OK and waited < 90:
+		await get_tree().create_timer(1.0).timeout
+		waited += 1
+		hosted = Net.host("Matt")
+	if hosted != OK:
+		print("FAIL: could not host: the game's port was in use by another program for %d s" % waited)
+		get_tree().quit(1)
+		return
 	Net.add_ai()
 	Net.set_setting("map", "mountains")
 	await get_tree().create_timer(1.0).timeout

@@ -19,6 +19,8 @@ func _press(k: Key) -> void:
 func _ready() -> void:
 	await start({}, 1)
 	run(30)
+	# (the test presses Tab: say so plainly if this run's settings have the scoreboard on another key)
+	check(Settings.key_for("scoreboard") == KEY_TAB, "the scoreboard key is Tab in this run's settings (it is %s)" % Settings.key_name("scoreboard"))
 	check(not g.hud.score_panel.visible, "no scoreboard to begin with")
 	await _press(KEY_TAB)
 	real(g)     # (multi-core: the real game is safe to touch again)
@@ -36,18 +38,29 @@ func _ready() -> void:
 	real(g)     # (multi-core: the real game is safe to touch again)
 	check(not g.hud.score_panel.visible, "Tab again closes it")
 	# a button with the focus (Tab would normally move between buttons): still the scoreboard
-	var b: Button = g.hud.menu_btn if "menu_btn" in g.hud else null
-	if b == null:
-		for c in g.hud.find_children("*", "Button", true, false):
-			if c.is_visible_in_tree():
-				b = c
-				break
-	if b:
-		b.grab_focus()
+	# (the top-bar buttons never take the keyboard's attention (focus_mode NONE): one that can is used,
+	# or failing that a button of the test's own in the HUD)
+	var b: Button = null
+	for c in g.hud.find_children("*", "Button", true, false):
+		if c.is_visible_in_tree() and c.focus_mode != Control.FOCUS_NONE:
+			b = c
+			break
+	var own := b == null
+	if own:
+		b = Button.new()
+		b.text = "test"
+		b.position = Vector2(400, 300)
+		g.hud.add_child(b)
 		await frame(g)
+	b.grab_focus()
+	await frame(g)
+	check(get_viewport().gui_get_focus_owner() == b, "(a button has the keyboard's attention)")
 	await _press(KEY_TAB)
 	real(g)     # (multi-core: the real game is safe to touch again)
 	check(g.hud.score_panel.visible, "Tab works with a button focused too")
+	check(get_viewport().gui_get_focus_owner() == b, "and Tab did not move on to another button")
+	if own:
+		b.queue_free()
 	await _press(KEY_ESCAPE)
 	real(g)     # (multi-core: the real game is safe to touch again)
 	check(not g.hud.score_panel.visible, "Esc closes it")
