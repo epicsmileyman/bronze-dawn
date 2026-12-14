@@ -54,8 +54,11 @@ func _update_building(b: Dictionary) -> void:
 	# a Village Center ("attack_needs_garrison") only shoots while someone shelters inside
 	if atk > 0 and bdef(b).get("attack_needs_garrison", false) and b.get("garrison", []).is_empty():
 		atk = 0.0
+	# (a building looks from its middle but is shot at to its edge: its reach adds half its footprint,
+	# so it reaches anything that can reach it from its own range)
+	var half := size_of(b) * M / 2
 	if atk > 0 and b["cd"] <= 0 and (tick + b["id"]) % 3 == 0:
-		var foe := _find_enemy(b, int(stat(b, "range", 5) * M), true)
+		var foe := _find_enemy(b, int(stat(b, "range", 5) * M) + half, true)
 		if not foe.is_empty() and foe["k"] == "u":
 			_deal_damage(b, foe)
 			b["cd"] = maxi(1, int(round(stat(b, "attack_cooldown", 2) * TPS)))
@@ -63,7 +66,7 @@ func _update_building(b: Dictionary) -> void:
 			if bdef(b).get("attack_needs_garrison", false):
 				for k in b.get("garrison", []).size() / 2:
 					if foe.is_empty() or int(foe["hp"]) <= 0 or not ents.has(foe["id"]):
-						foe = _find_enemy(b, int(stat(b, "range", 5) * M), true)
+						foe = _find_enemy(b, int(stat(b, "range", 5) * M) + half, true)
 						if foe.is_empty() or foe["k"] != "u" or int(foe["hp"]) <= 0:
 							break
 					_deal_damage(b, foe)
@@ -76,7 +79,7 @@ func _update_building(b: Dictionary) -> void:
 			if u["cd"] > 0:
 				u["cd"] -= 1
 				continue
-			var ur := int(stat(u, "range", 4) * M) + GARRISON_HEIGHT
+			var ur := int(stat(u, "range", 4) * M) + GARRISON_HEIGHT + half
 			if not foes.has(ur):
 				foes[ur] = _find_enemy(b, ur, true)
 			var foe2: Dictionary = foes[ur]

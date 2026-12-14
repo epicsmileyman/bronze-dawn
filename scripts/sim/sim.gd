@@ -187,6 +187,8 @@ func _prof(key: String, t0: int) -> void:
 ## in a tower comes out to join them.
 func _go_awol(slot: int) -> void:
 	_emask.clear()        # (who counts as an enemy has changed for everyone)
+	# their buildings stand empty for DEFEAT_COLLAPSE_SECONDS, then fall in (so armies don't chase them)
+	players[slot]["collapse_at"] = tick + DEFEAT_COLLAPSE_SECONDS * TPS
 	var n := 0
 	for id in active.duplicate():
 		var b: Dictionary = ents.get(id, {})
@@ -208,6 +210,24 @@ func _go_awol(slot: int) -> void:
 		n += 1
 	if n > 0:
 		emit_event(-1, "With their Village Center gone, %s's %d people have gone AWOL: they attack anything near them!" % [players[slot]["name"], n])
+
+
+## A defeated player's buildings fall in, leaving burnt rubble (scorch marks) where they stood.
+func _collapse(p: Dictionary) -> void:
+	p.erase("collapse_at")
+	var n := 0
+	for id in buildings_of(p["slot"]).duplicate():
+		var b = ents.get(id)
+		if b == null:
+			continue
+		var sz := size_of(b)
+		for dy in sz:
+			for dx in sz:
+				scorch.append({"x": int(b["tx"]) + dx, "y": int(b["ty"]) + dy, "tick": tick})
+		kill(b)
+		n += 1
+	if n > 0:
+		emit_event(-1, "%s's abandoned buildings have fallen into ruin." % p["name"])
 
 
 ## An AWOL unit with nothing to attack looks for the nearest victim: first close by, then anywhere.
@@ -359,8 +379,9 @@ func _has_or_can_make_villager(p: Dictionary) -> bool:
 	var trainers := []
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]
+		# (villagers sheltering inside count only while there is food: with none they would starve in there)
 		for u in b.get("garrison", []):
-			if _is_villager(u):
+			if _is_villager(u) and int(p["res"].get("food", 0)) > 0:
 				return true
 		if not b["done"]:
 			continue
@@ -397,6 +418,9 @@ func _has_or_can_make_villager(p: Dictionary) -> bool:
 
 
 func _check_victory() -> void:
+	for p in players:
+		if not p["alive"] and p.has("collapse_at") and tick >= int(p["collapse_at"]):
+			_collapse(p)
 	for p in players:
 		if not p["alive"]:
 			continue

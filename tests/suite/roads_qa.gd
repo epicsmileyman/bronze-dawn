@@ -1,7 +1,7 @@
 extends "res://tests/kit.gd"
-## Beaten Paths: villagers of a player with the upgrade wear roads where they walk most, and walk 10%
+## Beaten Paths: villagers of a player with the upgrade wear roads where they walk most, and walk 20%
 ## faster on them; without the upgrade nothing wears; unused roads grow over. Paved Roads: the roads they
-## walk are paved with brick (1 brick every 2 tiles; none = stays dirt), 35% faster, and paving never grows over. OUT=<prefix> saves a picture.
+## walk are paved with brick (1 brick every 2 tiles; none = stays dirt), 50% faster, and paving never grows over. OUT=<prefix> saves a picture.
 
 var peer := 0
 var c := Vector2i.ZERO
@@ -37,7 +37,7 @@ func _ready() -> void:
 		if absi(i % s.N - c.x) > 10 or absi(i / s.N - c.y) > 6:
 			far += 1
 	check(far <= s.roads.size() / 2, "roads are where they walked (%d of %d elsewhere)" % [far, s.roads.size()])
-	# speed on the road: 10% more than the same villager off it
+	# speed on the road: 20% more than the same villager off it
 	var v: Dictionary = vs[0]
 	var road_t := Vector2i(-1, -1)
 	for x in range(c.x - 3, c.x + 4):
@@ -49,7 +49,7 @@ func _ready() -> void:
 		var on := _step_len(v, road_t)
 		var grass := _grass(c)
 		var off := _step_len(v, grass)
-		check(on * 100 >= off * 108 and on * 100 <= off * 112, "on the road 10%% faster (%d vs %d per tick)" % [on, off])
+		check(on * 100 >= off * 118 and on * 100 <= off * 122, "on the road 20%% faster (%d vs %d per tick)" % [on, off])
 		# another player's villager (no upgrade) gets nothing from it
 		var other: Dictionary = unit("villager", road_t.x - st.x, road_t.y - st.y, 1 - me if s.players.size() > 1 else me)
 		if other.owner != me:
@@ -100,16 +100,16 @@ func _ready() -> void:
 		var grass2 := _grass(c)
 		var p_on := _step_len(v, pt)
 		var p_off := _step_len(v, grass2)
-		check(p_on * 100 >= p_off * 133 and p_on * 100 <= p_off * 137, "on paving 35%% faster (%d vs %d per tick)" % [p_on, p_off])
+		check(p_on * 100 >= p_off * 148 and p_on * 100 <= p_off * 152, "on paving 50%% faster (%d vs %d per tick)" % [p_on, p_off])
 		check(int(s.paved[s.idx(pt.x, pt.y)]) == me, "the paving remembers who paved it")
-		# an enemy with Paved Roads gets only the dirt-road 10% on someone else's paving
+		# an enemy with Paved Roads gets only the dirt-road 20% on someone else's paving
 		if s.players.size() > 1 and s.is_enemy(me, 1 - me):
 			s.players[1 - me].techs["beaten_paths"] = true
 			s.players[1 - me].techs["paved_roads"] = true
 			var foe: Dictionary = unit("villager", pt.x - st.x, pt.y - st.y, 1 - me)
 			var f_on := _step_len(foe, pt)
 			var f_off := _step_len(foe, grass2)
-			check(f_on * 100 >= f_off * 108 and f_on * 100 <= f_off * 112, "an enemy with Paved Roads: only 10%% on my paving (%d vs %d)" % [f_on, f_off])
+			check(f_on * 100 >= f_off * 118 and f_on * 100 <= f_off * 122, "an enemy with Paved Roads: only 20%% on my paving (%d vs %d)" % [f_on, f_off])
 			s.kill(foe)
 	await _shot("paved")
 	real(g)

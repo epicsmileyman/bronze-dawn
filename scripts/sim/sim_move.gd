@@ -141,12 +141,12 @@ func step_move(e: Dictionary) -> bool:
 		e["spd"] = spd
 	if dx - dy != 0:
 		e["face"] = 1 if dx - dy > 0 else -1
-	# on a road, with the upgrade: villagers 10% faster (35% on paving, with Paved Roads, on their own
+	# on a road, with the upgrade: villagers 20% faster (50% on paving, with Paved Roads, on their own
 	# side's paving only: an enemy's bricks are just a road to them)
 	if not roads.is_empty():
 		var ri := idx(clampi(ex / M, 0, N - 1), clampi(ey / M, 0, N - 1))
 		if roads.has(ri) and _road_user(e):
-			spd = spd * 27 / 20 if paved.has(ri) and _paver(e) and not is_enemy(e["owner"], int(paved[ri])) else spd * 11 / 10
+			spd = spd * 3 / 2 if paved.has(ri) and _paver(e) and not is_enemy(e["owner"], int(paved[ri])) else spd * 6 / 5
 	if dist <= spd:
 		e["x"] = tx
 		e["y"] = ty

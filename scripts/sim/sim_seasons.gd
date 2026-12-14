@@ -266,18 +266,48 @@ func _start_fire() -> bool:
 	var keys := cells.keys().filter(func(k): return cells[k].size() > 0)
 	if keys.is_empty():
 		return false
-	# a proper wood: the best of a few random tries, at least FIRE_CLEAR tiles from every Village Center
-	# (a fire that starts in a town's own woodlot is a lottery: one town loses a third of its villagers)
+	# a proper wood: the largest clump of trees (trees within spread range of each other) that has a tree
+	# at least FIRE_CLEAR tiles from every Village Center; it starts at that clump's densest such tree
+	# (a fire that starts in a town's own woodlot is a lottery: one town loses a third of its villagers;
+	# one on a forest's edge, a few lone trees, just fizzles out)
 	var caps := []
 	for id in active:
 		var b: Dictionary = ents[id]
 		if b["k"] == "b" and bdef(b).get("is_capital", false):
 			caps.append(center_milli(b))
+	var ids := []
+	for k in keys:
+		ids.append_array(cells[k])
+	ids.sort()
+	var at := {}        # tile -> tree id
+	for id in ids:
+		var t: Dictionary = ents[id]
+		at[Vector2i(t["tx"], t["ty"])] = id
+	var sr := int(disaster_def().get("spread_range", 2))
+	var comp := {}      # tree id -> its clump's number
+	var comp_n := []    # clump number -> trees in it
+	for id in ids:
+		if comp.has(id):
+			continue
+		var cn := comp_n.size()
+		comp[id] = cn
+		var todo := [id]
+		var n := 0
+		while not todo.is_empty():
+			var t: Dictionary = ents[todo.pop_back()]
+			n += 1
+			for dy in range(-sr, sr + 1):
+				for dx in range(-sr, sr + 1):
+					var o = at.get(Vector2i(t["tx"] + dx, t["ty"] + dy))
+					if o != null and not comp.has(o):
+						comp[o] = cn
+						todo.append(o)
+		comp_n.append(n)
 	var best := 0
 	var best_n := -1
-	for k in 48:
-		var cell: Array = cells[keys[rand(keys.size())]]
-		var t: Dictionary = ents[cell[rand(cell.size())]]
+	var best_c := -1
+	for id in ids:
+		var t: Dictionary = ents[id]
 		var tc := Vector2i(t["tx"] * M + M / 2, t["ty"] * M + M / 2)
 		var near_town := false
 		for c in caps:
@@ -286,10 +316,14 @@ func _start_fire() -> bool:
 				break
 		if near_town:
 			continue
+		var cs: int = comp_n[comp[id]]
+		if cs < best_c:
+			continue
 		var n := _trees_near(t["tx"], t["ty"], 2).size()
-		if n > best_n:
+		if cs > best_c or n > best_n:
+			best_c = cs
 			best_n = n
-			best = t["id"]
+			best = id
 	if best_n < 0:
 		return false        # (no wood far enough from every town this time: no fire)
 	var first: Dictionary = ents[best]
@@ -374,7 +408,35 @@ func _locust_target() -> void:
 		disaster["tx"] = rand(N) * M
 		disaster["ty"] = rand(N) * M
 		return
-	# the closest few fields, one of them at random
+	# spread over the players: once it has eaten at one player's fields it moves on to the fields of the
+	# player it has visited least (not the one it just left, while anyone else has fields), the nearest such
+	var per: Dictionary = disaster.get("per", {})     # slot -> times it has gone for that player's fields
+	var last := int(disaster.get("last", -1))
+	var least := 1 << 30
+	var owners := {}
+	for id in fields:
+		owners[int(ents[id]["owner"])] = true
+	for o in owners:
+		if o != last or owners.size() == 1:
+			least = mini(least, int(per.get(o, 0)))
+	var go := -1
+	var gd := 1 << 62
+	var gid := 0
+	for id in fields:
+		var o := int(ents[id]["owner"])
+		if (o == last and owners.size() > 1) or int(per.get(o, 0)) != least:
+			continue
+		var c := center_milli(ents[id])
+		var d: int = (c.x - int(disaster["x"])) / 100 * ((c.x - int(disaster["x"])) / 100) + (c.y - int(disaster["y"])) / 100 * ((c.y - int(disaster["y"])) / 100)
+		if d < gd or (d == gd and id < gid):
+			gd = d
+			gid = id
+			go = o
+	fields = fields.filter(func(id): return int(ents[id]["owner"]) == go)
+	per[go] = int(per.get(go, 0)) + 1
+	disaster["per"] = per
+	disaster["last"] = go
+	# the closest few of that player's fields, one of them at random
 	var here := Vector2i(int(disaster["x"]), int(disaster["y"]))
 	fields.sort_custom(func(a, b):
 		var ca := center_milli(ents[a])
@@ -395,6 +457,8 @@ func _locust_tick() -> void:
 	var dy: int = int(disaster["ty"]) - int(disaster["y"])
 	var dist := isqrt(dx * dx + dy * dy)
 	var spd := int(float(dd.get("speed", 2.0)) * M / TPS)
+	if dist > int(dd.get("radius", 7)) * M:
+		spd *= 2        # (flying over open country to the next fields, twice as fast: it reaches more players)
 	if dist > spd:
 		disaster["x"] = int(disaster["x"]) + dx * spd / dist
 		disaster["y"] = int(disaster["y"]) + dy * spd / dist
@@ -581,6 +645,13 @@ func _is_villager(e: Dictionary) -> bool:
 ## Returns false when the player is finished: free villagers used up, no villager and no soldier.
 func _free_villager(p: Dictionary) -> bool:
 	var slot: int = p["slot"]
+	# out of food: villagers sheltering inside are let out (to find food) rather than starve in there
+	if int(p["res"].get("food", 0)) <= 0:
+		for id in buildings_of(slot):
+			var gb: Dictionary = ents[id]
+			for u in gb.get("garrison", []).duplicate():
+				if _is_villager(u):
+					eject(gb, u["id"])
 	if _has_or_can_make_villager(p):
 		p["free_vil"] = 0
 		return true

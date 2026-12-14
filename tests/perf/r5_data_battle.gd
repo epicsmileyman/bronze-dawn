@@ -177,7 +177,7 @@ func _towers(units: Array) -> void:
 	for tw in ["wood_tower", "watchtower"]:
 		for na in [0, 1, 2]:
 			for u in units:
-				for value in [300.0, 600.0]:
+				for value in ([float(OS.get_environment("VALUE"))] if OS.get_environment("VALUE") != "" else [300.0, 600.0]):
 					_clear_armies()
 					var b := s.spawn_building(0, tw, cx, cy, true)
 					var inside := []
@@ -251,8 +251,10 @@ func _asym() -> void:
 
 func _vc() -> void:
 	print("Village Center, 8 villagers inside (extra arrows %s) vs axemen" % OS.get_environment("XARROWS"))
-	for unit in ["axeman", "elite_axeman", "spearman"]:
-		for value in [300.0, 600.0, 900.0]:
+	var vcunits: Array = Array(OS.get_environment("UNITS").split(",", false)) if OS.get_environment("UNITS") != "" else ["axeman", "elite_axeman", "spearman"]
+	var vals: Array = [float(OS.get_environment("VALUE"))] if OS.get_environment("VALUE") != "" else [300.0, 600.0, 900.0]
+	for unit in vcunits:
+		for value in vals:
 			_new_sim(OS.get_environment("UPG") == "1")    # (a fresh game each time: the shelter state starts clean)
 			_clear_armies()
 			var b := s.spawn_building(0, "town_center", cx, cy, true)

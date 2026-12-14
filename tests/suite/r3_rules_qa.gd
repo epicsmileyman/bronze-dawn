@@ -10,6 +10,10 @@ extends Node
 ## Village Center and woodcutters walk away from a burning tree; free villagers: 3 a game (none more
 ## once one is deleted), then out; a finished Palace counts as a capital; 90 s to found again with a
 ## Leader and 10+ soldiers.
+## Round 7: a building's reach adds half its footprint (a Village Center reaches archers shooting it from
+## range); villagers sheltering with no food don't hold off the free villager and are let out; wildfires
+## start 8+ tiles from a Village Center in the largest clump of trees (and spread); locusts move on to
+## another player's fields after eating at one; a defeated player's buildings fall in after 30 s.
 ## xvfb-run godot --path . res://tests/suite/r3_rules_qa.tscn
 
 var fails := 0
@@ -259,7 +263,7 @@ func _ready() -> void:
 		"and works another (%s, carrying %d)" % [gv1.st, int(gv1.carry_n)])
 	s.kill(gv1)
 
-	# ---- R5-8. wildfires: never within 12 tiles of a Village Center
+	# ---- R5-8. wildfires: never within FIRE_CLEAR (R7: 8) tiles of a Village Center
 	var caps := []
 	for id in s.active:
 		if s.ents[id].k == "b" and s.ents[id].type == "town_center":
@@ -271,7 +275,7 @@ func _ready() -> void:
 			for c in caps:
 				closest = mini(closest, Vector2(c).distance_to(Vector2(int(s.disaster.x), int(s.disaster.y))) / Sim.M)
 	s.disaster = {}
-	ok(closest >= 12 and closest < (1 << 30), "40 fires started: the nearest %d tiles from a Village Center" % closest)
+	ok(closest >= Sim.FIRE_CLEAR and closest < (1 << 30), "40 fires started: the nearest %d tiles from a Village Center" % closest)
 	# a woodcutter whose tree catches fire walks away
 	var ct: Dictionary = {}
 	var cbd := 1 << 30
@@ -389,5 +393,131 @@ func _ready() -> void:
 		s.step()
 	ok(not p1.alive, "...and out once the 90 s are up with no new Village Center")
 
+	_round7()
 	print("R3 RULES QA ", "PASS" if fails == 0 else "FAIL")
 	get_tree().quit()
+
+
+func _round7() -> void:
+	# ---- R7-1. a building looks for targets from its middle out to its range + half its footprint
+	fresh()
+	var p0: Dictionary = s.players[0]
+	var p1: Dictionary = s.players[1]
+	p1.team = 2
+	s._emask.clear()
+	for id in s.active.duplicate():
+		if s.ents[id].k == "u":
+			s.kill(s.ents[id])
+	var tc: Dictionary = {}
+	for id in s.buildings_of(0):
+		if s.ents[id].type == "town_center":
+			tc = s.ents[id]
+	var gv := s.spawn_unit(0, "villager", tc.tx - 1, tc.ty)
+	gv.st = "garrison"
+	gv.tgt = tc.id
+	s._do_garrison(gv)
+	var rng := int(s.stat(tc, "range", 6))
+	var hits := []
+	# an archer 5.5 tiles from the Village Center's edge (7 from its middle) and one 7.5 off (9 from the middle)
+	for off in [rng - 1, rng + 1]:
+		var ar := s.spawn_unit(1, "archer", tc.tx + 3 + off, tc.ty + 1)
+		ar.hp = 100000
+		s._build_grid()
+		var h0: int = ar.hp
+		for k in 5 * Sim.TPS:
+			ar.st = "idle"
+			ar.path = []
+			s.step()
+		hits.append(h0 - int(ar.hp))
+		s.kill(ar)
+	ok(hits[0] > 0, "an archer %.1f tiles from a Village Center's edge (in reach of it, 7 from its middle) is shot (%d damage)" % [rng - 0.5, hits[0]])
+	ok(hits[1] == 0, "one %.1f tiles off is out of reach (%d)" % [rng + 1.5, hits[1]])
+	tc.garrison = []
+
+	# ---- R7-2. villagers sheltering with no food: don't count, and are let out (to find food)
+	for b in s.buildings_of(0):
+		s.ents[b].queue = []
+	var inside := []
+	for k in 2:
+		var v := s.spawn_unit(0, "villager", tc.tx - 1, tc.ty + k)
+		v.st = "garrison"
+		v.tgt = tc.id
+		s._do_garrison(v)
+		inside.append(v)
+	p0.res = {"food": 0, "wood": 0, "clay": 0, "metal": 0, "leather": 0, "bricks": 0, "research": 0}
+	ok(tc.garrison.size() == 2 and not s._has_or_can_make_villager(p0), "2 villagers sheltering, no food: they don't count as villagers")
+	p0.res.food = 10
+	ok(s._has_or_can_make_villager(p0), "(with food they do)")
+	p0.res.food = 0
+	for k in Sim.TPS + 1:
+		s.step()
+	var out := 0
+	for v in inside:
+		if s.active.has(v.id):
+			out += 1
+	ok(tc.garrison.is_empty() and out == 2, "...and within a second they are let out (%d out, %d inside)" % [out, tc.garrison.size()])
+	for v in inside:
+		s.kill(v)
+	p1.team = 1
+	s._emask.clear()
+
+	# ---- R7-3. wildfire: starts in the largest clump of trees 8+ tiles from any Village Center, and spreads
+	var most := 0
+	s.force_disaster("summer")
+	for k in 100 * Sim.TPS:
+		s.step()
+		if s.disaster.is_empty():
+			break
+		most = maxi(most, int(s.disaster.get("lit", 0)))
+	ok(most >= 15, "a wildfire takes hold: %d trees caught fire" % most)
+
+	# ---- R7-4. locusts: after eating at one player's fields they move on to another player's
+	fresh()
+	var farms := {0: [], 1: []}
+	for k in 2:
+		for j in 3:
+			var at := spot(k, "farm", s.start_tiles[k] + Vector2i(-6, 4 * j - 4))
+			farms[k].append(s.spawn_building(k, "farm", at.x, at.y, true))
+	s.force_disaster("autumn")
+	var seq := []
+	var eaten := {0: false, 1: false}
+	for k in 95 * Sim.TPS:
+		s.step()
+		if s.disaster.is_empty():
+			break
+		var last := int(s.disaster.get("last", -1))
+		if seq.is_empty() or seq[-1] != last:
+			seq.append(last)
+			print("  t=%ds target owner %d, %d tiles away" % [k / Sim.TPS, last, Vector2(int(s.disaster.tx) - int(s.disaster.x), int(s.disaster.ty) - int(s.disaster.y)).length() / Sim.M])
+		for o in 2:
+			for f in farms[o]:
+				if int(f.get("dz", 0)) > s.tick:
+					eaten[o] = true
+	print("  locust targets by owner: ", seq)
+	var alternates := seq.size() >= 2
+	for i in range(1, seq.size()):
+		if seq[i] == seq[i - 1]:
+			alternates = false
+	ok(alternates, "the swarm goes from one player's fields to the other's (%s)" % [seq])
+	ok(eaten[0] and eaten[1], "both players' fields get eaten (%s)" % [eaten])
+
+	# ---- R7-6. a defeated player's buildings fall in 30 s after (armies don't chase them)
+	fresh()
+	p1 = s.players[1]
+	p1.team = 2
+	s._emask.clear()
+	for k in Sim.TPS:
+		s.step()
+	for id in s.buildings_of(1).duplicate():
+		if s.ents[id].type == "town_center":
+			s.kill(s.ents[id])
+	s._check_victory()
+	var nb := s.buildings_of(1).size()
+	ok(not p1.alive and nb > 0, "(setup) player 2 defeated with %d buildings left" % nb)
+	var sc0 := s.scorch.size()
+	for k in 28 * Sim.TPS:
+		s.step()
+	ok(s.buildings_of(1).size() == nb, "28 s later they still stand")
+	for k in 3 * Sim.TPS:
+		s.step()
+	ok(s.buildings_of(1).is_empty() and s.scorch.size() > sc0, "after 30 s they have fallen in, leaving rubble (%d left)" % s.buildings_of(1).size())
