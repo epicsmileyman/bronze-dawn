@@ -352,7 +352,7 @@
       "research": 2
     },
     "effects": [],
-    "description": "Where your villagers walk most, the ground wears into roads over time, and your villagers walk 10% faster on them. Roads nobody uses grow over again."
+    "description": "Where your villagers walk most, the ground wears into roads over time, and your villagers walk 20% faster on them. Roads nobody uses grow over again."
   },
   "paved_roads": {
     "name": "Paved Roads",
@@ -365,7 +365,7 @@
       "bronze_age"
     ],
     "effects": [],
-    "description": "Your villagers pave the roads they walk with fired brick: each brick paves 2 tiles (with no bricks it stays a dirt road). Paved roads never grow over, and your villagers walk 35% faster on paving (10% on dirt roads)."
+    "description": "Your villagers pave the roads they walk with fired brick: each brick paves 2 tiles (with no bricks it stays a dirt road). Paved roads never grow over, and your villagers walk 50% faster on paving (20% on dirt roads)."
   },
   "pottery": {
     "name": "Pottery",
