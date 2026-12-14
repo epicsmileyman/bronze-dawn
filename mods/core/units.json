@@ -211,7 +211,7 @@
     "pop": 1,
     "description": "Fires from a distance. Strong against spearmen and other infantry; weak against fast slingers and charging axemen.",
     "bonus": {
-      "infantry": 5
+      "infantry": 4
     },
     "upkeep": 4,
     "sight": 8
@@ -241,7 +241,7 @@
     "pop": 1,
     "description": "Veteran archers with bronze helmets. Shoot harder and a little further.",
     "bonus": {
-      "infantry": 5
+      "infantry": 4
     },
     "upkeep": 4,
     "sight": 8,
@@ -262,8 +262,8 @@
     "speed": 1.3,
     "attack_cooldown": 1.4,
     "cost": {
-      "food": 25,
-      "leather": 10
+      "food": 35,
+      "leather": 5
     },
     "train_time": 9,
     "pop": 1,
@@ -290,9 +290,9 @@
     "speed": 1.3,
     "attack_cooldown": 1.4,
     "cost": {
-      "food": 30,
-      "leather": 10,
-      "metal": 15
+      "food": 40,
+      "leather": 5,
+      "metal": 12
     },
     "train_time": 9,
     "pop": 1,

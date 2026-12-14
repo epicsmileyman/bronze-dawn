@@ -27,7 +27,7 @@
       "scout"
     ],
     "is_capital": true,
-    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside (Alt + right-click it with villagers selected); while anyone is inside it shoots at enemies (5 damage, range 6): 1 arrow, plus 1 more for every 2 villagers inside (8 inside = 5 arrows). Founded by your Leader (free).",
+    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside (Alt + right-click it with villagers selected); while anyone is inside it shoots at enemies (6 damage, range 6): 1 arrow, plus 1 more for every 2 villagers inside (8 inside = 5 arrows). Founded by your Leader (free).",
     "built_by": [
       "leader"
     ],
@@ -35,7 +35,7 @@
     "research_per_min": 2,
     "garrison": 8,
     "garrison_tag": "villager",
-    "attack": 5,
+    "attack": 6,
     "range": 6,
     "attack_cooldown": 2.0,
     "attack_needs_garrison": true,
@@ -414,8 +414,8 @@
       "sprites/buildings/wood_tower_2.png"
     ],
     "size": 1,
-    "hp": 300,
-    "armor": 1,
+    "hp": 450,
+    "armor": 2,
     "cost": {
       "wood": 70
     },
@@ -540,7 +540,7 @@
     "armor": 4,
     "cost": {
       "wood": 200,
-      "bricks": 150,
+      "bricks": 100,
       "metal": 100
     },
     "build_time": 90,

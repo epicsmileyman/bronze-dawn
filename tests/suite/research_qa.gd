@@ -112,14 +112,14 @@ func _ready() -> void:
 	# an upgrade with no materials at all: only the points go, and it works straight away
 	for r in ["food", "wood", "clay", "metal", "bricks", "leather"]:
 		p.res[r] = 0
-	p.res.research = 5
+	p.res.research = 7
 	var tp0: int = p.tech_points
 	var gather0: float = s.pstat(0, "unit:villager", "gather_rate")
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "tools"})
-	ok(p.techs.has("tools") and p.res.research == 1, "Better Tools with no materials: just 4 research points (left %d)" % p.res.research)
+	ok(p.techs.has("tools") and p.res.research == 1, "Better Tools with no materials: just 6 research points (left %d)" % p.res.research)
 	ok(s.pstat(0, "unit:villager", "gather_rate") > gather0, "...and villagers gather faster that same moment")
 	ok(p.res.food == 0 and p.res.wood == 0 and p.res.clay == 0 and p.res.metal == 0, "no food, wood, clay or metal spent")
-	ok(p.tech_points == tp0 + 4, "the 4 points count towards founding a civilization (%d)" % (p.tech_points - tp0))
+	ok(p.tech_points == tp0 + 6, "the 6 points count towards founding a civilization (%d)" % (p.tech_points - tp0))
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "irrigation"})
 	ok(not p.techs.has("irrigation") and p.res.research == 1, "not enough points: nothing happens")
 	print("research_qa: %d passed, %d failed" % [passes, fails])

@@ -12,13 +12,13 @@
     "name": "Better Tools",
     "icon": "sprites/icons/tech_tools.png",
     "cost": {
-      "research": 4
+      "research": 6
     },
     "effects": [
       {
         "target": "tag:villager",
         "stat": "gather_rate",
-        "mul": 1.25
+        "mul": 1.2
       },
       {
         "target": "tag:villager",
@@ -26,7 +26,7 @@
         "add": 3
       }
     ],
-    "description": "Villagers gather 25% faster and carry 3 more weight."
+    "description": "Villagers gather 20% faster and carry 3 more weight."
   },
   "irrigation": {
     "name": "Irrigation",
@@ -371,7 +371,7 @@
     "name": "Pottery",
     "icon": "sprites/icons/tech_pottery.png",
     "cost": {
-      "research": 4
+      "research": 3
     },
     "effects": [
       {
@@ -418,7 +418,7 @@
       {
         "target": "tag:villager",
         "stat": "gather_wood",
-        "mul": 1.25
+        "mul": 1.35
       },
       {
         "target": "tag:villager",
@@ -426,7 +426,7 @@
         "add": 3
       }
     ],
-    "description": "Sharper tools and carrying frames for the woodcutters. Wood gathering +25%; villagers carry 3 more weight."
+    "description": "Sharper tools and carrying frames for the woodcutters. Wood gathering +35%; villagers carry 3 more weight."
   },
   "shaft_mining": {
     "name": "Shaft Mining",
@@ -441,7 +441,7 @@
       {
         "target": "tag:villager",
         "stat": "gather_metal",
-        "mul": 1.25
+        "mul": 1.35
       },
       {
         "target": "tag:villager",
@@ -454,7 +454,7 @@
         "add": 3
       }
     ],
-    "description": "Timber-shored mine shafts and ore baskets. Metal gathering +25%, clay gathering +20%; villagers carry 3 more weight."
+    "description": "Timber-shored mine shafts and ore baskets. Metal gathering +35%, clay gathering +20%; villagers carry 3 more weight."
   },
   "town_watch": {
     "name": "Town Watch",
@@ -497,9 +497,14 @@
         "target": "unit:axeman",
         "stat": "hp",
         "add": 5
+      },
+      {
+        "target": "unit:spearman",
+        "stat": "hp",
+        "add": 5
       }
     ],
-    "description": "Marching in formation. Infantry +10 HP; axemen +15 HP instead and also move 10% faster."
+    "description": "Marching in formation. Infantry +10 HP; spearmen and axemen +15 HP instead, and axemen also move 10% faster."
   },
   "recurve_practice": {
     "name": "Recurve Practice",
@@ -514,10 +519,10 @@
       {
         "target": "tag:ranged",
         "stat": "attack_cooldown",
-        "mul": 0.85
+        "mul": 0.8
       }
     ],
-    "description": "Daily drills at the butts. Ranged units shoot 15% faster."
+    "description": "Daily drills at the butts. Ranged units shoot 20% faster."
   },
   "medicine": {
     "name": "Medicine",
@@ -622,12 +627,17 @@
         "add": 1
       },
       {
+        "target": "tag:archer",
+        "stat": "range",
+        "add": 1
+      },
+      {
         "target": "tag:ranged",
         "stat": "attack_cooldown",
         "mul": 0.85
       }
     ],
-    "description": "Egyptians only. Desert scouts: ranged units move 20% faster and shoot 15% faster; slingers +1 range."
+    "description": "Egyptians only. Desert scouts: ranged units move 20% faster and shoot 15% faster; archers and slingers +1 range."
   },
   "siege_craft": {
     "name": "Siege Craft",
@@ -648,10 +658,10 @@
       {
         "target": "unit:axeman",
         "stat": "hp",
-        "add": 20
+        "add": 10
       }
     ],
-    "description": "Assyrians only. Masters of the assault: Bronze Axemen +2 attack and +20 HP."
+    "description": "Assyrians only. Masters of the assault: Bronze Axemen +2 attack and +10 HP."
   },
   "royal_roads": {
     "name": "Royal Roads",
