@@ -78,7 +78,7 @@ is much tougher (600 HP, armour 3). Houses are done one at a time, even with sev
 are the civ's house recoloured to stone (`tools/art/gen_stone_houses.py`, run by gen_buildings_all.py).
 
 **Beaten Paths** (Upgrades window, 2 research): from then on, ground your villagers walk over a lot wears into a dirt
-road (about 40 villager-steps on a tile), and your villagers walk 10% faster on roads. Roads nobody uses grow over
+road (about 40 villager-steps on a tile), and your villagers walk 20% faster on roads (50% once paved with Paved Roads). Roads nobody uses grow over
 again (wear drops by an eighth every 2 minutes; a road worn below 12 goes). Water, bridges, farms and buildings
 never become road. Roads are part of the game state, so they're the same for everyone in multiplayer.
 A gazelle is 15 food, and so is a fruit bush. Trees and deposits are lean too: a palm holds 60 wood, a cedar 100, a clay
