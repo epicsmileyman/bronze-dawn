@@ -19,9 +19,14 @@
         "target": "tag:villager",
         "stat": "gather_rate",
         "mul": 1.25
+      },
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 3
       }
     ],
-    "description": "Villagers gather 25% faster."
+    "description": "Villagers gather 25% faster and carry 3 more weight."
   },
   "irrigation": {
     "name": "Irrigation",
@@ -132,7 +137,7 @@
       {
         "target": "unit:slinger",
         "stat": "attack_cooldown",
-        "mul": 0.9
+        "mul": 0.85
       },
       {
         "target": "unit:elite_slinger",
@@ -142,10 +147,10 @@
       {
         "target": "unit:elite_slinger",
         "stat": "attack_cooldown",
-        "mul": 0.9
+        "mul": 0.85
       }
     ],
-    "description": "Archers +1 range and +1 attack; slingers +0.5 range and shoot 10% faster."
+    "description": "Archers +1 range and +1 attack; slingers +0.5 range and shoot 15% faster."
   },
   "masonry": {
     "name": "Masonry",
@@ -172,7 +177,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_iron.png",
     "cost": {
-      "research": 11
+      "research": 17
     },
     "requires": [
       "bronze_age"
@@ -181,7 +186,7 @@
       {
         "target": "tag:infantry",
         "stat": "attack",
-        "add": 2
+        "add": 1
       },
       {
         "target": "tag:infantry",
@@ -189,14 +194,14 @@
         "add": 1
       }
     ],
-    "description": "Hittites only. The secret of iron: infantry +2 attack and +1 armour."
+    "description": "Hittites only. The secret of iron: infantry +1 attack and +1 armour."
   },
   "hattusa_walls": {
     "name": "Walls of Hattusa",
     "civ": "hittites",
     "icon": "sprites/icons/tech_walls.png",
     "cost": {
-      "research": 8
+      "research": 12
     },
     "effects": [
       {
@@ -217,7 +222,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_bow.png",
     "cost": {
-      "research": 8
+      "research": 12
     },
     "effects": [
       {
@@ -238,7 +243,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_sheaf.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "effects": [
       {
@@ -259,7 +264,7 @@
     "civ": "assyrians",
     "icon": "sprites/icons/tech_iron_sword.png",
     "cost": {
-      "research": 11
+      "research": 17
     },
     "requires": [
       "bronze_age"
@@ -268,17 +273,17 @@
       {
         "target": "tag:infantry",
         "stat": "attack",
-        "add": 3
+        "add": 2
       }
     ],
-    "description": "Assyrians only. Infantry +3 attack."
+    "description": "Assyrians only. Infantry +2 attack."
   },
   "standing_army": {
     "name": "Standing Army",
     "civ": "assyrians",
     "icon": "sprites/icons/tech_spears.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "effects": [
       {
@@ -299,7 +304,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_tablet.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "effects": [
       {
@@ -315,7 +320,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/civ_babylonians.png",
     "cost": {
-      "research": 8
+      "research": 12
     },
     "effects": [
       {
@@ -360,13 +365,13 @@
       "bronze_age"
     ],
     "effects": [],
-    "description": "Your villagers pave the roads they walk with fired brick: each tile paved uses 1 brick (with no bricks it stays a dirt road). Paved roads never grow over, and your villagers walk 20% faster on paving (10% on dirt roads)."
+    "description": "Your villagers pave the roads they walk with fired brick: each brick paves 2 tiles (with no bricks it stays a dirt road). Paved roads never grow over, and your villagers walk 35% faster on paving (10% on dirt roads)."
   },
   "pottery": {
     "name": "Pottery",
     "icon": "sprites/icons/tech_pottery.png",
     "cost": {
-      "research": 2
+      "research": 4
     },
     "effects": [
       {
@@ -414,9 +419,14 @@
         "target": "tag:villager",
         "stat": "gather_wood",
         "mul": 1.25
+      },
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 3
       }
     ],
-    "description": "Sharper tools for the woodcutters. Wood gathering +25%."
+    "description": "Sharper tools and carrying frames for the woodcutters. Wood gathering +25%; villagers carry 3 more weight."
   },
   "shaft_mining": {
     "name": "Shaft Mining",
@@ -437,9 +447,14 @@
         "target": "tag:villager",
         "stat": "gather_clay",
         "mul": 1.2
+      },
+      {
+        "target": "tag:villager",
+        "stat": "carry",
+        "add": 3
       }
     ],
-    "description": "Timber-shored mine shafts. Metal gathering +25%, clay gathering +20%."
+    "description": "Timber-shored mine shafts and ore baskets. Metal gathering +25%, clay gathering +20%; villagers carry 3 more weight."
   },
   "town_watch": {
     "name": "Town Watch",
@@ -477,9 +492,14 @@
         "target": "unit:axeman",
         "stat": "speed",
         "mul": 1.1
+      },
+      {
+        "target": "unit:axeman",
+        "stat": "hp",
+        "add": 5
       }
     ],
-    "description": "Marching in formation. Infantry +10 HP; axemen also move 10% faster."
+    "description": "Marching in formation. Infantry +10 HP; axemen +15 HP instead and also move 10% faster."
   },
   "recurve_practice": {
     "name": "Recurve Practice",
@@ -503,7 +523,7 @@
     "name": "Medicine",
     "icon": "sprites/icons/tech_medicine.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "requires": [
       "bronze_age"
@@ -527,7 +547,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_royalguard.png",
     "cost": {
-      "research": 11
+      "research": 17
     },
     "requires": [
       "bronze_age"
@@ -556,7 +576,7 @@
     "civ": "hittites",
     "icon": "sprites/icons/tech_law.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "effects": [
       {
@@ -572,7 +592,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_pyramid.png",
     "cost": {
-      "research": 8
+      "research": 12
     },
     "effects": [
       {
@@ -588,7 +608,7 @@
     "civ": "egyptians",
     "icon": "sprites/icons/tech_medjay.png",
     "cost": {
-      "research": 8
+      "research": 12
     },
     "effects": [
       {
@@ -600,16 +620,21 @@
         "target": "unit:slinger",
         "stat": "range",
         "add": 1
+      },
+      {
+        "target": "tag:ranged",
+        "stat": "attack_cooldown",
+        "mul": 0.85
       }
     ],
-    "description": "Egyptians only. Desert scouts: ranged units move 20% faster; slingers +1 range."
+    "description": "Egyptians only. Desert scouts: ranged units move 20% faster and shoot 15% faster; slingers +1 range."
   },
   "siege_craft": {
     "name": "Siege Craft",
     "civ": "assyrians",
     "icon": "sprites/icons/tech_ram.png",
     "cost": {
-      "research": 11
+      "research": 17
     },
     "requires": [
       "bronze_age"
@@ -618,7 +643,7 @@
       {
         "target": "unit:axeman",
         "stat": "attack",
-        "add": 4
+        "add": 2
       },
       {
         "target": "unit:axeman",
@@ -626,14 +651,14 @@
         "add": 20
       }
     ],
-    "description": "Assyrians only. Masters of the assault: Bronze Axemen +4 attack and +20 HP."
+    "description": "Assyrians only. Masters of the assault: Bronze Axemen +2 attack and +20 HP."
   },
   "royal_roads": {
     "name": "Royal Roads",
     "civ": "assyrians",
     "icon": "sprites/icons/tech_roads.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "effects": [
       {
@@ -654,7 +679,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_gardens.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "effects": [
       {
@@ -675,7 +700,7 @@
     "civ": "babylonians",
     "icon": "sprites/icons/tech_math.png",
     "cost": {
-      "research": 11
+      "research": 17
     },
     "effects": [
       {
@@ -711,14 +736,14 @@
     "name": "Legionary Drill",
     "icon": "sprites/icons/tech_legion.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "civ": "romans",
     "effects": [
       {
         "target": "unit:spearman",
         "stat": "hp",
-        "add": 15
+        "add": 10
       },
       {
         "target": "unit:spearman",
@@ -726,13 +751,13 @@
         "add": 1
       }
     ],
-    "description": "Romans only. Daily drill under the centurion: spearmen +15 HP and +1 attack."
+    "description": "Romans only. Daily drill under the centurion: spearmen +10 HP and +1 attack."
   },
   "testudo": {
     "name": "Testudo",
     "icon": "sprites/icons/tech_testudo.png",
     "cost": {
-      "research": 11
+      "research": 17
     },
     "requires": [
       "bronze_age"
@@ -751,7 +776,7 @@
     "name": "Roman Concrete",
     "icon": "sprites/icons/tech_concrete.png",
     "cost": {
-      "research": 9
+      "research": 14
     },
     "civ": "romans",
     "effects": [
@@ -772,7 +797,7 @@
     "name": "Aqueducts",
     "icon": "sprites/icons/tech_aqueduct.png",
     "cost": {
-      "research": 8
+      "research": 12
     },
     "civ": "romans",
     "effects": [
@@ -795,7 +820,7 @@
     "cost": {
       "food": 100,
       "metal": 150,
-      "research": 5
+      "research": 8
     },
     "upgrades_unit": {
       "from": "spearman",
@@ -813,7 +838,7 @@
     "cost": {
       "food": 150,
       "metal": 200,
-      "research": 6
+      "research": 9
     },
     "upgrades_unit": {
       "from": "axeman",
@@ -828,7 +853,7 @@
     "cost": {
       "wood": 100,
       "metal": 150,
-      "research": 5
+      "research": 8
     },
     "upgrades_unit": {
       "from": "archer",
@@ -846,7 +871,7 @@
     "cost": {
       "food": 80,
       "metal": 120,
-      "research": 5
+      "research": 8
     },
     "upgrades_unit": {
       "from": "slinger",

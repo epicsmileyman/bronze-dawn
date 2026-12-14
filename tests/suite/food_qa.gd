@@ -123,7 +123,8 @@ func _ready() -> void:
 		if m.tick % 10 == 0:
 			for p in 2:
 				peak[p] = maxi(peak[p], int(m.players[p].pop))
-				if m.players[p].get("starving", false):
+				# (a side being wiped out in a war - under half its peak people left - starves as its farms burn: not counted)
+				if m.players[p].get("starving", false) and int(m.players[p].pop) * 2 >= peak[p]:
 					starved[p] += 1
 		if m.tick % 3000 == 0:
 			var line := "min %d:" % (m.tick / 600)

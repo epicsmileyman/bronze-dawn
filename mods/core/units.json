@@ -60,7 +60,7 @@
     "pop": 1,
     "description": "Cheap, sturdy front-line infantry. Bonus damage against heavy infantry like Axemen.",
     "bonus": {
-      "heavy": 10
+      "heavy": 7
     },
     "upkeep": 4,
     "sight": 7
@@ -83,13 +83,13 @@
     "cost": {
       "food": 40,
       "wood": 20,
-      "metal": 25
+      "metal": 20
     },
     "train_time": 10,
     "pop": 1,
     "description": "Bronze-helmeted veteran spearmen. Tougher and harder-hitting; still the answer to Axemen.",
     "bonus": {
-      "heavy": 10
+      "heavy": 7
     },
     "upkeep": 4,
     "sight": 7,
@@ -113,7 +113,7 @@
     "attack_cooldown": 1.6,
     "cost": {
       "food": 60,
-      "metal": 25
+      "metal": 20
     },
     "train_time": 14,
     "pop": 1,
@@ -121,7 +121,7 @@
       "bronze_age"
     ],
     "bonus": {
-      "building": 6
+      "building": 4
     },
     "description": "Heavy infantry with bronze axes. Smashes buildings and light troops, but spearmen counter it.",
     "upkeep": 5,
@@ -153,7 +153,7 @@
       "bronze_age"
     ],
     "bonus": {
-      "building": 6
+      "building": 4
     },
     "description": "Veteran heavy infantry in bronze scale armour. Smashes buildings and lightly armoured troops.",
     "upkeep": 5,
@@ -235,7 +235,7 @@
       "food": 30,
       "wood": 30,
       "leather": 10,
-      "metal": 20
+      "metal": 25
     },
     "train_time": 11,
     "pop": 1,
@@ -262,13 +262,13 @@
     "speed": 1.3,
     "attack_cooldown": 1.4,
     "cost": {
-      "food": 30,
+      "food": 25,
       "leather": 10
     },
     "train_time": 9,
     "pop": 1,
     "bonus": {
-      "archer": 5,
+      "archer": 2,
       "infantry": 1
     },
     "description": "Fast, cheap skirmisher. Hunts down archers.",
@@ -290,14 +290,14 @@
     "speed": 1.3,
     "attack_cooldown": 1.4,
     "cost": {
-      "food": 35,
+      "food": 30,
       "leather": 10,
       "metal": 15
     },
     "train_time": 9,
     "pop": 1,
     "bonus": {
-      "archer": 5,
+      "archer": 2,
       "infantry": 1
     },
     "description": "Veteran slingers with bronze helmets. Hit harder; still deadly against archers.",

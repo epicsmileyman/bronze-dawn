@@ -131,7 +131,7 @@
     },
     "research": {
       "name": "Research",
-      "text": "Written on clay tablets. Every upgrade costs 1 to 10 (the rarer, the more).\nEach Village Center writes 1 a minute; the Palace writes 2, plus 1 more for each villager working inside (up to 5)."
+      "text": "Written on clay tablets. Every upgrade costs 2 to 17 (the rarer, the more).\nEach Village Center writes 2 a minute; the Palace writes 2, plus 1 more for each villager working inside (up to 3)."
     }
   },
   "team_color_names": [
@@ -218,12 +218,12 @@
       "autumn": {
         "id": "locusts",
         "name": "Locust Swarm",
-        "duration": 60,
+        "duration": 90,
         "icon": "sprites/icons/disaster_locusts.png",
         "text": "A cloud of locusts is sweeping over the land, going from field to field.\nFields under the swarm grow nothing, and the berry bushes it passes over are eaten bare.",
-        "radius": 7,
+        "radius": 10,
         "speed": 2.2,
-        "hover_seconds": 20,
+        "hover_seconds": 35,
         "bush_eat": 2
       },
       "winter": {

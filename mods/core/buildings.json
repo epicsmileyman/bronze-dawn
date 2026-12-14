@@ -9,7 +9,7 @@
     "icon": "sprites/icons/bld_tc.png",
     "size": 3,
     "hp": 1500,
-    "armor": 3,
+    "armor": 6,
     "cost": {
       "wood": 250,
       "clay": 200
@@ -27,7 +27,7 @@
       "scout"
     ],
     "is_capital": true,
-    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside (Alt + right-click it with villagers selected); while anyone is inside it shoots at enemies (3 damage, range 6). Founded by your Leader (free).",
+    "description": "Heart of a settlement: drop-off point, trains villagers and scouts, and writes 2 research points a minute. Up to 8 villagers can take shelter inside (Alt + right-click it with villagers selected); while anyone is inside it shoots at enemies (5 damage, range 6): 1 arrow, plus 1 more for every 2 villagers inside (8 inside = 5 arrows). Founded by your Leader (free).",
     "built_by": [
       "leader"
     ],
@@ -35,7 +35,7 @@
     "research_per_min": 2,
     "garrison": 8,
     "garrison_tag": "villager",
-    "attack": 3,
+    "attack": 5,
     "range": 6,
     "attack_cooldown": 2.0,
     "attack_needs_garrison": true,
@@ -465,7 +465,7 @@
     },
     "build_time": 22,
     "attack": 7,
-    "range": 7,
+    "range": 6,
     "attack_cooldown": 1.6,
     "description": "A tall brick tower that shoots at enemies in range. Up to 2 archers or slingers can go inside to shoot from it too, as far as their own weapons reach plus 1.5 tiles from the height. Can be built on top of a wall.",
     "group": "defense",
@@ -549,7 +549,7 @@
     ],
     "limit": 1,
     "pop_provided": 5,
-    "description": "Your civilization's great landmark. Writes 2 Research a minute, and up to 3 villagers can work inside as scholars: each adds 1 more a minute. One per player.",
+    "description": "Your civilization's great landmark. Writes 2 Research a minute, and up to 3 villagers can work inside as scholars: each adds 1 more a minute. A finished Palace counts as a capital: like a Village Center, it keeps you in the game. One per player.",
     "research_per_min": 2,
     "research_per_worker": 1,
     "garrison": 3,
