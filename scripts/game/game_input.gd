@@ -140,6 +140,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif ev.is_action("toggle_pause"):
 			if not Net.online:
 				paused = not paused
+		elif ev.is_action("bug_note"):
+			open_bug_note()
 		elif ev.is_action("bug_report"):
 			save_bug_report()
 		elif ev.is_action("debug_view"):

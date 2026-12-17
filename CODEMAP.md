@@ -2,115 +2,124 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (574 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
-  - `_base_price(r)` 148
-  - `_price(r)` 155 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `rand(n)` 183
-  - `idx(x, y)` 188
-  - `inb(x, y)` 192
-  - `isqrt(v)` 196
-  - `tile_of(e)` 200
-  - `ent(id)` 204
-  - `udef(e)` 208
-  - `bdef(e)` 212
-  - `key_of(e)` 216
-  - `stat(e, s, dflt)` 220
-  - `pstat(slot, key, s, dflt)` 231
-  - `max_hp(e)` 235
-  - `tags_of(e)` 239
-  - `is_military(e)` 247
-  - `size_of(e)` 251
-  - `center_milli(e)` 259
-  - `dist_to(e, t)` 269 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 285 - Every material in the game (game.json "resources"), in display order.
-  - `resources()` 290
-  - `_empty_res()` 294
-  - `market_value(r)` 302 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 307 - How much of `get_r` you receive for `n` of `give_r`.
-  - `has_market(slot)` 314
-  - `_drift_prices()` 322
-  - `can_afford(slot, cost)` 330
-  - `pay(slot, cost, sign_value)` 337
-  - `has_reqs(slot, reqs)` 344
-  - `can_choose_civ(slot)` 354 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 359
-  - `civ_points_needed()` 363
-  - `unit_for(slot, type)` 369 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 373
-  - `emit_event(slot, msg)` 378
-  - `recompute(slot)` 382
-  - `_raise_hp(x, c, old)` 453
-  - `_matches(target, key)` 460
-  - `_soil_fall(k)` 486
-  - `soil_name(s)` 496
-  - `new_stats()` 502 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 509
-  - `area_free(tx, ty, n)` 511
-  - `nearest_free(from, max_r, slot)` 513
-  - `buildings_of(slot)` 515
-  - `kill(e)` 517
-  - `spawn_building(slot, type, tx, ty, done)` 519
-  - `spawn_resource(type, tx, ty)` 521
-  - `spawn_unit(slot, type, tx, ty)` 523
-  - `cold_mul(e, what)` 525
-  - `disaster_def()` 527
-  - `season_def()` 529
-  - `_back_to_work(e)` 531
-  - `_die_inside(u)` 533
-  - `_find_enemy(e, radius, units_first, spread)` 535
-  - `can_garrison(slot, b)` 537
-  - `eject(b, who)` 539
-  - `unit_fits(b, u)` 541
-  - `_dist_pt(from, t)` 543
-  - `_is_gatherable(e, t)` 545
-  - `_is_site(e, t)` 547
-  - `_job_t(e, fallback)` 549
-  - `_retarget(e, rtype)` 551
-  - `_rtype(t)` 553
-  - `_learn(slot, tech, cost)` 555
-  - `demolish(slot, b)` 557
-  - `_go_awol(slot)` 559
-  - `_heal(e)` 561
-  - `_prof(key, t0)` 563
-  - `_regen(e)` 565
-  - `is_enemy(a, b)` 567
-  - `side_of(slot)` 569
-  - `step()` 571
+## sim/sim_base.gd (632 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+  - `_base_price(r)` 165
+  - `_price(r)` 172 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
+  - `rand(n)` 202
+  - `idx(x, y)` 207
+  - `inb(x, y)` 211
+  - `isqrt(v)` 215
+  - `tile_of(e)` 219
+  - `ent(id)` 223
+  - `udef(e)` 227
+  - `bdef(e)` 231
+  - `key_of(e)` 235
+  - `stat(e, s, dflt)` 239
+  - `pstat(slot, key, s, dflt)` 250
+  - `max_hp(e)` 254
+  - `tags_of(e)` 258
+  - `is_military(e)` 266
+  - `size_of(e)` 270
+  - `center_milli(e)` 278
+  - `dist_to(e, t)` 288 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 308 - Every material in the game (game.json "resources"), in display order.
+  - `resources()` 313
+  - `_empty_res()` 317
+  - `market_value(r)` 325 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 330 - How much of `get_r` you receive for `n` of `give_r`.
+  - `_trade_run(give_r, get_r, n)` 338 - A trade worked out in slices worth about 100 (at the usual food price): each slice is paid at the
+  - `has_market(slot)` 363
+  - `_drift_prices()` 371
+  - `can_afford(slot, cost)` 380
+  - `pay(slot, cost, sign_value)` 387
+  - `has_reqs(slot, reqs)` 394
+  - `can_choose_civ(slot)` 404 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 409
+  - `civ_points_needed()` 413
+  - `unit_for(slot, type)` 419 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 423
+  - `emit_event(slot, msg)` 428
+  - `recompute(slot)` 432
+  - `_raise_hp(x, c, old)` 503
+  - `_matches(target, key)` 510
+  - `_soil_fall(k)` 536
+  - `soil_name(s)` 546
+  - `new_stats()` 552 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 559
+  - `area_free(tx, ty, n)` 561
+  - `nearest_free(from, max_r, slot)` 563
+  - `buildings_of(slot)` 565
+  - `kill(e)` 567
+  - `spawn_building(slot, type, tx, ty, done)` 569
+  - `spawn_resource(type, tx, ty)` 571
+  - `spawn_unit(slot, type, tx, ty)` 573
+  - `cold_mul(e, what)` 575
+  - `disaster_def()` 577
+  - `season_def()` 579
+  - `_back_to_work(e)` 581
+  - `_die_inside(u)` 583
+  - `_find_enemy(e, radius, units_first, spread)` 585
+  - `can_garrison(slot, b)` 587
+  - `eject(b, who)` 589
+  - `unit_fits(b, u)` 591
+  - `_dist_pt(from, t)` 593
+  - `_is_gatherable(e, t)` 595
+  - `_is_site(e, t)` 597
+  - `_job_t(e, fallback)` 599
+  - `_retarget(e, rtype)` 601
+  - `_rtype(t)` 603
+  - `_learn(slot, tech, cost)` 605
+  - `_spawn_spot(b)` 607
+  - `demolish(slot, b)` 609
+  - `queue_refund(b, i)` 611
+  - `_go_awol(slot)` 613
+  - `_has_or_can_make_villager(p)` 615
+  - `_heal(e)` 617
+  - `_prof(key, t0)` 619
+  - `_regen(e)` 621
+  - `_villager_types()` 623
+  - `is_enemy(a, b)` 625
+  - `side_of(slot)` 627
+  - `step()` 629
 
-## sim/sim_map.gd (793 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
+## sim/sim_map.gd (938 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 5
   - `_add_start_ponds()` 63 - Fair farmland: a start with no water nearby gets a small pond a few tiles inland,
   - `_near_a_start(x, y, r)` 86
   - `soil_of_area(tx, ty, n)` 94 - Average soil over a building's footprint.
   - `soil_mul(s)` 105
   - `_generate_map()` 109
-  - `_place_ruins()` 290 - Abandoned buildings: every kind once per 64x64 of map, away from the start points and from each
-  - `ruin_for_outpost(tx, ty)` 339 - The ruin an Outpost on this tile would claim: the nearest one within reach with no outpost yet.
-  - `ruins_of(slot)` 358 - The ruins a player holds (has a finished Outpost beside).
-  - `_dry_spot(sx, sy, inset)` 363 - Nearest spot with no water within 5 tiles, staying near the map edge band.
-  - `_ensure_connected()` 380 - If water cuts any base off, dig a land bridge to the first base.
-  - `_edge_pt(side, along)` 413 - A point on the map's edge: side 0 top, 1 right, 2 bottom, 3 left, `along` 0..N-1 along it.
-  - `_carve_path(a, b, r, wig, gap, t)` 428 - Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
-  - `_dab(x, y, r, t)` 461 - One spot of a watercourse: a round blob, or a 2x2 square for a two-wide stream (r = -1).
-  - `_fords(pts, every, r)` 473 - Shallow crossings (sandbars right across the water) every so often along a river's course;
-  - `_lake(cx, cy, r, shore)` 486 - A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
-  - `_gen_river()` 501
-  - `_gen_desert()` 548
-  - `_gen_plains()` 572
-  - `_gen_lakes()` 592
-  - `_gen_mountains()` 618 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
-  - `_mountain_fits(x, y, n)` 643 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
-  - `_place_mountains()` 652
-  - `_hill_size()` 710 - How big a lone hill is: mostly two tiles, sometimes three, sometimes a little crag of one.
-  - `_stony(c, r)` 716 - Stony ground round a peak (not over water).
-  - `_blob(cx, cy, r, t)` 724
-  - `_water_near(x, y, r)` 731
-  - `_lives_here(r)` 740 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
-  - `_place_fish(r, cnt, around, -1)` 747 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
-  - `_shore_water(x, y)` 771 - Open water with dry, free ground right next to it (where a villager can stand and fish).
-  - `_free_for_resource(x, y, start_gap)` 783
+  - `_even_out_starts(type_mul)` 318 - Scattered piles fall where they fall, and in two-player test games the side with more wood (or food,
+  - `_kind_near(st, kind, rad)` 369 - How much of one kind (wood, food, clay, metal) lies within `rad` tiles of a start.
+  - `_place_ruins()` 381 - Abandoned buildings: every kind once per 64x64 of map, away from the start points and from each
+  - `ruin_for_outpost(tx, ty)` 460 - The ruin an Outpost on this tile would claim: the nearest one within reach with no outpost yet.
+  - `ruins_of(slot)` 479 - The ruins a player holds (has a finished Outpost beside).
+  - `_ring_pt(c, r, k)` 484 - The k-th tile (0 .. 8r-1) of the square ring r tiles out from c, going round.
+  - `_isin(deg)` 499 - Sine of a whole number of degrees, times 10000, in integers only (Bhaskara's formula, within
+  - `_dry_spot(sx, sy, inset)` 508 - Nearest spot with no water within 5 tiles, staying near the map edge band.
+  - `_ensure_connected()` 525 - If water cuts any base off, dig a land bridge to the first base.
+  - `_edge_pt(side, along)` 558 - A point on the map's edge: side 0 top, 1 right, 2 bottom, 3 left, `along` 0..N-1 along it.
+  - `_carve_path(a, b, r, wig, gap, t)` 573 - Carves a winding watercourse from a to b: it heads for b but drifts from side to side (up to
+  - `_dab(x, y, r, t)` 606 - One spot of a watercourse: a round blob, or a 2x2 square for a two-wide stream (r = -1).
+  - `_fords(pts, every, r)` 618 - Shallow crossings (sandbars right across the water) every so often along a river's course;
+  - `_lake(cx, cy, r, shore)` 631 - A lake of irregular shape: a main blob with smaller ones round its edge; `long` stretches it one way.
+  - `_gen_river()` 646
+  - `_gen_desert()` 693
+  - `_gen_plains()` 717
+  - `_gen_lakes()` 737
+  - `_gen_mountains()` 763 - Mountain Ranges: grassland with rocky ground along several long ranges of peaks (with passes
+  - `_mountain_fits(x, y, n)` 788 - Can a mountain of size n go with its corner here (dry, free, well away from every start)?
+  - `_place_mountains()` 797
+  - `_hill_size()` 855 - How big a lone hill is: mostly two tiles, sometimes three, sometimes a little crag of one.
+  - `_stony(c, r)` 861 - Stony ground round a peak (not over water).
+  - `_blob(cx, cy, r, t)` 869
+  - `_water_near(x, y, r)` 876
+  - `_lives_here(r)` 885 - Animals keep to their own lands (resources.json "maps": which map types they live on; none = all).
+  - `_place_fish(r, cnt, around, -1)` 892 - Fish: shoals in water right off the shore, worked from the bank. With `around` given, only within
+  - `_shore_water(x, y)` 916 - Open water with dry, free ground right next to it (where a villager can stand and fish).
+  - `_free_for_resource(x, y, start_gap)` 928
 
-## sim/sim_space.gd (376 lines) - Who is where: tile occupancy, building footprints, spatial grids and area searches.
+## sim/sim_space.gd (381 lines) - Who is where: tile occupancy, building footprints, spatial grids and area searches.
   - `area_free(tx, ty, n)` 5
   - `_occupy(tx, ty, n, id)` 13
   - `_solid_for(side, x, y, id)` 37
@@ -138,56 +147,61 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `wall_piece_at(slot, tx, ty)` 285 - A plain wall piece (not a gate or tower) of this player's on this tile, or {}.
   - `enemy_mask(slot)` 294
   - `_build_grid()` 305
-  - `units_near(c, r)` 366 - Units (by id) within r milli-tiles (square) of a point, from the grid.
+  - `units_near(c, r)` 371 - Units (by id) within r milli-tiles (square) of a point, from the grid.
 
-## sim/sim_spawn.gd (489 lines) - Creating and removing units and buildings, population, completion effects, the scoreboard.
+## sim/sim_spawn.gd (548 lines) - Creating and removing units and buildings, population, completion effects, the scoreboard.
   - `_add(e)` 5
-  - `_cell_of(e)` 17
-  - `_index_add(e)` 22
-  - `_index_remove(e)` 42
-  - `buildings_of(slot)` 57 - Buildings owned by a player (in creation order).
-  - `nearest_resource(from, rtype, max_tiles, pred)` 62 - Nearest resource node of a type to a point (milli-tiles), within max_tiles. Ties go to the lower id.
-  - `dropoffs_for(slot, rtype)` 99 - The finished drop-offs (Village Centers, storehouses) of this player that take this material.
-  - `fields_of(slot)` 117 - This player's buildings that can be gathered from (fields), in the order they were built.
-  - `resource_near_dropoff(slot, rtype, from, max_tiles)` 133 - The best place to gather a material: the one nearest any drop-off (Village Center or storehouse),
-  - `spawn_unit(slot, type, tx, ty)` 162
-  - `spawn_building(slot, type, tx, ty, done)` 180
-  - `spawn_resource(type, tx, ty)` 213
-  - `_nudge_units(tx, ty, n)` 224
-  - `_drown_on(b)` 240 - A bridge piece has gone (pulled down or broken): everyone standing on it falls in. They struggle in
-  - `kill(e)` 264
-  - `_spawn_gate(slot, type, tiles, done)` 300 - Both halves of a gate: g0 on the first tile, g1 on the second. They're built, upgraded and
-  - `_plunder(b)` 319 - A storehouse or Village Center destroyed by an enemy: the enemy carries off its share of the
-  - `_count_death(t)` 358 - The scoreboard: who killed what, who lost what.
-  - `_on_complete(b, announce)` 370
-  - `_push_out(b)` 416 - Units standing inside a building that has just been finished (it was walkable while going up)
-  - `_update_pop_cap(slot)` 450 - A building finished: its owner's house room, counted again from their buildings alone (who lives
-  - `_update_pop()` 461
+  - `owned_active(slot)` 27 - The units and buildings in `active` that belong to this player, in the order of `active`. Not to be changed.
+  - `_own_add(e)` 42 - e has just been put into `active`.
+  - `_own_remove(e)` 58 - e has just been taken out of `active` (or is about to change hands). True if it was listed.
+  - `_cell_of(e)` 73
+  - `_index_add(e)` 78
+  - `_index_remove(e)` 98
+  - `buildings_of(slot)` 113 - Buildings owned by a player (in creation order).
+  - `nearest_resource(from, rtype, max_tiles, pred)` 118 - Nearest resource node of a type to a point (milli-tiles), within max_tiles. Ties go to the lower id.
+  - `dropoffs_for(slot, rtype)` 155 - The finished drop-offs (Village Centers, storehouses) of this player that take this material.
+  - `fields_of(slot)` 173 - This player's buildings that can be gathered from (fields), in the order they were built.
+  - `resource_near_dropoff(slot, rtype, from, max_tiles)` 189 - The best place to gather a material: the one nearest any drop-off (Village Center or storehouse),
+  - `spawn_unit(slot, type, tx, ty)` 218
+  - `spawn_building(slot, type, tx, ty, done)` 236
+  - `spawn_resource(type, tx, ty)` 269
+  - `_nudge_units(tx, ty, n)` 280
+  - `_drown_on(b)` 296 - A bridge piece has gone (pulled down or broken): everyone standing on it falls in. They struggle in
+  - `kill(e)` 320
+  - `_spawn_gate(slot, type, tiles, done)` 357 - Both halves of a gate: g0 on the first tile, g1 on the second. They're built, upgraded and
+  - `_plunder(b)` 376 - A storehouse or Village Center destroyed by an enemy: the enemy carries off its share of the
+  - `_count_death(t)` 415 - The scoreboard: who killed what, who lost what.
+  - `_on_complete(b, announce)` 427
+  - `_push_out(b)` 473 - Units standing inside a building that has just been finished (it was walkable while going up)
+  - `_update_pop_cap(slot)` 507 - A building finished: its owner's house room, counted again from their buildings alone (who lives
+  - `_update_pop()` 518
 
-## sim/sim_move.gd (300 lines) - Paths and moving along them.
+## sim/sim_move.gd (322 lines) - Paths and moving along them.
   - `set_path(e, goal)` 7
   - `_set_path_in(e, goal)` 16
   - `_shared_route(grid, start, goal)` 90 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
   - `step_move(e)` 113 - Moves one tick along the path. Returns true when the path is finished.
-  - `_unstick(e)` 164 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
-  - `_detour(e)` 184 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
-  - `_road_user(e)` 212 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
-  - `_tread(e, t)` 220 - A villager has stepped onto tile t: it gets a little more worn, and may become road.
-  - `_decay_roads()` 234 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
-  - `approach_tile(e, t)` 251 - The walkable tile next to t that is closest to unit e.
-  - `_move_near(e, t)` 293
+  - `_unstick(e)` 167 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
+  - `_detour(e)` 187 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
+  - `_road_user(e)` 215 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
+  - `_paver(e)` 223 - A villager whose player has Paved Roads (they pave the roads they walk, and go faster on paving).
+  - `_tread(e, t)` 229 - A villager has stepped onto tile t: it gets a little more worn, and may become road (or, with Paved
+  - `_decay_roads()` 251 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
+  - `approach_tile(e, t)` 273 - The walkable tile next to t that is closest to unit e.
+  - `_move_near(e, t)` 315
 
-## sim/sim_commands.gd (582 lines) - Player commands (apply_cmd): every action a player or AI can take.
+## sim/sim_commands.gd (607 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5
-  - `rule_allows(ud)` 501 - Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
-  - `_own_units(slot, ids)` 510
-  - `_formation(dest, n)` 521
-  - `_count_units(slot, type)` 538
-  - `tech_buildings(tech)` 556 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
-  - `_research_anywhere(slot, tech)` 564
-  - `_tech_queued(slot, tech)` 576
+  - `rule_allows(ud)` 512 - Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
+  - `_own_units(slot, ids)` 521
+  - `_formation(dest, n)` 532
+  - `_count_units(slot, type)` 549
+  - `tech_buildings(tech)` 567 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
+  - `_research_anywhere(slot, tech)` 575
+  - `_tech_queued(slot, tech)` 587
+  - `_queue_need(b, q)` 596 - How many ticks the first item in a building's queue takes (as _work_queue counts them).
 
-## sim/sim_seasons.gd (682 lines) - Seasons, winter cold, eating, famine (hunting, cannibalism) and firewood.
+## sim/sim_seasons.gd (833 lines) - Seasons, winter cold, eating, famine (hunting, cannibalism) and firewood.
   - `season()` 6 - Spring, summer, autumn, winter, each season_ticks long, round and round. "" when seasons are off.
   - `season_def()` 13
   - `season_left()` 19 - Ticks until the next season.
@@ -203,41 +217,43 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `flooded(tx, ty)` 247
   - `_trees_near(tx, ty, r)` 252
   - `_start_fire()` 264
-  - `_fire_tick()` 287
-  - `_start_locusts()` 336
-  - `_locust_target()` 348
-  - `_locust_tick()` 376
-  - `_eat()` 416 - Everyone eats. Every few seconds each player pays for what their units ate since last time.
-  - `_starve(p, short)` 476 - No food: people go hungry, grow weaker and die. The hunger is as heavy as the food falls short
-  - `is_desperate(slot)` 533 - Deep in a famine (past "desperate_after"), every so often the weakest starving villager turns on
-  - `_is_villager(e)` 538
-  - `_maybe_hunt(p)` 542
-  - `_do_cannibal(e)` 578
-  - `_do_feast(e)` 621
-  - `_burn_firewood(p)` 644 - Winter: homes burn firewood. Paid from wood like food is from food; when it runs out, the homes go cold.
-  - `firewood_per_min(slot)` 662 - Wood a minute this player's homes burn in winter.
-  - `_freeze_slaves()` 672 - Each second of a blizzard: slaves, with no home to shelter in, freeze (dead in SLAVE_BLIZZARD_SECONDS).
+  - `_fire_tick()` 337
+  - `_start_locusts()` 386
+  - `_locust_target()` 398
+  - `_locust_tick()` 454
+  - `_slave_upkeep_milli()` 495 - The season's upkeep multiplier for a slave, in thousandths: the same "unit:*" and "tag:villager"
+  - `_eat()` 506 - Everyone eats. Every few seconds each player pays for what their units ate since last time.
+  - `_starve(p, short)` 576 - No food: people go hungry, grow weaker and die. The hunger is as heavy as the food falls short
+  - `is_desperate(slot)` 633 - Deep in a famine (past "desperate_after"), every so often the weakest starving villager turns on
+  - `_is_villager(e)` 638
+  - `_free_villager(p)` 646 - Checked once a second for a founded player (_check_victory): with no villagers and no way to make
+  - `_maybe_hunt(p)` 693
+  - `_do_cannibal(e)` 729
+  - `_do_feast(e)` 772
+  - `_burn_firewood(p)` 795 - Winter: homes burn firewood. Paid from wood like food is from food; when it runs out, the homes go cold.
+  - `firewood_per_min(slot)` 813 - Wood a minute this player's homes burn in winter.
+  - `_freeze_slaves()` 823 - Each second of a blizzard: slaves, with no home to shelter in, freeze (dead in SLAVE_BLIZZARD_SECONDS).
 
-## sim/sim_combat.gd (520 lines) - Finding enemies, attacking, damage, call to arms, garrisons, walls in the way.
+## sim/sim_combat.gd (528 lines) - Finding enemies, attacking, damage, call to arms, garrisons, walls in the way.
   - `_find_enemy(e, radius, units_first, spread)` 8 - The closest enemy (units before buildings if units_first). With spread, an enemy that other soldiers
   - `_find_enemy_in(e, radius, units_first, spread)` 17
-  - `_enslave(t, slot)` 100 - A villager captured by a Slaver: now the captor's slave. It works like a villager but takes no house
-  - `_deal_damage(a, t)` 116
-  - `_back_to_work(e)` 156
-  - `_do_attack(e)` 171
-  - `_next_target(e)` 276 - Who to take on next, by stance: Aggressive looks far for the closest enemy unit; Guard Area only
-  - `_back_to_post(e)` 292 - Guard Area: back to the spot once there's nothing left to fight near it.
-  - `_close_enemy_unit(e, radius)` 310
-  - `_step_back(e, t, full)` 380 - A shooter with a hand-to-hand enemy right on it steps two tiles away (once in a while), if the spot
-  - `can_garrison(slot, b)` 416 - Can this player put units in this building (their own finished tower with room)?
-  - `unit_fits(b, u)` 421
-  - `_do_garrison(e)` 426
-  - `_do_retire(e)` 453 - A Leader walking into the Village Center he founded: once at the door he's gone for good
-  - `_die_inside(u)` 470 - A unit dying inside a building (of hunger): just gone from the list of those inside.
-  - `eject(b, who)` 479 - Put units back outside next to the tower. who = a unit id, or 0 for everyone.
-  - `_wall_in_way(e)` 502 - The nearest enemy wall, gate or tower right next to this unit.
+  - `_enslave(t, slot)` 101 - A villager captured by a Slaver: now the captor's slave. It works like a villager but takes 1 house
+  - `_deal_damage(a, t)` 120
+  - `_back_to_work(e)` 161
+  - `_do_attack(e)` 176
+  - `_next_target(e)` 281 - Who to take on next, by stance: Aggressive looks far for the closest enemy unit; Guard Area only
+  - `_back_to_post(e)` 297 - Guard Area: back to the spot once there's nothing left to fight near it.
+  - `_close_enemy_unit(e, radius)` 315
+  - `_step_back(e, t, full)` 385 - A shooter with a hand-to-hand enemy right on it steps two tiles away (once in a while), if the spot
+  - `can_garrison(slot, b)` 421 - Can this player put units in this building (their own finished tower with room)?
+  - `unit_fits(b, u)` 426
+  - `_do_garrison(e)` 431
+  - `_do_retire(e)` 459 - A Leader walking into the Village Center he founded: once at the door he's gone for good
+  - `_die_inside(u)` 477 - A unit dying inside a building (of hunger): just gone from the list of those inside.
+  - `eject(b, who)` 486 - Put units back outside next to the tower. who = a unit id, or 0 for everyone.
+  - `_wall_in_way(e)` 510 - The nearest enemy wall, gate or tower right next to this unit.
 
-## sim/sim_economy.gd (519 lines) - Gathering, carrying back, farms and their claims, building sites.
+## sim/sim_economy.gd (586 lines) - Gathering, carrying back, farms and their claims, building sites.
   - `_gather_ticks(e, rtype)` 5
   - `_is_gatherable(e, t)` 10
   - `has_food_left(t)` 19 - A field with food in it. Farms marked "infinite" never run out.
@@ -246,147 +262,153 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `workers_at(b)` 46 - Villagers on their way to or working at a building, for the hover display.
   - `_rtype(t)` 58
   - `_do_gather(e)` 64
-  - `carry_cap(e, t, rtype)` 148 - How many pieces of this material a villager can carry home: their carrying capacity ("carry", a
-  - `_wound_beast(t, hunter)` 159 - A spear hits a wild animal. Small game drops at once; big game takes a few (resources.json "hp").
-  - `_update_beasts()` 181 - Angry animals: run at the one who hurt them and gore them; once that one is gone, dead, far from
-  - `_settle_beast(t)` 234 - A wild animal falls where it stood: if it was out of its spot, the carcass moves to that tile (if
-  - `_job_t(e, fallback)` 255 - The material a villager is working on: what they were last gathering (or sent to gather), else
-  - `_gathered_one(e, t)` 264 - One item gathered (a piece of fruit, a log, a lump of clay...). With room for more the villager
-  - `_retarget(e, rtype)` 288
-  - `_dist_pt(from, t)` 328
-  - `_do_return(e)` 333
-  - `_is_site(e, t)` 394 - An unfinished building of this unit's owner.
-  - `_next_site(e)` 399 - Move on to the next site in the build list. False when the list is empty.
-  - `_do_craft(e)` 413 - Working a workshop (JOB-1: the kiln): while a villager is there, it turns stored materials into goods,
-  - `_next_in_job(e)` 448 - A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
-  - `_do_build(e)` 471
+  - `carry_cap(e, t, rtype)` 174 - How many pieces of this material a villager can carry home: their carrying capacity ("carry", a
+  - `_wound_beast(t, hunter)` 185 - A spear hits a wild animal. Small game drops at once; big game takes a few (resources.json "hp").
+  - `_update_beasts()` 207 - Angry animals: run at the one who hurt them and gore them; once that one is gone, dead, far from
+  - `_settle_beast(t)` 260 - A wild animal falls where it stood: if it was out of its spot, the carcass moves to that tile (if
+  - `_job_t(e, fallback)` 281 - The material a villager is working on: what they were last gathering (or sent to gather), else
+  - `_gathered_one(e, t)` 290 - One item gathered (a piece of fruit, a log, a lump of clay...). With room for more the villager
+  - `_retarget(e, rtype)` 314
+  - `_give_up_target(e, t, rtype)` 359 - A gatherer gives up a target it couldn't get to (see _do_gather): it is kept out of this villager's
+  - `_skipped(e, t)` 380 - Whether e has given up on t lately (see _give_up_target).
+  - `_dist_pt(from, t)` 394
+  - `_do_return(e)` 399
+  - `_is_site(e, t)` 460 - An unfinished building of this unit's owner.
+  - `_next_site(e)` 465 - Move on to the next site in the build list. False when the list is empty.
+  - `_do_craft(e)` 479 - Working a workshop (JOB-1: the kiln): while a villager is there, it turns stored materials into goods,
+  - `_next_in_job(e)` 515 - A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
+  - `_do_build(e)` 538
 
-## sim/sim_buildings.gd (290 lines) - Buildings each tick: towers, production queues, training, research, upgrades.
-  - `_bflag(type)` 5
-  - `_update_building(b)` 16
-  - `_auto_train(b)` 89 - Training, research, workshop goods and upgrades: the front of a building's queue.
-  - `_work_queue(b)` 121
-  - `_learn(slot, tech, cost)` 179 - A player gets an upgrade: its effects apply at once, and the research spent on it counts
-  - `_apply_unit_upgrade(slot, tech)` 192 - Tier 2: a researched "upgrades_unit" turns every unit of that type the player has (out in the
-  - `_retype_unit(e, to)` 218
-  - `upgrade_to(b, to)` 229 - Turn a building into its upgraded version in place, keeping how damaged it is.
-  - `_spawn_spot(b)` 242
-  - `demolish_refund(b)` 255 - What a player gets back for pulling down their own building: half of what they paid for it
-  - `demolish(slot, b)` 269 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
-  - `_add_paid(b, cost)` 283
+## sim/sim_buildings.gd (321 lines) - Buildings each tick: towers, production queues, training, research, upgrades.
+  - `_bflag(type)` 6
+  - `_update_building(b)` 17
+  - `_auto_train(b)` 105 - Training, research, workshop goods and upgrades: the front of a building's queue.
+  - `_work_queue(b)` 137
+  - `_learn(slot, tech, cost)` 195 - A player gets an upgrade: its effects apply at once, and the research spent on it counts
+  - `_apply_unit_upgrade(slot, tech)` 208 - Tier 2: a researched "upgrades_unit" turns every unit of that type the player has (out in the
+  - `_retype_unit(e, to)` 234
+  - `upgrade_to(b, to)` 245 - Turn a building into its upgraded version in place, keeping how damaged it is.
+  - `_spawn_spot(b)` 258
+  - `demolish_refund(b)` 271 - What a player gets back for pulling down their own building: half of what they paid for it
+  - `demolish(slot, b)` 285 - Pulls down one of the player's buildings, built or still going up: half its cost back, plus anything
+  - `queue_refund(b, i)` 302 - What cancelling item i of b's queue gives back: all of it if it hasn't started; once under way, only
+  - `_add_paid(b, cost)` 314
 
-## sim/sim.gd (656 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim/sim.gd (789 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
-  - `step()` 55 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
-  - `step_begin()` 67
-  - `step_units(deadline)` 106 - Works through the units and buildings of the step under way, until all are done (returns true) or
-  - `step_finish()` 142
-  - `_prof(key, t0)` 174
-  - `_go_awol(slot)` 187 - The Village Center has fallen: the player is out, and everyone they had left goes AWOL. Villagers
-  - `_awol_target(e)` 213 - An AWOL unit with nothing to attack looks for the nearest victim: first close by, then anywhere.
-  - `_heal(e)` 232 - Medicine: a second's worth of healing.
-  - `_regen(e)` 243 - Fed units heal: while their player has food (not starving), every unit slowly gets its health back
-  - `regen_active(e)` 257 - Is this unit healing from being fed right now? (also used by the selection panel)
-  - `_update_unit(e)` 266
-  - `is_enemy(a, b)` 319 - Teams: players on the same (non-zero) team are allies; team 0 means "on your own".
-  - `side_of(slot)` 329
-  - `is_winner(slot)` 335 - Did this player win (alone or with their team)?
-  - `_villager_types()` 339
-  - `_has_or_can_make_villager(p)` 351 - Has this player a villager (outside or inside a building), one in training, or a way to make one:
-  - `_check_victory()` 398
-  - `remove_peer(peer)` 441
-  - `entity_hashes()` 452 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
-  - `checksum()` 474
-- **a copy for drawing (the step on a second core)** (line 492)
-  - `snapshot(helpers)` 509 - Everything the copy needs, as of now. Called on the core that steps, between steps.
-  - `_copy_ents(ids, from, to, into, moved, news)` 576 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
-  - `adopt(snap)` 613 - The copy takes over a snapshot. Called between two frames, on the core that draws.
-  - `make_front()` 641 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
+  - `step()` 56 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
+  - `step_begin()` 68
+  - `step_units(deadline)` 107 - Works through the units and buildings of the step under way, until all are done (returns true) or
+  - `step_finish()` 143
+  - `_prof(key, t0)` 175
+  - `_go_awol(slot)` 188 - The Village Center has fallen: the player is out, and everyone they had left goes AWOL. Villagers
+  - `_collapse(p)` 216 - A defeated player's buildings fall in, leaving burnt rubble (scorch marks) where they stood.
+  - `_awol_target(e)` 234 - An AWOL unit with nothing to attack looks for the nearest victim: first close by, then anywhere.
+  - `_heal(e)` 253 - Medicine: a second's worth of healing.
+  - `_regen(e)` 264 - Fed units heal: while their player has food (not starving), every unit slowly gets its health back
+  - `regen_active(e)` 278 - Is this unit healing from being fed right now? (also used by the selection panel)
+  - `_update_unit(e)` 287
+  - `is_enemy(a, b)` 340 - Teams: players on the same (non-zero) team are allies; team 0 means "on your own".
+  - `side_of(slot)` 350
+  - `is_winner(slot)` 356 - Did this player win (alone or with their team)?
+  - `_villager_types()` 360
+  - `_has_or_can_make_villager(p)` 372 - Has this player a villager (outside or inside a building), one in training, or a way to make one:
+  - `_check_victory()` 420
+  - `remove_peer(peer)` 489
+  - `entity_hashes()` 500 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
+  - `checksum()` 522
+- **a copy for drawing (the step on a second core)** (line 543)
+  - `snapshot(helpers, reuse)` 575 - Everything the copy needs, as of now. Called on the core that steps, between steps.
+  - `_copy_ents(ids, from, to, into, moved, news)` 658 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
+  - `_check_copy(es)` 709 - The self-check: `es`, the copy just made, against the game itself (a copy made in full is equal to
+  - `adopt(snap)` 746 - The copy takes over a snapshot. Called between two frames, on the core that draws.
+  - `make_front()` 774 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
-## game/game_base.gd (799 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
-  - `team_mod(slot, alpha)` 170
-  - `blend_pair(path, base)` 179 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
-  - `_blend_draw(tex, over, t, at, flip, mod)` 189 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
-  - `setup(seed_value, playback)` 207
-  - `_build_terrain_layer()` 308 - The ground never changes during a match, so it goes into a TileMapLayer once:
-  - `_pack_tiles(ts, pics)` 374 - Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
-  - `grass_tint(s)` 424 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
-  - `_build_water_layer(ts, shore)` 431 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
-  - `diff_hashes(mine, theirs, s)` 456 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
-  - `_log_noise(l)` 514
-- **cursor and worker slots** (line 521)
-  - `line_tiles(a, b, max_len)` 528 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
-- **drawing** (line 567)
-  - `soil_color(s, alpha)` 652 - Red (poor) through yellow (average) to green (rich).
-  - `_apply_brightness()` 664
-  - `_apply_zoom()` 666
-  - `_on_checksum(peer, t, v)` 668
-  - `_on_cmds(peer, t, cmds)` 670
-  - `_on_hashes(peer, t, theirs)` 672
-  - `_on_peer_left(peer)` 674
-  - `_snapshot_positions()` 676
-  - `_camera_input(delta)` 678
-  - `_update_view_turn(delta)` 680
-  - `is_turning()` 682
-  - `iso(x, y)` 684
-  - `world_to_tile(p)` 686
-  - `_after_tick()` 688
-  - `_event_sound(ev)` 690
-  - `_make_slot_icons()` 692
-  - `_screen_sounds(view, combat, work)` 694
-  - `_shortage_alerts(now)` 696
-  - `_update_cursor()` 698
-  - `_view_rect()` 700
-  - `_view_tiles()` 702
-  - `_draw()` 704
-  - `_perf(key, t0)` 706
-  - `_art_exists(p)` 708
-  - `_draw_cast_shadow(tex, at, n, like)` 710
-  - `_draw_static(e, view, shadow_only)` 712
-  - `_draw_tex(tex, at, flip, mod)` 714
-  - `_gs_emit(si, view)` 716
-  - `_gs_prepare(big)` 718
-  - `_img_of(t)` 720
-  - `_rc_make(id)` 722
-  - `_span_dir(e)` 724
-  - `civ_art(slot, path)` 726
-  - `sprite_pos(tx, ty, n, tex)` 728
-  - `view_art(path, v)` 730
-  - `view_tex(path, v)` 732
-  - `_disc(at, r, col)` 734
-  - `_draw_unit(e, p, fc)` 736
-  - `_flipped(tex)` 738
-  - `_graze_frame(id, frames)` 740
-  - `_gu_emit(bi, view)` 742
-  - `_gu_fill(mm, buf)` 744
-  - `_gu_new_mm()` 746
-  - `_gu_prepare()` 748
-  - `_units_over()` 750
-  - `_units_under(keys, view)` 752
-  - `_work_action(e)` 754
-  - `_build_decor()` 756
-  - `_cannibal_fx(e, p, fh)` 758
-  - `_draw_bloodied(e, p, fh, foot)` 760
-  - `_draw_body(b, owner)` 762
-  - `_draw_decor(view)` 764
-  - `_draw_disaster_world(view)` 766
-  - `_draw_drops()` 768
-  - `_draw_flood()` 770
-  - `_draw_life(view)` 772
-  - `_draw_roads(view)` 774
-  - `_draw_scorch(view)` 776
-  - `_draw_sparks()` 778
-  - `_draw_stains(view)` 780
-  - `_feast_progress(e)` 782
-  - `_shadow_tex()` 784
-  - `_spawn_blood(at, n, spread)` 786
-  - `_spawn_sparks(at, n, col)` 788
-  - `_thick_lines(ci, pts, cols, width)` 790
-  - `_building_top(e)` 792
-  - `_hp_bar(e)` 794
-  - `to_screen(world)` 796
+## game/game_base.gd (804 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+  - `team_mod(slot, alpha)` 171
+  - `blend_pair(path, base)` 180 - Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
+  - `_blend_draw(tex, over, t, at, flip, mod)` 190 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
+  - `setup(seed_value, playback)` 208
+  - `_build_terrain_layer()` 309 - The ground never changes during a match, so it goes into a TileMapLayer once:
+  - `_pack_tiles(ts, pics)` 375 - Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
+  - `grass_tint(s)` 425 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
+  - `_build_water_layer(ts, shore)` 432 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
+  - `diff_hashes(mine, theirs, s)` 457 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
+  - `_log_noise(l)` 517
+- **cursor and worker slots** (line 524)
+  - `line_tiles(a, b, max_len)` 531 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
+- **drawing** (line 570)
+  - `soil_color(s, alpha)` 655 - Red (poor) through yellow (average) to green (rich).
+  - `_apply_brightness()` 667
+  - `_apply_zoom()` 669
+  - `_on_checksum(peer, t, v)` 671
+  - `_on_cmds(peer, t, cmds)` 673
+  - `_on_hashes(peer, t, theirs)` 675
+  - `_on_peer_left(peer)` 677
+  - `_snapshot_positions()` 679
+  - `_camera_input(delta)` 681
+  - `_update_view_turn(delta)` 683
+  - `is_turning()` 685
+  - `iso(x, y)` 687
+  - `world_to_tile(p)` 689
+  - `_after_tick()` 691
+  - `_event_sound(ev)` 693
+  - `_make_slot_icons()` 695
+  - `_screen_sounds(view, combat, work)` 697
+  - `_shortage_alerts(now)` 699
+  - `_update_cursor()` 701
+  - `_view_rect()` 703
+  - `_view_tiles()` 705
+  - `_draw()` 707
+  - `_perf(key, t0)` 709
+  - `_art_exists(p)` 711
+  - `_draw_cast_shadow(tex, at, n, like)` 713
+  - `_draw_static(e, view, shadow_only)` 715
+  - `_draw_tex(tex, at, flip, mod)` 717
+  - `_gs_emit(si, view)` 719
+  - `_gs_prepare(big)` 721
+  - `_img_of(t)` 723
+  - `_rc_make(id)` 725
+  - `_span_dir(e)` 727
+  - `civ_art(slot, path)` 729
+  - `sprite_pos(tx, ty, n, tex)` 731
+  - `view_art(path, v)` 733
+  - `view_tex(path, v)` 735
+  - `_disc(at, r, col)` 737
+  - `_dot_tex()` 739
+  - `_draw_unit(e, p, fc)` 741
+  - `_flipped(tex)` 743
+  - `_graze_frame(id, frames)` 745
+  - `_gu_emit(bi, view)` 747
+  - `_gu_fill(mm, buf)` 749
+  - `_gu_new_mm()` 751
+  - `_gu_prepare()` 753
+  - `_gu_white()` 755
+  - `_units_over()` 757
+  - `_units_under(keys, view)` 759
+  - `_work_action(e)` 761
+  - `_build_decor()` 763
+  - `_cannibal_fx(e, p, fh)` 765
+  - `_draw_bloodied(e, p, fh, foot)` 767
+  - `_draw_body(b, owner)` 769
+  - `_draw_decor(view)` 771
+  - `_draw_disaster_world(view)` 773
+  - `_draw_drops()` 775
+  - `_draw_flood()` 777
+  - `_draw_life(view)` 779
+  - `_draw_scorch(view)` 781
+  - `_draw_sparks()` 783
+  - `_draw_stains(view)` 785
+  - `_feast_progress(e)` 787
+  - `_shadow_tex()` 789
+  - `_spawn_blood(at, n, spread)` 791
+  - `_spawn_sparks(at, n, col)` 793
+  - `_thick_lines(ci, pts, cols, width)` 795
+  - `_building_top(e)` 797
+  - `_hp_bar(e)` 799
+  - `to_screen(world)` 801
 
-## game/game_net.gd (943 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (1056 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -408,37 +430,43 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `snow_amount()` 236 - 1 in winter, 0 otherwise, fading over the last 30 s before and first 30 s after.
   - `season_tint()` 251 - The world's colour for the season, easing from one season's into the next over the last 30 s.
   - `is_paused()` 268 - Single player can pause and change speed; online games always run in real time.
-  - `send(cmd)` 274
-  - `_process(delta)` 278
-  - `_process_inner(delta)` 300
-  - `_send_for_tick(t)` 403 - Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
-  - `_net_adapt(delta, steps)` 417 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
-  - `_tick_once(t)` 465 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
-  - `_slice_step(speed)` 476 - Does some (or all) of the step under way. True when it's finished.
-  - `_tick_begin(t)` 496 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
-- **the step on a second core** (line 550)
-  - `_set_multi_core(on)` 568 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
-  - `_step_loop(go, done, job)` 591 - The thread: makes each step it is handed, until handed none.
-  - `_drop_later(things)` 607
-  - `_bin_loop(go, lock, bin)` 619
-  - `_stop_step_thread()` 630
-  - `authority()` 652 - The real game, safe to read or change right now: waits for a step under way on the second core
-  - `_thread_begin(ticks)` 663 - Steps `ticks` (one or more, in order), on the second core: this frame hands it everyone's orders
-  - `_thread_step(s, ai_list, todo, out, helpers)` 692 - What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
-  - `buildings_ver()` 744 - A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
-  - `_thread_finish()` 750 - The steps are done: the copy for drawing takes over the game as it stands after the last of them,
-  - `_tick_end()` 787 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_shown()` 799 - After a step (multi-core: after the last of those made together): what's drawn, the sounds and alerts.
-  - `_tick_sync(t, given_sum, given_hashes, given_checks)` 814 - After step t, however it was made, once for every step: the recording, the sync check, the rule checks.
-  - `fast_forward(to)` 844 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts, found)` 855 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note)` 865 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `_session_log()` 893 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 904 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 919 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 937
+  - `_clock_delta(delta)` 281
+  - `send(cmd)` 290
+  - `_process(delta)` 294
+  - `_process_inner(delta)` 316
+  - `_send_for_tick(t)` 421 - Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
+  - `_net_adapt(delta, steps)` 435 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
+  - `_tick_once(t)` 483 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
+  - `_slice_step(speed)` 494 - Does some (or all) of the step under way. True when it's finished.
+  - `_tick_begin(t)` 514 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
+- **the step on a second core** (line 568)
+  - `_set_multi_core(on)` 586 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
+  - `_step_loop(go, done, job)` 611 - The thread: makes each step it is handed, until handed none.
+  - `_drop_later(things)` 627
+  - `_bin_loop(go, lock, bin)` 639
+  - `_stop_step_thread()` 650
+  - `authority()` 672 - The real game, safe to read or change right now: waits for a step under way on the second core
+  - `_thread_begin(ticks)` 683 - Steps `ticks` (one or more, in order), on the second core: this frame hands it everyone's orders
+  - `_copy_read_elsewhere()` 716
+  - `_copy_guard_broken(what)` 739
+  - `_thread_step(s, ai_list, todo, out, helpers)` 751 - What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
+  - `buildings_ver()` 805 - A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
+  - `_thread_finish()` 811 - The steps are done: the copy for drawing takes over the game as it stands after the last of them,
+  - `_tick_end()` 853 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_shown()` 866 - After a step (multi-core: after the last of those made together): what's drawn, the sounds and alerts.
+  - `_tick_sync(t, given_sum, given_hashes, given_checks)` 881 - After step t, however it was made, once for every step: the recording, the sync check, the rule checks.
+  - `fast_forward(to)` 911 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts, found)` 922 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note, shot, base, on_screen)` 934 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `notes_dir()` 966 - Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
+  - `open_bug_note()` 975 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
+  - `save_bug_note(text, shot, on_screen)` 986 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
+  - `_session_log()` 1006 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 1017 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 1032 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 1050
 
-## game/game_view.gd (222 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
+## game/game_view.gd (223 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
   - `iso(x, y)` 11
   - `world_to_tile(p)` 21
@@ -452,84 +480,84 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `unit_screen(e)` 124
   - `_prev_of(id)` 136 - Where this unit stood before the last step (what's drawn eases on from there), or null.
   - `tick_f()` 142 - The game's clock for things that move between steps (arrows in flight, effects): the last finished
-  - `mouse_world()` 146
-- **camera** (line 150)
-  - `_camera_input(delta)` 154
-  - `edge_push()` 177 - Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
-  - `edge_push_at(m, sz)` 189
-  - `_ramp(d, mg)` 196
-  - `zoom_at(new_level, mouse)` 203 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
-  - `_clamp_camera()` 216 - The view kept over the map (its four corners, wherever the view has turned them).
+  - `mouse_world()` 147
+- **camera** (line 151)
+  - `_camera_input(delta)` 155
+  - `edge_push()` 178 - Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
+  - `edge_push_at(m, sz)` 190
+  - `_ramp(d, mg)` 197
+  - `zoom_at(new_level, mouse)` 204 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
+  - `_clamp_camera()` 217 - The view kept over the map (its four corners, wherever the view has turned them).
 
-## game/game_input.gd (1089 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
+## game/game_input.gd (1102 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
   - `_input(ev)` 11
   - `_exit_tree()` 25
   - `_unhandled_input(ev)` 33
-  - `call_to_arms()` 150 - Villagers fight: the selected ones, or every villager if none are selected.
-  - `back_to_work(all)` 159
-  - `next_idle_villager()` 168 - Select the next villager with nothing to do (cycling through them) and look at them.
-  - `_go_capital()` 185
-- **sounds and alerts** (line 200)
-  - `_event_sound(ev)` 201
-  - `_update_cursor()` 215
-  - `cursor_for(units, tg)` 232 - Which tool cursor to show for these units over this target.
-  - `_make_slot_icons()` 253 - Two little villager figures made from the villager sprite: one filled in, one just an outline.
-  - `worker_slots(b)` 285 - How many villager spots to show over a building: a farm's worker limit, or for a
-  - `_draw_worker_slots(ci)` 298
-  - `_draw_build_lists(ci)` 352 - Selected villagers with several buildings to put up: a dotted path through the sites, numbered in order.
-  - `_view_tiles()` 386 - The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
-  - `_view_rect()` 396
-  - `_after_tick()` 403 - Runs once per simulation tick, only on this computer: sounds, attack and idle warnings.
-  - `_screen_sounds(view, combat, work)` 536 - Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
-  - `_snd_play(sound, db)` 582
-  - `pick(world)` 592 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
-  - `_finish_select(add)` 629
-  - `pick_radius()` 661 - How far (in world units) a click may be from a unit's body and still pick it.
-  - `unit_hit_distance(e, world)` 666 - Distance from a world point to a unit's body: the line from its feet up to its head.
-  - `in_kiln(e)` 675 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
-  - `unit_rect(e)` 680 - The screen box a unit's picture takes up.
-  - `box_units(r)` 687 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
-  - `connected_wall(start)` 697 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
-  - `_my_selected_units()` 717
-  - `_context_command()` 721
-  - `start_placing(type)` 800
-  - `start_rally(ids)` 808 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
-  - `_place_rally(keep)` 813
-  - `wall_mask(x, y, slot, extra)` 833 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
-  - `_draw_wall_turned(e, pattern, shadow_only)` 851
-  - `_wall_mask_of(e)` 885
-  - `wall_plan()` 899 - The wall pieces a click right now would place: the line from the first click to the cursor,
-  - `_place_wall(keep)` 913
-  - `_placement_tile()` 946
-  - `_place_building(keep)` 952
-  - `row_plan()` 976 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
-  - `_place_row(keep)` 1006
-  - `shortage_text(cost)` 1028 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
-  - `_res_label(r)` 1038
-  - `_shortage_alerts(now)` 1044 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
-  - `rot_steps(type)` 1072 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
-  - `can_rotate(type)` 1076
-  - `_turn_placing()` 1083
+  - `call_to_arms()` 152 - Villagers fight: the selected ones, or every villager if none are selected.
+  - `back_to_work(all)` 161
+  - `next_idle_villager()` 170 - Select the next villager with nothing to do (cycling through them) and look at them.
+  - `_go_capital()` 187
+- **sounds and alerts** (line 202)
+  - `_event_sound(ev)` 203
+  - `_update_cursor()` 217
+  - `cursor_for(units, tg)` 234 - Which tool cursor to show for these units over this target.
+  - `_make_slot_icons()` 255 - Two little villager figures made from the villager sprite: one filled in, one just an outline.
+  - `worker_slots(b)` 287 - How many villager spots to show over a building: a farm's worker limit, or for a
+  - `_draw_worker_slots(ci)` 300
+  - `_draw_build_lists(ci)` 354 - Selected villagers with several buildings to put up: a dotted path through the sites, numbered in order.
+  - `_view_tiles()` 388 - The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
+  - `_view_rect()` 398
+  - `_after_tick()` 410 - Runs after a step, only on this computer: sounds, attack and idle warnings. With multi-core once
+  - `_screen_sounds(view, combat, work)` 545 - Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
+  - `_snd_play(sound, db)` 594
+  - `pick(world)` 604 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
+  - `_finish_select(add)` 641
+  - `pick_radius()` 673 - How far (in world units) a click may be from a unit's body and still pick it.
+  - `unit_hit_distance(e, world)` 678 - Distance from a world point to a unit's body: the line from its feet up to its head.
+  - `in_kiln(e)` 687 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
+  - `unit_rect(e)` 692 - The screen box a unit's picture takes up.
+  - `box_units(r)` 699 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
+  - `connected_wall(start)` 709 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
+  - `_my_selected_units()` 729
+  - `_context_command()` 733
+  - `start_placing(type)` 813
+  - `start_rally(ids)` 821 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
+  - `_place_rally(keep)` 826
+  - `wall_mask(x, y, slot, extra)` 846 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
+  - `_draw_wall_turned(e, pattern, shadow_only)` 864
+  - `_wall_mask_of(e)` 898
+  - `wall_plan()` 912 - The wall pieces a click right now would place: the line from the first click to the cursor,
+  - `_place_wall(keep)` 926
+  - `_placement_tile()` 959
+  - `_place_building(keep)` 965
+  - `row_plan()` 989 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
+  - `_place_row(keep)` 1019
+  - `shortage_text(cost)` 1041 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
+  - `_res_label(r)` 1051
+  - `_shortage_alerts(now)` 1057 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
+  - `rot_steps(type)` 1085 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+  - `can_rotate(type)` 1089
+  - `_turn_placing()` 1096
 
-## game/game_draw.gd (745 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
-  - `_perf(key, t0)` 27
-  - `_draw()` 31
-  - `_draw_wall_ghost()` 478 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 529 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 555
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 594
-  - `_draw_ruin_targets(pt)` 630 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 647 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 659 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 691 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 701 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_flag_at(flag, foot, alpha)` 717
-  - `_dotted(a, b, col)` 722
-  - `_range_ring(c, r, col)` 730
-  - `_ellipse(c, r, col)` 741
+## game/game_draw.gd (756 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+  - `_perf(key, t0)` 30
+  - `_draw()` 34
+  - `_draw_wall_ghost()` 489 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 540 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 566
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 605
+  - `_draw_ruin_targets(pt)` 641 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 658 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 670 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 702 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 712 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_flag_at(flag, foot, alpha)` 728
+  - `_dotted(a, b, col)` 733
+  - `_range_ring(c, r, col)` 741
+  - `_ellipse(c, r, col)` 752
 
-## game/game_static.gd (1273 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
+## game/game_static.gd (1286 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
   - `view_tex(path, v)` 222
   - `view_art(path, v)` 237
@@ -549,22 +577,23 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_bake_shadow(tex, soft, n)` 482
   - `_gs_pic_key()` 597 - Which pictures the buildings show at this angle: the turn sheet's step, and how far the blend to the
   - `_gs_turn_pics(bpath, base_a)` 612 - A turn-sheet building's pictures at the view angle of the moment, as _draw_static draws them (the
-  - `_gs_turn_items(rec)` 634 - Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
-  - `_gs_turn_cell(ck)` 678 - The view turned a little: a bucket's building pictures made again in place (nothing else of it is
-  - `_gs_prepare(big)` 704 - Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
-  - `_gs_reset()` 731
-  - `_gs_cells(area)` 755 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
-  - `_gs_update(moved, check)` 773 - The buckets under the area brought up to date. moved: the area or the view angle changed (buckets that
-  - `_gs_drop(ck)` 863 - A bucket's things taken out of the rows and shadow pictures they were in.
-  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 888 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
-  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 914
-  - `_gs_commit()` 1030 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
-  - `_gs_emit(si, view)` 1112 - Draws one statics band (unless it is off screen).
-  - `_gs_plain(e)` 1123 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
-  - `_gs_add_building(e, brows)` 1142 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
-  - `_gs_commit_brow(row)` 1219 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
+  - `_gs_texels_ok(reg)` 636 - Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
+  - `_gs_turn_items(rec)` 643
+  - `_gs_turn_cell(ck)` 688 - The view turned a little: a bucket's building pictures made again in place (nothing else of it is
+  - `_gs_prepare(big)` 714 - Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
+  - `_gs_reset()` 741
+  - `_gs_cells(area)` 765 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
+  - `_gs_update(moved, check)` 783 - The buckets under the area brought up to date. moved: the area or the view angle changed (buckets that
+  - `_gs_drop(ck)` 873 - A bucket's things taken out of the rows and shadow pictures they were in.
+  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 898 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
+  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 926
+  - `_gs_commit()` 1042 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
+  - `_gs_emit(si, view)` 1124 - Draws one statics band (unless it is off screen).
+  - `_gs_plain(e)` 1135 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
+  - `_gs_add_building(e, brows)` 1154 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
+  - `_gs_commit_brow(row)` 1232 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
 
-## game/game_units.gd (1537 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (1766 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -580,21 +609,29 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_graze_frame(id, frames)` 444 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
   - `_work_action(e)` 455 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 476 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
-  - `_gu_shader_code()` 555
-  - `_gu_new_mm()` 612
-  - `_gu_fill(mm, buf)` 630
-  - `_gu_prepare()` 640 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_turn_pt(sp, a)` 726 - A point on screen turned by angle a about the map's middle (where iso() puts it after the view turns
-  - `_gu_plain(e, kind)` 739 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-  - `_gu_build(area, view)` 763
-  - `_gu_emit(bi, view)` 1055 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
-  - `_notification(what)` 1084
-  - `_gu_wkind_of(e)` 1090
-  - `_gu_start(area, view)` 1101
-  - `_gu_work(job)` 1156 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
-  - `_gu_take(job)` 1467 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
+  - `_gu_shader_code()` 556
+  - `_gu_new_mm()` 648
+  - `_gu_fill(mm, buf)` 666
+  - `_gu_prepare()` 676 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+  - `_gu_turn_pt(sp, a)` 763 - A point on screen turned by angle a about the map's middle (where iso() puts it after the view turns
+  - `_gu_plain(e, kind)` 776 - Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
+  - `_gu_build(area, view)` 800
+  - `_gu_dust_take(dust)` 1099
+  - `_gu_white()` 1109 - A white texel: what the flat bars are drawn with (not left to the renderer's stand-in for "no texture").
+  - `_gu_slot(tex)` 1132
+  - `_gu_atlas_tex()` 1168 - The atlas as the meshes draw it (sent to the graphics card again after sheets were added).
+  - `_gu_key(band, ukey, id, carry, at)` 1189
+  - `_gu_order(ubuf, keys)` 1196 - The records (unit, then its load) sorted by their keys and cut into bands: [[band, instances], ...]
+  - `_gu_put_bands(order)` 1216 - The sorted bands into the meshes (one each, drawn with the atlas).
+  - `_gu_emit(bi, view)` 1232 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_notification(what)` 1261
+  - `_gu_wkind_of(e)` 1267
+  - `_gu_btab(gx0, gx1, gy0, gy1)` 1285 - The buildings in the buckets the bands are filled from, by depth row: [sort key's depth (1/256 tiles),
+  - `_gu_start(area, view)` 1321
+  - `_gu_work(job)` 1380 - The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
+  - `_gu_take(job)` 1712 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
 
-## game/game_fx.gd (962 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (908 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, p, fh)` 21
@@ -622,7 +659,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_thick_lines(ci, pts, cols, width)` 837 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
   - `_spawn_sparks(at, n, col)` 874
   - `_draw_sparks()` 882
-  - `_draw_roads(view)` 912
 
 ## game/game_overlay.gd (572 lines) - Part 9: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.
@@ -647,27 +683,27 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud_base.gd (557 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
-  - `_ready()` 63
-  - `_box()` 438
-  - `_on_settings(f)` 450
-  - `_exit_tree()` 455
-  - `_plate(parent)` 462
-  - `_compact_button(b)` 483 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 508
-  - `_over_buttons()` 519 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 526
-  - `_help_text()` 534
-  - `_on_resign()` 536
-  - `_refresh_players()` 538
-  - `close_big_map()` 540
-  - `open_big_map()` 542
-  - `show_scoreboard()` 544
-  - `toggle_menu()` 546
-  - `toggle_tree()` 548
-  - `_build_disaster_box(root)` 550
-  - `_on_idle_click(ev)` 552
-  - `_res_name(r)` 554
+## ui/hud_base.gd (568 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+  - `_ready()` 64
+  - `_box()` 449
+  - `_on_settings(f)` 461
+  - `_exit_tree()` 466
+  - `_plate(parent)` 473
+  - `_compact_button(b)` 494 - Top bar buttons: same see-through chip look, smaller text.
+  - `_hud_label(size)` 519
+  - `_over_buttons()` 530 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 537
+  - `_help_text()` 545
+  - `_on_resign()` 547
+  - `_refresh_players()` 549
+  - `close_big_map()` 551
+  - `open_big_map()` 553
+  - `show_scoreboard()` 555
+  - `toggle_menu()` 557
+  - `toggle_tree()` 559
+  - `_build_disaster_box(root)` 561
+  - `_on_idle_click(ev)` 563
+  - `_res_name(r)` 565
 
 ## ui/hud_panels.gd (294 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
@@ -726,6 +762,32 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_process_inner(delta)` 23
   - `_make_hover_tip()` 154
   - `_update_hover_tip(delta)` 167
+
+## sim/ai.gd (1186 lines) - A basic computer opponent. It runs on every player's machine from the
+  - `_init(s, p, diff)` 27
+  - `_every(ticks)` 53 - Every how many decisions something meant to happen about every `ticks` ticks comes round.
+  - `think(sim)` 57
+  - `_nearest_resource(sim, from, rtype)` 594
+  - `_enemy_target(sim, tc)` 624
+  - `_creep_tower(sim, tc)` 657 - The first (lowest id) enemy tower (finished or going up) of a living player within 15 tiles of our
+  - `_covering_tower(sim, t)` 673 - The first (lowest id) finished enemy tower whose guns reach building t (not t itself), or {}.
+  - `_capital_of(sim, who)` 687 - A player's finished Village Center (their first), or {}.
+  - `_raider_near(sim, who, cap)` 696 - The first (lowest id) enemy soldier within 14 tiles of a player's Village Center, or {}.
+  - `_army_at_home(sim, who)` 706 - How many soldiers a player has standing within 20 tiles of their own Village Center.
+  - `_enemy_villager(sim, tc)` 719 - The nearest enemy villager to our Village Center (for the Slavers), or {}.
+  - `_help_team(sim, cmds, me, army)` 739 - Teammates: the army goes to one whose Village Center is being raided, and (with a market) spare
+  - `_villagers_of(sim, who)` 775
+  - `_claim_ruin(sim, cmds, villagers, tc)` 784
+  - `_build(sim, cmds, villagers, tc, type, min_r)` 809
+  - `_research(sim, cmds, me, bld, upgrades, villagers)` 861
+  - `_remote_storehouse(sim, cmds, villagers, tc, bld)` 910 - Villagers working wood, clay or metal far from every drop-off (the near ones are used up): put a
+  - `_build_farm(sim, cmds, villagers, tc, bld)` 945 - Farms go right next to a drop-off (Village Center or storehouse) so the farmer's trips are short.
+  - `_found_village(sim, cmds, units, unfinished)` 981 - No finished Village Center yet: the Leader founds one near the start, everyone helps.
+  - `defend(sim)` 1023 - Runs every second for every difficulty: if enemies are near the village, send the
+  - `_is_archer(sim, e)` 1125
+  - `_pal_lapsed(sim, res, cost)` 1145 - Saving for the Palace counts as lapsed after 3 minutes with no progress (the wood and metal held
+  - `_spare(sim, cost, type)` 1164 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
+  - `_afford(sim, cost)` 1180
 
 ## bench/benchmark.gd (829 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 69 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -787,21 +849,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `run_benchmark(which, full, secs)` 879
   - `_show_benchmark(report, path)` 889
   - `_back_to_menu()` 945
-
-## sim/ai.gd (706 lines) - A basic computer opponent. It runs on every player's machine from the
-  - `_init(s, p, diff)` 24
-  - `think(sim)` 39
-  - `_nearest_resource(sim, from, rtype)` 374
-  - `_enemy_target(sim, tc)` 404
-  - `_claim_ruin(sim, cmds, villagers, tc)` 422
-  - `_build(sim, cmds, villagers, tc, type, min_r)` 447
-  - `_research(sim, cmds, me, bld, upgrades, villagers)` 480
-  - `_remote_storehouse(sim, cmds, villagers, tc, bld)` 510 - Villagers working wood, clay or metal far from every drop-off (the near ones are used up): put a
-  - `_build_farm(sim, cmds, villagers, tc, bld)` 545 - Farms go right next to a drop-off (Village Center or storehouse) so the farmer's trips are short.
-  - `_found_village(sim, cmds, units, unfinished)` 581 - No finished Village Center yet: the Leader founds one near the start, everyone helps.
-  - `defend(sim)` 623 - Runs every second for every difficulty: if enemies are near the village, send the
-  - `_spare(sim, cost, type)` 684 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
-  - `_afford(sim, cost)` 700
 
 ## ui/settings_panel.gd (625 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 41
@@ -937,52 +984,38 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_see(e)` 634 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 647 - Have I seen any of where this building stands (its corners or middle)?
 
-## autoload/settings.gd (477 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 135
-  - `set_quality(i)` 155 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 167
-  - `_apply_fps()` 176
-  - `get_v(key)` 183
-  - `set_v(key, v)` 188 - Change one option, apply it right away and save.
-  - `peek(key)` 215
-  - `has_pending()` 219
-  - `pending_count()` 224 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 234
-  - `stage_name(n)` 241
-  - `stage_quality(i)` 247 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 256 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 266
-  - `staged_key_name(action)` 270
-  - `stage_reset(keys)` 275 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 283
-  - `discard_pending()` 300
-  - `_quality_of(read)` 307 - Which preset these options match (3 = Custom).
-  - `load_settings()` 318
-  - `_load_file()` 323
-  - `save_settings()` 344
-  - `_apply_env_overrides()` 362
-  - `reset_section(keys)` 385
-  - `effective_ui_scale()` 395 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 408
-  - `apply()` 417
-  - `key_for(action)` 442
-  - `bind_key(action, keycode)` 447
-  - `apply_keys()` 460
-  - `key_name(action)` 475
-
-## game/static_layer.gd (481 lines) - "gpu_static" setting: the snow tint, roads/trodden ground and the scenery (grass tufts, flowers,
-  - `note(t0, what)` 91
-  - `setup(g)` 265
-  - `_place_code()` 287
-  - `_place(force)` 293 - The view angle of the moment to the shaders, and each chunk's box on screen (what Godot leaves out
-  - `refresh(snow_amt)` 320 - Called once a frame from the game's _draw (cheap unless something changed this step).
-  - `_refresh(snow_amt)` 327
-  - `_sway_t()` 414 - The sway's clock, wrapped on the CPU to one period of sin(t * 1.6 - ph) (the shader sees small numbers only).
-  - `_redraw_chunk(k, n, worn)` 418
-  - `show_layer(on)` 425 - Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
-  - `_chunk_rect(k)` 430 - A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
-  - `_chunk_sig(k, n, worn)` 438
-  - `_rebuild_all()` 449
+## autoload/settings.gd (478 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 136
+  - `set_quality(i)` 156 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 168
+  - `_apply_fps()` 177
+  - `get_v(key)` 184
+  - `set_v(key, v)` 189 - Change one option, apply it right away and save.
+  - `peek(key)` 216
+  - `has_pending()` 220
+  - `pending_count()` 225 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 235
+  - `stage_name(n)` 242
+  - `stage_quality(i)` 248 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 257 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 267
+  - `staged_key_name(action)` 271
+  - `stage_reset(keys)` 276 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 284
+  - `discard_pending()` 301
+  - `_quality_of(read)` 308 - Which preset these options match (3 = Custom).
+  - `load_settings()` 319
+  - `_load_file()` 324
+  - `save_settings()` 345
+  - `_apply_env_overrides()` 363
+  - `reset_section(keys)` 386
+  - `effective_ui_scale()` 396 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 409
+  - `apply()` 418
+  - `key_for(action)` 443
+  - `bind_key(action, keycode)` 448
+  - `apply_keys()` 461
+  - `key_name(action)` 476
 
 ## ui/minimap.gd (462 lines) - The map: the small one in the corner and the full-screen one share this code.
   - `_ready()` 17
@@ -1014,6 +1047,20 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fold(list)` 260
   - `describe(w, threads)` 283 - The lines of a report for one span's readings (see window()).
 
+## game/static_layer.gd (347 lines) - "gpu_static" setting: the snow tint and the scenery (grass tufts, flowers,
+  - `note(t0, what)` 69
+  - `setup(g)` 156
+  - `_place_code()` 167
+  - `_place(force)` 173 - The view angle of the moment to the shaders, and each chunk's box on screen (what Godot leaves out
+  - `refresh(snow_amt)` 192 - Called once a frame from the game's _draw (cheap unless something changed this step).
+  - `_refresh(snow_amt)` 199
+  - `_sway_t()` 280 - The sway's clock, wrapped on the CPU to one period of sin(t * 1.6 - ph) (the shader sees small numbers only).
+  - `_redraw_chunk(k, n, worn)` 284
+  - `show_layer(on)` 291 - Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
+  - `_chunk_rect(k)` 296 - A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
+  - `_chunk_sig(k, n, worn)` 304
+  - `_rebuild_all()` 315
+
 ## autoload/updater.gd (344 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 40
   - `current()` 46
@@ -1043,6 +1090,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
   - `update_worn(force)` 214 - Bare, packed earth around buildings: a tile round each (two round a Village Center); fields and walls
   - `_worn_add(rec, by, n)` 286 - A building's tiles worked in (by = 1) or out (-1): true if a tile became worn or grew back.
+
+## game/road_layer.gd (325 lines) - Roads worn in by villagers (the Beaten Paths upgrade) and the trodden ground on the way to becoming
+  - `setup(g)` 218
+  - `refresh()` 230 - Called once a frame from the game's _draw: picks up new wear (at most once a second, or at once
+  - `strength(sim, i)` 259 - How worn a tile on a path is, 0..1 (0: not a path): faint trails up to about half, roads above.
+  - `_rebuild(sim)` 269
+  - `_draw()` 321
 
 ## autoload/mods.gd (292 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
@@ -1146,6 +1200,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 ## sim/sim_checks.gd (133 lines) - Rules about the game state that must ALWAYS hold. Breaking one means a bug, caught on the tick it
   - `run(s, deep, part, parts)` 20 - Returns the broken rules as "rule: #id type: detail" lines (empty = all good).
   - `_entities(s, out, part, parts)` 71 - Per unit / building rules.
+
+## ui/bug_note.gd (163 lines) - The F1 bug note: a small window over the game with the picture taken when F1 was pressed (before
+  - `_ready()` 24
+  - `open(img, on_screen)` 76 - Show the window with the picture `img` (may be null: no picture could be taken).
+  - `close()` 92
+  - `_send()` 99
+  - `_input(ev)` 111
+  - `_on_pic_input(ev)` 117
+  - `_norm(p)` 130
+  - `_draw_marks()` 134
+  - `marked(img, marks)` 147 - A copy of `img` with the red marks drawn into it (the saved picture is full size, so the marks are
 
 ## autoload/audio.gd (146 lines) - Sound effects and music. Autoloaded as "Sfx".
   - `_ready()` 31

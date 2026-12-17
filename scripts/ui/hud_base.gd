@@ -55,6 +55,7 @@ var _demolish_at := -100000      # when Demolish was clicked once (a second clic
 var _demolish_ids := []
 var _accum := 0.0
 var score_panel: PanelContainer
+var note: PanelContainer        # the F1 bug note window (scripts/ui/bug_note.gd)
 var _score_ms := 0            # when the open scoreboard was last refreshed
 var score_box: VBoxContainer
 var _score_shown := false
@@ -423,6 +424,16 @@ func _ready() -> void:
 	score_box = VBoxContainer.new()
 	score_box.add_theme_constant_override("separation", 10)
 	score_panel.add_child(score_box)
+
+	# ---- the F1 bug note: a picture of the game as it was, a line to type, Send
+	var ncc := CenterContainer.new()
+	ncc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ncc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(ncc)
+	note = preload("res://scripts/ui/bug_note.gd").new()
+	note.add_theme_stylebox_override("panel", _box())
+	ncc.add_child(note)
+	note.sent.connect(func(text, shot): game.save_bug_note(text, shot, note.info))
 
 	# ---- natural disaster pop-up (top middle; the game keeps going)
 	_build_disaster_box(root)

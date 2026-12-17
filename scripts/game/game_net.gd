@@ -268,7 +268,7 @@ func season_tint() -> Color:
 func is_paused() -> bool:
 	if Net.online:
 		return false
-	return paused or (hud != null and hud.menu_open() and Settings.get_v("pause_in_menu"))
+	return paused or (hud != null and (hud.note.visible or (hud.menu_open() and Settings.get_v("pause_in_menu"))))
 
 
 ## The game's clock for this frame: the frame's delta, except when Godot capped it (a frame longer than
@@ -929,13 +929,19 @@ func _run_checks(deep: bool, part := 0, parts := 1, found = null) -> void:
 
 ## F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
 ## Also used for desync reports (prefix "desync_", not opened mid-game).
-func save_bug_report(prefix := "", open_folder := true, note := "") -> String:
-	var dir := "user://bug_reports/" + prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+## `shot`: the picture to save instead of the screen as it is now; `base`: the folder the new folder
+## goes in; `on_screen`: bug_info() from an earlier moment (F1 notes: when F1 was pressed).
+func save_bug_report(prefix := "", open_folder := true, note := "", shot: Image = null, base := "user://bug_reports", on_screen := "") -> String:
+	var dir := base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"))
+	var n := 2
+	while DirAccess.dir_exists_absolute(dir):     # (two in the same second)
+		dir = base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_") + "_%d" % n)
+		n += 1
 	DirAccess.make_dir_recursive_absolute(dir)
 	if rec:
 		rec.save()
 		rec.save(dir + "/replay.bdreplay", true)
-	var img := get_viewport().get_texture().get_image()
+	var img := shot if shot != null else get_viewport().get_texture().get_image()
 	if img:
 		img.save_png(dir + "/screenshot.png")
 	var log_text := _session_log()
@@ -945,13 +951,53 @@ func save_bug_report(prefix := "", open_folder := true, note := "") -> String:
 		lf.close()
 	var f := FileAccess.open(dir + "/info.txt", FileAccess.WRITE)
 	if f:
-		f.store_string(note + bug_info() + _error_summary(log_text))
+		f.store_string(note + (on_screen if on_screen != "" else bug_info()) + _error_summary(log_text))
 		f.close()
 	var abs_dir := ProjectSettings.globalize_path(dir)
 	if open_folder and DisplayServer.get_name() != "headless" and OS.get_environment("BD_TEST") == "":
 		OS.shell_open(abs_dir)
 	if open_folder:
 		messages.append(["Bug report saved (F9): " + abs_dir, Time.get_ticks_msec()])
+	return dir
+
+
+## Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
+## when there's no Downloads folder (and in tests).
+func notes_dir() -> String:
+	var d := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	if d == "" or OS.get_environment("BD_TEST") != "":
+		return "user://bug_notes"
+	return d.path_join("BronzeDawn-notes")
+
+
+## F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
+## Single player pauses while the window is open; online the game carries on behind it.
+func open_bug_note() -> void:
+	if hud == null or hud.note.visible:
+		return
+	var img: Image = null
+	if DisplayServer.get_name() != "headless":
+		img = get_viewport().get_texture().get_image()
+	hud.note.open(img, "note taken at tick %d\n" % sim.tick + bug_info())
+
+
+## Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
+## log and what was on screen, and one line added to notes.txt beside it (the list of every note).
+func save_bug_note(text: String, shot: Image, on_screen := "") -> String:
+	var base := notes_dir()
+	var dir := save_bug_report("note_", false, "NOTE: " + text + "\n\n", shot, base, on_screen)
+	var f := FileAccess.open(dir + "/note.txt", FileAccess.WRITE)
+	if f:
+		f.store_string(text + "\n")
+		f.close()
+	var list := base.path_join("notes.txt")
+	var lf := FileAccess.open(list, FileAccess.READ_WRITE) if FileAccess.file_exists(list) else FileAccess.open(list, FileAccess.WRITE)
+	if lf:
+		lf.seek_end()
+		lf.store_line("%s | v%s | %d:%02d | %s" % [dir.get_file(), Net.VERSION, sim.tick / 600, (sim.tick / 10) % 60, text.replace("\n", " ")])
+		lf.close()
+	notes_sent += 1
+	messages.append(["Note saved (%d this game): %s" % [notes_sent, ProjectSettings.globalize_path(dir)], Time.get_ticks_msec()])
 	return dir
 
 

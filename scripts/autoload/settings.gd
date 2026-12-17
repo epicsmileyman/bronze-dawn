@@ -32,6 +32,7 @@ const KEY_ACTIONS := {
 	"rotate_building": ["Rotate building (while placing)", KEY_R],
 	"view_left": ["Turn the view left", KEY_Q],
 	"view_right": ["Turn the view right", KEY_E],
+	"bug_note": ["Bug note (picture + what's wrong)", KEY_F1],
 	"bug_report": ["Save bug report (replay + screenshot)", KEY_F9],
 	"debug_view": ["Debug view (ids and states over units)", KEY_F10],
 	"scoreboard": ["Scoreboard", KEY_TAB],

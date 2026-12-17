@@ -85,6 +85,7 @@ var cam: Camera2D
 var zoom_level := 2.0        # how big the world looks; kept apart from the UI scale
 var hud
 var paused := false          # single player only
+var notes_sent := 0          # F1 bug notes saved this game
 var brightness: CanvasModulate
 var last_alert_pos = null    # world position of the last "under attack" alert
 var _last_alert_ms := -100000
