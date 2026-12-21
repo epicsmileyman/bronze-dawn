@@ -12,17 +12,30 @@ if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
   echo "== making the building angle sheets (~7 min)"
   python3 tools/art/gen_buildings_all.py
 fi
+# the native (Rust) sim library for Windows (native/README.md). NATIVE=0: a release without it, on the
+# GDScript sim (the same game, slower)
+rm -f native/bin/bd_sim.dll
+if [ "${NATIVE:-1}" != 0 ]; then
+  echo "== building the native library (bd_sim.dll)"
+  tools/native_build.sh windows
+fi
 echo "== importing"
 timeout 900 "$G" --headless --path . --import >/dev/null 2>&1 || true
 timeout 900 "$G" --headless --path . --import >/dev/null 2>&1 || true     # (a second pass picks up class names)
 echo "== exporting"
 mkdir -p build dist
-rm -f build/BronzeDawn.exe
+rm -f build/BronzeDawn.exe build/bd_sim.dll
 timeout 900 "$G" --headless --path . --export-release "Windows Desktop" build/BronzeDawn.exe >build/export.log 2>&1 || true
 [ -s build/BronzeDawn.exe ] || { tail -30 build/export.log; echo "export failed"; exit 1; }
 echo "== packing"
 rm -rf build/pkg && mkdir -p build/pkg/BronzeDawn
 cp build/BronzeDawn.exe README.md build/pkg/BronzeDawn/
+if [ "${NATIVE:-1}" != 0 ]; then
+  # (Godot's export puts the libraries a .gdextension names beside the exe; without it the game still
+  # runs, on the GDScript sim, so a release missing it would go unnoticed: stop here instead)
+  [ -s build/bd_sim.dll ] || { echo "export failed: bd_sim.dll is not beside the exe (see build/export.log)"; exit 1; }
+  cp build/bd_sim.dll build/pkg/BronzeDawn/
+fi
 cp -r mods build/pkg/BronzeDawn/
 rm -rf build/pkg/BronzeDawn/mods/core/sprites         # (inside the exe)
 OUT="dist/BronzeDawn-Windows-v$VER.zip"

@@ -49,25 +49,17 @@ pub fn tile_of(e: &Ent) -> (i64, i64) {
 
 /// `udef(e)`: D["units"][e["type"]]
 pub fn udef(cx: &Ctx, e: &Ent) -> Ent {
-    let units = cx.data().get_or_nil(key!("units")).to::<VarDictionary>();
-    Ent(units.get_or_nil(&e.get(key!("type"))).to::<VarDictionary>())
+    cx.units().dict(&e.get(key!("type"))).expect("udef: no such unit type")
 }
 
 /// `bdef(e)`: D["buildings"][e["type"]]
 pub fn bdef(cx: &Ctx, e: &Ent) -> Ent {
-    let b = cx.data().get_or_nil(key!("buildings")).to::<VarDictionary>();
-    Ent(b.get_or_nil(&e.get(key!("type"))).to::<VarDictionary>())
+    cx.buildings().dict(&e.get(key!("type"))).expect("bdef: no such building type")
 }
 
 /// `D["resources"].get(e["type"], {})`
 pub fn rdef(cx: &Ctx, e: &Ent) -> Ent {
-    let r = cx.data().get_or_nil(key!("resources")).to::<VarDictionary>();
-    Ent::from_variant(&r.get_or_nil(&e.get(key!("type")))).unwrap_or_else(|| Ent(VarDictionary::new()))
-}
-
-/// `D["game"]`
-pub fn game(cx: &Ctx) -> Ent {
-    Ent(cx.data().get_or_nil(key!("game")).to::<VarDictionary>())
+    cx.resources().dict(&e.get(key!("type"))).unwrap_or_else(|| Ent(VarDictionary::new()))
 }
 
 /// `stat(e, s, dflt)`: the player's worked-out number for this kind of unit/building. `s` is a `key!`.
@@ -82,7 +74,7 @@ pub fn stat(cx: &Ctx, e: &Ent, s: &Variant, dflt: f64) -> f64 {
         let ty = e.get(key!("type")).to::<GString>().to_string();
         let ks = if e.is_unit() { format!("unit:{ty}") } else { format!("building:{ty}") };
         k = GString::from(&ks).to_variant();
-        e.clone().set(key!("key"), &k);
+        e.set(key!("key"), &k);
     }
     let cache = cx.player(owner).dict(key!("cache")).expect("player cache");
     match cache.dict(&k) {
@@ -171,6 +163,12 @@ impl BdCore {
         crate::ABI
     }
 
+    /// Which sources this library was built from (tools/native_build.sh: a hash of native/bd_sim).
+    #[func]
+    fn src_stamp(&self) -> GString {
+        GString::from(crate::SRC_STAMP)
+    }
+
     #[func]
     fn dist_to(&self, sim: Gd<RefCounted>, e: VarDictionary, t: VarDictionary) -> i64 {
         dist_to(&Ctx::new(sim), &Ent(e), &Ent(t))
@@ -196,4 +194,61 @@ impl BdCore {
     fn rand(&self, sim: Gd<RefCounted>, n: i64) -> i64 {
         rand(&mut Ctx::new(sim), n)
     }
+
+    #[func]
+    fn checksum(&self, sim: Gd<RefCounted>) -> i64 {
+        checksum(&Ctx::new(sim))
+    }
+}
+
+/// sim.gd `checksum()`: the number the PCs of a multiplayer game compare.
+pub fn checksum(cx: &Ctx) -> i64 {
+    const MASK: i64 = 0x7fffffff;
+    let mut h = cx.tick();
+    for id in ints(&cx.get_arr(sn!("order"))) {
+        let e = cx.ent(id).expect("an id in `order` with no entity");
+        let x = if e.has(key!("x")) { e.int_or(key!("x"), 0) } else { e.int_or(key!("tx"), 0) };
+        let y = if e.has(key!("y")) { e.int_or(key!("y"), 0) } else { e.int_or(key!("ty"), 0) };
+        h = (h * 31
+            + id * 7
+            + e.owner() * 19
+            + if e.flag(key!("slave")) { 23 } else { 0 }
+            + x
+            + y * 3
+            + e.int(key!("hp")) * 11
+            + e.int_or(key!("amount"), 0)
+            + if e.flag(key!("alive")) { 5 } else { 0 }
+            + e.len_of(key!("garrison")) * 13
+            + e.int_or(key!("claim"), -1) * 17
+            + if e.flag(key!("cold")) { 3 } else { 0 })
+            & MASK;
+    }
+    for slot in 0..cx.players().len() {
+        let p = cx.player(slot as i64);
+        let res = p.dict(key!("res")).expect("player res");
+        for v in res.0.values_shared() {
+            let n = match v.get_type() {
+                VariantType::FLOAT => v.to::<f64>() as i64,
+                _ => v.to::<i64>(),
+            };
+            h = (h * 31 + n) & MASK;
+        }
+        let civ_len = p.get(key!("civ")).to::<GString>().len() as i64;
+        h = (h * 31 + p.int_or(key!("tech_points"), 0) + civ_len * 7 + p.len_of(key!("techs"))) & MASK;
+    }
+    let prices = Ent(cx.get_dict(sn!("prices")));
+    let mut pk = prices.0.keys_array();
+    pk.sort_unstable(); // (Godot's own sort, as `pk.sort()`)
+    for r in pk.iter_shared() {
+        h = (h * 31 + prices.int_or(&r, 0)) & MASK;
+    }
+    let dis = Ent(cx.get_dict(sn!("disaster")));
+    h = (h * 31 + dis.int_or(key!("start"), 0) + dis.int_or(key!("x"), 0) + dis.int_or(key!("y"), 0) + dis.len_of(key!("burning"))) & MASK;
+    let paved = cx.get_dict(sn!("paved"));
+    let mut pv = 0i64;
+    for v in paved.values_shared() {
+        pv += v.to::<i64>() + 1;
+    }
+    h = (h * 31 + cx.get_dict(sn!("roads")).len() as i64 * 7 + cx.get_dict(sn!("wear")).len() as i64 + paved.len() as i64 * 13 + pv) & MASK;
+    h
 }

@@ -236,20 +236,43 @@ var _n_economy = null
 var _n_buildings = null
 
 
+## Systems asked for by name (BD_NATIVE=economy, or "all!") that the library doesn't have, or "library"
+## when it didn't load at all: a test that means to run native must not pass on the GDScript instead
+## (tests/perf/step_ref and native_cmp fail on this). Players never ask by name: for them a missing
+## library is just the GDScript sim.
+static var nat_missing: Array = []
+
+
 ## Called first thing by Sim._init.
 func _nat_load() -> void:
 	var want := nat_want if nat_want != "" else OS.get_environment("BD_NATIVE")
-	if want == "off" or want == "0" or not ClassDB.class_exists(&"BdCore"):
+	if want == "off" or want == "0":
 		return
-	var core = ClassDB.instantiate(&"BdCore")
-	if core == null or int(core.abi()) != NAT_ABI:
-		return          # (a library from another version of the game left beside this one)
+	var must := want.ends_with("!")          # ("all!": every system named in NAT_SYSTEMS has to be there)
+	want = want.trim_suffix("!")
+	var by_name := want != "" and want != "all" and want != "1"
 	var names: PackedStringArray = want.split(",", false)
+	var core = ClassDB.instantiate(&"BdCore") if ClassDB.class_exists(&"BdCore") else null
+	if core == null or int(core.abi()) != NAT_ABI:
+		# (no library, or one from another version of the game left beside this one)
+		if (by_name or must) and not "library" in nat_missing:
+			nat_missing.append("library")
+			printerr("FAIL: BD_NATIVE=%s but the native library %s (tools/native_build.sh)" % [want, "is not loaded" if core == null else "was built for another version of the boundary"])
+		return
 	for sys in NAT_SYSTEMS:
+		if not (sys in names or not by_name):
+			continue
 		var cls: StringName = NAT_SYSTEMS[sys]
-		if (want == "" or want == "all" or want == "1" or sys in names) and ClassDB.class_exists(cls):
+		if ClassDB.class_exists(cls):
 			set("_n_" + sys, core if sys == "core" else ClassDB.instantiate(cls))
 			nat_on.append(sys)
+		elif (by_name or must) and not sys in nat_missing:
+			nat_missing.append(sys)
+			printerr("FAIL: BD_NATIVE asks for '%s' but the native library has no %s (built from %s)" % [sys, cls, core.src_stamp()])
+	for nm in names:
+		if by_name and not NAT_SYSTEMS.has(nm) and not nm in nat_missing:
+			nat_missing.append(nm)
+			printerr("FAIL: BD_NATIVE names '%s': no such system (%s)" % [nm, ", ".join(NAT_SYSTEMS.keys())])
 
 
 var _bflags := {}

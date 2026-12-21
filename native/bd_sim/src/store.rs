@@ -34,6 +34,217 @@ macro_rules! sn {
     }};
 }
 
+
+/// The quick way into a Dictionary: straight through Godot's C interface, no Variant copied for a number.
+/// gdext's own `get` makes a copy of the key, a default and the answer, and asks Godot to turn the answer
+/// into an i64: ~31 ns a read, the same as GDScript. This is ~9 ns. It reads a number out of a Variant in
+/// place (the type in the first 4 bytes, the value at byte 8: the same in every Godot 4), which is checked
+/// once when the library starts (`layout_ok`); should a future Godot lay a Variant out otherwise, everything
+/// here quietly goes the slow, official way.
+mod raw {
+    use godot::prelude::*;
+    use godot::sys;
+    use godot::sys::GodotFfi;
+    use std::sync::OnceLock;
+
+    type BuiltinFn = unsafe extern "C" fn(sys::GDExtensionTypePtr, *const sys::GDExtensionConstTypePtr, sys::GDExtensionTypePtr, std::os::raw::c_int);
+    pub struct Fns {
+        get: BuiltinFn,
+        has: BuiltinFn,
+    }
+    static FNS: OnceLock<Option<Fns>> = OnceLock::new();
+
+    pub const NIL: u32 = 0;
+    pub const BOOL: u32 = 1;
+    pub const INT: u32 = 2;
+    pub const FLOAT: u32 = 3;
+
+    fn init() -> Option<Fns> {
+        if std::mem::size_of::<Variant>() != 24 {
+            return None;
+        }
+        // SAFETY: reads 16 bytes of Variants we own (24 bytes each, checked above).
+        unsafe {
+            let i = 0x0123_4567_89ab_i64.to_variant();
+            let f = 2.5f64.to_variant();
+            let b = true.to_variant();
+            let n = Variant::nil();
+            let ok = ty(i.var_sys() as *const u8) == INT
+                && int_at(i.var_sys() as *const u8) == 0x0123_4567_89ab
+                && ty(f.var_sys() as *const u8) == FLOAT
+                && float_at(f.var_sys() as *const u8) == 2.5
+                && ty(b.var_sys() as *const u8) == BOOL
+                && bool_at(b.var_sys() as *const u8)
+                && ty(n.var_sys() as *const u8) == NIL;
+            if !ok {
+                return None;
+            }
+            let mut probe = VarDictionary::new();
+            probe.set(&7i64.to_variant(), &41i64.to_variant());
+            let pv = probe.to_variant();
+            if ty(pv.var_sys() as *const u8) != DICTIONARY {
+                return None;
+            }
+            let get_name = StringName::from("get");
+            let has_name = StringName::from("has");
+            let lookup = sys::interface_fn!(variant_get_ptr_builtin_method);
+            let get = lookup(sys::GDEXTENSION_VARIANT_TYPE_DICTIONARY, get_name.string_sys(), 2205440559)?;
+            let has = lookup(sys::GDEXTENSION_VARIANT_TYPE_DICTIONARY, has_name.string_sys(), 3680194679)?;
+            let fns = Fns { get, has };
+            // (the Dictionary inside a Variant is where lookup_dict takes it to be)
+            let mut outer = VarDictionary::new();
+            outer.set(&1i64.to_variant(), &pv);
+            let k = int_key(1);
+            let back = lookup_dict(&fns, &outer, k.as_ptr() as sys::GDExtensionConstTypePtr)?;
+            if back.get_or_nil(&7i64.to_variant()) != 41i64.to_variant() {
+                return None;
+            }
+            Some(fns)
+        }
+    }
+
+    #[inline]
+    pub fn fns() -> Option<&'static Fns> {
+        FNS.get_or_init(init).as_ref()
+    }
+    #[inline]
+    pub unsafe fn ty(p: *const u8) -> u32 {
+        *(p as *const u32)
+    }
+    #[inline]
+    pub unsafe fn int_at(p: *const u8) -> i64 {
+        *(p.add(8) as *const i64)
+    }
+    #[inline]
+    pub unsafe fn float_at(p: *const u8) -> f64 {
+        *(p.add(8) as *const f64)
+    }
+    #[inline]
+    pub unsafe fn bool_at(p: *const u8) -> bool {
+        *p.add(8) != 0
+    }
+
+    /// The value's own place in the dictionary, for a key that IS there (as GDScript's `e["x"]`: a missing
+    /// key is an error in Godot's log and a null value, not a crash).
+    #[inline]
+    pub unsafe fn slot(d: &VarDictionary, k: &Variant) -> *const u8 {
+        sys::interface_fn!(dictionary_operator_index_const)(d.sys(), k.var_sys()) as *const u8
+    }
+
+    /// The value's place for writing: the key is added (null) at the end if it wasn't there.
+    #[inline]
+    pub unsafe fn slot_mut(d: &VarDictionary, k: &Variant) -> *mut u8 {
+        // (a Dictionary is a reference: writing through a shared handle is what GDScript does too)
+        sys::interface_fn!(dictionary_operator_index)(d.sys() as sys::GDExtensionTypePtr, k.var_sys()) as *mut u8
+    }
+
+    /// A number written over a slot that holds no object (null, bool, int or float need no clearing up).
+    /// False: the slot holds something else, write it the official way.
+    #[inline]
+    pub unsafe fn put_int(p: *mut u8, v: i64) -> bool {
+        if ty(p) > FLOAT {
+            return false;
+        }
+        *(p as *mut u32) = INT;
+        *(p.add(8) as *mut i64) = v;
+        true
+    }
+    #[inline]
+    pub unsafe fn put_bool(p: *mut u8, v: bool) -> bool {
+        if ty(p) > FLOAT {
+            return false;
+        }
+        *(p as *mut u32) = BOOL;
+        *(p.add(8) as *mut i64) = v as i64;
+        true
+    }
+
+    pub enum Val {
+        Nil,
+        Bool(bool),
+        Int(i64),
+        Float(f64),
+        Other(Variant),
+    }
+
+    /// `d.get(k)`: null when the key is absent (no error), numbers without a Variant being made.
+    #[inline]
+    pub unsafe fn lookup(f: &Fns, d: &VarDictionary, k: &Variant) -> Val {
+        let dflt = [0u64; 3]; // (a null Variant)
+        let mut out = [0u64; 3];
+        let args = [k.var_sys() as sys::GDExtensionConstTypePtr, dflt.as_ptr() as sys::GDExtensionConstTypePtr];
+        (f.get)(d.sys() as sys::GDExtensionTypePtr, args.as_ptr(), out.as_mut_ptr() as sys::GDExtensionTypePtr, 2);
+        let p = out.as_ptr() as *const u8;
+        match ty(p) {
+            NIL => Val::Nil,
+            BOOL => Val::Bool(bool_at(p)),
+            INT => Val::Int(int_at(p)),
+            FLOAT => Val::Float(float_at(p)),
+            _ => {
+                // (a string, an array...: ours to clear up; handed on as a proper Variant)
+                let v = Variant::new_from_var_sys(out.as_ptr() as sys::GDExtensionConstVariantPtr);
+                sys::interface_fn!(variant_destroy)(out.as_mut_ptr() as sys::GDExtensionVariantPtr);
+                Val::Other(v)
+            }
+        }
+    }
+
+    pub const DICTIONARY: u32 = 27;
+
+    /// An int as a Variant, made on the spot (nothing to clear up): a key for `ents`.
+    #[inline]
+    pub fn int_key(i: i64) -> [u64; 3] {
+        [INT as u64, i as u64, 0]
+    }
+
+    /// `d.get(k)` where a Dictionary is expected (an entity out of `ents`, a nested table): None when
+    /// absent or anything else. `k`: a pointer to a Variant.
+    #[inline]
+    pub unsafe fn lookup_dict(f: &Fns, d: &VarDictionary, k: sys::GDExtensionConstTypePtr) -> Option<VarDictionary> {
+        let dflt = [0u64; 3];
+        let mut out = [0u64; 3];
+        let args = [k, dflt.as_ptr() as sys::GDExtensionConstTypePtr];
+        (f.get)(d.sys() as sys::GDExtensionTypePtr, args.as_ptr(), out.as_mut_ptr() as sys::GDExtensionTypePtr, 2);
+        let p = out.as_ptr() as *const u8;
+        let t = ty(p);
+        if t == DICTIONARY {
+            // (the Dictionary sits in the Variant at byte 8; a counted copy of it, then the Variant is let go)
+            let dict = VarDictionary::new_from_sys(p.add(8) as sys::GDExtensionConstTypePtr);
+            sys::interface_fn!(variant_destroy)(out.as_mut_ptr() as sys::GDExtensionVariantPtr);
+            return Some(dict);
+        }
+        if t > FLOAT {
+            sys::interface_fn!(variant_destroy)(out.as_mut_ptr() as sys::GDExtensionVariantPtr);
+        }
+        None
+    }
+
+    /// `d.has(k)`
+    #[inline]
+    pub unsafe fn has(f: &Fns, d: &VarDictionary, k: &Variant) -> bool {
+        let mut out = 0u64;
+        let args = [k.var_sys() as sys::GDExtensionConstTypePtr];
+        (f.has)(d.sys() as sys::GDExtensionTypePtr, args.as_ptr(), &mut out as *mut u64 as sys::GDExtensionTypePtr, 1);
+        (out & 0xff) != 0
+    }
+
+    /// `a == b` as GDScript works it out, a being a value in place.
+    #[inline]
+    pub unsafe fn equal(a: *const u8, b: &Variant) -> bool {
+        let mut out = [0u64; 3];
+        let mut valid: sys::GDExtensionBool = 0;
+        sys::interface_fn!(variant_evaluate)(
+            sys::GDEXTENSION_VARIANT_OP_EQUAL,
+            a as sys::GDExtensionConstVariantPtr,
+            b.var_sys(),
+            out.as_mut_ptr() as sys::GDExtensionUninitializedVariantPtr,
+            &mut valid,
+        );
+        let p = out.as_ptr() as *const u8;
+        valid != 0 && ty(p) == BOOL && bool_at(p)
+    }
+}
+
 /// One entity (a unit, building or resource), or any other Dictionary of the game (a player, a
 /// definition from the data files). Cloning is cheap and gives the SAME entity (a reference).
 #[derive(Clone)]
@@ -53,30 +264,62 @@ impl Ent {
     pub fn get(&self, k: &Variant) -> Variant {
         self.0.get_or_nil(k)
     }
+    /// (Writing takes `&self`: an entity is a reference, as in GDScript; a clone of an Ent is the same entity.)
     /// `e[k] = v`. A new key goes at the END of the dictionary, exactly as in GDScript: keep the order of
     /// first writes the same as the GDScript (the checksum and the copies for drawing walk the keys in order).
     #[inline]
-    pub fn set(&mut self, k: &Variant, v: &Variant) {
-        self.0.set(k, v);
+    pub fn set(&self, k: &Variant, v: &Variant) {
+        self.0.clone().set(k, v);
     }
     #[inline]
     pub fn has(&self, k: &Variant) -> bool {
+        if let Some(f) = raw::fns() {
+            // SAFETY: see mod raw
+            return unsafe { raw::has(f, &self.0, k) };
+        }
         self.0.contains_key(k)
     }
     /// `e.erase(k)`
     #[inline]
-    pub fn erase(&mut self, k: &Variant) {
-        self.0.remove(k);
+    pub fn erase(&self, k: &Variant) {
+        self.0.clone().remove(k);
     }
-    /// `e[k]` where it is known to be there and an int (`var x: int = e["x"]`). Absent: a panic (GDScript: an error).
+    /// `e[k]` where it is known to be there and an int (`var x: int = e["x"]`): the quickest read (~9 ns).
+    /// Absent: an error in Godot's log, then a panic (GDScript: an error). May be absent -> `int_or`.
     #[inline]
     pub fn int(&self, k: &Variant) -> i64 {
-        self.0.get_or_nil(k).to::<i64>()
+        if raw::fns().is_some() {
+            // SAFETY: see mod raw
+            unsafe {
+                let p = raw::slot(&self.0, k);
+                match raw::ty(p) {
+                    raw::INT => return raw::int_at(p),
+                    raw::FLOAT => return raw::float_at(p) as i64, // (as GDScript's int(e["hp"]))
+                    _ => {}
+                }
+            }
+        }
+        let v = self.0.get_or_nil(k);
+        if v.get_type() == VariantType::FLOAT {
+            return v.to::<f64>() as i64;
+        }
+        v.to::<i64>()
     }
     /// `int(e.get(k, dflt))`: absent or null -> dflt; a float is truncated as GDScript's int() does; a bool is 0/1.
     #[inline]
     pub fn int_or(&self, k: &Variant, dflt: i64) -> i64 {
-        let v = self.0.get_or_nil(k);
+        let v = if let Some(f) = raw::fns() {
+            // SAFETY: see mod raw
+            match unsafe { raw::lookup(f, &self.0, k) } {
+                raw::Val::Nil => return dflt,
+                raw::Val::Int(i) => return i,
+                raw::Val::Float(x) => return x as i64,
+                raw::Val::Bool(b) => return b as i64,
+                raw::Val::Other(v) => v,
+            }
+        } else {
+            self.0.get_or_nil(k)
+        };
         match v.get_type() {
             VariantType::NIL => dflt,
             VariantType::INT => v.to::<i64>(),
@@ -86,12 +329,18 @@ impl Ent {
         }
     }
     #[inline]
-    pub fn set_int(&mut self, k: &Variant, v: i64) {
-        self.0.set(k, &v.to_variant());
+    pub fn set_int(&self, k: &Variant, v: i64) {
+        if raw::fns().is_some() {
+            // SAFETY: see mod raw
+            if unsafe { raw::put_int(raw::slot_mut(&self.0, k), v) } {
+                return;
+            }
+        }
+        self.0.clone().set(k, &v.to_variant());
     }
     /// `e[k] += d`, returns the new value.
     #[inline]
-    pub fn add_int(&mut self, k: &Variant, d: i64) -> i64 {
+    pub fn add_int(&self, k: &Variant, d: i64) -> i64 {
         let n = self.int(k).wrapping_add(d);
         self.set_int(k, n);
         n
@@ -99,25 +348,57 @@ impl Ent {
     /// `e.get(k, false)` used as a condition: absent/null/false/0 -> false.
     #[inline]
     pub fn flag(&self, k: &Variant) -> bool {
+        if let Some(f) = raw::fns() {
+            // SAFETY: see mod raw
+            return match unsafe { raw::lookup(f, &self.0, k) } {
+                raw::Val::Nil => false,
+                raw::Val::Bool(b) => b,
+                raw::Val::Int(i) => i != 0,
+                raw::Val::Float(x) => x != 0.0,
+                raw::Val::Other(v) => v.booleanize(),
+            };
+        }
         self.0.get_or_nil(k).booleanize()
     }
     #[inline]
-    pub fn set_bool(&mut self, k: &Variant, v: bool) {
-        self.0.set(k, &v.to_variant());
+    pub fn set_bool(&self, k: &Variant, v: bool) {
+        if raw::fns().is_some() {
+            // SAFETY: see mod raw
+            if unsafe { raw::put_bool(raw::slot_mut(&self.0, k), v) } {
+                return;
+            }
+        }
+        self.0.clone().set(k, &v.to_variant());
     }
     /// `float(e.get(k, dflt))` (ints become floats exactly as in GDScript).
     #[inline]
     pub fn float_or(&self, k: &Variant, dflt: f64) -> f64 {
-        let v = self.0.get_or_nil(k);
+        let v = if let Some(f) = raw::fns() {
+            // SAFETY: see mod raw
+            match unsafe { raw::lookup(f, &self.0, k) } {
+                raw::Val::Nil => return dflt,
+                raw::Val::Int(i) => return i as f64,
+                raw::Val::Float(x) => return x,
+                raw::Val::Bool(b) => return b as i64 as f64,
+                raw::Val::Other(v) => v,
+            }
+        } else {
+            self.0.get_or_nil(k)
+        };
         match v.get_type() {
             VariantType::NIL => dflt,
             VariantType::INT => v.to::<i64>() as f64,
             _ => v.to::<f64>(),
         }
     }
-    /// `e[k] == s` for a string field: `e.is(key!("st"), key!("gather"))`. (No String is built.)
+    /// `e[k] == s` for a string field that IS there: `e.is(key!("st"), key!("gather"))`. (No String is built.)
+    /// For one that may be absent: `e.get(k) == *key!("...")`.
     #[inline]
     pub fn is(&self, k: &Variant, s: &Variant) -> bool {
+        if raw::fns().is_some() {
+            // SAFETY: see mod raw
+            return unsafe { raw::equal(raw::slot(&self.0, k), s) };
+        }
         self.0.get_or_nil(k) == *s
     }
     /// A string field as a Rust String (slow-ish: it copies; for hot tests use `is`).
@@ -127,6 +408,10 @@ impl Ent {
     /// `e[k]` as a Dictionary (a nested one, or another entity): None when absent or null.
     #[inline]
     pub fn dict(&self, k: &Variant) -> Option<Ent> {
+        if let Some(f) = raw::fns() {
+            // SAFETY: see mod raw
+            return unsafe { raw::lookup_dict(f, &self.0, k.var_sys() as godot::sys::GDExtensionConstTypePtr) }.map(Ent);
+        }
         Ent::from_variant(&self.0.get_or_nil(k))
     }
     /// `e.get(k, {})`: an empty Dictionary when absent (NOT stored into e).
@@ -134,14 +419,48 @@ impl Ent {
     pub fn dict_or_empty(&self, k: &Variant) -> Ent {
         self.dict(k).unwrap_or_else(|| Ent(VarDictionary::new()))
     }
-    /// `e[k]` as an Array (shared with the game: changes show). Absent: a new empty one, not stored.
+    /// `e[k]` as an UNTYPED Array (shared with the game: changes show). Absent: a new empty one, not stored.
+    /// A typed array (`e["path"]` is an Array[Vector2i] once set_path has run) is not a VarArray: use
+    /// `any_arr`, which reads both.
     #[inline]
     pub fn arr(&self, k: &Variant) -> VarArray {
         let v = self.0.get_or_nil(k);
         if v.is_nil() {
             VarArray::new()
         } else {
-            v.to::<VarArray>()
+            v.try_to::<VarArray>().expect("Ent::arr on a typed array: use any_arr")
+        }
+    }
+    /// `e[k]` as an Array of any kind, typed or not (`e["path"]`): len, at, iter_shared, find, contains,
+    /// pop, erase, clear. Absent: an empty one, not stored. To add to it: `any_push`.
+    #[inline]
+    pub fn any_arr(&self, k: &Variant) -> AnyArray {
+        let v = self.0.get_or_nil(k);
+        if v.is_nil() {
+            VarArray::new().upcast_any_array()
+        } else {
+            v.to::<AnyArray>()
+        }
+    }
+    /// `e[k].append(v)` for an array of any kind (the key must be there).
+    pub fn any_push(&self, k: &Variant, v: &Variant) {
+        self.0.get_or_nil(k).call("append", &[v.clone()]);
+    }
+    /// `e.get(k, []).size()` (or a Dictionary's): 0 when absent.
+    pub fn len_of(&self, k: &Variant) -> i64 {
+        let v = if let Some(f) = raw::fns() {
+            // SAFETY: see mod raw
+            match unsafe { raw::lookup(f, &self.0, k) } {
+                raw::Val::Other(v) => v,
+                _ => return 0,
+            }
+        } else {
+            self.0.get_or_nil(k)
+        };
+        match v.get_type() {
+            VariantType::ARRAY => v.to::<VarArray>().len() as i64,
+            VariantType::DICTIONARY => v.to::<VarDictionary>().len() as i64,
+            _ => 0,
         }
     }
     #[inline]
@@ -183,6 +502,23 @@ impl Ent {
     }
 }
 
+/// An Array of ints (`active`, `order`, a cell of the grid) as a Vec: a copy, taken once, to loop over.
+pub fn ints(a: &VarArray) -> Vec<i64> {
+    a.iter_shared().map(|v| v.to::<i64>()).collect()
+}
+
+/// The same for an array of any kind (an Array[int]).
+pub fn ints_any(a: &AnyArray) -> Vec<i64> {
+    a.iter_shared().map(|v| v.to::<i64>()).collect()
+}
+
+/// A tile out of a route (`path[i]`, a Vector2i) as (x, y).
+#[inline]
+pub fn tile_at(path: &AnyArray, i: usize) -> (i64, i64) {
+    let t = path.at(i).to::<Vector2i>();
+    (t.x as i64, t.y as i64)
+}
+
 /// The Sim a call is working on. Made at the top of every #[func] from the `sim` argument
 /// (`let cx = Ctx::new(sim);`); never kept after the call returns (the Sim owns the native objects:
 /// a reference kept here would be a cycle, and the Sim would never be freed).
@@ -190,7 +526,9 @@ pub struct Ctx {
     pub sim: Gd<RefCounted>,
     ents: std::cell::OnceCell<VarDictionary>,
     players: std::cell::OnceCell<VarArray>,
+    player_list: std::cell::OnceCell<Vec<Ent>>,
     data: std::cell::OnceCell<VarDictionary>,
+    defs: [std::cell::OnceCell<Ent>; 4],
     tick: std::cell::Cell<i64>,
     n: std::cell::Cell<i64>,
 }
@@ -207,7 +545,9 @@ impl Ctx {
             sim,
             ents: Default::default(),
             players: Default::default(),
+            player_list: Default::default(),
             data: Default::default(),
+            defs: Default::default(),
             tick: std::cell::Cell::new(i64::MIN),
             n: std::cell::Cell::new(i64::MIN),
         }
@@ -265,6 +605,11 @@ impl Ctx {
     /// `ents.get(id)`: None when it is gone.
     #[inline]
     pub fn ent(&self, id: i64) -> Option<Ent> {
+        if let Some(f) = raw::fns() {
+            let k = raw::int_key(id);
+            // SAFETY: see mod raw
+            return unsafe { raw::lookup_dict(f, self.ents(), k.as_ptr() as godot::sys::GDExtensionConstTypePtr) }.map(Ent);
+        }
         Ent::from_variant(&self.ents().get_or_nil(&id.to_variant()))
     }
     /// `ents.get(v)` for an id held in a Variant (`e["tgt"]`).
@@ -276,10 +621,33 @@ impl Ctx {
     pub fn players(&self) -> &VarArray {
         self.players.get_or_init(|| self.get_arr(sn!("players")))
     }
-    /// `players[slot]`
+    /// `players[slot]` (the list is read once per call: players are only added when the game is made)
     #[inline]
-    pub fn player(&self, slot: i64) -> Ent {
-        Ent(self.players().at(slot as usize).to::<VarDictionary>())
+    pub fn player(&self, slot: i64) -> &Ent {
+        &self.player_list.get_or_init(|| self.players().iter_shared().map(|p| Ent(p.to::<VarDictionary>())).collect())[slot as usize]
+    }
+    fn def(&self, i: usize, k: &Variant) -> &Ent {
+        self.defs[i].get_or_init(|| Ent(self.data().get_or_nil(k).to::<VarDictionary>()))
+    }
+    /// `D["units"]`
+    #[inline]
+    pub fn units(&self) -> &Ent {
+        self.def(0, key!("units"))
+    }
+    /// `D["buildings"]`
+    #[inline]
+    pub fn buildings(&self) -> &Ent {
+        self.def(1, key!("buildings"))
+    }
+    /// `D["resources"]`
+    #[inline]
+    pub fn resources(&self) -> &Ent {
+        self.def(2, key!("resources"))
+    }
+    /// `D["game"]`
+    #[inline]
+    pub fn game(&self) -> &Ent {
+        self.def(3, key!("game"))
     }
     /// The game's data files (`D`): D["units"], D["buildings"], D["resources"], D["game"].
     #[inline]

@@ -54,8 +54,8 @@ mkdir -p "$LOGS"
 rm -f "$LOGS/_summary.txt"
 cd "$ROOT"
 
-QUICK="qa test bugfix_qa recording_qa note_qa"
-ALL="settings_sweep r3_rules_qa updater_qa benchmark_qa thread_qa path_qa slice_qa slavery_qa stuck_qa roads_qa housing_qa scoreboard_qa demolish_qa camera_qa select_qa construction_qa jobs_qa auto_qa alerts_qa storehouse_qa combat_qa bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa gpu_switches_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa note_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa market_exploit_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck"  # (longest first, so the parallel runs finish together)
+QUICK="qa test bugfix_qa recording_qa note_qa native_cmp"
+ALL="settings_sweep r3_rules_qa updater_qa benchmark_qa thread_qa path_qa slice_qa slavery_qa stuck_qa roads_qa housing_qa scoreboard_qa demolish_qa camera_qa select_qa construction_qa jobs_qa auto_qa alerts_qa storehouse_qa combat_qa bugfix_qa test spawn_qa leader_qa settings_qa art_qa replay_qa invariants_qa tooltip_qa siege_qa gpu_switches_qa rotate_shot ui_qa mapgen gather_qa fog_qa seed_qa combat team_qa regen_qa rot_ground disaster_qa recording_qa note_qa food_qa view_qa kit_example elite_qa wall_qa techcheck season_qa order_qa turn_all_shot ruin_qa research_qa qa bridge_qa animals_qa market_qa market_exploit_qa hunger_qa defeat_qa awol_qa arms_qa plunder_qa modcheck native_cmp"  # (longest first, so the parallel runs finish together)
 
 mode=${1:-quick}
 case "$mode" in
@@ -67,6 +67,18 @@ esac
 
 python3 tools/sim_stubs.py . >/dev/null || { python3 tools/sim_stubs.py .; exit 1; }   # stubs for the sim file chain
 python3 tools/codemap.py . >/dev/null   # keep CODEMAP.md current
+
+# --- 0. the native (Rust) sim library (native/README.md): built before anything runs (quick when nothing
+# changed). NATIVE=0 skips it: the tests then run on whatever library is in native/bin, or with none on
+# the GDScript sim alone (BD_NATIVE=off does that with the library there).
+if [ "${NATIVE:-1}" != 0 ]; then
+  mkdir -p "$LOGS"
+  if ! tools/native_build.sh > "$LOGS/_native_build.log" 2>&1; then
+    sed 's/^/  /' "$LOGS/_native_build.log" | tail -40
+    echo "NATIVE BUILD FAILED - fix native/bd_sim (or install Rust: https://rustup.rs), or run with NATIVE=0 to test the GDScript sim only"
+    exit 1
+  fi
+fi
 
 # --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
 # the buildings' turning pictures are made, not stored (git and the source zip leave them out)
