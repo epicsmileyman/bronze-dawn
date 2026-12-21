@@ -617,8 +617,9 @@ def palace(iso, d, img, n, full):
     return img
 
 
-def stall(iso, d, u0, v0, u1, v1, h, awning_a, awning_b):
-    """A market stall: four posts, a striped sloping awning, goods on the counter."""
+def stall(iso, d, u0, v0, u1, v1, h, awning_a, awning_b, trim=False):
+    """A market stall: four posts, a striped sloping awning, goods on the counter. trim: a hem of the
+    owner's colour hanging all round the awning's edge (just clear of it, so each side is a sheet of its own)."""
     P = iso.p
     for (u, v) in ((u0, v0), (u1, v0), (u0, v1), (u1, v1)):
         x, y = P(u, v, 0); x2, y2 = P(u, v, h + (2 if v == v0 else 0))
@@ -633,6 +634,11 @@ def stall(iso, d, u0, v0, u1, v1, h, awning_a, awning_b):
         t0, t1 = k / steps, (k + 1) / steps
         a = u0 + (u1 - u0) * t0; b = u0 + (u1 - u0) * t1
         poly(d, [P(a, v0, h + 2), P(b, v0, h + 2), P(b, v1, h - 3), P(a, v1, h - 3)], (awning_a if k % 2 == 0 else awning_b) + (255,))
+    if trim:
+        za, zb = h + 2, h - 3
+        for (ua, va, z0), (ub, vb, z1), c in (((u0, v0 - 0.02, za), (u1, v0 - 0.02, za), MAG), ((u0 - 0.02, v0, za), (u0 - 0.02, v1, zb), MAG_D),
+                                              ((u1 + 0.02, v0, za), (u1 + 0.02, v1, zb), MAG_D), ((u0, v1 + 0.02, zb), (u1, v1 + 0.02, zb), MAG)):
+            poly(d, [P(ua, va, z0), P(ub, vb, z1), P(ub, vb, z1 - 4), P(ua, va, z0 - 4)], c + (255,))
     pts = [P(u0, v0, h + 2), P(u1, v0, h + 2), P(u1, v1, h - 3), P(u0, v1, h - 3)]
     for i in range(4):
         d.line([tuple(map(round, pts[i])), tuple(map(round, pts[(i + 1) % 4]))], fill=OUT + (255,))
@@ -674,12 +680,13 @@ def trade_building(kind, iso, d, img, n, full):
                 x, y = P(0.2 + k * 0.35, 0.2, 0)
                 with prop(d, "stake", 0.2 + k * 0.35, 0.2, h=8):
                     d.line([(round(x), round(y)), (round(x), round(y) - 8)], fill=WOOD + (255,))
-        stall(iso, d, 0.6, 0.6, 1.5, 1.3, 18, aw1, aw2)
+        trim = aw1 != MAG          # (awnings in the civilization's own colours: the owner's goes on their hems)
+        stall(iso, d, 0.6, 0.6, 1.5, 1.3, 18, aw1, aw2, trim)
         stall(iso, d, 1.8, 0.6, 2.7, 1.3, 18, (196, 150, 70) if aw1 == MAG else aw2, aw1 if aw1 != MAG else CLOTH)
         x, y = P(1.5, 1.95, 0)
         d.ellipse([round(x) - 8, round(y) - 6, round(x) + 8, round(y) + 4], fill=STONE + (255,), outline=OUT + (255,))
         d.ellipse([round(x) - 5, round(y) - 4, round(x) + 5, round(y) + 1], fill=WATER_D + (255,))
-        stall(iso, d, 0.6, 2.2, 1.4, 2.85, 16, aw2, aw1)
+        stall(iso, d, 0.6, 2.2, 1.4, 2.85, 16, aw2, aw1, trim)
         for (u, v) in ((2.3, 2.3), (2.6, 2.0), (2.5, 2.6)):
             x, y = P(u, v, 0)
             with prop(d, "jar", u, v, h=10):

@@ -19,6 +19,8 @@ GOLD = (232, 190, 84); GOLD_D = (178, 136, 52)
 BLUE = (46, 92, 182); BLUE_D = (32, 66, 140); BLUE_L = (80, 128, 206)
 GREY = (150, 146, 138); GREY_L = (188, 184, 176); GREY_D = (108, 104, 98); GREY_DD = (82, 78, 74)
 TENT = (132, 104, 78); TENT_D = (100, 78, 60); TENT_L = (196, 168, 126)   # woven goat hair, with tan bands
+TENT_END = (86, 64, 40)      # a tent's shaded end: red and blue far enough apart, whatever the shading, not to
+                             # count as team colour (Mods.team_tex, TEAM_SHADER: red > 76, green < 64, |red - blue| < 39)
 HIDE = (196, 164, 118); HIDE_D = (160, 128, 88)
 PLASTER = (244, 238, 222); PLASTER_D = (214, 204, 180)
 
@@ -136,7 +138,8 @@ def ridge_tent(iso, d, a0, b0, a1, b1, h, eave, col, col_d, col_l, stripes=True,
     A.poly(d, [P(a1, b0, eave), P(a1, b1, eave), P(a1, b1, 0), P(a1, b0, 0)], L(tuple(int(c * 0.7) for c in col_d)))
     A.poly(d, front, L(col)); outline_poly(d, front)
     gable = [P(a1, b0, eave), P(a1, mid, h), P(a1, b1, eave)]
-    A.poly(d, gable, L(tuple(int(c * 0.8) for c in col_d))); outline_poly(d, gable)
+    # (the plain brown would pass for magenta in the game's team-colour test and be painted: see TENT_END)
+    A.poly(d, gable, L(TENT_END if col_d == TENT_D else tuple(int(c * 0.8) for c in col_d))); outline_poly(d, gable)
     if stripes:
         # woven bands across the cloth, front and back, and down the gable end
         for t in (0.3, 0.62):
@@ -279,8 +282,13 @@ def wanderers(kind, iso, d, n, img):
         # a round hide tent
         c = n / 2
         apex = cone(iso, d, c, c, n * 0.4, 30, HIDE, HIDE_D)
-        for t in (0.3, 0.55):
-            ln(d, P(c - n * 0.4 * 0.7 * (1 - t), c + n * 0.4 * 0.7 * (1 - t), 30 * t), P(c + n * 0.4 * 0.7 * (1 - t), c - n * 0.4 * 0.7 * (1 - t), 30 * t), MAG)
+        # a woven band in the owner's colour round the tent, a little proud of the hides, open at the door
+        ring = [(math.cos(k * math.pi / 8), math.sin(k * math.pi / 8)) for k in range(16)]
+        ra, rb = n * 0.4 * 0.84 + 0.02, n * 0.4 * 0.72 + 0.02
+        segs = list(zip(ring, ring[1:] + ring[:1]))
+        for (x0, y0), (x1, y1) in sorted(segs[:2] + segs[4:], key=lambda s: s[0][0] + s[0][1] + s[1][0] + s[1][1]):
+            A.poly(d, [P(c + x0 * ra, c + y0 * ra, 4.8), P(c + x1 * ra, c + y1 * ra, 4.8),
+                       P(c + x1 * rb, c + y1 * rb, 8.4), P(c + x0 * rb, c + y0 * rb, 8.4)], L((246, 0, 246)))      # (flat: MAG itself gets shaded, and gen_stone_houses greys the dark shade)
         with A.prop(d, "tent poles", c, c, 30, h=6, lift=0.5):
             ln(d, apex, (apex[0] - 3, apex[1] - 6), A.WOOD_D, 2); ln(d, apex, (apex[0] + 3, apex[1] - 6), A.WOOD_D, 2)
         A.poly(d, [P(c + 0.15, c + n * 0.38, 0), P(c + 0.45, c + n * 0.3, 0), P(c + 0.25, c + 0.3, 14)], L(A.DARK))
