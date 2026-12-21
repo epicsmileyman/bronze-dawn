@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Bronze Dawn"
 config/description="A moddable Bronze Age base-building RTS"
-config/version="1.41"
+config/version="1.42"
 config/update_repo="epicsmileyman/bronze-dawn"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.png"
@@ -32,6 +32,9 @@ textures/webp_compression/lossless_compression_factor=100.0
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.windows="mobile"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_opengl3=true
 
 [gui]
 

@@ -841,6 +841,8 @@ func _auto_bench() -> void:
 			Benchmark.shots_dir = a.substr(14)
 		elif a == "--bench-front":
 			Benchmark.front = true
+		elif a == "--bench-back":
+			Benchmark.front = false
 		elif a.begins_with("--bench-out="):
 			out = a.substr(12)
 		elif a.begins_with("--set="):

@@ -63,7 +63,7 @@ var _s: Sim:
 ## A folder to save a half-size picture of each view into as it is measured (--bench-shots=<folder>),
 ## for checking by eye what a setting drew on this PC. Empty: no pictures.
 static var shots_dir := ""
-static var front := false      # --bench-front: keep the window on top and focused for the whole run
+static var front := true       # the window is kept on top and focused for the whole run (an unfocused window is shown late by Windows: 40 stutters a view instead of 3 on the player's PC); --bench-back turns it off
 
 
 ## `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -168,6 +168,8 @@ func run() -> void:
 	sysmon.stop()
 	# back to the title screen, everything as it was
 	Settings.benchmarking = false
+	if front:
+		get_window().always_on_top = false
 	Engine.max_fps = was_fps
 	Settings.apply()
 	if main.game != null:
