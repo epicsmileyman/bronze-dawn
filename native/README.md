@@ -54,7 +54,10 @@ They are `null` when the library is missing, was built for another boundary (`NA
 
     BD_NATIVE=all!                  every system in NAT_SYSTEMS, and it is an error if one is missing
 
-`sim.nat_on` lists what a Sim runs native. A system asked for BY NAME (or with `all!`) that the library
+    BD_NATIVE_LOOP=1                the step's own loop over the units in Rust too (src/step.rs; needs core).
+                                    From a script: Sim.nat_loop_want = "1". Off unless asked for, for now.
+
+`sim.nat_on` lists what a Sim runs native ("loop" among them when the loop is). A system asked for BY NAME (or with `all!`) that the library
 doesn't have, or no library at all, is never a quiet fallback: `FAIL: BD_NATIVE asks for ...` on stderr,
 `Sim.nat_missing` is filled, and step_ref / native_cmp fail. (Unset or plain `all` is what players have:
 there a missing library just means the GDScript sim.) step_ref prints `step_ref <scene>: native [...]`.
@@ -196,16 +199,34 @@ step_ref prints `native: [...]` (the systems in use) so a run that silently fell
 it is there). If cargo or mingw is missing the release build stops (set `NATIVE=0` to make a GDScript-only
 release on purpose).
 
-## Plan
+## Where it stands, and the plan
 
-* Phase 1 (now, in parallel): each system's functions behind the one-line switch, on Dictionaries. Proof per
-  system: step_ref with only that system native, then all.
-* Phase 2 (base owner, after the merges): `step_units` itself in Rust (the loop over `active`, the idle skip,
-  `_update_unit`'s dispatch) calling the modules' `pub fn`s directly: no GDScript between units, cross-system
-  `cx.call`s on hot paths replaced by direct calls.
-* Phase 3: the store moves into Rust. Hot entity fields (x, y, st, tgt, timer, pi, path, carry_n, hp, cd, owner,
-  type...) become a struct-of-arrays owned by the library; `Ent`/`Ctx` keep their API (`key!` resolves to a slot
-  at build time, rare fields stay in a side Dictionary), so module code does not change. GDScript readers (UI,
-  AI, drawing copy, checksum) get entities through the existing snapshot ("copy for drawing") and a
-  `sim.ent(id)` view. This is where the multi-core step becomes possible too (Rust threads over plain data).
-* Not planned: ai.gd, sim_map.gd (once per game), sim_checks.gd.
+Measured (v1.36, this box, extreme = 8,040 units at the population cap, step_ref):
+
+* Phase 1, each system's functions ported one by one over the Dictionaries (the owners' branches): identical
+  games, but little or no gain, and losses where a function is called per unit (economy made the step ~20 ms
+  slower, step_move 5-25% slower): every call pays the boundary (~0.4 us), a new Ctx and its `sim.get`s, and
+  ~1 us for each call back into GDScript. Combat and the grid gained 17-35% per call.
+* Phase 2, the step's own loop in Rust (`src/step.rs`, `BD_NATIVE_LOOP=1`, shows as "loop" in `nat_on`):
+  ONE Ctx for the whole step, `_update_unit`'s dispatch, `_heal`/`_regen`, and quick lanes for what most
+  units do on most ticks (walking a planned route, working on at the same tree, carrying home); everything
+  else calls the whole GDScript function before anything was changed. Extreme: step 62.0 -> 43.4 ms (-30%),
+  step_ref 22/22, native_cmp LOOP=1 identical field by field. Off by default until it has been through the
+  full suite with every system native.
+
+So the gain is in having no GDScript and no boundary between units, not in porting functions. Next:
+
+1. Wire the merged systems into step.rs directly: each `cx.call(sn!("_do_attack"), ...)` at the end of that file
+   becomes `crate::combat::do_attack(cx, e)` behind a per-Sim switch (read `_n_combat != null` once per step
+   into the Lane), and the systems take the step's Ctx instead of making their own. The slow paths of
+   gather/return/step_move (economy.rs, movement.rs) then run without leaving Rust; `_unstick`'s once-a-second
+   test, the walking speed's refresh and `_update_building`'s idle case are the next quick lanes.
+2. The state moves into Rust (phase 3). Hot unit fields (x, y, st, tgt, timer, pi, path, carry_n, hp, cd, owner,
+   spd, act_tick...) in a struct-of-arrays owned by the library, keyed by id; `Ent` keeps its API (`key!`
+   resolves to a slot for those fields, the rest stays in the entity's Dictionary). The hard part is every
+   GDScript reader of `e["x"]`: the UI, the computer players, the drawing copy and the unported systems. Two
+   ways: (a) write-through, where Rust keeps the Dictionary fields current at the end of each step (cheap: ~20 ns a
+   changed field) and GDScript writers are found by making those fields read-only views outside the step; or
+   (b) all readers go through the snapshot the multi-core mode already makes. (a) can be done system by system.
+   Only then can units be stepped on several cores (plain data, no Godot objects).
+3. Not planned: ai.gd, sim_map.gd (once per game), sim_checks.gd.
