@@ -26,7 +26,7 @@ def is_team(c):
     return a > 0 and g < 64 and r > 76 and abs(r - b) < 40
 
 
-def elite_frame(fr):
+def elite_frame(fr, walking=False):
     fr = fr.copy()
     px = fr.load()
     # head: the top 6 rows of the figure, between x 6 and 17 (weapons sit further right)
@@ -38,7 +38,9 @@ def elite_frame(fr):
     if top is None:
         return fr
     # helmet: rows top+2..top+5 bronze (rim darker), keeping the shape that's there
-    for y in range(top + 2, min(FH, top + 6)):
+    # (walking, the figure stands a block higher and its head's top outline is off the picture: one row
+    # of helmet under the crest, or the rim would cover the eyes)
+    for y in range(top + 2, min(FH, top + (4 if walking else 6))):
         xs = [x for x in range(6, 18) if px[x, y][3] > 0]
         if not xs:
             continue
@@ -67,7 +69,7 @@ def elite_sheet(path, out):
     im = Image.open(path).convert("RGBA")
     o = Image.new("RGBA", im.size, (0, 0, 0, 0))
     for i in range(im.size[0] // FW):
-        o.paste(elite_frame(im.crop((i * FW, 0, (i + 1) * FW, FH))), (i * FW, 0))
+        o.paste(elite_frame(im.crop((i * FW, 0, (i + 1) * FW, FH)), i in (1, 2)), (i * FW, 0))
     o.save(out)
 
 

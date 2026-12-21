@@ -32,7 +32,7 @@ def blob(img, cx, cy, rx, ry, cols, light=(-0.6, -0.8), outline=INK, seed=0):
             d = dx * dx + dy * dy
             wob = 1.0 + 0.12 * math.sin(math.atan2(dy, dx) * 5 + seed)
             if d <= wob:
-                lit = -(dx * light[0] + dy * light[1])
+                lit = dx * light[0] + dy * light[1]
                 k = 0 if lit > 0.45 else 1 if lit > -0.1 else 2 if lit > -0.55 else 3
                 if r.random() < 0.08:
                     k = min(3, k + 1)
@@ -69,7 +69,9 @@ def rock(n):
     img = canvas(22, 16)
     shadow(img, 12, 13, 9, 3)
     cols = ROCK if n % 2 == 0 else SANDSTONE
-    blob(img, 10, 10, 7 + n % 2, 4.5, cols, seed=n)
+    sub = canvas(22, 16)           # (on its own, or the outline would go round the shadow too)
+    blob(sub, 10, 10, 7 + n % 2, 4.5, cols, seed=n)
+    img.alpha_composite(sub)
     if n >= 1:
         sub = canvas(22, 16)
         blob(sub, 16, 12, 3.5, 2.5, cols, seed=n + 9)

@@ -103,7 +103,20 @@ def mountain(n_tiles, seed):
                  (cx + rng.randint(14, 22), top + foot_h // 2 - tall + 16, top + foot_h // 2 + 8, 30),
                  (cx + rng.randint(-6, 4), top + foot_h // 2 - tall + rng.randint(0, 6), top + foot_h // 2 + 18, 42)]
     for (px, ay, by, w) in specs:
+        px = max(w + 2, min(W - w - 3, px))          # (all of it inside the picture)
         peak(d, px, ay, by, w, rng, snow=(n_tiles == 3 and by - ay > 50) or (n_tiles == 2 and seed % 2 == 0 and by - ay > 40))
+    # the foot follows the footprint's two front edges (a peak's own base is a level line)
+    ip = img.load()
+    for x in range(W):
+        edge = int(top + foot_h / 2 + (1 - abs(x + 0.5 - cx) / (W / 2)) * foot_h / 2) - 1 - rng.randint(0, 1)
+        low = max([y for y in range(H) if ip[x, y][3] and ip[x, y][:3] in (LIT, MID, DARK)], default=None)
+        if low is None:
+            continue
+        for y in range(top + foot_h // 2, H):
+            if y > edge:
+                ip[x, y] = (0, 0, 0, 0)
+            elif y > low:
+                ip[x, y] = ip[x, low]
     # scree and boulders at the foot
     for k in range(4 * n_tiles):
         x = rng.randint(6, W - 7)
@@ -124,6 +137,8 @@ def mountain(n_tiles, seed):
     rock = {(x, y) for y in range(H) for x in range(W)
             if px[x, y][3] == 255 and px[x, y][:3] not in (GRASS, GRASS_D)}
     for (x, y) in list(rock):
+        if x in (0, W - 1):
+            px[x, y] = OUT + (255,)
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y - 1)):
             if 0 <= nx < W and 0 <= ny < H and (nx, ny) not in rock and px[nx, ny][3] == 0:
                 px[nx, ny] = OUT + (255,)

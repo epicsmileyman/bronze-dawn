@@ -174,7 +174,7 @@ func _draw() -> void:
 			var region := Rect2(f * fw, 0, fw, fh)
 			var r := Rect2(sp.x - fw / 2.0, sp.y - fh + fh / 10.0, fw, fh)
 			if w.face < 0:
-				r = Rect2(sp.x + fw / 2.0, r.position.y, -fw, fh)
+				r.size.x = -fw          # (mirrored where it is: a negative width doesn't move the left edge)
 			draw_texture_rect_region(tex, r, region)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.05, 0.03, 0.45))

@@ -122,7 +122,8 @@ var _alert_ms := {}           # when each was last shown
 var row_anchor := Vector2i(-1, -1)   # dragging out a row of houses: where the drag started (CON-4)
 var _cam_vel := Vector2.ZERO  # edge / key panning speed (eased)
 var _mouse_in_window := true
-var _sface := {}             # unit id -> which way it last walked on screen (when the view is turned)
+var _sface := {}             # unit id -> which way it last faced on screen: walking, or to what it works on or fights (when the view is turned)
+var _tgt_size := {}          # building / resource type -> its size in tiles (see _tgt_sizes)
 var _hover_since := {"id": 0, "ms": 0}    # how long the mouse has rested on it (for the info card)
 var _cursor_t := 0.0
 var _slot_full: Texture2D    # villager figure for the worker slots shown over farms / building sites
@@ -608,7 +609,7 @@ const BLOOD := [Color8(120, 14, 16), Color8(150, 22, 24), Color8(96, 10, 12), Co
 var _pool_cache := {}
 
 # ---------------------------------------------------------------- famine: cannibal attack and feast effects
-var _beast_px := {}        # wild animal id -> where it's drawn while out of its spot (smoothed)
+var _beast_px := {}        # wild animal id -> where on the map (tiles) it's drawn while out of its spot (smoothed)
 var _bite_seen := {}      # hunter id -> the tick of the last blow we showed
 var _feast_seen := {}     # hunter id -> true once the kill burst was shown
 var _gore_t := {}         # hunter id -> next time (ms) to fling blood while eating

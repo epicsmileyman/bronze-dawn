@@ -1037,9 +1037,9 @@ def unit_small(kind, frame):
         P(cx - 3, 5 + bob, WOOD_D)
     elif kind == "axeman":
         if frame == 3:
-            line(cx + 3, 8 + bob, cx + 7, 6 + bob, WOOD_D)
-            for y in range(4, 8):
-                P(cx + 8, y + bob, BRONZE); P(cx + 9, y + bob, BRONZE_D)
+            line(cx + 3, 8 + bob, cx + 5, 6 + bob, WOOD_D)
+            for y in range(4, 8):               # (the head just inside the frame's right edge)
+                P(SW - 2, y + bob, BRONZE); P(SW - 1, y + bob, BRONZE_D)
         else:
             line(cx + 4, 3 + bob, cx + 4, 10 + bob, WOOD_D)
             for y in range(3, 6):
@@ -1159,16 +1159,16 @@ def villager_action(action, f):
     sx, sy = bx + 2, top + 1            # shoulder
     # ---- tool / arm poses
     if action in ("farm", "chop", "mine", "build"):
-        # (hand, tool-head) positions for the 4-frame swing
+        # (hand, tool-head) positions for the 4-frame swing (leaning in, sx + 4 is as far as a head fits in the frame)
         poses = {
             "farm":  [((sx + 1, sy - 3), (sx - 2, sy - 7)), ((sx + 2, sy - 2), (sx + 3, sy - 7)),
-                      ((sx + 2, sy + 2), (sx + 6, sy + 8)), ((sx + 2, sy + 1), (sx + 5, sy + 5))],
+                      ((sx + 2, sy + 2), (sx + 4, sy + 8)), ((sx + 2, sy + 1), (sx + 4, sy + 5))],
             "chop":  [((sx, sy - 3), (sx - 3, sy - 6)), ((sx + 1, sy - 3), (sx + 2, sy - 8)),
-                      ((sx + 3, sy), (sx + 7, sy - 1)), ((sx + 2, sy + 2), (sx + 5, sy + 5))],
+                      ((sx + 2, sy), (sx + 4, sy - 1)), ((sx + 2, sy + 2), (sx + 5, sy + 5))],
             "mine":  [((sx, sy - 3), (sx - 3, sy - 6)), ((sx + 1, sy - 3), (sx + 2, sy - 8)),
-                      ((sx + 3, sy + 1), (sx + 7, sy + 5)), ((sx + 2, sy + 1), (sx + 6, sy + 4))],
+                      ((sx + 2, sy + 1), (sx + 4, sy + 5)), ((sx + 2, sy + 1), (sx + 4, sy + 4))],
             "build": [((sx + 1, sy - 2), (sx + 1, sy - 6)), ((sx + 2, sy), (sx + 5, sy - 2)),
-                      ((sx + 2, sy + 2), (sx + 6, sy + 4)), ((sx + 2, sy + 1), (sx + 5, sy + 1))],
+                      ((sx + 2, sy + 2), (sx + 4, sy + 4)), ((sx + 2, sy + 1), (sx + 5, sy + 1))],
         }
         (hx2, hy2), (tx, ty) = poses[action][f]
         line(sx, sy, hx2, hy2, SKIN)
@@ -1176,7 +1176,7 @@ def villager_action(action, f):
         if action == "farm":
             P(tx, ty, STONE_D); P(tx + 1, ty, STONE_D); P(tx + 1, ty + 1 if ty < 16 else ty, STONE_D)
             if f == 2:
-                P(tx + 1, 16, (150, 110, 70)); P(tx + 2, 15, (150, 110, 70)); P(tx - 1, 15, (120, 86, 54))
+                P(tx - 1, 16, (150, 110, 70)); P(tx - 2, 16, (150, 110, 70)); P(tx - 1, 15, (120, 86, 54))
         elif action == "chop":
             P(tx, ty, STONE_L); P(tx + 1, ty, STONE_D); P(tx, ty + 1, STONE_D); P(tx + 1, ty - 1, STONE_D)
             if f == 2:
@@ -1194,7 +1194,7 @@ def villager_action(action, f):
                 P(x, 16, (196, 150, 100)); P(x, 17, (160, 118, 78))
     elif action == "dig":
         # shovel: down in the ground, lifting a lump of clay, tossing it, back
-        poses = [((sx + 2, sy + 2), (sx + 6, sy + 8), None), ((sx + 2, sy), (sx + 6, sy + 3), (sx + 6, sy + 2)),
+        poses = [((sx + 2, sy + 2), (sx + 4, sy + 8), None), ((sx + 2, sy), (sx + 5, sy + 3), (sx + 5, sy + 2)),
                  ((sx + 1, sy - 2), (sx + 3, sy - 6), (sx + 4, sy - 8)), ((sx + 2, sy + 1), (sx + 5, sy + 5), None)]
         (hx2, hy2), (tx, ty), lump = poses[f]
         line(sx, sy, hx2, hy2, SKIN)

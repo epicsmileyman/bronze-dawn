@@ -121,11 +121,13 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			# a wild animal out of its spot (charging, or walking back): drawn where it is, smoothed
 			var face := _face(e)
 			if e.has("ax"):
-				var want := iso(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M) - Vector2(0, HALF_H)
-				var cur: Vector2 = _beast_px.get(e["id"], anchor)
+				# (smoothed on the map, not on screen: the view may turn meanwhile)
+				var want := Vector2(e["ax"], e["ay"]) / float(Sim.M)
+				var cur: Vector2 = _beast_px.get(e["id"], Vector2(e["tx"] + 0.5, e["ty"] + 0.5))
+				face = _beast_face(e, want - cur)
 				cur = cur.lerp(want, 0.25)
 				_beast_px[e["id"]] = cur
-				anchor = cur
+				anchor = iso(cur.x, cur.y) - Vector2(0, HALF_H)
 				fi = 0                                   # head up, charging
 				if sim.tick - int(e.get("gored", -99)) < 4:
 					anchor += Vector2(4 * face, -2)      # the lunge
@@ -142,7 +144,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_last_hp[e["id"]] = int(e["hp"])
 			var dst := Rect2(anchor.x - fw / 2.0, anchor.y - (h - 2 * HALF_H), fw, h)
 			if face < 0:
-				dst = Rect2(dst.position.x + fw, dst.position.y, -fw, h)
+				dst.size.x = -fw          # (mirrored where it is: a negative width doesn't move the left edge)
 			var tint := Color.WHITE
 			if e.has("ax") and e.get("alive", false):
 				tint = Color(1.25, 0.9, 0.85)             # enraged
