@@ -548,6 +548,16 @@ vec2 gs_at(mat4 mm) {
 	vec2 d = vec2(mm[2].x, mm[2].y) - gs_o.xy;
 	return (vec2(0.0, gs_o.z) + gs_tx * d.x + gs_ty * d.y) / vec2(mm[0].x, mm[1].y);
 }
+// ... and buildings with a sheet of turned pictures show the ones for the angle of the moment, picked
+// here (nothing is filled again while the view turns): the picture drawn in full, the one mixed over it
+// (both as pictures on from the building's own turn) and how much of it (0: none); set in _gs_prepare
+uniform vec3 gs_pic = vec3(0.0);
+varying vec2 gs_uv2;
+varying float gs_mix;
+vec2 gs_frame(float base, float v, vec2 uv, vec2 size) {
+	float i = mod(base + v, VANGLES);
+	return (vec2(mod(i, 16.0), floor(i / 16.0 + 0.001)) + uv) * size;
+}
 """
 var _gu_va_fill := 0.0                         # the view angle the bands in the meshes were filled for
 var _gu_va := 0.0
@@ -564,6 +574,8 @@ func _gu_shader_code() -> String:
 	#   custom.y < -0.5: a building's picture ("gpu_statics"): custom = its place in the sheet in texels,
 	#     (+-(1 + x), -(1 + y), +-w, h): x < 0 = in its owner's colour, w < 0 = mirrored; colour = the
 	#     team colour or tint, a = fade; spare floats = its ground point (tiles).
+	#   custom.y < -3000: a building with a sheet of turned pictures: custom = (1 + its own turn in pictures,
+	#     -4096, one picture's size in the sheet, texels); colour = the team colour; the picture by gs_pic.
 	#   else by colour a, in 8ths: 8 a unit's frame, from the units' atlas (custom = its row's top left in
 	#     texels, +-frame width (< 0: mirrored), frame height; colour r = frame * 2 + slave in 255ths,
 	#     g = job frames * 16 + phase in 255ths, b = ms left of its hit flash in 255ths); 6 a carried load,
@@ -573,11 +585,21 @@ func _gu_shader_code() -> String:
 	#     part of the sheet, spare floats = ground point); 4 a flat bar (colour rgb, custom = alpha, anchor
 	#     x, y in px, 1); 3 a dust puff (custom = which of the two, 0, facing, 1).
 	#   Units' spare floats: how far back it stood a step ago, px (eased away by gu_k).
-	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;\nuniform float gu_dust = 0.0;\n" + GU_TURN_CODE).replace(
+	return TEAM_SHADER.replace("varying vec4 vcol;", "varying vec4 vcol;\nuniform float gu_k = 1.0;\nuniform float gu_t = 0.0;\nuniform float gu_bob = 0.0;\nuniform float gu_dt = 0.0;\nuniform float gu_dust = 0.0;\n" + GU_TURN_CODE.replace("VANGLES", "%d.0" % VIEW_ANGLES)).replace(
 		"void vertex() {\n\tvcol = COLOR;\n}", """void vertex() {
 	int kind = int(floor(COLOR.a * 8.0 + 0.5));
+	gs_uv2 = UV;
+	gs_mix = 0.0;
 	if (INSTANCE_CUSTOM.w == 0.0) {
 		vcol = COLOR;
+	} else if (INSTANCE_CUSTOM.y < -3000.0) {
+		vec2 uv = UV;
+		float base = INSTANCE_CUSTOM.x - 1.0;
+		UV = gs_frame(base, gs_pic.x, uv, INSTANCE_CUSTOM.zw) * TEXTURE_PIXEL_SIZE;
+		gs_uv2 = gs_frame(base, gs_pic.y, uv, INSTANCE_CUSTOM.zw) * TEXTURE_PIXEL_SIZE;
+		gs_mix = gs_pic.z;
+		vcol = vec4(COLOR.rgb + 2.0, 1.0);
+		VERTEX += gs_at(MODEL_MATRIX);
 	} else if (INSTANCE_CUSTOM.y < -0.5) {
 		vec2 uv = UV;
 		if (INSTANCE_CUSTOM.z < 0.0) {
@@ -642,7 +664,21 @@ func _gu_shader_code() -> String:
 	} else {
 		vcol = COLOR;
 	}
-}""")
+}""").replace("""		COLOR = mag ? vec4((vcol.rgb - 2.0) * t.r, t.a) : t;
+""", """		COLOR = mag ? vec4((vcol.rgb - 2.0) * t.r, t.a) : t;
+		if (gs_mix > 0.0) {
+			// the next angle's picture over it, in the same dot pattern (as a second drawing would be)
+			ivec2 bp = ivec2(floor(gs_uv2 / TEXTURE_PIXEL_SIZE));
+			if (gs_mix > (BAYER[(bp.x & 3) + (bp.y & 3) * 4] + 0.5) / 16.0) {
+				vec4 b = texture(TEXTURE, gs_uv2);
+				if (b.r > 0.298 && b.g < 0.251 && abs(b.r - b.b) < 0.153) {
+					b.rgb = (vcol.rgb - 2.0) * b.r;
+				}
+				float a = b.a + COLOR.a * (1.0 - b.a);
+				COLOR = vec4((b.rgb * b.a + COLOR.rgb * COLOR.a * (1.0 - b.a)) / max(a, 0.0001), a);
+			}
+		}
+""")
 
 
 func _gu_new_mm() -> MultiMesh:

@@ -154,16 +154,31 @@ func _ready() -> void:
 		var tick0: int = s.tick
 		# TURN=1: the view turns all the time (as while Q / E are held in free rotation), a bit each frame
 		var turn := OS.get_environment("TURN") == "1"
+		# WORST=<n>: the n slowest frames, and what in them took over 2 ms
+		var log := []
 		for i in frames:
 			var a := Time.get_ticks_usec()
+			var before: Dictionary = g.perf_us.duplicate()
 			if turn:
 				g.view_target = fposmod(g.view_angle + 0.02, TAU)
 				g.set_view_angle(g.view_target)
 			await get_tree().process_frame
 			worst = maxi(worst, Time.get_ticks_usec() - a)
 			sim_worst = maxi(sim_worst, int(g._slice_last))
+			if OS.get_environment("WORST") != "":
+				var big := []
+				for k in g.perf_us:
+					var d: int = g.perf_us[k] - before.get(k, 0)
+					if d > 2000:
+						big.append("%s %.1f" % [k, d / 1000.0])
+				log.append([Time.get_ticks_usec() - a, i, ", ".join(big)])
 		print("   game steps: %d in %d frames; a whole step costs %.0f ms; the most step work in one frame %.0f ms" % [s.tick - tick0, frames, g._step_cost / 1000.0, sim_worst / 1000.0])
 		var ms := (Time.get_ticks_usec() - t0) / 1000.0 / frames
+		log.sort_custom(func(x, y): return x[0] > y[0])
+		for l in log.slice(0, int(OS.get_environment("WORST"))):
+			print("   frame %d: %.0f ms | %s" % [l[1], l[0] / 1000.0, l[2]])
+		if not log.is_empty():
+			print("   99th percentile %.0f ms, median %.0f ms" % [log[log.size() / 100][0] / 1000.0, log[log.size() / 2][0] / 1000.0])
 		var parts := []
 		for k in g.perf_us:
 			parts.append("%s %.1f" % [k, g.perf_us[k] / 1000.0 / frames])

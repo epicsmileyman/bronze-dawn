@@ -580,13 +580,18 @@ var _gs_gs := Vector2.ZERO                    # ...and where it is on screen
 var _gs_va := INF                             # the view angle at the last _gs_prepare
 var _gs_pending: Dictionary = {}              # buckets to fill (new, or changed in the game)
 var _gs_mixed := false                        # some buckets are of another angle (their rows' heights can't be trusted)
-# While the view turns a bucket is not filled again for every angle: its trees, rocks and shadows stay as
-# they are (the shader moves them; their rows are a little stale until the turn ends), and of its
-# buildings only the pictures are made again (_gs_turn_cell: no capture, straight from the turn sheet),
-# and only when they would look different (_gs_pic_key). A bucket is filled in full during a turn only
-# when its buildings' shadows are due another picture (every 16th angle), or it holds buildings whose
-# pictures can't be worked out this way (walls, fields: then once for each of the 128 picture angles, not
-# for every frame's angle). When the turn ends every bucket is filled once.
+# While the view turns nothing is filled again for every angle: trees, rocks, shadows and the buildings with
+# a sheet of turned pictures (nearly all: _gs_sheet_item) stay in the meshes as they are, the shader moves
+# them and picks the buildings' pictures (gs_pic); their rows are a little stale until the turn ends. Only
+# buildings turned some other way (loose pictures or mirrored ones: _gs_turn_cell) get new pictures in
+# place, when they would look different (_gs_pic_key). A bucket is filled in full during a turn only when
+# its buildings' shadows are due another picture (every 16th angle), or it holds buildings whose pictures
+# can't be worked out this way (walls: then once for each of the 128 picture angles). When the turn ends
+# every bucket is filled once.
+var _gs_bcells: Dictionary = {}               # the buckets in _gs_cell with buildings
+var _gs_cb: Array = []                        # the buckets under the area at the last look (_gs_cells)
+var _gs_sheets: Dictionary = {}               # picture path -> [its sheet of turned pictures, one picture's size], [] = none
+var _gs_blend := true                         # (blend_angles when gs_pic was set)
 var _gs_trec = null                           # while filling a bucket: its buildings whose picture comes straight from a turn sheet
 var _gs_noquick := false                      # ...and whether it holds one that needs the full fill at every angle
 var _gs_nquick := 0                           # buckets whose building pictures were turned in place (GS_STATS)
@@ -683,13 +688,60 @@ func _gs_turn_items(rec: Array):
 	return items
 
 
+## Which pictures buildings with a turn sheet show at this angle, for the shader (as _blend_draw picks them):
+## the one drawn in full, the one mixed over it (counted from the building's own turn), how much of it.
+func _gs_pic_now() -> Vector3:
+	if not blend_angles:
+		return Vector3(_va, _va, 0.0)
+	var f := view_angle / (TAU / VIEW_ANGLES)
+	var lo := floori(f)
+	var t := clampf((f - lo - 0.25) / 0.5, 0.0, 1.0)
+	if t < 0.5:
+		return Vector3(lo, lo + 1, t)
+	return Vector3(lo + 1, lo, 1.0 - t)
+
+
+## A plain building with a sheet of turned pictures as one instance that needs no filling again when the view
+## turns: its row's item (see _gs_add_building), or [] if it is drawn some other way.
+func _gs_sheet_item(e: Dictionary, sub: int) -> Array:
+	var d: Dictionary = sim.bdef(e)
+	var sprites: Array = d.get("sprites", [])
+	if d.has("connect_sprites") or e.has("soil") or d.get("flat", false) or d.get("bridge", false) or sprites.is_empty():
+		return []
+	var path := civ_art(e["owner"], str(sprites[mini(2, sprites.size() - 1)]))
+	var sh = _gs_sheets.get(path)
+	if sh == null:
+		sh = []
+		var base: Texture2D = view_tex(path, 0)[0]
+		var one = view_tex(path, 1)[0]
+		# (the sheet's first picture is the unturned one: the same picture as the file of its own)
+		if base != null and one is ScaledFrame and one.sheet != null and one.get_size() == base.get_size() \
+				and one.region.size == one.region.size.floor() and one.region.size.x < 2048 and one.region.size.y < 2048 \
+				and one.region.position == Vector2(one.region.size.x, 0.0):
+			sh = [one.sheet, one.region.size]
+		_gs_sheets[path] = sh
+	if sh.is_empty():
+		return []
+	var px: Vector2 = sh[1]
+	var size := px * 2.0
+	var off := -Vector2(size.x / 2.0, size.y - size.x / (2.0 * HALF_W) * HALF_H)      # (as sprite_pos)
+	var mod := team_mod(e["owner"])
+	var at := _gs_gs + off
+	return [(sub << 40) | (int(e["id"]) << 4), sh[0], PackedFloat32Array([size.x, 0, _gs_gp.x, off.x, 0, size.y, _gs_gp.y, off.y,
+		mod.r - 2.0, mod.g - 2.0, mod.b - 2.0, 1.0,
+		posmod(int(e.get("rot", 0)) * (VIEW_ANGLES / 4), VIEW_ANGLES) + 1.0, -4096.0, px.x, px.y]), at.y, at.y + size.y, at.x, at.x + size.x]
+
+
 ## The view turned a little: a bucket's building pictures made again in place (nothing else of it is
 ## touched). False: it needs the full fill (see above).
 func _gs_turn_cell(ck: Vector2i) -> bool:
 	var old: Array = _gs_cell[ck]
 	if old[11] == null or old[10] != (_va + 8) / 16:
 		return false
+	# (the ones with a turn sheet are kept as they are: the shader picks their pictures)
 	var by_row := {}
+	for row in old[5]:
+		by_row[row] = _gs_brow[row][ck].filter(func(it): return it[2][13] < -3000.0) if _gs_brow.has(row) and _gs_brow[row].has(ck) else []
 	for rec in old[11]:
 		var items = _gs_turn_items(rec)
 		if items == null:
@@ -718,6 +770,9 @@ func _gs_prepare(big: Rect2) -> bool:
 		_gs_reset()
 		_gs_key = key
 	var turned := view_angle != _gs_va
+	if turned or _gs_blend != blend_angles:
+		_gs_blend = blend_angles
+		_gu_mat.set_shader_parameter("gs_pic", _gs_pic_now())
 	if turned:
 		_gs_va = view_angle
 		# (iso() of a tile, about the map's middle: worked out here in full precision, not from two of
@@ -744,6 +799,7 @@ func _gs_reset() -> void:
 	for sh in _gs_shmm:
 		_gs_pool.append(_gs_shmm[sh])
 	_gs_cell.clear()
+	_gs_bcells.clear()
 	_gs_rowd.clear()
 	_gs_rowmm.clear()
 	_gs_shd.clear()
@@ -759,6 +815,7 @@ func _gs_reset() -> void:
 	_gs_pending.clear()
 	_gs_va = INF
 	_gs_area = Rect2()
+	_gs_cb = []
 
 
 ## The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
@@ -788,9 +845,10 @@ func _gs_update(moved: bool, check: bool) -> void:
 	var rgs: Array = sim._rgrid.values()
 	var bgrid: Dictionary = sim._bgrid
 	var ents: Dictionary = sim.ents
-	if moved or check:
-		var cb := _gs_cells(_gs_area)
-		if moved:
+	var cb := _gs_cells(_gs_area) if moved or _gs_cb.is_empty() else _gs_cb
+	if cb != _gs_cb or check:
+		if cb != _gs_cb:
+			_gs_cb = cb
 			# buckets that left the area: their part taken out
 			for ck in _gs_cell.keys():
 				if ck.x < cb[0] or ck.x > cb[1] or ck.y < cb[2] or ck.y > cb[3]:
@@ -814,28 +872,35 @@ func _gs_update(moved: bool, check: bool) -> void:
 	var turning := is_turning()
 	var pk := _gs_pic_key()
 	var stale := false            # (while turning: buckets left at an earlier angle until the turn ends)
-	for ck in _gs_cell:
-		var old: Array = _gs_cell[ck]
-		if old[6] != va and not _gs_pending.has(ck):
-			if old[8]:
-				old[6] = va               # (nothing of its own in the meshes)
-			elif turning:
-				if not old[7]:
-					stale = true          # (trees and rocks only: the shader moves them)
-				elif old[9] == pk:
-					stale = true          # (its buildings show this angle's pictures already)
-				elif _gs_turn_cell(ck):
-					stale = true
+	if turning:
+		# (trees and rocks alone: the shader moves them, so only the buckets with buildings are looked at)
+		stale = true
+		var sk := (_va + 8) / 16
+		for ck in _gs_bcells:
+			var old: Array = _gs_cell[ck]
+			if old[6] == va or _gs_pending.has(ck):
+				continue
+			if old[11] == null:
+				if old[12] != _va:
+					todo.append(ck)       # (walls: filled in full, once for each of the 128 picture angles)
+			elif old[10] != sk:
+				todo.append(ck)           # (its shadows are due another picture)
+			elif not old[11].is_empty() and old[9] != pk:
+				if _gs_turn_cell(ck):
 					changed = true
 					_gs_nquick += 1
-				elif old[11] == null and old[12] == _va:
-					stale = true          # (walls, fields: filled in full, once for each of the 128 picture angles)
 				else:
 					todo.append(ck)
-			elif old[7]:
-				todo.append(ck)
-			else:
-				later.append(ck)
+	else:
+		for ck in _gs_cell:
+			var old: Array = _gs_cell[ck]
+			if old[6] != va and not _gs_pending.has(ck):
+				if old[8]:
+					old[6] = va               # (nothing of its own in the meshes)
+				elif old[7]:
+					todo.append(ck)
+				else:
+					later.append(ck)
 	todo.append_array(later)
 	_perf("gs:check", _tc)
 	if stale:
@@ -890,6 +955,7 @@ func _gs_drop(ck: Vector2i) -> void:
 			d.erase(ck)
 		_gs_dirty_sh[sh] = true
 	_gs_cell.erase(ck)
+	_gs_bcells.erase(ck)
 
 
 ## A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
@@ -988,8 +1054,8 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 			var e = sim.ents.get(bid)
 			if e == null or (fog and not vision.can_see(e)):
 				continue
-			if sim.bdef(e).get("flat", false):
-				_gs_noquick = true        # (cached on an unturned view only: see _gs_plain)
+			if view_angle == 0.0 and sim.bdef(e).get("flat", false):
+				_gs_noquick = true        # (cached on an unturned view only: see _gs_plain; on a turned one it is special)
 			var bn := sim.size_of(e)
 			_gs_gp = Vector2(e["tx"] + bn * 0.5, e["ty"] + bn * 0.5)
 			_gs_gs = iso(_gs_gp.x, _gs_gp.y)
@@ -1035,6 +1101,8 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch, brows.keys(), view_angle, not watch.is_empty(),
 		rows.is_empty() and cap.is_empty() and brows.is_empty() and watch.is_empty(),
 		_gs_pic_key(), (_va + 8) / 16, null if _gs_noquick else _gs_trec, _va]
+	if not watch.is_empty():
+		_gs_bcells[ck] = true
 	_gs_trec = null
 
 
@@ -1152,16 +1220,24 @@ func _gs_plain(e: Dictionary) -> bool:
 ## A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
 ## of them can't go into a mesh (then it stays special).
 func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
+	var n := sim.size_of(e)
+	var depth := dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
+	var row := floori(depth)
+	var sub := clampi(int(floor(depth * 256.0)) - row * 256, 0, 255)
+	var one := _gs_sheet_item(e, sub)
+	if not one.is_empty():
+		if brows.has(row):
+			brows[row].append(one)
+		else:
+			brows[row] = [one]
+		_last_hp[e["id"]] = e["hp"]      # (a hit from now on shows its sparks: it turns special, see _gs_sig)
+		return true
 	_gs_bcap = []
 	_draw_static(e, Rect2(-1e9, -1e9, 2e9, 2e9))
 	var caps: Array = _gs_bcap
 	_gs_bcap = null
 	if caps.is_empty() or caps.size() > 15:
 		return caps.is_empty()        # (nothing to draw: nothing to keep)
-	var n := sim.size_of(e)
-	var depth := dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
-	var row := floori(depth)
-	var sub := clampi(int(floor(depth * 256.0)) - row * 256, 0, 255)
 	var items := []
 	for i in caps.size():
 		var c: Array = caps[i]
