@@ -1,0 +1,29 @@
+[package]
+name = "bd_sim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# The only dependency: godot-rust (gdext). Godot 4.8 has no api-4-8 feature in gdext 0.5.6 yet; an
+# extension built against the 4.7 API loads in 4.8 (GDExtension is forward compatible), so api-4-7 it is.
+# default-features = false: only the core classes' bindings are generated (builds in a third of the time);
+# other engine classes (AStarGrid2D...) are reached with Object.call. experimental-threads: the game steps the
+# sim on its own thread (multi-core option) and searches routes on worker threads; without it gdext
+# panics on any call that is not on the main thread.
+[dependencies]
+godot = { version = "=0.5.6", default-features = false, features = ["api-4-7", "experimental-threads"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+debug = false
+strip = true
+
+[profile.dev]
+opt-level = 1
+overflow-checks = false

@@ -5,6 +5,7 @@ extends "res://scripts/sim/sim_buildings.gd"
 
 
 func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dictionary = {}) -> void:
+	_nat_load()
 	D = data
 	settings = game_settings
 	if seed_value == SHELL and plist.is_empty():

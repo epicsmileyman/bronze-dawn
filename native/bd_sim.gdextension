@@ -1,0 +1,10 @@
+; Bronze Dawn's simulation in Rust (native/README.md). Built by tools/native_build.sh into native/bin/.
+; If the library is missing or doesn't load, the game plays on the GDScript in scripts/sim/ (the same game).
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.7
+reloadable = false
+
+[libraries]
+linux.x86_64 = "res://native/bin/libbd_sim.so"
+windows.x86_64 = "res://native/bin/bd_sim.dll"
