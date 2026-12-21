@@ -44,6 +44,9 @@ fi
 # (tests get settings folders of their own, emptied for each run, one per test (see run_one): they
 # start from the game's defaults whatever was last saved on this machine or by a test running beside
 # them, and never change the player's own settings)
+# (multi-core is the default on PCs with 6+ processor threads: the normal pass runs as a small PC would,
+# whatever machine the tests are on; the mc pass forces the option on)
+[ $MCMODE -eq 1 ] || export BD_CORES=${BD_CORES:-2}
 export XDG_DATA_HOME="$LOGS/_userdata"
 rm -rf "$XDG_DATA_HOME"
 JOBS=${JOBS:-$(nproc)}

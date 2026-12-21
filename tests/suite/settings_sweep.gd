@@ -158,8 +158,8 @@ func _ready() -> void:
 	for k in Settings.DEFAULTS:
 		if k in ["keys", "quality"]:
 			continue
-		if str(Settings.get_v(k)) != str(Settings.DEFAULTS[k]):
-			print("  after Reset, %s = %s (default %s)" % [k, Settings.get_v(k), Settings.DEFAULTS[k]])
+		if str(Settings.get_v(k)) != str(Settings.default_of(k)):
+			print("  after Reset, %s = %s (default %s)" % [k, Settings.get_v(k), Settings.default_of(k)])
 	print("--- frame time per choice (worst 25) ---")
 	var sorted := log_lines.duplicate()
 	sorted.sort_custom(func(a, b): return float(a.split(" ms")[0].split(" ")[-1]) > float(b.split(" ms")[0].split(" ")[-1]) if " ms" in a and " ms" in b else false)

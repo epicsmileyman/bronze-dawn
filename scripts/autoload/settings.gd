@@ -98,7 +98,7 @@ const DEFAULTS := {
 	"idle_alerts": false,
 	"message_time": 6.0,
 	"game_speed": 1.0,         # single player only
-	"multi_core": false,       # the game's step on a second processor core (experimental)
+	"multi_core": false,       # the game's step on a second processor core (on by default with 6+ processor threads: default_of)
 	"fog_spread": false,       # the fog's work spread over several frames (no single frame carries a big lump of it; the fog may trail a frame or two behind) (experimental)
 	"view_threads": false,     # with multi_core: drawing-side work done on other cores (the minimap's count of every unit; the gpu_units batches) (experimental)
 	"pause_in_menu": true,     # single player only
@@ -131,6 +131,9 @@ var default_zoom: float:
 var always_show_health: bool:
 	get: return bool(get_v("always_show_health"))
 	set(v): values["always_show_health"] = v
+
+
+const MC_KEYS := ["multi_core", "view_threads"]
 
 
 func _ready() -> void:
@@ -187,7 +190,19 @@ func _apply_fps() -> void:
 
 
 func get_v(key: String):
-	return values.get(key, DEFAULTS[key])
+	return values.get(key, default_of(key))
+
+
+## An option's default on THIS computer. The same as DEFAULTS but for multi_core and view_threads: on
+## with 6 or more processor threads (whatever the make of processor), off below that, where the game's
+## own thread would only take time from the drawing. (BD_CORES=<n>: tests pretend to have n threads.)
+func default_of(key: String):
+	if key == "multi_core" or key == "view_threads":
+		var n := OS.get_processor_count()
+		if OS.get_environment("BD_CORES") != "":
+			n = int(OS.get_environment("BD_CORES"))
+		return n >= 6
+	return DEFAULTS[key]
 
 
 ## Change one option, apply it right away and save.
@@ -280,7 +295,7 @@ func staged_key_name(action: String) -> String:
 ## "Reset this tab": the defaults, waiting for Apply like any other change.
 func stage_reset(keys: Array) -> void:
 	for k in keys:
-		pending[k] = DEFAULTS[k] if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
+		pending[k] = default_of(k) if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
 	if "quality" in keys:
 		pending["quality"] = _quality_of(func(k): return peek(k))
 	pending_changed.emit()
@@ -328,15 +343,24 @@ func load_settings() -> void:
 
 func _load_file() -> void:
 	values = DEFAULTS.duplicate(true)
+	for k in MC_KEYS:
+		values[k] = default_of(k)
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK:
 		return
 	player_name = c.get_value("player", "name", player_name)
 	last_code = c.get_value("player", "last_code", last_code)
 	for k in DEFAULTS:
-		var v = c.get_value("options", k, DEFAULTS[k])
+		var v = c.get_value("options", k, default_of(k))
 		if typeof(v) == typeof(DEFAULTS[k]) or (typeof(DEFAULTS[k]) == TYPE_FLOAT and typeof(v) == TYPE_INT):
 			values[k] = v
+	# a settings file saved before multi-core became the default on 6+ thread PCs holds "off" whether or
+	# not the player ever chose it: once, an "off" in such a file becomes this computer's default. After
+	# that (the file carries mc_default) what the player sets is kept.
+	if int(c.get_value("player", "mc_default", 0)) < 1:
+		for k in MC_KEYS:
+			if values[k] == false:
+				values[k] = default_of(k)
 	# settings files from before the tabs existed
 	if c.has_section_key("video", "fullscreen") and not c.has_section_key("options", "window_mode"):
 		values.window_mode = 1 if c.get_value("video", "fullscreen") else 0
@@ -351,6 +375,7 @@ func save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("player", "name", player_name)
 	c.set_value("player", "last_code", last_code)
+	c.set_value("player", "mc_default", 1)
 	for k in values:
 		var v = values[k]
 		# (an option forced by BD_SET is saved as it was before the forcing, unless changed since)
@@ -390,7 +415,7 @@ func _apply_env_overrides() -> void:
 
 func reset_section(keys: Array) -> void:
 	for k in keys:
-		values[k] = DEFAULTS[k] if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
+		values[k] = default_of(k) if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
 	apply_keys()
 	apply()
 	save_settings()
