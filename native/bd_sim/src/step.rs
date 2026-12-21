@@ -17,6 +17,7 @@ pub const STAT_NAMES: [&str; 12] = [
     "units", "buildings", "move quick", "move slow", "gather walk", "gather work", "gather slow", "return walk",
     "return slow", "gathered_one", "attack", "other jobs",
 ];
+pub static TNS: [AtomicU64; 18] = [const { AtomicU64::new(0) }; 18];
 pub static STATS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
 #[inline]
 fn count(i: usize) {
@@ -38,25 +39,32 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
         let id = int_at(ids, i);
         i += 1;
         let Some(e) = cx.ent(id) else { continue };
-        if e.is_unit() {
+        // (`k` and `st` read once each: string compares through Godot are the dearest reads here)
+        let k = e.get(key!("k"));
+        if k == *key!("u") {
+            let st = St::of(&e);
             // a unit standing idle only looks around (and heals) once a second: skip it the other ticks
-            if e.is(key!("st"), key!("idle")) && e.int(key!("cd")) == 0 && (tick + e.id()) % TPS != 0 {
+            if st == St::Idle && e.int(key!("cd")) == 0 && (tick + e.id()) % TPS != 0 {
                 continue;
             }
             count(0);
-            update_unit(cx, &lane, &e);
-        } else if e.is_building() {
+            let tm = timing();
+            update_unit(cx, &lane, &e, st);
+            timed(tm, st as usize);
+        } else if k == *key!("b") {
             count(1);
+            let tm = timing();
             update_building(cx, &e);
+            timed(tm, 13);
         }
     }
     n
 }
 
 /// sim.gd `_update_unit(e)`
-pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent) {
+pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent, st0: St) {
     let tick = cx.tick();
-    if e.is(key!("st"), key!("drown")) {
+    if st0 == St::Drown {
         // (fallen in the river: rare, and all of it is other systems' work)
         cx.call(sn!("_update_unit_drown"), &[e.var()]);
         return;
@@ -66,58 +74,127 @@ pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent) {
         e.set_int(key!("cd"), cd - 1);
     }
     let id = e.id();
-    if e.flag(key!("awol")) && !e.is(key!("st"), key!("attack")) && (tick + id) % 5 == 0 {
+    let mut st = st0;
+    if e.flag(key!("awol")) && st0 != St::Attack && (tick + id) % 5 == 0 {
         cx.call(sn!("_awol_target"), &[e.var()]);
+        st = St::of(e);
     }
     // healing (Medicine): checked once a second rather than every tick
     if (tick + id) % TPS == 0 {
         heal(cx, e);
         regen(cx, e);
         unstick(cx, e);
+        st = St::of(e); // (a detour may have changed it)
     }
-    let st = e.get(key!("st"));
-    if st == *key!("idle") {
+    if st == St::Idle {
         // soldiers standing about look around for enemies once a second
         if (tick + id) % TPS == 0 && core::is_military(cx, e) {
             let stance = e.get(key!("stance"));
             let has_stance = !stance.is_nil() && !stance.stringify().is_empty();
-            let foe = if has_stance {
-                cx.call(sn!("_next_target"), &[e.var()])
+            let foe = if cx.on(NAT_COMBAT) && !lane.profiling {
+                if has_stance {
+                    crate::combat::next_target(cx, e)
+                } else {
+                    let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
+                    crate::combat::find_enemy(cx, e, radius, true, true)
+                }
+                .unwrap_or_else(|| Ent(VarDictionary::new()))
             } else {
-                let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
-                cx.call(sn!("_find_enemy"), &[e.var(), radius.to_variant(), true.to_variant(), true.to_variant()])
+                let foe = if has_stance {
+                    cx.call(sn!("_next_target"), &[e.var()])
+                } else {
+                    let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
+                    cx.call(sn!("_find_enemy"), &[e.var(), radius.to_variant(), true.to_variant(), true.to_variant()])
+                };
+                Ent(foe.to::<VarDictionary>())
             };
-            let foe = Ent(foe.to::<VarDictionary>());
             if !foe.is_empty() {
                 e.set(key!("st"), key!("attack"));
                 e.set(key!("tgt"), &foe.get(key!("id")));
                 e.set(key!("path"), &VarArray::new().to_variant());
+            } else if cx.on(NAT_COMBAT) {
+                crate::combat::back_to_post(cx, &mut e.clone());
             } else {
                 cx.call(sn!("_back_to_post"), &[e.var()]);
             }
         }
-    } else if st == *key!("move") {
-        if step_move(cx, lane, e) {
-            e.set(key!("st"), key!("idle"));
+    } else {
+        match st {
+            St::Move => {
+                if step_move(cx, lane, e) {
+                    e.set(key!("st"), key!("idle"));
+                }
+            }
+            St::Gather => do_gather(cx, lane, e),
+            St::Return => do_return(cx, lane, e),
+            St::Attack => do_attack(cx, e),
+            St::Build => do_build(cx, e),
+            St::Garrison => do_garrison(cx, e),
+            St::Retire => do_retire(cx, e),
+            St::Cannibal => do_cannibal(cx, e),
+            St::Feast => do_feast(cx, e),
+            St::Craft => do_craft(cx, e),
+            St::Idle | St::Drown | St::Other => {}
         }
-    } else if st == *key!("attack") {
-        do_attack(cx, e);
-    } else if st == *key!("garrison") {
-        do_garrison(cx, e);
-    } else if st == *key!("retire") {
-        do_retire(cx, e);
-    } else if st == *key!("cannibal") {
-        do_cannibal(cx, e);
-    } else if st == *key!("feast") {
-        do_feast(cx, e);
-    } else if st == *key!("gather") {
-        do_gather(cx, lane, e);
-    } else if st == *key!("return") {
-        do_return(cx, lane, e);
-    } else if st == *key!("build") {
-        do_build(cx, e);
-    } else if st == *key!("craft") {
-        do_craft(cx, e);
+    }
+}
+
+/// A unit's `st`, worked out once per visit. The `==` are Godot's own (as GDScript's `e["st"] == "move"`,
+/// a StringName equal to its String included); the states can't be equal to two of these at once, so the
+/// order they are tried in (most common first) changes nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum St {
+    Move,
+    Gather,
+    Return,
+    Idle,
+    Attack,
+    Build,
+    Garrison,
+    Retire,
+    Cannibal,
+    Feast,
+    Craft,
+    Drown,
+    Other,
+}
+
+impl St {
+    pub fn of(e: &Ent) -> St {
+        let v = e.get(key!("st"));
+        for (k, st) in [
+            (key!("move"), St::Move),
+            (key!("gather"), St::Gather),
+            (key!("return"), St::Return),
+            (key!("idle"), St::Idle),
+            (key!("attack"), St::Attack),
+            (key!("build"), St::Build),
+            (key!("garrison"), St::Garrison),
+            (key!("retire"), St::Retire),
+            (key!("cannibal"), St::Cannibal),
+            (key!("feast"), St::Feast),
+            (key!("craft"), St::Craft),
+            (key!("drown"), St::Drown),
+        ] {
+            if v == *k {
+                return st;
+            }
+        }
+        St::Other
+    }
+}
+
+/// Time per job, for finding where the step goes (off: TIMING = false; tests/perf numbers then come out
+/// through `loop_stats` as "t ...").
+const TIMING: bool = false;
+#[inline]
+fn timing() -> Option<std::time::Instant> {
+    if TIMING { Some(std::time::Instant::now()) } else { None }
+}
+#[inline]
+fn timed(t: Option<std::time::Instant>, slot: usize) {
+    if let Some(t) = t {
+        TNS[slot].fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
     }
 }
 
@@ -172,6 +249,8 @@ pub struct Lane {
     /// a flood is on the map (walking through it is slower)
     flood: bool,
     roads: VarDictionary,
+    /// the profiler is on: calls that it times (`_find_enemy`) go through the Sim
+    profiling: bool,
 }
 
 impl Lane {
@@ -180,6 +259,7 @@ impl Lane {
             burning: cx.get_dict(sn!("disaster")).contains_key(key!("burning")),
             flood: !cx.get(sn!("flood_mask")).to::<PackedByteArray>().is_empty(),
             roads: cx.get_dict(sn!("roads")),
+            profiling: cx.get(sn!("profiling")).booleanize(),
         }
     }
 }
@@ -199,7 +279,7 @@ fn step_move(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
         }
         None => {
             count(3);
-            cx.call(sn!("step_move"), &[e.var()]).to::<bool>()
+            sys_step_move(cx, e)
         }
     }
 }
@@ -261,7 +341,11 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
 fn do_gather(cx: &mut Ctx, lane: &Lane, e: &Ent) {
     if !do_gather_quick(cx, lane, e) {
         count(6);
-        cx.call(sn!("_do_gather"), &[e.var()]);
+        if cx.on(NAT_ECONOMY) {
+            crate::economy::do_gather(cx, &mut e.clone());
+        } else {
+            cx.call(sn!("_do_gather"), &[e.var()]);
+        }
     }
 }
 
@@ -306,7 +390,11 @@ fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
                         return true;
                     }
                     count(9);
-                    cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
+                    if cx.on(NAT_ECONOMY) {
+                        crate::economy::gathered_one(cx, &mut e.clone(), &mut w.clone());
+                    } else {
+                        cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
+                    }
                     return true;
                 }
             }
@@ -331,7 +419,11 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
         }
     }
     count(8);
-    cx.call(sn!("_do_return"), &[e.var()]);
+    if cx.on(NAT_ECONOMY) {
+        crate::economy::do_return(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_return"), &[e.var()]);
+    }
 }
 
 // ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
@@ -348,7 +440,11 @@ fn unstick(cx: &mut Ctx, e: &Ent) {
     const STUCK_SECONDS: i64 = 15;
     let pi = e.int(key!("pi"));
     let Some((len, _)) = route_peek(e, -1) else {
-        cx.call(sn!("_unstick"), &[e.var()]);
+        if cx.on(NAT_MOVEMENT) {
+            crate::movement::unstick(cx, &mut e.clone());
+        } else {
+            cx.call(sn!("_unstick"), &[e.var()]);
+        }
         return;
     };
     if len == 0 || pi >= len {
@@ -370,11 +466,19 @@ fn unstick(cx: &mut Ctx, e: &Ent) {
         return;
     }
     e.set_int(key!("sk_t"), tick);
-    cx.call(sn!("_detour"), &[e.var()]);
+    if cx.on(NAT_MOVEMENT) {
+        crate::movement::detour(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_detour"), &[e.var()]);
+    }
 }
 fn do_attack(cx: &mut Ctx, e: &Ent) {
     count(10);
-    cx.call(sn!("_do_attack"), &[e.var()]);
+    if cx.on(NAT_COMBAT) {
+        crate::combat::do_attack(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_attack"), &[e.var()]);
+    }
 }
 fn do_garrison(cx: &mut Ctx, e: &Ent) {
     count(11);
@@ -386,17 +490,52 @@ fn do_retire(cx: &mut Ctx, e: &Ent) {
 }
 fn do_cannibal(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_cannibal"), &[e.var()]);
+    if cx.on(NAT_SEASONS) {
+        crate::seasons::do_cannibal(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_cannibal"), &[e.var()]);
+    }
 }
 fn do_feast(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_feast"), &[e.var()]);
+    if cx.on(NAT_SEASONS) {
+        crate::seasons::do_feast(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_feast"), &[e.var()]);
+    }
 }
 fn do_build(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_build"), &[e.var()]);
+    if cx.on(NAT_ECONOMY) {
+        crate::economy::do_build(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_build"), &[e.var()]);
+    }
 }
 fn do_craft(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_craft"), &[e.var()]);
+    if cx.on(NAT_ECONOMY) {
+        crate::economy::do_craft(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_craft"), &[e.var()]);
+    }
 }
+
+/// sim_move.gd `step_move(e)` from Rust: the native one when movement is on in this Sim.
+pub fn sys_step_move(cx: &mut Ctx, e: &Ent) -> bool {
+    if cx.on(NAT_MOVEMENT) {
+        crate::movement::step_move(cx, &mut e.clone())
+    } else {
+        cx.call(sn!("step_move"), &[e.var()]).to::<bool>()
+    }
+}
+
+/// sim_move.gd `_move_near(e, t)` from Rust: the native one when movement is on in this Sim.
+pub fn sys_move_near(cx: &mut Ctx, e: &Ent, t: &Ent) {
+    if cx.on(NAT_MOVEMENT) {
+        crate::movement::move_near(cx, &mut e.clone(), &mut t.clone());
+    } else {
+        cx.call(sn!("_move_near"), &[e.var(), t.var()]);
+    }
+}
+

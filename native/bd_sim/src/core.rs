@@ -214,6 +214,13 @@ impl BdCore {
             let n = crate::step::STATS[i].load(std::sync::atomic::Ordering::Relaxed) as i64;
             d.set(&GString::from(*nm).to_variant(), &n.to_variant());
         }
+        for (i, nm) in ["t move", "t gather", "t return", "t idle", "t attack", "t build", "t garrison", "t retire", "t cannibal", "t feast", "t craft", "t drown", "t other", "t buildings"].iter().enumerate() {
+            let n = crate::step::TNS[i].load(std::sync::atomic::Ordering::Relaxed) as i64;
+            if n == 0 {
+                continue; // (step.rs TIMING off)
+            }
+            d.set(&GString::from(*nm).to_variant(), &n.to_variant());
+        }
         d
     }
 
