@@ -3,6 +3,7 @@ extends "res://scripts/sim/sim_map.gd"
 
 
 func area_free(tx: int, ty: int, n: int) -> bool:
+	if _n_space != null: return _n_space.area_free(self, tx, ty, n)
 	for y in range(ty, ty + n):
 		for x in range(tx, tx + n):
 			if not inb(x, y) or terrain[idx(x, y)] == 3 or occ[idx(x, y)] != 0:
@@ -125,6 +126,7 @@ func walkable(t: Vector2i) -> bool:
 
 
 func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:
+	if _n_space != null: return _n_space.nearest_free(self, from, max_r, slot)
 	if slot >= 0:
 		if walkable_for(slot, from):
 			return from
@@ -309,6 +311,7 @@ func enemy_mask(slot: int) -> int:
 
 
 func _build_grid() -> void:
+	if _n_space != null: return _n_space.build_grid(self)
 	# the cell lists are emptied and refilled rather than thrown away and made again every tick
 	# (cells nobody has stood in for a while are dropped now and then, so the table doesn't grow)
 	if tick % 300 == 0:
@@ -375,6 +378,7 @@ func _build_grid() -> void:
 
 ## Units (by id) within r milli-tiles (square) of a point, from the grid.
 func units_near(c: Vector2i, r: int) -> Array:
+	if _n_space != null: return _n_space.units_near(self, c, r)
 	var out := []
 	var cell := CELL * M
 	for gy in range((c.y - r) / cell, (c.y + r) / cell + 1):
