@@ -206,7 +206,7 @@ def _flat(pts):
 
 def poly(d, pts, fill, outline=None):
     if _rec(d):
-        d.ops.append(("poly", list(pts), fill, outline))
+        d._add(("poly", list(pts), fill, outline))
         return
     if not (len(pts) >= 3 and _flat(pts) and max(p[1] for p in pts) - min(p[1] for p in pts) >= 8):
         fill = _swap(fill)            # flat roofs keep their colour when turned; walls and slopes swap

@@ -719,6 +719,8 @@ func _art_exists(p: String) -> bool:   # -> game_static.gd
 	return false
 func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_static.gd
 	pass
+func _draw_field(path: String, whole: Texture2D, at: Vector2, c: Vector2, flip: bool, owner_slot: int, ghost := Color.TRANSPARENT) -> void:   # -> game_static.gd
+	pass
 func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:   # -> game_static.gd
 	pass
 func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_static.gd

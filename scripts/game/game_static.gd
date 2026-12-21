@@ -103,6 +103,8 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_draw_team = team_mod(e["owner"])
 		elif tex == null:
 			tex = Mods.team_tex_slot(bpath, e["owner"])
+			if d.get("flat", false) and not d.get("bridge", false):
+				_draw_like = bpath        # (a field: _draw_field looks for its parts)
 	else:
 		var rd: Dictionary = Mods.data.resources[e["type"]]
 		if rd.has("sheet"):
@@ -190,14 +192,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				_spawn_sparks(anchor + Vector2(0, -tex.get_height() * 0.4), 3 if _fx == 2 else 6, Color(0.75, 0.66, 0.52))
 			_last_hp[e["id"]] = e["hp"]
 		if view_angle != 0.0 and bdef_or_res(e).get("flat", false) and not bdef_or_res(e).get("bridge", false):
-			# flat on the ground (fields, clay pits): turned with the ground itself, so the rows and the
-			# edges stay on their tiles at any angle
-			var c := iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
-			var pj := Transform2D(Vector2(HALF_W, HALF_H), Vector2(-HALF_W, HALF_H), Vector2.ZERO)
-			var m := pj * Transform2D(view_angle, Vector2.ZERO) * pj.affine_inverse()
-			draw_set_transform_matrix(Transform2D(m.x, m.y, c - m.basis_xform(c)))
-			draw_texture(tex, at)
-			draw_set_transform_matrix(Transform2D.IDENTITY)
+			_draw_field(_draw_like, tex, at, iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5), flip, int(e.get("owner", -1)))
 		else:
 			_blend_draw(tex, _draw_over, _draw_over_t, at, flip, _draw_team)
 		if e["k"] == "b" and e["done"] and sim.bdef(e).has("gate_sprites"):
@@ -212,6 +207,38 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			_draw_kiln_fire(e, at, tex)
 		if e["k"] == "b" and e.get("garrison", []).size() > 0 and "tower" in sim.bdef(e).get("tags", []):
 			_draw_garrison(e, tex, at)
+
+
+## Something lying flat on the ground (a field, a clay pit) on a turned view: the ground part is turned with
+## the ground itself, so the rows and the edges stay on their tiles at any angle; what grows or stands on it
+## (crops, posts, the flag) comes from its own pictures and stays upright. The two parts are <name>_flat.png
+## and <name>_up.png with its sheet of angles (tools/art/gen_farms.py); art without them is turned whole.
+## at: where the whole picture goes on an unturned view, c: the middle of its footprint, both on screen.
+func _draw_field(path: String, whole: Texture2D, at: Vector2, c: Vector2, flip: bool, owner_slot: int, ghost := Color.TRANSPARENT) -> void:
+	var up := path.get_basename() + "_up.png"
+	var split := path != "" and _has_turns(up)
+	var flat := Mods.tex(path.get_basename() + "_flat.png") if split else whole
+	if flat == null:
+		return
+	var placed := ghost == Color.TRANSPARENT          # (else: the see-through one being placed, in this colour)
+	# (mirrored about the middle of its footprint, which is the middle of its picture)
+	var mir := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(2.0 * c.x, 0)) if flip else Transform2D.IDENTITY
+	var pj := Transform2D(Vector2(HALF_W, HALF_H), Vector2(-HALF_W, HALF_H), Vector2.ZERO)
+	var m := pj * Transform2D(view_angle, Vector2.ZERO) * pj.affine_inverse()
+	draw_set_transform_matrix(Transform2D(m.x, m.y, c - m.basis_xform(c)) * mir)
+	draw_texture(flat, at, Color.WHITE if placed else ghost)
+	if split:
+		# (a mirrored field turned one way is the mirror of the field turned the other way)
+		draw_set_transform_matrix(mir)
+		var f := (-view_angle if flip else view_angle) / (TAU / VIEW_ANGLES)
+		if placed and blend_angles:
+			var lo := floori(f)
+			_blend_draw(view_tex(up, lo)[0], view_tex(up, lo + 1)[0], f - lo, at, false, team_mod(owner_slot))
+		elif placed:
+			draw_texture(view_tex(up, roundi(f))[0], at, team_mod(owner_slot))
+		else:
+			draw_texture(Mods.team_tex(view_art(up, roundi(f))[0], Mods.team_color(owner_slot)), at, ghost)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## view_art's picture itself: [Texture2D, mirror?], kept per picture in an array of VIEW_ANGLES (no string
@@ -283,9 +310,9 @@ func _flip_of(e: Dictionary) -> bool:
 		return _span_dir(e)[1]
 	if d.has("connect_sprites"):
 		return false          # wall pieces: their joins already point the right way
-	if d.get("flat", false) and view_angle != 0.0:
-		return false          # (fields turn with the ground instead)
 	var own := int(e.get("rot", 0)) == 1
+	if d.get("flat", false):
+		return own            # (a field turns with the ground, _draw_field: mirrored or not at every angle)
 	return own != (_vq % 2 == 1)
 
 

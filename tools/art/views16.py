@@ -358,6 +358,47 @@ def draw_feature(d, vw, op):
 
 
 # ------------------------------------------------------------------ the picture
+def prop_key(it, boxes, vw):
+    """Where a named prop (gen_art.prop) comes in the back-to-front order: in front of a box when it
+    stands before one of its walls that shows, behind it when that wall faces away; after a box it stands
+    on, before one it is under."""
+    p = it.prop
+    u, v, z = p.u, p.v, p.z
+    if it.kind == "line3":
+        u, v = (sum(q[i] for q in it.pts3) / 2 for i in (0, 1))
+        z = min(q[2] for q in it.pts3)
+    key = vw.depth(u, v) + p.lift
+    if p.lift:
+        return key
+    lo, hi = -1e9, 1e9
+    e = 1e-6
+    for b in boxes:
+        a0, b0, a1, b1, z0, z1 = b.data[1:7]
+        inside = a0 + e < u < a1 - e and b0 + e < v < b1 - e
+        if z >= z1 - 7:
+            if inside and z >= z1 - 1 or inside and z1 - z0 >= 12:       # (on it, or on its sunken roof)
+                lo = max(lo, b.key)
+                if max(a1 - a0, b1 - b0) < 1.0:
+                    return b.key + 5e-4      # (on a counter, a chimney, a turret: right after it)
+        elif z + p.h <= z0 + 1:
+            if inside:
+                hi = min(hi, b.key)
+        elif not inside:
+            out = [n for n, o in (((1, 0, 0), u >= a1 - e), ((-1, 0, 0), u <= a0 + e),
+                                  ((0, 1, 0), v >= b1 - e), ((0, -1, 0), v <= b0 + e)) if o]
+            see = [vw.facing(n) for n in out]
+            if all(see):
+                lo = max(lo, b.key)
+            elif not any(see):
+                hi = min(hi, b.key)
+    # (a small step: under the awning or roof over the same box, which comes 1e-3 after it)
+    if key <= lo:
+        return lo + 5e-4
+    if key >= hi and hi - 5e-4 > lo:
+        return hi - 5e-4
+    return key
+
+
 def _pairs():
     """(lit, shaded) colour pairs: a 3D shape's faces take the mix that fits the way they face now."""
     out = {}
@@ -439,6 +480,9 @@ def render(rec, size, n, h, a, steps=ANGLES):
         # shapes lying on the ground itself (a ruin's dusty patch): under everything, as first drawn
         if it.kind == "poly3" and it.box is None and all(abs(p[2]) < 0.01 for p in it.pts3):
             it.key = -1e8 + it.order * 1e-3
+    for it in items:
+        if it.prop is not None:
+            it.key = prop_key(it, box_items, vw)
     rank = {"pad": 0, "box": 1, "feat": 2, "poly3": 2, "line3": 2, "raw": 2}
     items.sort(key=lambda it: (it.key, 0 if it.box is None or it.kind == "box" else 1,
                                rank[it.kind] if it.box is not None else 0, it.order))
