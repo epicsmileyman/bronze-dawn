@@ -1,0 +1,84 @@
+# Bronze Dawn — handoff to the next agent (2026-12-21)
+
+Owner: Matt. Reads on his phone: short, outcome-first replies; numbers in tables; plain words.
+Bronze Dawn = Godot GDScript multiplayer Bronze Age RTS with deterministic lockstep networking (integer sim,
+checksums compared between PCs every 50 ticks, 10 ticks/s). Read HANDOFF.md (project guide), CODEMAP.md,
+README.md and native/README.md (Rust sim design) before changing anything.
+
+## Standing rules from Matt
+- For each change: tests pass, screenshots for visual changes, a short summary.
+- Build the Windows zip only when asked; every build bumps the version (project.godot config/version,
+  release-notes/<ver>.md, zip name).
+- Gameplay changes must be multiplayer-safe (identical results on every PC, Intel and AMD, any thread count).
+- GitHub: `main` on GitHub is still v1.7 (ca20682). EVERYTHING since is local only. Do not push until Matt says.
+  Never create releases/tags, never type passwords or tokens.
+- Commit trailers: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and
+  `Claude-Session: https://claude.ai/code/session_01FE2f4y11SJCDDqrdDJJM6J` (or your own session link).
+- Ask for approval prompts by push notification when Matt is away. Agents: he likes multiple agents; Opus for
+  routine work, Fable for hard design; stop agents once their job is merged.
+
+## Where things are
+- Latest build: v1.38 (this handoff's commit). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
+- Engine: Godot 4.8-stable (`/home/claude/godot/Godot_v4.8-stable_linux.x86_64` in the old workspace; templates
+  4.8.stable). Godot 4.3 is no longer used.
+- Rust sim: `native/bd_sim` (godot-rust gdext 0.5.6, `api-4-7` feature — loads in 4.8). Build:
+  `tools/native_build.sh` (Linux .so) / `tools/native_build.sh windows` (bd_sim.dll via x86_64-pc-windows-gnu,
+  mingw-w64). Each clone builds in its own `native/target` (a shared CARGO_TARGET_DIR silently swaps libraries
+  between clones). `tools/build_release.sh <godot>` builds the dll and packs it beside the exe; fails if missing.
+- Fallback: if the library is missing/wrong version, `_nat_load()` (scripts/sim/sim_base.gd) leaves the GDScript sim
+  running — identical game. `BD_NATIVE=off` forces it; tests use strict mode (`all!`) so a missing system fails loudly.
+- Native ON by default: core, space, spawn, movement, commands, seasons, combat, economy, the Rust step loop
+  (`BD_NATIVE_LOOP=0` turns the loop off). OFF: buildings (ported in buildings.rs, measured slower per call).
+- multi_core: OFF by default when the native sim loads (v1.38); ON when it doesn't (6+ threads). Step thread now
+  at normal priority (suspected cause of Windows stutters, unproven).
+
+## Proof every sim change needs (all integers; identical game)
+- `tests/perf/step_ref` with `SCENES=battle,large,extreme REF=<reference>` → "REF MATCH 22 of 22" with the default
+  native set at PATH_THREADS=1 and 4, and with BD_NATIVE=off. The reference is made from an untouched tree with
+  `SAVE=<file>` (tests/perf/step_ref_saved.txt in the repo is STALE — make a fresh one first).
+- `tests/perf/native_cmp` (LOOP=1, NATIVE=all!): every field of every entity identical native vs GDScript.
+- `tools/check.sh syntax`, the quick set, and `tools/check.sh mc test thread_qa note_qa path_qa`.
+- Only one Godot/cargo process at a time on a small box (`flock /tmp/godot_a.lock ...`).
+
+## Measured on Matt's desktop (Ryzen 7 5700X3D 8c/16t, RX 7900 XTX), 8-player population cap (8,041 units)
+| | v1.35 | v1.36 | v1.37 | v1.38 |
+|---|---|---|---|---|
+| step, multi-core off | 60-80 ms (53% speed) | 42-45 ms | 26-28 ms | see BENCH below |
+| step, multi-core on | 62-80 ms | 50-53 ms | 31-37 ms | |
+| fps normal zoom (mc off) | — | 96 | 175 | |
+| slowest 1% frames (mc on / off) | — | 15 / 16 | 15 / 30 | |
+Benchmark: the game has `--bench=all|extreme --bench-secs=N --set=k=v,... --bench-out=<file>` (scripts/main.gd).
+On the desktop: `Downloads\BronzeDawn-<ver>\RUN-BENCHMARKS.bat` runs 3 passes into `results\`. Started via
+File Explorer with computer use (click tier; Explorer may open on the Dell monitor; access expires after 2 idle hours).
+Leave the game window alone while it runs (input is ignored during a benchmark since v1.36).
+
+## What's left, in order (biggest win first)
+1. Route finding: ~13.5 of the Rust units loop's ~29 ms is `set_path` from `_move_near` for gatherers
+   (Godot AStarGrid2D). Ideas: more routes worked out ahead (opt_path's batch only predicts some requests), route
+   reuse for villagers shuttling between the same resource and drop-off, cheaper re-targeting.
+2. Phase 3 of the Rust port (native/README.md): hot unit fields (x, y, path index, timer, carry, state) in
+   Rust-owned arrays, written back to the Dictionaries at the end of each step; needs detection of GDScript writes
+   (commands, AI, unported code) so Rust's copies never go stale. Then units can be stepped on several cores.
+3. Multi-core stutters: confirm whether normal priority fixed them (v1.38 benchmark pass 2 forces multi_core on).
+   If fixed, consider multi_core back on. The 21-57 ms "copy for drawing" (units are 42 of 57 ms) is the next cost.
+4. Turning the view in huge games (36-51 fps): mostly the gpu_statics rebuild (gs:*) — tests/perf/render_stress TURN=1.
+5. Separate render thread (`--render-thread separate`) halved frame time in one software-GL test; experimental,
+   test on Windows drivers before offering it as an option.
+6. Port ai.gd (computer players, ~4 ms/step) and buildings (switch on once called from the Rust loop).
+
+## Pitfalls hit (don't repeat)
+- Shared cargo target dir between clones → wrong library loaded → false "REF MATCH". Every proof must print the
+  native list (`native [...]`).
+- Calls from GDScript into Rust cost ~200 ns + ~150 ns for the sim + ~45 ns per Dictionary arg: porting small
+  per-unit functions one by one is SLOWER; port whole loops.
+- `Ent::arr` on typed arrays (e["path"] is Array[Vector2i]) — use AnyArray.
+- Fresh clones lack the .godot import cache and the generated *_turn.png sprites; copy them (check.sh otherwise
+  spends ~7 min generating sprites).
+- Godot 4.8 wants .uid files tracked; check.sh syntax ignores 4.8's "Failed to compile depended scripts" follow-on line.
+- The benchmark's 10 fps background cap and window-focus cap are disabled during benchmarks (fixed v1.36); a stray
+  key/click can't pause it (v1.36).
+
+## Branches (all in the repo bundle)
+master (v1.38) has everything merged. Topic branches kept for history: opt_* (round 1: step end, threads, GPU
+batching, gather, Godot 4.8, parallel routes), r2_* (Rust ports), r3_units (direct calls + St enum),
+r3_mc (multi-core priority/default, benchmark native line).
