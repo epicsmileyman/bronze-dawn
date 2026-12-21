@@ -15,6 +15,7 @@ func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false)
 
 
 func _find_enemy_in(e: Dictionary, radius: int, units_first: bool, spread: bool) -> Dictionary:
+	if _n_combat != null: return _n_combat.find_enemy(self, e, radius, units_first, spread)
 	# (in a battle this is most of the game's work, so it is written flat: no helper calls per enemy
 	# looked at, and cells too far off to hold anyone in reach are passed over whole)
 	var best := {}
@@ -118,6 +119,7 @@ func _enslave(t: Dictionary, slot: int) -> void:
 
 
 func _deal_damage(a: Dictionary, t: Dictionary) -> void:
+	if _n_combat != null: return _n_combat.deal_damage(self, a, t)
 	if a.get("slave", false):
 		return          # slaves can't hurt anyone
 	var atk := stat(a, "attack", 0)
@@ -159,6 +161,7 @@ func _deal_damage(a: Dictionary, t: Dictionary) -> void:
 
 
 func _back_to_work(e: Dictionary) -> void:
+	if _n_combat != null: return _n_combat.back_to_work(self, e)
 	var p: Dictionary = e["prev"]
 	e["prev"] = {}
 	e["path"] = []
@@ -174,6 +177,7 @@ func _back_to_work(e: Dictionary) -> void:
 
 
 func _do_attack(e: Dictionary) -> void:
+	if _n_combat != null: return _n_combat.do_attack(self, e)
 	var t := ent(e["tgt"])
 	if t.is_empty() or not is_enemy(e["owner"], t["owner"]) or t["k"] == "r" or t["hp"] <= 0:
 		e["path"] = []
@@ -279,6 +283,7 @@ func _do_attack(e: Dictionary) -> void:
 ## Who to take on next, by stance: Aggressive looks far for the closest enemy unit; Guard Area only
 ## takes on enemies near its spot; normal soldiers look a little way round. Targets are shared out.
 func _next_target(e: Dictionary) -> Dictionary:
+	if _n_combat != null: return _n_combat.next_target(self, e)
 	var stn := str(e.get("stance", ""))
 	if stn == "aggressive":
 		var f := _find_enemy(e, AGGRO_RADIUS * M, true, true)
@@ -295,6 +300,7 @@ func _next_target(e: Dictionary) -> Dictionary:
 
 ## Guard Area: back to the spot once there's nothing left to fight near it.
 func _back_to_post(e: Dictionary) -> void:
+	if _n_combat != null: return _n_combat.back_to_post(self, e)
 	if str(e.get("stance", "")) != "guard" or not e.has("gpt"):
 		return
 	var gp: Vector2i = e["gpt"]
@@ -314,6 +320,11 @@ func _back_to_post(e: Dictionary) -> void:
 const FINE_DRIFT := 350       # the furthest a unit walks in a step (thousandths of a tile), with room to spare
 func _close_enemy_unit(e: Dictionary, radius: int) -> Dictionary:
 	var t0 := Time.get_ticks_usec() if profiling else 0
+	if _n_combat != null:
+		var nf: Dictionary = _n_combat.close_enemy_unit(self, e, radius)
+		if profiling:
+			_prof("  looking for enemies", t0)
+		return nf
 	var em := enemy_mask(e["owner"]) if e["owner"] >= 0 else 0
 	var best := {}
 	if em == 0:
@@ -508,6 +519,7 @@ func eject(b: Dictionary, who := 0) -> void:
 
 ## The nearest enemy wall, gate or tower right next to this unit.
 func _wall_in_way(e: Dictionary) -> Dictionary:
+	if _n_combat != null: return _n_combat.wall_in_way(self, e)
 	var at := tile_of(e)
 	var best := {}
 	var bd := 1 << 60
