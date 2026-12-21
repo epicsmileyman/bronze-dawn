@@ -5,7 +5,7 @@
 # release (tag v<version>, description from release-notes/<version>.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-G="${1:-${G:-godot}}"
+G="${1:-${G:-godot}}"   # Godot 4.8 (export templates 4.8.stable installed)
 VER=$(grep -oP 'config/version="\K[^"]+' project.godot)
 echo "== Bronze Dawn v$VER"
 if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then

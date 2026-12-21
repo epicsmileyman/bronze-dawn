@@ -13,7 +13,7 @@
 # Runs tests in parallel, prints one line per test, puts full logs in /tmp/bd_logs/<test>.log.
 # Exit code 0 only if everything passed.
 set -u
-G=${G:-/home/claude/godot/Godot_v4.3-stable_linux.x86_64}
+G=${G:-/home/claude/godot/Godot_v4.8-stable_linux.x86_64}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LOGS=${LOGS:-/tmp/bd_logs}
 if [ "${1:-}" = both ]; then
