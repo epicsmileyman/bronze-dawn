@@ -132,6 +132,25 @@ var _routes_tick := -1
 const SHARE_MIN := 30              # routes at least this many tiles long are shared
 const SHARE_NEAR := 6              # ...with units starting and ending within this many tiles of them
 const SHARE_JOIN := 10             # where a unit joins: this many tiles along (and leaves that many from the end)
+# routes worked out ahead on several cores (sim_move.gd: _pf_ahead)
+const PF_LOG_MAX := 20000
+var path_threads := 0          # cores searching ahead: 0 = by the PC (_pf_k), 1 = none (all as before)
+var pf_hits := 0               # routes taken from those worked out ahead (for tests and reports)
+var pf_made := 0               # ...routes worked out ahead
+var _pf_auto := -1
+var _pf_full := true           # look through every unit for the first batch (later ones: _pf_want)
+var _pf_want: Array = []       # units likely to ask for a route next step
+var _pf_cache: Dictionary = {} # key (_pf_key) -> [grid, start, goal, route]
+var _pf_gids: Dictionary = {}  # route grid -> its number in the keys
+var _pf_changed: Array = []    # tiles whose way-through changed since the batch
+var _pf_log: Array = []        # every such change since the cores' grids were made: [grid, tile, solid]
+var _pf_epoch := 0             # goes up when the log is thrown away (the cores make their grids again)
+var _pf_slots: Array = []      # for each core: {epoch, at (how far into the log), grids {game's grid -> own copy}}
+var _pf_cands: Array = []
+var _pf_out: Array = []
+var _pf_next := 0
+var _pf_mx := Mutex.new()
+var _pf_on := false            # cores are searching ahead (the units to look at are noted in _pf_want)
 # with thousands of villagers, "where do I take this / where's the next tree" was most of a step: every
 # ask walked the player's whole building list and searched the resource grid from each drop-off. Those
 # answers only change when a building is added, finished, upgraded or lost (_bver), or a resource of

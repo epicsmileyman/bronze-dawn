@@ -112,6 +112,8 @@ func _do_gather(e: Dictionary) -> void:
 		if not _retarget(e, _job_t(e, "food")):
 			e["st"] = "return" if e["carry_n"] > 0 else "idle"
 			e["path"] = []
+		if _pf_on:
+			_pf_want.append(e)
 		return
 	_claim(t, e)
 	var rtype := _rtype(t)
@@ -122,10 +124,14 @@ func _do_gather(e: Dictionary) -> void:
 	if e["carry_n"] > 0 and e["carry_t"] != rtype:
 		e["st"] = "return"
 		e["path"] = []
+		if _pf_on:
+			_pf_want.append(e)
 		return
 	if e["carry_n"] >= cap:
 		e["st"] = "return"
 		e["path"] = []
+		if _pf_on:
+			_pf_want.append(e)
 		return
 	# a live animal is hunted from a distance first, then butchered up close
 	var hunting: bool = t["k"] == "r" and t.get("alive", false)
@@ -308,6 +314,8 @@ func _gathered_one(e: Dictionary, t: Dictionary) -> void:
 		e["cont"] = 0
 		e["st"] = "return"
 		e["path"] = []
+		if _pf_on:
+			_pf_want.append(e)          # (asks for a way home next step: worked out ahead, sim_move._pf_ahead)
 	else:
 		e["cont"] = t["id"]
 		e["cont_t"] = tick
@@ -464,6 +472,8 @@ func _do_return(e: Dictionary) -> void:
 	e["path"] = []
 	if _is_gatherable(e, ent(e["tgt"])) or _retarget(e, rt):
 		e["st"] = "gather"
+		if _pf_on:
+			_pf_want.append(e)
 	else:
 		e["st"] = "idle"
 		e.erase("wx")
