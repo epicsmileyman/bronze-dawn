@@ -9,6 +9,19 @@
 use crate::store::*;
 use crate::{core, key, sn};
 use godot::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+/// How often each job took its quick way, and how often the whole GDScript function was called instead
+/// (for tests/perf/native_cmp STATS=1: where the next quick way is worth writing). Counts only.
+pub const STAT_NAMES: [&str; 12] = [
+    "units", "buildings", "move quick", "move slow", "gather walk", "gather work", "gather slow", "return walk",
+    "return slow", "gathered_one", "attack", "other jobs",
+];
+pub static STATS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
+#[inline]
+fn count(i: usize) {
+    STATS[i].fetch_add(1, Relaxed);
+}
 
 /// `step_units`' loop from ids[from] on. `budget_us` > 0: stop (at a multiple of 32, never before some
 /// have been done) once that much time has gone by. Returns where it stopped (ids.len() = all done).
@@ -30,8 +43,10 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
             if e.is(key!("st"), key!("idle")) && e.int(key!("cd")) == 0 && (tick + e.id()) % TPS != 0 {
                 continue;
             }
+            count(0);
             update_unit(cx, &lane, &e);
         } else if e.is_building() {
+            count(1);
             update_building(cx, &e);
         }
     }
@@ -154,12 +169,18 @@ pub fn regen(cx: &Ctx, e: &Ent) {
 pub struct Lane {
     /// a wildfire is burning: every gatherer takes the long way (it asks whether its tree is on fire)
     burning: bool,
+    /// a flood is on the map (walking through it is slower)
+    flood: bool,
     roads: VarDictionary,
 }
 
 impl Lane {
     pub fn new(cx: &Ctx) -> Lane {
-        Lane { burning: cx.get_dict(sn!("disaster")).contains_key(key!("burning")), roads: cx.get_dict(sn!("roads")) }
+        Lane {
+            burning: cx.get_dict(sn!("disaster")).contains_key(key!("burning")),
+            flood: !cx.get(sn!("flood_mask")).to::<PackedByteArray>().is_empty(),
+            roads: cx.get_dict(sn!("roads")),
+        }
     }
 }
 
@@ -172,13 +193,18 @@ impl Lane {
 /// sim_move.gd `step_move(e)`: one tick along the route. True when the route is finished.
 fn step_move(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
     match step_move_quick(cx, lane, e) {
-        Some(done) => done,
-        None => cx.call(sn!("step_move"), &[e.var()]).to::<bool>(),
+        Some(done) => {
+            count(2);
+            done
+        }
+        None => {
+            count(3);
+            cx.call(sn!("step_move"), &[e.var()]).to::<bool>()
+        }
     }
 }
 
-/// The plain case: the next tile is open ground, the walking speed is not due to be worked out again, and
-/// the unit is not on a road. None: not that case (nothing changed).
+/// The plain case: the next tile is open ground and the unit is not on a road. None: not that case (nothing changed).
 fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
     let pi = e.int(key!("pi"));
     let (len, nxt) = route_peek(e, pi)?;
@@ -191,9 +217,15 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
         return None; // (something on it, or water: the player's own route grid is asked, maybe a new route)
     }
     let tick = cx.tick();
-    let spd = e.int_or(key!("spd"), 0);
+    // walking speed: refreshed once a second (upgrades, hunger, cold change it), not worked out every step
+    let mut spd = e.int_or(key!("spd"), 0);
     if spd <= 0 || (tick + e.id()) % TPS == 0 {
-        return None; // (the walking speed is worked out again: upgrades, hunger, the cold, a flood)
+        if lane.flood || e.flag(key!("cold")) || e.flag(key!("slave")) {
+            return None; // (wading, the cold's and a slave's slower step: the GDScript works those out)
+        }
+        // stat * cold_mul (1.0) * wade (1.0) * M / TPS, in that order
+        spd = core::round_int(core::stat(cx, e, key!("speed"), 1.0) * M as f64 / TPS as f64).max(1);
+        e.set_int(key!("spd"), spd);
     }
     let ex = e.x();
     let ey = e.y();
@@ -228,6 +260,7 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
 /// sim_economy.gd `_do_gather(e)`
 fn do_gather(cx: &mut Ctx, lane: &Lane, e: &Ent) {
     if !do_gather_quick(cx, lane, e) {
+        count(6);
         cx.call(sn!("_do_gather"), &[e.var()]);
     }
 }
@@ -250,6 +283,7 @@ fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
     if timer == 0 {
         let pi = e.int(key!("pi"));
         if pi > 0 && pi < len && cx.has_ent(tgt) {
+            count(4);
             step_move(cx, lane, e);
             return true;
         }
@@ -264,12 +298,14 @@ fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
             if !w.flag(key!("alive")) {
                 let gt = e.int_or(key!("gt"), 10);
                 if timer + 1 < gt || going_on || !e.get(key!("rt")).is_nil() {
+                    count(5);
                     let timer = timer + 1;
                     e.set_int(key!("timer"), timer);
                     e.set_int(key!("act_tick"), tick);
                     if timer < gt {
                         return true;
                     }
+                    count(9);
                     cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
                     return true;
                 }
@@ -287,41 +323,80 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
         if pi > 0 {
             if let Some((len, _)) = route_peek(e, -1) {
                 if pi < len && cx.has_ent(e.int_or(key!("drop"), 0)) {
+                    count(7);
                     step_move(cx, lane, e);
                     return;
                 }
             }
         }
     }
+    count(8);
     cx.call(sn!("_do_return"), &[e.var()]);
 }
 
 // ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
 // system's native code when it is on). After the merges: direct calls (see the top of this file).
 fn update_building(cx: &mut Ctx, b: &Ent) {
+    if !b.flag(key!("done")) {
+        return; // (a site going up does nothing of its own: sim_buildings.gd _update_building's first line)
+    }
     cx.call(sn!("_update_building"), &[b.var()]);
 }
+/// sim_move.gd `_unstick(e)`, once a second: a unit that has somewhere to go but hasn't got more than a tile
+/// from the same spot in STUCK_SECONDS tries another way (`_detour`, GDScript).
 fn unstick(cx: &mut Ctx, e: &Ent) {
-    cx.call(sn!("_unstick"), &[e.var()]);
+    const STUCK_SECONDS: i64 = 15;
+    let pi = e.int(key!("pi"));
+    let Some((len, _)) = route_peek(e, -1) else {
+        cx.call(sn!("_unstick"), &[e.var()]);
+        return;
+    };
+    if len == 0 || pi >= len {
+        if e.has(key!("sk_t")) {
+            e.erase(key!("sk_t"));
+        }
+        return;
+    }
+    let x = e.x();
+    let y = e.y();
+    let tick = cx.tick();
+    if !e.has(key!("sk_t")) || (x - e.int_or(key!("sk_x"), 0)).abs() > M || (y - e.int_or(key!("sk_y"), 0)).abs() > M {
+        e.set_int(key!("sk_x"), x);
+        e.set_int(key!("sk_y"), y);
+        e.set_int(key!("sk_t"), tick);
+        return;
+    }
+    if tick - e.int_or(key!("sk_t"), 0) < STUCK_SECONDS * TPS {
+        return;
+    }
+    e.set_int(key!("sk_t"), tick);
+    cx.call(sn!("_detour"), &[e.var()]);
 }
 fn do_attack(cx: &mut Ctx, e: &Ent) {
+    count(10);
     cx.call(sn!("_do_attack"), &[e.var()]);
 }
 fn do_garrison(cx: &mut Ctx, e: &Ent) {
+    count(11);
     cx.call(sn!("_do_garrison"), &[e.var()]);
 }
 fn do_retire(cx: &mut Ctx, e: &Ent) {
+    count(11);
     cx.call(sn!("_do_retire"), &[e.var()]);
 }
 fn do_cannibal(cx: &mut Ctx, e: &Ent) {
+    count(11);
     cx.call(sn!("_do_cannibal"), &[e.var()]);
 }
 fn do_feast(cx: &mut Ctx, e: &Ent) {
+    count(11);
     cx.call(sn!("_do_feast"), &[e.var()]);
 }
 fn do_build(cx: &mut Ctx, e: &Ent) {
+    count(11);
     cx.call(sn!("_do_build"), &[e.var()]);
 }
 fn do_craft(cx: &mut Ctx, e: &Ent) {
+    count(11);
     cx.call(sn!("_do_craft"), &[e.var()]);
 }

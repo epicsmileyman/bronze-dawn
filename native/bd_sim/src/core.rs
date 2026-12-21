@@ -206,6 +206,17 @@ impl BdCore {
         crate::step::step_units(&mut Ctx::new(sim), &ids, from as usize, budget_us) as i64
     }
 
+    /// {what: how many times} since the library started (src/step.rs STATS).
+    #[func]
+    fn loop_stats(&self) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        for (i, nm) in crate::step::STAT_NAMES.iter().enumerate() {
+            let n = crate::step::STATS[i].load(std::sync::atomic::Ordering::Relaxed) as i64;
+            d.set(&GString::from(*nm).to_variant(), &n.to_variant());
+        }
+        d
+    }
+
     #[func]
     fn entity_hashes(&self, sim: Gd<RefCounted>) -> PackedInt64Array {
         PackedInt64Array::from(entity_hashes(&Ctx::new(sim)).as_slice())
