@@ -165,9 +165,9 @@ source of commands, record it in `_tick_once` too or replays will drift.
 Godot and the Windows export templates aren't kept between sessions:
 ```
 mkdir -p /home/claude/godot && cd /home/claude/godot
-curl -sSLO https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip && unzip -q Godot_v4.3-stable_linux.x86_64.zip
-curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
-D=~/.local/share/godot/export_templates/4.3.stable; mkdir -p $D; unzip -q t.tpz 'templates/windows_*' 'templates/version.txt'; mv templates/* $D/
+curl -sSLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip && unzip -q Godot_v4.8-stable_linux.x86_64.zip
+curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
+D=~/.local/share/godot/export_templates/4.8.stable; mkdir -p $D; unzip -q t.tpz 'templates/windows_*' 'templates/version.txt'; mv templates/* $D/
 cd /home/claude/bronze_dawn && mkdir -p build && timeout 300 $G --headless --path . --import
 pip install --break-system-packages numpy pillow   # if missing (the art tools need them)
 tools/check.sh      # first run makes the buildings' angle sheets (~7 min), imports them, then tests
@@ -177,7 +177,7 @@ tools/check.sh      # first run makes the buildings' angle sheets (~7 min), impo
 ## Commands you will use
 
 ```
-G=/home/claude/godot/Godot_v4.3-stable_linux.x86_64      # Godot binary in this sandbox
+G=/home/claude/godot/Godot_v4.8-stable_linux.x86_64      # Godot binary in this sandbox
 cd /home/claude/bronze_dawn
 
 # syntax check one script (a parse error makes Godot HANG instead of exiting - always check first)
