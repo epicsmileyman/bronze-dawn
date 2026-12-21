@@ -118,6 +118,8 @@ func _diff(a: Sim, b: Sim) -> String:
 			return "sim.%s" % nm
 		if a.get(nm) is Dictionary and a.get(nm).keys() != b.get(nm).keys():
 			return "sim.%s: same content, another order" % nm
+	if a.entity_hashes() != b.entity_hashes():
+		return "entity_hashes() (the desync report's fingerprints; nothing compared above differs)"
 	if a.checksum() != b.checksum():
 		return "checksum %d, GDScript %d (nothing compared above differs)" % [a.checksum(), b.checksum()]
 	return ""

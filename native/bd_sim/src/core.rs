@@ -199,6 +199,72 @@ impl BdCore {
     fn checksum(&self, sim: Gd<RefCounted>) -> i64 {
         checksum(&Ctx::new(sim))
     }
+
+    #[func]
+    fn entity_hashes(&self, sim: Gd<RefCounted>) -> PackedInt64Array {
+        PackedInt64Array::from(entity_hashes(&Ctx::new(sim)).as_slice())
+    }
+}
+
+fn int_of(v: &Variant) -> i64 {
+    match v.get_type() {
+        VariantType::FLOAT => v.to::<f64>() as i64,
+        _ => v.to::<i64>(),
+    }
+}
+
+/// `str(v).hash()` for a field holding a String (absent: the hash of "").
+fn str_hash(v: &Variant) -> i64 {
+    if v.get_type() == VariantType::STRING {
+        v.to::<GString>().hash_u32() as i64
+    } else {
+        v.stringify().hash_u32() as i64
+    }
+}
+
+/// sim.gd `entity_hashes()`: [id, hash, id, hash...] of units, buildings and players, for desync reports.
+pub fn entity_hashes(cx: &Ctx) -> Vec<i64> {
+    const MASK: i64 = 0x7fffffffffff;
+    let active = ints(&cx.get_arr(sn!("active")));
+    let nplayers = cx.players().len();
+    let mut out = Vec::with_capacity(active.len() * 2 + nplayers * 2);
+    let empty = GString::new().hash_u32() as i64;
+    for id in active {
+        let e = cx.ent(id).expect("an id in `active` with no entity");
+        let x = if e.has(key!("x")) { e.int_or(key!("x"), 0) } else { e.int_or(key!("tx"), 0) };
+        let y = if e.has(key!("y")) { e.int_or(key!("y"), 0) } else { e.int_or(key!("ty"), 0) };
+        let mut h = x.wrapping_add(y.wrapping_mul(3)).wrapping_add(e.int(key!("hp")).wrapping_mul(11)).wrapping_add(e.int_or(key!("amount"), 0).wrapping_mul(5));
+        let st = e.get(key!("st"));
+        let sth = if st.is_nil() { empty } else { str_hash(&st) };
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add(e.int_or(key!("owner"), -1).wrapping_mul(7))
+            .wrapping_add(sth)
+            .wrapping_add(e.int_or(key!("tgt"), 0).wrapping_mul(13))
+            .wrapping_add(e.int_or(key!("carry_n"), 0).wrapping_mul(17))
+            & MASK;
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add(e.int_or(key!("claim"), -1).wrapping_mul(3))
+            .wrapping_add(e.len_of(key!("garrison")) * 19)
+            .wrapping_add(e.len_of(key!("queue")) * 23)
+            .wrapping_add(e.flag(key!("alive")) as i64)
+            .wrapping_add(if e.flag(key!("cold")) { 2 } else { 0 })
+            & MASK;
+        out.push(id);
+        out.push(h);
+    }
+    for slot in 0..nplayers {
+        let p = cx.player(slot as i64);
+        let mut h = p.int_or(key!("tech_points"), 0) + p.len_of(key!("techs")) * 7 + str_hash(&p.get(key!("civ")));
+        let res = p.dict(key!("res")).expect("player res");
+        for v in res.0.values_shared() {
+            h = h.wrapping_mul(31).wrapping_add(int_of(&v)) & MASK;
+        }
+        out.push(-(p.int_or(key!("slot"), 0) + 1));
+        out.push(h);
+    }
+    out
 }
 
 /// sim.gd `checksum()`: the number the PCs of a multiplayer game compare.
@@ -227,11 +293,7 @@ pub fn checksum(cx: &Ctx) -> i64 {
         let p = cx.player(slot as i64);
         let res = p.dict(key!("res")).expect("player res");
         for v in res.0.values_shared() {
-            let n = match v.get_type() {
-                VariantType::FLOAT => v.to::<f64>() as i64,
-                _ => v.to::<i64>(),
-            };
-            h = (h * 31 + n) & MASK;
+            h = (h * 31 + int_of(&v)) & MASK;
         }
         let civ_len = p.get(key!("civ")).to::<GString>().len() as i64;
         h = (h * 31 + p.int_or(key!("tech_points"), 0) + civ_len * 7 + p.len_of(key!("techs"))) & MASK;

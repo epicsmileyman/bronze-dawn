@@ -14,6 +14,7 @@ func set_path(e: Dictionary, goal: Vector2i) -> bool:
 
 
 func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
+	if _n_movement != null: return _n_movement.set_path_in(self, e, goal)
 	var start := tile_of(e)
 	var sl: int = e["owner"]
 	if not walkable_for(sl, start):
@@ -397,6 +398,7 @@ func step_move(e: Dictionary) -> bool:
 ## (Called for each unit on its own once-a-second tick, from _update_unit: checking all of them in one
 ## go was a 20 ms pause every second with 8,000 units.)
 func _unstick(e: Dictionary) -> void:
+	if _n_movement != null: return _n_movement.unstick(self, e)
 	var path: Array = e["path"]
 	if path.is_empty() or e["pi"] >= path.size():
 		if e.has("sk_t"):
@@ -417,6 +419,7 @@ func _unstick(e: Dictionary) -> void:
 
 ## Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
 func _detour(e: Dictionary) -> void:
+	if _n_movement != null: return _n_movement.detour(self, e)
 	var from := tile_of(e)
 	var goal: Vector2i = e.get("goal", from)
 	var d := goal - from
@@ -481,6 +484,7 @@ func _tread(e: Dictionary, t: Vector2i) -> void:
 ## Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
 ## Paving stays, unless a building now stands on it.
 func _decay_roads() -> void:
+	if _n_movement != null: return _n_movement.decay_roads(self)
 	var gone := []
 	for i in wear:
 		if paved.has(i):
@@ -503,6 +507,7 @@ func _decay_roads() -> void:
 
 ## The walkable tile next to t that is closest to unit e.
 func approach_tile(e: Dictionary, t: Dictionary) -> Vector2i:
+	if _n_movement != null: return _n_movement.approach_tile(self, e, t)
 	if t["k"] == "u":
 		return tile_of(t)
 	var n := size_of(t)
