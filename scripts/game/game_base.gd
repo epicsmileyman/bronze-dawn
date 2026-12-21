@@ -37,6 +37,8 @@ var acc := 0.0
 ## is a copy for drawing, taken over after every step, and `back` is the real game (see sim.gd, "a copy
 ## for drawing"). Nothing here may read or change `back` while a step is under way: authority() waits.
 var back: Sim = null
+const WarmUp := preload("res://scripts/game/warm_up.gd")
+var warming := false             # the first frames, behind a cover: everything drawn once (warm_up.gd)
 var multi_core_ok := true        # (the tests turn it off: they step the game by hand)
 var thread_us := [0, 0, 0, 0, 0]    # the second core's work, summed: orders and computer players, the step, checksums, the snapshot; steps
 var slice_steps := true          # (the tests turn it off: they run the game by hand, step by step)
@@ -299,6 +301,11 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 	hud.game = self
 	add_child(hud)
 	_snapshot_positions()
+	if WarmUp.wanted(get_tree()):
+		warming = true
+		var wu := WarmUp.new()
+		wu.setup(self)
+		add_child(wu)
 
 
 ## The ground never changes during a match, so it goes into a TileMapLayer once:

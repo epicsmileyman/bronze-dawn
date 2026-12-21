@@ -29,8 +29,10 @@ README.md and native/README.md (Rust sim design) before changing anything.
   running — identical game. `BD_NATIVE=off` forces it; tests use strict mode (`all!`) so a missing system fails loudly.
 - Native ON by default: core, space, spawn, movement, commands, seasons, combat, economy, the Rust step loop
   (`BD_NATIVE_LOOP=0` turns the loop off). OFF: buildings (ported in buildings.rs, measured slower per call).
-- multi_core: OFF by default when the native sim loads (v1.38); ON when it doesn't (6+ threads). Step thread now
-  at normal priority (suspected cause of Windows stutters, unproven).
+- multi_core / view_threads: ON by default with 6+ processor threads, native sim or not (settings.gd _load_file
+  explains the "mc_default" marker in saved files). Step thread at normal priority.
+- Warm-up at game start behind a cover (scripts/game/warm_up.gd; off in tests, BD_WARM=1/0; tests/perf/first_frames
+  measures first against second use). Not yet measured on Matt's PC.
 
 ## Proof every sim change needs (all integers; identical game)
 - `tests/perf/step_ref` with `SCENES=battle,large,extreme REF=<reference>` → "REF MATCH 22 of 22" with the default

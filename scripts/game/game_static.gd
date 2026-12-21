@@ -918,7 +918,7 @@ func _gs_update(moved: bool, check: bool) -> void:
 	# see _draw())
 	var n := 0
 	for ck in todo:
-		if n > 0 and Time.get_ticks_usec() - _tb > GS_BUDGET_US:
+		if n > 0 and Time.get_ticks_usec() - _tb > (GS_BUDGET_US if not warming else 30000):
 			_gs_redo = true
 			break
 		_gs_pending.erase(ck)

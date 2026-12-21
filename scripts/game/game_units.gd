@@ -401,14 +401,19 @@ func _draw_hunger(e: Dictionary, at: Vector2, mad: bool) -> void:
 func _draw_blood_pool(c: Vector2, seed: int, size: float, alpha: float) -> void:
 	# one of 8 shapes, at sizes in tenths: painted once into a small picture, then one draw each frame
 	# (painting it from ~50 dots every frame was slow with a few of these about)
+	var t := _blood_pool(seed, size)
+	var cc := Vector2(floorf(c.x / 2.0) * 2.0, floorf(c.y / 2.0) * 2.0)
+	draw_texture(t, cc - t.get_size() / 2.0, Color(1, 1, 1, alpha))
+
+
+func _blood_pool(seed: int, size: float) -> Texture2D:
 	var sz := clampf(snappedf(size, 0.1), 0.3, 2.0)
 	var key := Vector2i(posmod(seed, 8), int(round(sz * 10)))
 	var t: Texture2D = _pool_cache.get(key)
 	if t == null:
 		t = _bake_pool(key.x, sz)
 		_pool_cache[key] = t
-	var cc := Vector2(floorf(c.x / 2.0) * 2.0, floorf(c.y / 2.0) * 2.0)
-	draw_texture(t, cc - t.get_size() / 2.0, Color(1, 1, 1, alpha))
+	return t
 
 
 func _bake_pool(variant: int, size: float) -> Texture2D:

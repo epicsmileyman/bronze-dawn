@@ -293,6 +293,15 @@ func _gw_build(kinds: Array) -> ArrayMesh:
 	return m
 
 
+func _gw_material() -> ShaderMaterial:
+	if _gw_mat == null:
+		var sh := Shader.new()
+		sh.code = _GW_SHADER
+		_gw_mat = ShaderMaterial.new()
+		_gw_mat.shader = sh
+	return _gw_mat
+
+
 func _gpu_weather(ci: CanvasItem) -> bool:
 	var blizzard: bool = sim.disaster.get("active", false) and sim.disaster.id == "blizzard"
 	var on: bool = Settings.get_v("weather") and _fx != 0
@@ -320,12 +329,7 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 		# under the rest of the overlay, as the old path drew the weather first
 		RenderingServer.canvas_item_set_draw_behind_parent(_gw_item, true)
 		RenderingServer.canvas_item_set_custom_rect(_gw_item, true, Rect2(-100000, -100000, 200000, 200000))
-		if _gw_mat == null:
-			var sh := Shader.new()
-			sh.code = _GW_SHADER
-			_gw_mat = ShaderMaterial.new()
-			_gw_mat.shader = sh
-		RenderingServer.canvas_item_set_material(_gw_item, _gw_mat.get_rid())
+		RenderingServer.canvas_item_set_material(_gw_item, _gw_material().get_rid())
 		_gw_key = ""
 	if key != _gw_key:
 		_gw_key = key

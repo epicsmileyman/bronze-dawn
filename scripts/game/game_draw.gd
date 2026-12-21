@@ -125,6 +125,8 @@ func _draw() -> void:
 	# building/tree shadows still to be made: a few a frame, never a hitch (one a frame while the view
 	# turns: each angle shows other pictures, and until its own shadow is made a thing borrows one)
 	_bakes_left = 1 if is_turning() else 3
+	if warming:
+		_bakes_left = 20            # (behind the cover: scripts/game/warm_up.gd)
 	if (_f_shadows >= 3) != (_cast_soft == 1):
 		_cast.clear()
 		_cast_soft = 1 if _f_shadows >= 3 else 0

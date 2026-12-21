@@ -287,6 +287,10 @@ func _start(lv: Dictionary, title: String, online := false):
 		_out("     system while starting: " + line)
 	var st: Vector2i = _s.start_tiles[g.my_slot]
 	# let it settle: everyone finds their way, pictures load
+	while is_instance_valid(g) and g.warming and not cancelled:      # (behind its cover: scripts/game/warm_up.gd)
+		await get_tree().process_frame
+	if not is_instance_valid(g):
+		return null
 	var settle := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - settle < int(minf(seconds, 3.0) * 1000) and not cancelled:
 		g.cam.position = g.iso(st.x, st.y)
