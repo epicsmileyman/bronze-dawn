@@ -9,6 +9,8 @@ extends "res://scripts/game/game_view.gd"
 
 
 func _input(ev: InputEvent) -> void:
+	if Settings.benchmarking:
+		return      # (the benchmark plays by itself: a key or click must not pause it, open a menu or give orders)
 	if ev is InputEventKey and (ev.keycode == KEY_SHIFT or ev.physical_keycode == KEY_SHIFT):
 		shift_down = ev.pressed
 	# menus get the mouse first; if it reaches _unhandled_input it's over the map
@@ -31,7 +33,7 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if sim == null:
+	if sim == null or Settings.benchmarking:
 		return
 	if ev is InputEventMouseMotion:
 		_over_world = true

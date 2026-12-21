@@ -69,6 +69,21 @@ func _ready() -> void:
 			shot_done = true
 			check(main.game.sim.active.size() > 400, "a mock game is running, filled with units and buildings (%d things)" % main.game.sim.active.size())
 			await _shot("running")
+			# a stray key or click while it runs (P: pause; the game's menu, opened by hand) must not stop
+			# the game for the rest of the level (v1.35: "game: 0 steps (0% of full speed)" for the views after)
+			var g = main.game
+			for pressed in [true, false]:
+				var k := InputEventKey.new()
+				k.keycode = KEY_P
+				k.physical_keycode = KEY_P
+				k.pressed = pressed
+				Input.parse_input_event(k)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			check(is_instance_valid(g) and not g.paused, "the pause key does nothing while the benchmark runs")
+			if is_instance_valid(g):
+				g.hud.toggle_menu()
+				check(g.is_paused() or not Settings.get_v("pause_in_menu"), "(the game's menu, opened anyway, pauses the game)")
 	check(not result.is_empty(), "it finishes by itself")
 	if not result.is_empty():
 		var rep: String = result[0]
@@ -88,6 +103,8 @@ func _ready() -> void:
 				check(part in rep, "the full report has: %s" % part)
 			var m := RegEx.create_from_string("(\\d+) fighting when watched").search(rep)
 			check(m != null and int(m.get_string(1)) > 20, "the battle is a battle (%s)" % (m.get_string(0) if m else "?"))
+		check(not "game: 0 steps" in rep, "the game stepped in every view (never left paused)")
+		check("made to go on" in rep, "the menu opened mid-run was closed and noted in the report")
 		for part in ["Storage:  ", "saved data ", "system: processor: ", "the game itself uses ", "threads' worth", "memory: the game ",
 				"free on the system", "system while starting: ", "THE COMPUTER OVER THE WHOLE RUN", "  memory: the game "]:
 			check(part in rep, "the report has the computer's load: %s" % part)
