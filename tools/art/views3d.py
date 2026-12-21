@@ -207,7 +207,7 @@ def visible(k, nrm):
 
 # ------------------------------------------------------------------ rendering
 class Item:
-    __slots__ = ("kind", "data", "key", "order", "box", "pts3", "nrm", "anchor", "sheet")
+    __slots__ = ("kind", "data", "key", "order", "box", "pts3", "nrm", "anchor", "sheet", "foot")
 
     def __init__(self, kind, data, order):
         self.kind, self.data, self.order = kind, data, order
@@ -217,6 +217,7 @@ class Item:
         self.nrm = None
         self.anchor = None
         self.sheet = False       # a lone sheet (awning, flag cloth): seen from both sides
+        self.foot = None         # (a0, b0, a1, b1, lowest z) of the whole roof / tent a face belongs to
 
 
 def _lookup(rec, xy):
@@ -390,14 +391,28 @@ def build_items(rec, n):
             if not (pa0 - 0.05 <= a0 and a1 <= pa1 + 0.05 and pb0 - 0.05 <= b0 and b1 <= pb1 + 0.05):
                 continue
             op = list(bit.data)
-            if abs(b1 - pb1) < 0.05 and (b1 - b0) < 0.25:
+            k = pit.data[11] if len(pit.data) > 11 else 0.0       # (sloping walls: their top is this much smaller)
+            if min(abs(b1 - pb1), abs(b1 - pb1 + k - 0.05)) < 0.05 and (b1 - b0) < 0.25:
                 op[2], op[4] = pb0 + pb1 - b1, pb0 + pb1 - b0
-            elif abs(a1 - pa1) < 0.05 and (a1 - a0) < 0.25:
+                w = "L"
+            elif min(abs(a1 - pa1), abs(a1 - pa1 + k - 0.05)) < 0.05 and (a1 - a0) < 0.25:
                 op[1], op[3] = pa0 + pa1 - a1, pa0 + pa1 - a0
+                w = "R"
             else:
                 break
             cp = Item("box", tuple(op), bit.order + 0.5)
             extra.append(cp)
+            # the marks painted on its outer side (a cornice's coloured bands) go with it, and show only
+            # when that side faces the camera
+            for ln in [i for i in items if k > 0 and i.kind == "line3" and i.box is not None and i.nrm is None]:
+                if all(z0 <= p[2] <= z1 and (abs(p[1] - b1) < 0.01 and a0 <= p[0] <= a1 if w == "L" else
+                                             abs(p[0] - a1) < 0.01 and b0 <= p[1] <= b1) for p in ln.pts3):
+                    ln.box = bit
+                    ln.nrm = (0, 1, 0) if w == "L" else (1, 0, 0)
+                    c2 = Item("line3", ln.data, ln.order + 0.5)
+                    c2.pts3 = [(u, pb0 + pb1 - v, z) if w == "L" else (pa0 + pa1 - u, v, z) for (u, v, z) in ln.pts3]
+                    c2.nrm, c2.box = (-ln.nrm[0], -ln.nrm[1], 0), cp
+                    extra.append(c2)
             break
     # ---- free shapes drawn only from the front (tents, pyramids, domes, leaning walls): each connected
     # shape (polygons sharing corners) gets its back half, turned half a turn about its own centre
@@ -414,7 +429,7 @@ def build_items(rec, n):
         for p in it.pts3:
             key = (round(p[0], 3), round(p[1], 3), round(p[2], 1))
             j = seen.get(key)
-            if j is not None and it.order - free[j].order <= 3:
+            if j is not None and i - j <= 3:       # (counted in shapes: outlines and seams drawn between don't matter)
                 parent[find(i)] = find(j)
             seen[key] = i
     groups = {}
@@ -425,6 +440,8 @@ def build_items(rec, n):
         vs = [p[1] for it in run for p in it.pts3]
         zs = [p[2] for it in run for p in it.pts3]
         cu, cv, cz = (min(us) + max(us)) / 2, (min(vs) + max(vs)) / 2, min(zs)
+        for it in run:
+            it.foot = (min(us), min(vs), max(us), max(vs), cz)
         # each face points away from the middle of its shape (a tent's back slope faces backwards)
         for it in run:
             m = [sum(p[i] for p in it.pts3) / len(it.pts3) for i in range(3)]
@@ -446,6 +463,7 @@ def build_items(rec, n):
             cp.pts3 = pts
             nx, ny, nz = it.nrm
             cp.nrm = (-nx, -ny, nz)
+            cp.foot = it.foot
             extra.append(cp)
     for cp in extra:
         if cp.kind == "box":

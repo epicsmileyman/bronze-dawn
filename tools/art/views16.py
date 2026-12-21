@@ -415,6 +415,13 @@ def render(rec, size, n, h, a, steps=ANGLES):
             r = it.data[3:7]
             it.key = vw.depth((r[0] + r[2]) / 2, (r[1] + r[3]) / 2) + 0.01
     box_items = [it for it in items if it.kind == "box"]
+    # roofs and tents (all their faces together), and the slabs a roof lies on: when wider than the walls
+    # just under them they go over those walls from every side (else the wall's flat top covers the roof)
+    lids = {id(it): it.foot for it in items if it.kind == "poly3" and it.box is None and it.foot is not None}
+    for it in box_items:
+        r = it.data[1:7]
+        if any(abs(f[4] - r[5]) < 0.6 and all(abs(f[i] - r[i]) < 0.02 for i in range(4)) for f in lids.values()):
+            lids[id(it)] = r[:5]
     for _ in range(3):
         for it in box_items + [i for i in items if i.kind in ("poly3", "line3") and i.box is None]:
             if it.kind == "box":
@@ -429,9 +436,37 @@ def render(rec, size, n, h, a, steps=ANGLES):
                 if pb is it:
                     continue
                 pa0, pb0, pa1, pb1, pz0, pz1 = pb.data[1:7]
+                if it.kind == "line3" and pz1 - pz0 < 12 and (abs(b0 - pb1) < 0.01 and a1 - a0 < 0.3 or abs(a0 - pa1) < 0.01 and b1 - b0 < 0.3) \
+                        and all(abs(p[2] - lo) < 0.01 for p in it.pts3):
+                    continue           # (a rung of a ladder leaning on the front of a low platform, not standing on it)
                 if lo >= pz1 - 7 and lo > pz0 and a0 >= pa0 - 0.05 and a1 <= pa1 + 0.05 and b0 >= pb0 - 0.05 and b1 <= pb1 + 0.05 \
                         and (pa1 - pa0) * (pb1 - pb0) >= (a1 - a0) * (b1 - b0):
-                    it.key = max(it.key, pb.key + 1e-3)
+                    if it.kind == "box" and z1 - z0 <= 2 and b1 - b0 < 0.2 and a1 - a0 < 0.9:
+                        # a step of a stair up a stepped building: on the far side it is behind the upper floors
+                        it.key = max(it.key, pb.key + (1e-6 if pz1 - pz0 <= 2 else 1e-3 + 1e-4 * min(0.0, vw.depth((a0 + a1) / 2, (b0 + b1) / 2)
+                                                                                                    - vw.depth((pa0 + pa1) / 2, (pb0 + pb1) / 2))))
+                    else:
+                        it.key = max(it.key, pb.key + 1e-3)
+                elif id(it) in lids:
+                    f = lids[id(it)]
+                    if abs(f[4] - pz1) <= 3 and f[4] > pz0 and pz1 - pz0 >= 12 and f[0] <= pa0 + 0.05 and f[1] <= pb0 + 0.05 \
+                            and f[2] >= pa1 - 0.05 and f[3] >= pb1 - 0.05:
+                        it.key = max(it.key, pb.key + 1e-3)
+    for it in items:
+        # a lone sloping sheet overhead (a shed roof): over the things standing under it
+        if it.kind == "poly3" and it.sheet and it.foot is not None and it.box is None and not V.steep(it.nrm) \
+                and max(p[2] for p in it.pts3) > it.foot[4] + 1:
+            f = it.foot
+            under = False
+            for un in items:
+                if un.kind == "raw" and un.box is None and un.anchor is not None and un.anchor[2] < f[4] \
+                        and f[0] < un.anchor[0] < f[2] and f[1] < un.anchor[1] < f[3]:
+                    it.key = max(it.key, un.key + 1e-3)
+                    under = True
+            for ln in items:                   # (its seams and edges stay on top of it)
+                if under and ln.kind == "line3" and ln.box is None and all(p[2] > f[4] - 0.01 and f[0] - 0.01 < p[0] < f[2] + 0.01
+                                                                 and f[1] - 0.01 < p[1] < f[3] + 0.01 for p in ln.pts3):
+                    ln.key = max(ln.key, it.key)
     for it in items:
         if it.box is not None and it.kind != "box":
             it.key = it.box.key
@@ -481,6 +516,8 @@ def render(rec, size, n, h, a, steps=ANGLES):
             if outline:
                 _outline(d, scr, tuple(outline[:3]))
         elif it.kind == "line3":
+            if it.nrm is not None and not vw.facing(it.nrm):
+                continue
             fill, width = it.data
             a, b = (vw.p(*p) for p in it.pts3)
             d.line([tuple(map(round, a)), tuple(map(round, b))], fill=fill, width=width)

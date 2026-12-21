@@ -19,6 +19,8 @@ GOLD = (232, 190, 84); GOLD_D = (178, 136, 52)
 BLUE = (46, 92, 182); BLUE_D = (32, 66, 140); BLUE_L = (80, 128, 206)
 GREY = (150, 146, 138); GREY_L = (188, 184, 176); GREY_D = (108, 104, 98); GREY_DD = (82, 78, 74)
 TENT = (132, 104, 78); TENT_D = (100, 78, 60); TENT_L = (196, 168, 126)   # woven goat hair, with tan bands
+TENT_END = (86, 64, 40)      # a tent's shaded end: red and blue far enough apart, whatever the shading, not to
+                             # count as team colour (Mods.team_tex, TEAM_SHADER: red > 76, green < 64, |red - blue| < 39)
 HIDE = (196, 164, 118); HIDE_D = (160, 128, 88)
 PLASTER = (244, 238, 222); PLASTER_D = (214, 204, 180)
 
@@ -133,7 +135,8 @@ def ridge_tent(iso, d, a0, b0, a1, b1, h, eave, col, col_d, col_l, stripes=True,
     A.poly(d, [P(a1, b0, eave), P(a1, b1, eave), P(a1, b1, 0), P(a1, b0, 0)], L(tuple(int(c * 0.7) for c in col_d)))
     A.poly(d, front, L(col)); outline_poly(d, front)
     gable = [P(a1, b0, eave), P(a1, mid, h), P(a1, b1, eave)]
-    A.poly(d, gable, L(tuple(int(c * 0.8) for c in col_d))); outline_poly(d, gable)
+    # (the plain brown would pass for magenta in the game's team-colour test and be painted: see TENT_END)
+    A.poly(d, gable, L(TENT_END if col_d == TENT_D else tuple(int(c * 0.8) for c in col_d))); outline_poly(d, gable)
     if stripes:
         # woven bands across the cloth, front and back, and down the gable end
         for t in (0.3, 0.62):
