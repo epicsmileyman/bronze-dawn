@@ -220,6 +220,10 @@ const GATHER_SKIP := 120     # seconds a target given up stays out of that villa
 const NAT_ABI := 1
 const NAT_SYSTEMS := {"core": "BdCore", "space": "BdSpace", "spawn": "BdSpawn", "movement": "BdMove",
 	"commands": "BdCommands", "seasons": "BdSeasons", "combat": "BdCombat", "economy": "BdEconomy", "buildings": "BdBuildings"}
+## Systems that are ported and proven the same game but measured SLOWER than the GDScript for now (every
+## call crosses the boundary: native/README.md "What it costs"): left on the GDScript unless asked for by
+## name (BD_NATIVE=economy, or "all!"). Players get the others.
+const NAT_DEFAULT_OFF := ["economy", "buildings"]
 ## Which systems run native in the Sims made from now on: "all", "off", or names ("economy,movement").
 ## "" = what BD_NATIVE in the environment says (unset: all). Tests set it to play the same game both ways.
 static var nat_want := ""
@@ -261,6 +265,8 @@ func _nat_load() -> void:
 		return
 	for sys in NAT_SYSTEMS:
 		if not (sys in names or not by_name):
+			continue
+		if not by_name and not must and sys in NAT_DEFAULT_OFF:
 			continue
 		var cls: StringName = NAT_SYSTEMS[sys]
 		if ClassDB.class_exists(cls):

@@ -248,7 +248,7 @@ pub fn work_queue(cx: &mut Ctx, b: &mut Ent) {
             return;
         }
         let upop = pstat(cx, slot, &ukey, key!("pop"), 1.0) as i64;
-        let mut p = cx.player(slot);
+        let p = cx.player(slot).clone();
         if p.int(key!("pop")) + upop > p.int(key!("pop_cap")) {
             return; // waits for a house
         }

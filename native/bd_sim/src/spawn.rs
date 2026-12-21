@@ -782,7 +782,7 @@ pub fn plunder(cx: &mut Ctx, b: &Ent) {
     if drop.is_empty() {
         return;
     }
-    let share = core::game(cx).dict_or_empty(key!("plunder")).float_or(key!("share"), 1.0);
+    let share = cx.game().dict_or_empty(key!("plunder")).float_or(key!("share"), 1.0);
     let mut ores = cx.player(owner_slot).dict(key!("res")).expect("res");
     let taker = cx.player(by);
     let mut tres = taker.dict(key!("res")).expect("res");

@@ -14,7 +14,7 @@ const SLAVE_UPKEEP_MILLI: i64 = 1000; // int(round(SLAVE_UPKEEP * 1000.0)), SLAV
 /// `_update_cold()`: winter: villagers far from a lit home of their own get cold.
 pub fn update_cold(cx: &mut Ctx) {
     let winter = season_def(cx).flag(key!("cold"));
-    let seasons = core::game(cx).dict_or_empty(key!("seasons"));
+    let seasons = cx.game().dict_or_empty(key!("seasons"));
     let mut reach = seasons.int_or(key!("warm_radius"), 7);
     let disaster = Ent(cx.get_dict(sn!("disaster")));
     if disaster.flag(key!("active")) && disaster.is(key!("id"), key!("blizzard")) {
@@ -218,11 +218,11 @@ fn text(v: &Variant) -> String {
 }
 
 fn hunger(cx: &Ctx) -> Ent {
-    core::game(cx).dict_or_empty(key!("hunger"))
+    cx.game().dict_or_empty(key!("hunger"))
 }
 
 fn seasons_data(cx: &Ctx) -> Ent {
-    core::game(cx).dict(key!("seasons")).expect("game.json seasons")
+    cx.game().dict(key!("seasons")).expect("game.json seasons")
 }
 
 /// `season()`: the season's name, None when seasons are off.
@@ -252,7 +252,7 @@ pub fn cold_mul(cx: &Ctx, e: &Ent, what: &Variant) -> f64 {
     if !e.flag(key!("cold")) {
         return 1.0;
     }
-    core::game(cx).dict_or_empty(key!("seasons")).dict_or_empty(key!("cold")).float_or(what, 1.0)
+    cx.game().dict_or_empty(key!("seasons")).dict_or_empty(key!("cold")).float_or(what, 1.0)
 }
 
 fn disaster(cx: &Ctx) -> Ent {
@@ -266,7 +266,7 @@ pub fn disaster_def(cx: &Ctx) -> Ent {
         return Ent(VarDictionary::new());
     }
     let sn = GString::from(&text(&d.get(key!("season")))).to_variant();
-    core::game(cx).dict_or_empty(key!("disasters")).dict_or_empty(key!("list")).dict_or_empty(&sn)
+    cx.game().dict_or_empty(key!("disasters")).dict_or_empty(key!("list")).dict_or_empty(&sn)
 }
 
 /// `_roll_disaster()`: at the start of a season: the chance of that season's disaster some time in it.
@@ -275,7 +275,7 @@ pub fn roll_disaster(cx: &mut Ctx) {
         return;
     }
     let sn = season(cx).unwrap_or_else(|| key!("").clone());
-    let dis = core::game(cx).dict(key!("disasters")).expect("game.json disasters");
+    let dis = cx.game().dict(key!("disasters")).expect("game.json disasters");
     let dd = dis.dict_or_empty(key!("list")).dict_or_empty(&sn);
     if dd.is_empty() {
         return;
@@ -1187,7 +1187,7 @@ pub fn do_feast(cx: &mut Ctx, e: &mut Ent) {
     }
     let hg = hunger(cx);
     let owner = e.owner();
-    let mut p = cx.player(owner);
+    let mut p = cx.player(owner).clone();
     let food = hg.int_or(key!("feast_food"), 25);
     let mut res = p.dict(key!("res")).expect("res");
     let have = res.int_or(key!("food"), 0);

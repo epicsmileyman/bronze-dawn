@@ -395,8 +395,12 @@ impl Ent {
     /// For one that may be absent: `e.get(k) == *key!("...")`.
     #[inline]
     pub fn is(&self, k: &Variant, s: &Variant) -> bool {
-        if raw::fns().is_some() {
+        if let Some(f) = raw::fns() {
             // SAFETY: see mod raw
+            // (the key may be absent, as in `e.get("stance") == "guard"`: the slot read is only for keys that are there)
+            if !unsafe { raw::has(f, &self.0, k) } {
+                return s.is_nil();
+            }
             return unsafe { raw::equal(raw::slot(&self.0, k), s) };
         }
         self.0.get_or_nil(k) == *s

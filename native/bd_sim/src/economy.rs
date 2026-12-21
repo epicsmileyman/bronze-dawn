@@ -4,7 +4,7 @@
 //! Every function here is the GDScript function of the same name (without the leading `_`), line for
 //! line: the same checks in the same order, the same writes in the same order (new keys land at the end
 //! of a Dictionary, as in GDScript). Other systems' functions are reached through the Sim (`cx.call`).
-use crate::core::{self, bdef, center_milli, dist_to, game, isqrt, rdef, round_int, stat};
+use crate::core::{self, bdef, center_milli, dist_to, isqrt, rdef, round_int, stat};
 use crate::store::*;
 use crate::{key, sn};
 use godot::prelude::*;
@@ -448,7 +448,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
 
 /// `carry_cap(e, t, rtype)`
 pub fn carry_cap(cx: &Ctx, e: &Ent, t: &Ent, rtype: &Variant) -> i64 {
-    let w = game(cx).dict_or_empty(key!("carry_weights"));
+    let w = cx.game().dict_or_empty(key!("carry_weights"));
     let cap10 = round_int(stat(cx, e, key!("carry"), 20.0) * 10.0);
     let mut piece = round_int(w.float_or(rtype, 1.0) * 10.0);
     if t.is_resource() && cx_resources_flag(cx, t, key!("huntable")) {
@@ -923,7 +923,7 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
         return;
     }
     let owner = e.get(key!("owner"));
-    let mut p = cx.player(e.owner());
+    let p = cx.player(e.owner()).clone();
     let mut res = p.dict(key!("res")).expect("player res");
     add_res(&mut res, &carry_t, carry_n);
     cx.call(sn!("stat_res"), &[owner.clone(), key!("gathered").clone(), carry_t.clone(), carry_n.to_variant()]);
@@ -932,7 +932,7 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
         // hides from hunted animals come back as leather
         let hides = e.int_or(key!("hides"), 0);
         if hides > 0 {
-            let per = game(cx).int_or(key!("leather_per_food"), 3);
+            let per = cx.game().int_or(key!("leather_per_food"), 3);
             let n = (hides + per - 1) / per;
             add_res(&mut res, key!("leather"), n);
             cx.call(sn!("stat_res"), &[owner.clone(), key!("made").clone(), key!("leather").clone(), n.to_variant()]);
