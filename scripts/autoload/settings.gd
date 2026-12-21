@@ -135,7 +135,7 @@ var always_show_health: bool:
 
 
 const MC_KEYS := ["multi_core", "view_threads"]
-const MC_REV := 3            # which default of theirs a file was saved under (see _load_file)
+const MC_REV := 4            # which default of theirs a file was saved under (see _load_file)
 
 
 func _ready() -> void:
@@ -201,7 +201,9 @@ func get_v(key: String):
 ## (The native sim makes no difference: v1.38 on the player's 16-thread PC at the population cap has
 ## 470/397/338 frames a second with it on, the slowest 1% at 127-148.)
 func default_of(key: String):
-	if key == "multi_core" or key == "view_threads":
+	if key == "view_threads":
+		return false       # (v1.39 on the player's PC: every stutter of the multi-core runs came from it, see below)
+	if key == "multi_core":
 		var n := OS.get_processor_count()
 		if OS.get_environment("BD_CORES") != "":
 			n = int(OS.get_environment("BD_CORES"))
@@ -373,6 +375,13 @@ func _load_file() -> void:
 		for k in MC_KEYS:
 			if values[k] == false:
 				values[k] = default_of(k)
+	#   4    (since 1.40)   view_threads off by default everywhere. Measured on the player's 16-thread PC at the
+	#                       population cap (v1.39): multi_core on + view_threads off = 456/317 frames a second and
+	#                       no frame over 25 ms up close and at normal zoom; with view_threads on (multi_core on
+	#                       or off) 20-80 frames of 65-85 ms in 8 s. It was never a choice in a file saved before
+	#                       this (on by default since 1.36), so such files have it switched off once.
+	if mc_rev < 4:
+		values.view_threads = false
 	# files from before gpu_units/gpu_statics were on by default (saved with them off): switched on once
 	# (the picture is the same, gpu_switches_qa; at the population cap the entities pass costs 3 ms a frame instead of 16)
 	if int(c.get_value("options", "gpu_draw_rev", 0)) < 1:

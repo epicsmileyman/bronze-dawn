@@ -21,7 +21,7 @@ func _snap(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/" + name + ".png")
 
 
-## Multi-core's default (on with 6+ processor threads, native sim or not) and what becomes of the values
+## Multi-core's default (on with 6+ processor threads, native sim or not; view_threads off since 1.40) and what becomes of the values
 ## in files saved by earlier versions (rev: their "mc_default", 0 = none). Reads and writes the test's own
 ## settings file; _load_file leaves BD_SET (the mc pass) out of it.
 func _mc_default_checks() -> void:
@@ -33,8 +33,9 @@ func _mc_default_checks() -> void:
 		for k in Settings.MC_KEYS:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 			Settings._load_file()
-			ok(Settings.values[k] == big, "%d threads, no file: %s is %s" % [n, k, big])
-			for rev in [0, 1, 2, 3]:
+			var dflt: bool = big and k == "multi_core"      # (view_threads: off by default everywhere since 1.40)
+			ok(Settings.values[k] == dflt, "%d threads, no file: %s is %s" % [n, k, dflt])
+			for rev in [0, 1, 2, 3, 4]:
 				for saved in [false, true]:
 					var c := ConfigFile.new()
 					if rev > 0:
@@ -44,6 +45,8 @@ func _mc_default_checks() -> void:
 					c.save(Settings.PATH)
 					Settings._load_file()
 					var want: bool = saved or (big and rev in [0, 2])
+					if k == "view_threads":
+						want = saved and rev == 4       # files from before 1.40 have it switched off once
 					ok(Settings.values[k] == want, "%d threads, file of kind %d with %s %s: now %s" % [n, rev, k, saved, want])
 					# chosen by hand after that, and the game started again (twice): kept
 					for pick in [false, true]:
