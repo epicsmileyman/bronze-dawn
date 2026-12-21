@@ -214,9 +214,18 @@ Measured (v1.36, this box, extreme = 8,040 units at the population cap, step_ref
   step_ref 22/22, native_cmp LOOP=1 identical field by field. Off by default until it has been through the
   full suite with every system native.
 
-So the gain is in having no GDScript and no boundary between units, not in porting functions. Next:
+So the gain is in having no GDScript and no boundary between units, not in porting functions.
 
-1. Wire the merged systems into step.rs directly: each `cx.call(sn!("_do_attack"), ...)` at the end of that file
+* r3 (v1.38): step.rs calls the merged systems directly behind `cx.on(NAT_*)` (economy, combat, seasons,
+  movement's step_move / move_near / unstick / detour; economy now on by default), and reads a unit's `st`
+  once per visit. Extreme: step 45.7 -> ~37 ms. What is left of the units' loop (step.rs TIMING = true, then
+  `loop_stats` "t ..."): about half is route finding (`set_path` from `_move_near`: AStarGrid2D itself, 13.5 ms
+  a step at PATH_THREADS=1 on a 2-core box; worked out ahead on other cores on bigger PCs), the rest ~1.5 us a
+  unit, mostly Dictionary reads/writes with String keys (each hashes the key). Phase 3 below is what cuts that.
+
+Next:
+
+1. (done in r3 for the unit jobs; `_update_building` -> buildings.rs is still unproven and not wired) Wire the merged systems into step.rs directly: each `cx.call(sn!("_do_attack"), ...)` at the end of that file
    becomes `crate::combat::do_attack(cx, e)` behind a per-Sim switch (read `_n_combat != null` once per step
    into the Lane), and the systems take the step's Ctx instead of making their own. The slow paths of
    gather/return/step_move (economy.rs, movement.rs) then run without leaving Rust; `_unstick`'s once-a-second
