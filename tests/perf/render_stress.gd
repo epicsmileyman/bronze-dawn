@@ -152,8 +152,13 @@ func _ready() -> void:
 		var worst := 0
 		var sim_worst := 0
 		var tick0: int = s.tick
+		# TURN=1: the view turns all the time (as while Q / E are held in free rotation), a bit each frame
+		var turn := OS.get_environment("TURN") == "1"
 		for i in frames:
 			var a := Time.get_ticks_usec()
+			if turn:
+				g.view_target = fposmod(g.view_angle + 0.02, TAU)
+				g.set_view_angle(g.view_target)
 			await get_tree().process_frame
 			worst = maxi(worst, Time.get_ticks_usec() - a)
 			sim_worst = maxi(sim_worst, int(g._slice_last))
@@ -162,6 +167,6 @@ func _ready() -> void:
 		var parts := []
 		for k in g.perf_us:
 			parts.append("%s %.1f" % [k, g.perf_us[k] / 1000.0 / frames])
-		print("zoom %.1f: %.1f ms per frame avg, worst %.0f, draw calls %d | per frame: %s" % [zoom, ms, worst / 1000.0, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), ", ".join(parts)])
+		print("zoom %.1f%s: %.1f ms per frame avg, worst %.0f, draw calls %d | per frame: %s" % [zoom, " turning" if turn else "", ms, worst / 1000.0, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), ", ".join(parts)])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit()
