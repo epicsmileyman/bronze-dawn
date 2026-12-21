@@ -200,6 +200,12 @@ impl BdCore {
         checksum(&Ctx::new(sim))
     }
 
+    /// sim.gd `step_units`' loop (src/step.rs): from ids[from]; returns where it stopped.
+    #[func]
+    fn step_units(&self, sim: Gd<RefCounted>, ids: VarArray, from: i64, budget_us: i64) -> i64 {
+        crate::step::step_units(&mut Ctx::new(sim), &ids, from as usize, budget_us) as i64
+    }
+
     #[func]
     fn entity_hashes(&self, sim: Gd<RefCounted>) -> PackedInt64Array {
         PackedInt64Array::from(entity_hashes(&Ctx::new(sim)).as_slice())

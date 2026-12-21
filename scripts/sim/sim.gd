@@ -115,6 +115,11 @@ func step_units(deadline: int) -> bool:
 		_pf_ahead(ids)
 		if profiling:
 			_prof("routes ahead", tp)
+	if _nat_loop and not profiling:
+		# (the same loop in Rust: native/bd_sim/src/step.rs)
+		i = _n_core.step_units(self, ids, i, maxi(1, deadline - Time.get_ticks_usec()) if deadline > 0 else 0)
+		_step_i = i
+		return i >= n
 	while i < n:
 		# (the clock is looked at every 32, and never before some have been done: a call always gets on)
 		if deadline > 0 and (i & 31) == 0 and i > i0 and Time.get_ticks_usec() >= deadline:
@@ -290,13 +295,17 @@ func regen_active(e: Dictionary) -> bool:
 	return tick - int(e.get("hurt", -100000)) >= int(rg.get("after_hit_seconds", 10)) * TPS
 
 
+## A unit fallen in the river: struggling, then under (see _drown_on).
+func _update_unit_drown(e: Dictionary) -> void:
+	if tick - int(e.get("drown_at", tick)) >= DROWN_SECONDS * TPS:
+		splash_fx.append({"x": int(e["x"]), "y": int(e["y"]), "tick": tick})
+		_count_death(e)
+		kill(e)
+
+
 func _update_unit(e: Dictionary) -> void:
 	if e["st"] == "drown":
-		# fallen in the river: struggling, then under (see _drown_on)
-		if tick - int(e.get("drown_at", tick)) >= DROWN_SECONDS * TPS:
-			splash_fx.append({"x": int(e["x"]), "y": int(e["y"]), "tick": tick})
-			_count_death(e)
-			kill(e)
+		_update_unit_drown(e)
 		return
 	if e["cd"] > 0:
 		e["cd"] -= 1

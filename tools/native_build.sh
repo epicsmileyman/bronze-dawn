@@ -42,4 +42,4 @@ fi
 # Godot loads the extensions listed here (the editor writes this file; a fresh clone or a test box has none)
 mkdir -p .godot
 grep -qsF "res://native/bd_sim.gdextension" .godot/extension_list.cfg || echo "res://native/bd_sim.gdextension" >> .godot/extension_list.cfg
-for f in native/bin/libbd_sim.so native/bin/bd_sim.dll; do [ -s "$f" ] && echo "native_build: $f $(stat -c %s "$f") bytes, $stamp"; done; true
+for f in native/bin/libbd_sim.so native/bin/bd_sim.dll; do [ -s "$f" ] && echo "native_build: $f $(stat -c %s "$f") bytes, $(cut -d" " -f2 "$f.stamp" 2>/dev/null)"; done; true
