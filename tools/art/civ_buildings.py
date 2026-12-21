@@ -276,8 +276,13 @@ def wanderers(kind, iso, d, n, img):
         # a round hide tent
         c = n / 2
         apex = cone(iso, d, c, c, n * 0.4, 30, HIDE, HIDE_D)
-        for t in (0.3, 0.55):
-            ln(d, P(c - n * 0.4 * 0.7 * (1 - t), c + n * 0.4 * 0.7 * (1 - t), 30 * t), P(c + n * 0.4 * 0.7 * (1 - t), c - n * 0.4 * 0.7 * (1 - t), 30 * t), MAG)
+        # a woven band in the owner's colour round the tent, a little proud of the hides, open at the door
+        ring = [(math.cos(k * math.pi / 8), math.sin(k * math.pi / 8)) for k in range(16)]
+        ra, rb = n * 0.4 * 0.84 + 0.02, n * 0.4 * 0.72 + 0.02
+        segs = list(zip(ring, ring[1:] + ring[:1]))
+        for (x0, y0), (x1, y1) in sorted(segs[:2] + segs[4:], key=lambda s: s[0][0] + s[0][1] + s[1][0] + s[1][1]):
+            A.poly(d, [P(c + x0 * ra, c + y0 * ra, 4.8), P(c + x1 * ra, c + y1 * ra, 4.8),
+                       P(c + x1 * rb, c + y1 * rb, 8.4), P(c + x0 * rb, c + y0 * rb, 8.4)], L((246, 0, 246)))      # (flat: MAG itself gets shaded, and gen_stone_houses greys the dark shade)
         ln(d, apex, (apex[0] - 3, apex[1] - 6), A.WOOD_D, 2); ln(d, apex, (apex[0] + 3, apex[1] - 6), A.WOOD_D, 2)
         A.poly(d, [P(c + 0.15, c + n * 0.38, 0), P(c + 0.45, c + n * 0.3, 0), P(c + 0.25, c + 0.3, 14)], L(A.DARK))
     elif kind == "barracks":
