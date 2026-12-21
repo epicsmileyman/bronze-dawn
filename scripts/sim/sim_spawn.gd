@@ -193,25 +193,40 @@ func resource_near_dropoff(slot: int, rtype: String, from: Vector2i, max_tiles: 
 		_near_cache[rtype] = {}
 	var near: Dictionary = _near_cache[rtype]
 	var rv := int(_rver.get(rtype, 0))
+	var best_id := 1 << 30
 	for d in dropoffs_for(slot, rtype):
-		var dc := center_milli(d)
 		# the nearest one to this drop-off: the same as last time unless it's gone, or one has appeared
-		var t := {}
+		# (kept with it: its distance from the drop-off and its centre, while it stays put)
 		var kept = near.get(d["id"])
-		if kept != null and kept[0] == rv and kept[1] == max_tiles and (kept[2] == 0 or ents.has(kept[2])):
-			if kept[2] != 0:
-				t = ents[kept[2]]
-		else:
-			t = nearest_resource(dc, rtype, max_tiles)
-			near[d["id"]] = [rv, max_tiles, int(t.get("id", 0))]
-		if t.is_empty():
+		if kept == null or kept[0] != rv or kept[1] != max_tiles or (kept[2] != 0 and not ents.has(kept[2])):
+			var dc := center_milli(d)
+			var nt := nearest_resource(dc, rtype, max_tiles)
+			if nt.is_empty():
+				kept = [rv, max_tiles, 0]
+			else:
+				var c := center_milli(nt)
+				kept = [rv, max_tiles, int(nt["id"]), _dist_pt(dc, nt), c.x, c.y, nt.has("ax"), d["type"]]
+			near[d["id"]] = kept
+		var tid: int = kept[2]
+		if tid == 0:
 			continue
-		var home := _dist_pt(dc, t)
-		var walk := _dist_pt(from, t)
+		var t: Dictionary = ents[tid]
+		var home: int = kept[3]
+		var cx: int = kept[4]
+		var cy: int = kept[5]
+		if kept[6] or t.has("ax") or d["type"] != kept[7]:
+			# (a wild animal out of its spot, now or when it was kept, or the drop-off upgraded since:
+			# measured afresh)
+			home = _dist_pt(center_milli(d), t)
+			var c2 := center_milli(t)
+			cx = c2.x
+			cy = c2.y
+		var walk := isqrt((cx - from.x) * (cx - from.x) + (cy - from.y) * (cy - from.y))
 		var score := home * 4 + walk
-		if score < best_score or (score == best_score and t["id"] < best.get("id", 1 << 30)):
+		if score < best_score or (score == best_score and tid < best_id):
 			best_score = score
 			best = t
+			best_id = tid
 	return best
 
 

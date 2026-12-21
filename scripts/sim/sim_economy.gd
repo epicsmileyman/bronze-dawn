@@ -76,26 +76,37 @@ func _do_gather(e: Dictionary) -> void:
 			e["st"] = "move"
 			set_path(e, tile_of(e) + Vector2i(away.x * 6 / n, away.y * 6 / n))
 		return
+	# (read once: this runs for every gatherer every tick)
+	var tgt = e["tgt"]
+	var timer: int = e["timer"]
+	var path: Array = e["path"]
 	# on the way there along a planned route: just walk (arrival is checked when the route ends)
-	if e["timer"] == 0 and e["pi"] < e["path"].size() and e["pi"] > 0 and ents.has(e["tgt"]):
-		step_move(e)
-		return
-	# mid-load at the same tree / bush / pit / field: just keep working, item after item, until the
-	# load's full (everything about the job was checked when the load started: see e.cont below)
-	# (e.cont: the item just finished on the previous tick at this very target)
-	var going_on: bool = e["timer"] == 0 and int(e.get("cont", 0)) == e["tgt"] and int(e.get("cont_t", -9)) == tick - 1
-	if e["path"].is_empty() and (e["timer"] > 0 or going_on):
-		var w = ents.get(e["tgt"])
-		if w != null and int(w.get("dz", 0)) > tick:
-			e["act_tick"] = tick       # a flooded field, or locusts on it: nothing to pick
+	var going_on := false
+	if timer == 0:
+		var pi: int = e["pi"]
+		if pi > 0 and pi < path.size() and ents.has(tgt):
+			step_move(e)
 			return
-		if w != null and not w.get("alive", false) and (e["timer"] + 1 < int(e.get("gt", 10)) or going_on or e.get("rt") != null):
-			e["timer"] += 1
-			e["act_tick"] = tick
-			if e["timer"] < int(e.get("gt", 10)):
+		# mid-load at the same tree / bush / pit / field: just keep working, item after item, until the
+		# load's full (everything about the job was checked when the load started: see e.cont below)
+		# (e.cont: the item just finished on the previous tick at this very target)
+		going_on = int(e.get("cont", 0)) == tgt and int(e.get("cont_t", -9)) == tick - 1
+	if path.is_empty() and (timer > 0 or going_on):
+		var w = ents.get(tgt)
+		if w != null:
+			if int(w.get("dz", 0)) > tick:
+				e["act_tick"] = tick       # a flooded field, or locusts on it: nothing to pick
 				return
-			_gathered_one(e, w)
-			return
+			if not w.get("alive", false):
+				var gt := int(e.get("gt", 10))
+				if timer + 1 < gt or going_on or e.get("rt") != null:
+					timer += 1
+					e["timer"] = timer
+					e["act_tick"] = tick
+					if timer < gt:
+						return
+					_gathered_one(e, w)
+					return
 	var t := ent(e["tgt"])
 	if not _is_gatherable(e, t):
 		if not _retarget(e, _job_t(e, "food")):
@@ -337,12 +348,14 @@ func _retarget(e: Dictionary, rtype: String) -> bool:
 		best = nearest_resource(from, rtype, RETARGET_RADIUS, func(r): return not _skipped(e, r)) if skips \
 			else nearest_resource(from, rtype, RETARGET_RADIUS)
 		var best_d := _dist_pt(from, best) if not best.is_empty() else RETARGET_RADIUS * M
+		# (the cheap tests first: the kind, then the distance; all of them have to hold either way)
 		for t in fields_of(e["owner"]):
-			if _is_gatherable(e, t) and _rtype(t) == rtype and not (skips and _skipped(e, t)):
-				var d := _dist_pt(from, t)
-				if d < best_d:
-					best_d = d
-					best = t
+			if _rtype(t) != rtype:
+				continue
+			var d := _dist_pt(from, t)
+			if d < best_d and _is_gatherable(e, t) and not (skips and _skipped(e, t)):
+				best_d = d
+				best = t
 		if not best.is_empty():
 			break
 	if best.is_empty():
