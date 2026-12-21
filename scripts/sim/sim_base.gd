@@ -213,6 +213,68 @@ const GATHER_GIVE_UP := 30   # seconds a gatherer stands unable to reach its tar
 const GATHER_SKIP := 120     # seconds a target given up stays out of that villager's choices
 ## What a kind of building does each tick, worked out once per type: 1 shoots, 2 writes research,
 ## 4 generates something. Most buildings (houses, walls, farms...) do none of these.
+# ---- the native (Rust) simulation: native/README.md. Each system's GDScript functions hand over to its
+# native object when there is one (`if _n_economy != null: return _n_economy.do_gather(self, e)`); when
+# the library is missing, doesn't load or was built for another boundary, they are all null and the
+# GDScript below runs: the same game either way (tests/perf/native_cmp, step_ref).
+const NAT_ABI := 1
+const NAT_SYSTEMS := {"core": "BdCore", "space": "BdSpace", "spawn": "BdSpawn", "movement": "BdMove",
+	"commands": "BdCommands", "seasons": "BdSeasons", "combat": "BdCombat", "economy": "BdEconomy", "buildings": "BdBuildings"}
+## Which systems run native in the Sims made from now on: "all", "off", or names ("economy,movement").
+## "" = what BD_NATIVE in the environment says (unset: all). Tests set it to play the same game both ways.
+static var nat_want := ""
+var nat_on: Array = []           # the systems this Sim runs native (for reports and tests)
+# (untyped, and the classes never named in a script: they don't exist on a PC where the library didn't load)
+var _n_core = null
+var _n_space = null
+var _n_spawn = null
+var _n_movement = null
+var _n_commands = null
+var _n_seasons = null
+var _n_combat = null
+var _n_economy = null
+var _n_buildings = null
+
+
+## Systems asked for by name (BD_NATIVE=economy, or "all!") that the library doesn't have, or "library"
+## when it didn't load at all: a test that means to run native must not pass on the GDScript instead
+## (tests/perf/step_ref and native_cmp fail on this). Players never ask by name: for them a missing
+## library is just the GDScript sim.
+static var nat_missing: Array = []
+
+
+## Called first thing by Sim._init.
+func _nat_load() -> void:
+	var want := nat_want if nat_want != "" else OS.get_environment("BD_NATIVE")
+	if want == "off" or want == "0":
+		return
+	var must := want.ends_with("!")          # ("all!": every system named in NAT_SYSTEMS has to be there)
+	want = want.trim_suffix("!")
+	var by_name := want != "" and want != "all" and want != "1"
+	var names: PackedStringArray = want.split(",", false)
+	var core = ClassDB.instantiate(&"BdCore") if ClassDB.class_exists(&"BdCore") else null
+	if core == null or int(core.abi()) != NAT_ABI:
+		# (no library, or one from another version of the game left beside this one)
+		if (by_name or must) and not "library" in nat_missing:
+			nat_missing.append("library")
+			printerr("FAIL: BD_NATIVE=%s but the native library %s (tools/native_build.sh)" % [want, "is not loaded" if core == null else "was built for another version of the boundary"])
+		return
+	for sys in NAT_SYSTEMS:
+		if not (sys in names or not by_name):
+			continue
+		var cls: StringName = NAT_SYSTEMS[sys]
+		if ClassDB.class_exists(cls):
+			set("_n_" + sys, core if sys == "core" else ClassDB.instantiate(cls))
+			nat_on.append(sys)
+		elif (by_name or must) and not sys in nat_missing:
+			nat_missing.append(sys)
+			printerr("FAIL: BD_NATIVE asks for '%s' but the native library has no %s (built from %s)" % [sys, cls, core.src_stamp()])
+	for nm in names:
+		if by_name and not NAT_SYSTEMS.has(nm) and not nm in nat_missing:
+			nat_missing.append(nm)
+			printerr("FAIL: BD_NATIVE names '%s': no such system (%s)" % [nm, ", ".join(NAT_SYSTEMS.keys())])
+
+
 var _bflags := {}
 ## The unit types that are villagers (they gather and build): "villager", plus any a mod adds.
 var _vtypes: Array = []

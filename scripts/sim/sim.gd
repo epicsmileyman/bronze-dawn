@@ -5,6 +5,7 @@ extends "res://scripts/sim/sim_buildings.gd"
 
 
 func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dictionary = {}) -> void:
+	_nat_load()
 	D = data
 	settings = game_settings
 	if seed_value == SHELL and plist.is_empty():
@@ -551,6 +552,7 @@ func entity_hashes() -> PackedInt64Array:
 
 
 func checksum() -> int:
+	if _n_core != null: return _n_core.checksum(self)
 	var h := tick
 	for id in order:
 		var e: Dictionary = ents[id]
