@@ -116,6 +116,7 @@ func buildings_of(slot: int) -> Array:
 
 ## Nearest resource node of a type to a point (milli-tiles), within max_tiles. Ties go to the lower id.
 func nearest_resource(from: Vector2i, rtype: String, max_tiles: int, pred := Callable()) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.nearest_resource(self, from, rtype, max_tiles, pred)
 	var cells: Dictionary = _rgrid.get(rtype, {})
 	if cells.is_empty():
 		return {}
@@ -153,6 +154,7 @@ func nearest_resource(from: Vector2i, rtype: String, max_tiles: int, pred := Cal
 ## The finished drop-offs (Village Centers, storehouses) of this player that take this material.
 ## (Kept until a building changes: see _bver. Don't change the list you get.)
 func dropoffs_for(slot: int, rtype: String) -> Array:
+	if _n_spawn != null: return _n_spawn.dropoffs_for(self, slot, rtype)
 	if not _drop_cache.has(rtype):
 		_drop_cache[rtype] = {}
 	var by_slot: Dictionary = _drop_cache[rtype]
@@ -171,6 +173,7 @@ func dropoffs_for(slot: int, rtype: String) -> Array:
 ## This player's buildings that can be gathered from (fields), in the order they were built.
 ## (Kept until a building changes. Don't change the list you get.)
 func fields_of(slot: int) -> Array:
+	if _n_spawn != null: return _n_spawn.fields_of(self, slot)
 	var kept = _field_cache.get(slot)
 	if kept != null and kept[0] == _bver:
 		return kept[1]
@@ -187,6 +190,7 @@ func fields_of(slot: int) -> Array:
 ## so every load has the shortest walk home; how far the villager is from it counts only a little.
 ## Resources more than max_tiles from every drop-off aren't considered ({} if there's none).
 func resource_near_dropoff(slot: int, rtype: String, from: Vector2i, max_tiles: int) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.resource_near_dropoff(self, slot, rtype, from, max_tiles)
 	var best := {}
 	var best_score := 1 << 62
 	if not _near_cache.has(rtype):
@@ -520,6 +524,7 @@ func _push_out(b: Dictionary) -> void:
 ## A building finished: its owner's house room, counted again from their buildings alone (who lives
 ## where hasn't changed; the full count below, of everyone on the map, comes round every second).
 func _update_pop_cap(slot: int) -> void:
+	if _n_spawn != null: return _n_spawn.update_pop_cap(self, slot)
 	if slot < 0:
 		return
 	var cap := 0
@@ -531,6 +536,7 @@ func _update_pop_cap(slot: int) -> void:
 
 
 func _update_pop() -> void:
+	if _n_spawn != null: return _n_spawn.update_pop(self)
 	# (counted into plain arrays, one entry per player, and written to the players at the end; what one
 	# of a kind counts for, or a building provides, is looked up once per player and kind)
 	var np := players.size()

@@ -22,6 +22,7 @@ func season_left() -> int:
 
 ## Winter: villagers far from a Village Center, house or Palace of their own get cold.
 func _update_cold() -> void:
+	if _n_seasons != null: return _n_seasons.update_cold(self)
 	var winter: bool = season_def().get("cold", false)
 	var reach := int(D["game"].get("seasons", {}).get("warm_radius", 7))
 	if disaster.get("active", false) and disaster["id"] == "blizzard":
@@ -504,6 +505,7 @@ func _slave_upkeep_milli() -> int:
 ## Kept in whole hundredths of food so every computer gets exactly the same numbers.
 ## Can't pay: food hits 0 and the people starve (slower, weaker, slower to work) until fed again.
 func _eat() -> void:
+	if _n_seasons != null: return _n_seasons.eat(self)
 	var per_min: Array = []
 	per_min.resize(players.size())
 	per_min.fill(0.0)
