@@ -20,6 +20,7 @@ var _key := ""
 var _tick := -1
 var _occ_copy := PackedInt32Array()
 var _worn_copy := PackedByteArray()
+var _stand_seen := -1
 var _sig := {}               # Vector2i -> int
 var _pending: Array = []     # chunks still to redraw after a rebuild (nearest the view first)
 var _mat: ShaderMaterial
@@ -120,6 +121,7 @@ class Chunk extends Node2D:
 		var autumn := sn == "autumn"
 		var has_worn := not worn.is_empty()
 		var occ: PackedInt32Array = sim.occ
+		var stand: PackedByteArray = game._stand
 		var frames_of: Array = game._decor_dry if dry else game._decor_frames
 		var small_i := 1 if dry else 0
 		var small_ok: bool = not game._lod
@@ -129,7 +131,7 @@ class Chunk extends Node2D:
 			for tx in range(cx, mini(n, cx + CHUNK)):
 				var i := row + tx
 				var di: int = game._decor[i]
-				if di < 0 or occ[i] != 0:
+				if di < 0 or occ[i] != 0 or stand[i] != 0:      # (stand: drawn in the sorted pass, near a wall)
 					continue
 				if game._decor_flower[di] and (winter or (autumn and (tx + ty) % 3 != 0)):
 					continue
@@ -230,11 +232,13 @@ func _refresh(snow_amt: float) -> bool:
 		var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
 		# (a plain compare with last step's copy; only the bands of 32 rows that differ are looked into)
 		var occ: PackedInt32Array = sim.occ
-		if occ != _occ_copy or worn != _worn_copy:
+		var st_new: bool = game._stand_ver != _stand_seen
+		if st_new or occ != _occ_copy or worn != _worn_copy:
+			_stand_seen = game._stand_ver
 			for by in range(0, n, CHUNK):
 				var a := by * n
 				var b := mini(n, by + CHUNK) * n
-				if occ.slice(a, b) == _occ_copy.slice(a, b) and (worn.is_empty() or worn.slice(a, b) == _worn_copy.slice(a, b)):
+				if not st_new and occ.slice(a, b) == _occ_copy.slice(a, b) and (worn.is_empty() or worn.slice(a, b) == _worn_copy.slice(a, b)):
 					continue
 				for bx in range(0, n, CHUNK):
 					var k := Vector2i(bx, by)
@@ -309,6 +313,7 @@ func _chunk_sig(k: Vector2i, n: int, worn: PackedByteArray) -> int:
 		s = s * 31 + hash(occ.slice(ty * n + k.x, ty * n + x1))
 		if not worn.is_empty():
 			s = s * 31 + hash(worn.slice(ty * n + k.x, ty * n + x1))
+		s = s * 31 + hash(game._stand.slice(ty * n + k.x, ty * n + x1))
 	return s
 
 
@@ -318,6 +323,7 @@ func _rebuild_all() -> void:
 	var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
 	_occ_copy = sim.occ.duplicate()
 	_worn_copy = worn.duplicate()
+	_stand_seen = game._stand_ver
 	if _mat == null:
 		var sh := Shader.new()
 		sh.code = SWAY_SHADER.replace("PLACE", _place_code())

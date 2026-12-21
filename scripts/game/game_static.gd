@@ -154,22 +154,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				draw_rect(Rect2(anchor.x - bw / 2, by, bw * float(e["hp"]) / mhp, 3), Color(0.85, 0.3, 0.2))
 			return
 		if rd.get("water", false):
-			# fish: a shoal drifting under the surface, now and then breaking it
-			if shadow_only:
-				return
-			var sp2: Array = rd.get("sprites", [])
-			var ft := Mods.tex(sp2[int(e.get("var", 0)) % sp2.size()]) if sp2.size() > 0 else null
-			if ft == null:
-				return
-			var tt: float = Time.get_ticks_msec() / 1000.0 + e["id"] * 1.7
-			var off := Vector2(sin(tt * 0.8) * 5.0, cos(tt * 0.6) * 2.0)
-			var fa := clampf(float(e["amount"]) / maxf(1.0, float(rd.get("amount", 40))), 0.35, 1.0)
-			draw_texture(ft, anchor - Vector2(ft.get_width() / 2.0, ft.get_height() - 2 * HALF_H) + off, Color(1, 1, 1, fa))
-			var ph := fmod(tt * 0.45, 1.0)
-			if ph < 0.3:
-				var c := anchor + Vector2(0, HALF_H) + off
-				draw_arc(c, 3.0 + ph * 22.0, 0, TAU, 16, Color(0.9, 0.96, 1.0, 0.5 * (1.0 - ph / 0.3)), 1.0)
-			return
+			return               # (fish: drawn with the water, under everything: _draw_fish)
 		var sp: Array = rd.get("sprites", [])
 		if sp.is_empty():
 			return
@@ -273,6 +258,29 @@ func _art_exists(p: String) -> bool:
 	return ResourceLoader.exists(p) if p.begins_with("res://") else FileAccess.file_exists(ProjectSettings.globalize_path(p))
 
 
+## Fish: a shoal drifting under the surface, now and then breaking it. Drawn into the fish layer
+## (scripts/game/fish_layer.gd), right over the water and under everything that stands or lies on the land.
+func _draw_fish(e: Dictionary) -> void:
+	var rd: Dictionary = Mods.data.resources[e["type"]]
+	var sp: Array = rd.get("sprites", [])
+	var ft := Mods.tex(sp[int(e.get("var", 0)) % sp.size()]) if sp.size() > 0 else null
+	if ft == null:
+		return
+	var ci: RID = _fish_layer.get_canvas_item()
+	var tt: float = Time.get_ticks_msec() / 1000.0 + e["id"] * 1.7
+	var off := Vector2(sin(tt * 0.8) * 5.0, cos(tt * 0.6) * 2.0)
+	var fa := clampf(float(e["amount"]) / maxf(1.0, float(rd.get("amount", 40))), 0.35, 1.0)
+	var mid := iso(e["tx"] + 0.5, e["ty"] + 0.5)
+	ft.draw(ci, mid - Vector2(ft.get_width() / 2.0, ft.get_height() - HALF_H) + off, Color(1, 1, 1, fa))
+	var ph := fmod(tt * 0.45, 1.0)
+	if ph < 0.3:
+		var c := mid + off
+		var pts := PackedVector2Array()
+		for k in 16:
+			pts.append(c + Vector2.from_angle(k * TAU / 15.0) * (3.0 + ph * 22.0))
+		RenderingServer.canvas_item_add_polyline(ci, pts, PackedColorArray([Color(0.9, 0.96, 1.0, 0.5 * (1.0 - ph / 0.3))]), 1.0)
+
+
 ## Is this building drawn mirrored? Its own turn (placed turned), flipped again on odd quarter turns of
 ## the view; bridges by which way their span runs on screen.
 func _flip_of(e: Dictionary) -> bool:
@@ -318,7 +326,8 @@ func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
 			var gt: Texture2D = bp[0][0]
 			if gt:
-				_blend_draw(gt, bp[1][0], bp[2], at, false, team_mod(e["owner"]))
+				# (the roof reaches past the tile: its picture is wider than the deck's)
+				_blend_draw(gt, bp[1][0], bp[2], sprite_pos(e["tx"], e["ty"], 1, gt), false, team_mod(e["owner"]))
 		return
 	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
 	var st := "closed" if e.get("locked", false) else "open"
@@ -332,7 +341,7 @@ func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 			continue
 		var gt := Mods.tex(str(gs.get(end + "_" + st, "")))
 		if gt:
-			_draw_tex(gt, at, flip)
+			_draw_tex(gt, sprite_pos(e["tx"], e["ty"], 1, gt), flip)
 
 
 ## A picture at a spot, mirrored (a building turned the other way) if asked.

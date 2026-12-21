@@ -268,6 +268,12 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 	add_child(ground)
 	ground.setup(self)
 	_build_terrain_layer()
+	_fish_layer = preload("res://scripts/game/fish_layer.gd").new()
+	add_child(_fish_layer)
+	_fish_layer.setup(self)
+	for rt in Mods.data.resources:
+		if Mods.data.resources[rt].get("water", false):
+			_fish_types[rt] = true
 	_build_decor()
 
 	cam = Camera2D.new()
@@ -635,6 +641,23 @@ var _decor_frames: Array = []         # per kind: its pictures
 var _decor_dry: Array = []            # per kind: its pictures in autumn and winter
 var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
 
+var _fish_layer: Node2D               # (scripts/game/fish_layer.gd)
+var _fish_types: Dictionary = {}      # the resource types that live in water
+## Tall scenery (bushes, reeds, stones) within two tiles of a wall, gate or wall tower stands in the
+## sorted pass, so a wall behind it doesn't cut its top off; all other scenery lies under everything.
+## Kept up to date by _stand_update() (game_fx.gd) when a building comes or goes.
+var _decor_tall: Array = []           # per kind: tall enough to matter?
+var _stand := PackedByteArray()       # per tile: 1 = its scenery stands in the sorted pass
+var _stand_ver := 0                   # counts the changes of _stand
+var _stand_near: Dictionary = {}      # tile index (one with tall scenery) -> {id of a wall near it: true}
+var _stand_b: Dictionary = {}         # building id -> [tile index, ...] (the tiles it is near)
+var _stand_kind: Dictionary = {}      # building type -> 0 neither, 1 wall, 2 bridge
+var _stand_bver := -1                 # buildings_ver() at the last _stand_update()
+var _stand_sim = null
+var _stand_keys := PackedInt64Array() # what is in view, in drawing order: (depth << 32) | tile index
+var _stand_for: Array = []            # what _stand_keys was made for: [angle, buildings_ver()]
+var _stand_box := Rect2i()            # ...and the tiles it covers
+
 ## Birds, butterflies and fish: little things moving about. How many depends on the Effects quality.
 var _flocks: Array = []        # [start world pos, velocity, birds, start time]
 var _next_flock := 0.0
@@ -719,6 +742,8 @@ func _art_exists(p: String) -> bool:   # -> game_static.gd
 	return false
 func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_static.gd
 	pass
+func _draw_fish(e: Dictionary) -> void:   # -> game_static.gd
+	pass
 func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:   # -> game_static.gd
 	pass
 func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:   # -> game_static.gd
@@ -791,6 +816,8 @@ func _draw_sparks() -> void:   # -> game_fx.gd
 	pass
 func _draw_stains(view: Rect2) -> void:   # -> game_fx.gd
 	pass
+func _draw_standing(i: int) -> void:   # -> game_fx.gd
+	pass
 func _feast_progress(e: Dictionary) -> float:   # -> game_fx.gd
 	return 0.0
 func _shadow_tex() -> Texture2D:   # -> game_fx.gd
@@ -798,6 +825,10 @@ func _shadow_tex() -> Texture2D:   # -> game_fx.gd
 func _spawn_blood(at: Vector2, n: int, spread := 1.0) -> void:   # -> game_fx.gd
 	pass
 func _spawn_sparks(at: Vector2, n: int, col: Color) -> void:   # -> game_fx.gd
+	pass
+func _stand_list(x0: int, x1: int, y0: int, y1: int) -> PackedInt64Array:   # -> game_fx.gd
+	return PackedInt64Array()
+func _stand_update() -> void:   # -> game_fx.gd
 	pass
 func _thick_lines(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, width: float) -> void:   # -> game_fx.gd
 	pass

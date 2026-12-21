@@ -86,7 +86,7 @@ def run(top):
                     need[w] = defined[w]
 
     DEFAULTS = {"int": "0", "float": "0.0", "bool": "false", "String": '""', "Dictionary": "{}", "Array": "[]",
-                "Vector2i": "Vector2i()", "Vector2": "Vector2()", "PackedInt32Array": "PackedInt32Array()",
+                "Vector2i": "Vector2i()", "Vector2": "Vector2()", "PackedInt32Array": "PackedInt32Array()", "PackedInt64Array": "PackedInt64Array()",
                 "PackedByteArray": "PackedByteArray()", "Rect2i": "Rect2i()",
                 "Rect2": "Rect2()", "Color": "Color()", "Transform2D": "Transform2D()", "Vector3": "Vector3()",
                 "PackedVector2Array": "PackedVector2Array()", "PackedFloat32Array": "PackedFloat32Array()",

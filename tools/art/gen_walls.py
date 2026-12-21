@@ -183,6 +183,9 @@ def gate_piece(kind, mask, stage, iso, img, d, L=1.0, woff=0.0, outline=True):
             # iron bands across both leaves, and a ring on each
             for zb in (ht * 0.25, ht * 0.7):
                 A.face_rect(iso, d, face, a0, b0, a1, b1, 0.02, 0.98, zb, zb + 2, (58, 44, 34))
+        if woff:
+            # (turned pictures: a sliver for the lintel to rest on, so it is drawn after the doors' planks)
+            B(pw - 0.04, L - pw + 0.04, 0.3, 0.7, ht - 0.01, ht, mat)
         la0, lb0, la1, lb1 = B(pw - 0.04, L - pw + 0.04, 0.3, 0.7, ht, hp - 2, mat)   # lintel
         A.face_rect(iso, d, face, la0, lb0, la1, lb1, 0.3, 0.7, ht + 1, hp - 4, A.MAG)
     B(L - pw, L, 0.26, 0.74, 0, hp, mat)                 # front pillar
