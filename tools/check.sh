@@ -83,7 +83,7 @@ check_one() {
   out=$(timeout 60 "$G" --headless --path . --check-only --script "$f" 2>&1)
   rc=$?
   # autoload names (Net, Mods, Settings, Sfx...) are unknown to --check-only: that's normal
-  errs=$(echo "$out" | grep -E "Parse Error|SCRIPT ERROR" | grep -vE "Identifier not found: (Net|Mods|Settings|Sfx|Cursors|UITheme|Updater)$" | grep -vE "Compile Error: (Identifier not found|$)")
+  errs=$(echo "$out" | grep -E "Parse Error|SCRIPT ERROR" | grep -vE "Identifier not found: (Net|Mods|Settings|Sfx|Cursors|UITheme|Updater)$" | grep -vE "Compile Error: (Identifier not found|$)" | grep -vF "Compile Error: Failed to compile depended scripts.")   # (Godot 4.8: a script that preloads one using an autoload name says this too; the script itself is checked on its own)
   if [ $rc -eq 124 ]; then
     echo "  HANG  $f (check-only timed out: probably a parse error Godot choked on)"
   elif [ -n "$errs" ]; then
