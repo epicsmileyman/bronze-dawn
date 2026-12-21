@@ -63,6 +63,7 @@ var _s: Sim:
 ## A folder to save a half-size picture of each view into as it is measured (--bench-shots=<folder>),
 ## for checking by eye what a setting drew on this PC. Empty: no pictures.
 static var shots_dir := ""
+static var front := false      # --bench-front: keep the window on top and focused for the whole run
 
 
 ## `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -204,7 +205,8 @@ func _header() -> void:
 		DisplayServer.screen_get_size().x, DisplayServer.screen_get_size().y, DisplayServer.screen_get_refresh_rate(), win.mode,
 		int(OS.get_memory_info().get("physical", 0) / 1048576)])
 	var keys := ["multi_core", "quality", "detail_level", "shadow_quality", "fx_quality", "post_quality", "ground_style", "scenery", "pixel_filter",
-		"view_rotation", "ui_scale", "ui_auto", "resolution", "window_mode", "vsync", "fps_cap", "game_speed"]
+		"view_rotation", "ui_scale", "ui_auto", "resolution", "window_mode", "vsync", "fps_cap", "game_speed",
+		"view_threads", "gpu_units", "gpu_statics"]
 	var parts := []
 	for k in keys:
 		if Settings.values.has(k):
@@ -566,6 +568,11 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	g.perf_us.clear()
 	var rid := get_viewport().get_viewport_rid()
 	var frames := PackedFloat32Array()
+	var focus_frames := 0         # frames with the game's window focused (an unfocused or covered window may be shown late by Windows)
+	if front:
+		get_window().always_on_top = true
+		get_window().move_to_foreground()
+		get_window().grab_focus()
 	var slice_worst := 0
 	var cost_sum := 0.0
 	var draws := 0
@@ -604,6 +611,8 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		var now := Time.get_ticks_usec()
 		var ms := (now - last) / 1000.0
 		frames.append(ms)
+		if get_window().has_focus():
+			focus_frames += 1
 		last = now
 		if ms > worst_ms or (ms > STUTTER_MS and slow.size() < 300):
 			var parts_now := {}
@@ -673,6 +682,7 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	_out("     script ms per frame: " + ", ".join(parts))
 	_out("     the slowest frame (%.2f ms) spent: %s" % [worst_ms, _top_parts(worst_parts, 8)])
 	# stutters: frames that took at least STUTTER_MS and twice as long as the usual frame here
+	_out("     window: focused in %d%% of the frames%s" % [roundi(100.0 * focus_frames / maxi(1, frames.size())), " (kept on top)" if front else ""])
 	var bar := maxf(STUTTER_MS, median * 2.0)
 	var stut := slow.filter(func(f): return f[0] >= bar)
 	if stut.is_empty():
