@@ -213,6 +213,7 @@ func _header() -> void:
 	_settings_line = ", ".join(parts)
 	_out("Run:      %s, %.0f s a view" % ["Full (with the extra scenes)" if full else "Quick", seconds])
 	_out("Multi-core: %s" % ("ON (the game steps on a second processor core)" if Settings.get_v("multi_core") else "off"))
+	_out("Native:   %s" % native_line())
 	for line in sysmon.facts():
 		_out(line)
 	_out("Storage:  " + _storage_line())
@@ -225,6 +226,34 @@ func _header() -> void:
 
 func _progress(part: float) -> float:
 	return (_steps_done + part) / _steps_total
+
+
+## Which simulation this PC runs: the native (Rust) library and the systems in it that a game made now
+## would use (as Sim._nat_load picks them), or the GDScript sim, and why.
+static func native_line() -> String:
+	var want := Sim.nat_want if Sim.nat_want != "" else OS.get_environment("BD_NATIVE")
+	if want == "off" or want == "0":
+		return "off (BD_NATIVE=off): the GDScript sim"
+	if not ClassDB.class_exists(&"BdCore"):
+		return "NOT LOADED (no native library beside the game): the GDScript sim, slower"
+	var core = ClassDB.instantiate(&"BdCore")
+	if core == null or int(core.abi()) != Sim.NAT_ABI:
+		return "NOT LOADED (the native library is from another version of the game): the GDScript sim, slower"
+	var must := want.ends_with("!")
+	want = want.trim_suffix("!")
+	var by_name := want != "" and want != "all" and want != "1"
+	var names: PackedStringArray = want.split(",", false)
+	var on: Array = []
+	for sys in Sim.NAT_SYSTEMS:
+		if by_name and not sys in names:
+			continue
+		if not by_name and not must and sys in Sim.NAT_DEFAULT_OFF:
+			continue
+		if ClassDB.class_exists(StringName(Sim.NAT_SYSTEMS[sys])):
+			on.append(sys)
+	var loop := (Sim.nat_loop_want if Sim.nat_loop_want != "" else OS.get_environment("BD_NATIVE_LOOP")) != "0"
+	return "loaded (Rust), systems: %s; the step's loop %s%s" % [", ".join(on), "native" if loop else "in GDScript (BD_NATIVE_LOOP=0)",
+		"" if want == "" else " (BD_NATIVE=%s)" % (want + ("!" if must else ""))]
 
 
 ## Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
@@ -580,7 +609,7 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 				worst_ms = ms
 				worst_parts = parts_now
 			if ms > STUTTER_MS and slow.size() < 300:
-				slow.append([ms, (now - t_begin) / 1000000.0, parts_now])
+				slow.append([ms, (now - t_begin) / 1000000.0, parts_now, now])
 		before = g.perf_us.duplicate()
 		slice_worst = maxi(slice_worst, int(g._slice_last))
 		cost_sum += g._step_cost + (0.0 if g.back != null else g._step_edges)
@@ -646,12 +675,46 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		_out("     stutters (frames over %.0f ms): none" % bar)
 	else:
 		_out("     stutters (frames over %.0f ms): %d%s" % [bar, stut.size(), " or more" if slow.size() >= 300 else ""])
+		# (multi-core: what the second core was doing meanwhile, from its own log of each job)
+		var during := {}
+		for f in stut:
+			var w := second_core_during(g.step_marks, int(f[3]) - int(f[0] * 1000.0), int(f[3]))
+			f.append(w)
+			during[w] = int(during.get(w, 0)) + 1
+		if not g.step_marks.is_empty():
+			_out("       while the second core was: stepping %d, copying for drawing %d, idle %d" % [
+				int(during.get("stepping", 0)), int(during.get("copying", 0)), int(during.get("idle", 0))])
 		stut.sort_custom(func(a, b): return a[0] > b[0])
 		for f in stut.slice(0, 5):
-			_out("       at %.1f s: %.1f ms (%s)" % [f[1], f[0], _top_parts(f[2], 4)])
+			_out("       at %.1f s: %.1f ms (%s)%s" % [f[1], f[0], _top_parts(f[2], 4), "" if g.step_marks.is_empty() else "; second core " + str(f[4])])
 	for line in SysMon.describe(sysmon.window(ms_begin, ms_end), OS.get_processor_count()):
 		_out("     system: " + line)
 	return result
+
+
+## What the step thread was doing over [t0, t1] (usec): "stepping", "copying" (the copy for drawing) or
+## "idle", whichever took most of it, from game_net's step_marks.
+static func second_core_during(marks: Array, t0: int, t1: int) -> String:
+	if marks.is_empty():
+		return ""
+	var n: int = marks[0]
+	var m: int = (marks.size() - 1) / 3
+	var step := 0
+	var copy := 0
+	for j in range(maxi(0, n - m), n):
+		var at := 1 + 3 * (j % m)
+		var b: int = marks[at]
+		var c0: int = marks[at + 1]
+		var c1: int = marks[at + 2]
+		step += maxi(0, mini(t1, c0) - maxi(t0, b))
+		copy += maxi(0, mini(t1, c1) - maxi(t0, c0))
+	var nb: int = marks[1 + 3 * (n % m)]
+	if nb > int(marks[2 + 3 * (n % m)]):
+		step += maxi(0, t1 - maxi(t0, nb))       # (a job under way, not logged as done yet: stepping or copying)
+	var idle := (t1 - t0) - step - copy
+	if step >= copy and step >= idle:
+		return "stepping"
+	return "copying" if copy >= idle else "idle"
 
 
 ## The game's files and saved data on disk, and the room left there.

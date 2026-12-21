@@ -580,6 +580,12 @@ var _step_go := Semaphore.new()       # this core -> the thread: a step to make 
 var _step_done := Semaphore.new()     # the thread -> this core: made
 var _step_job: Array = []             # what to make (only touched by the thread between go and done)
 var _helpers := 0                     # more cores for the copying (see Sim.snapshot)
+## When the second core did what (the benchmark lines its stutters up against these): [jobs logged so
+## far, then for each of the last MARKS jobs: began, its steps done (the copy begun), the copy done], in
+## Time.get_ticks_usec(). Written by the step thread only, each slot an int written once a job (read on
+## this core, which only ever looks at jobs already logged).
+const MARKS := 256
+var step_marks: Array = []
 
 
 ## Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
@@ -589,8 +595,14 @@ func _set_multi_core(on: bool) -> void:
 		sim = back.make_front()
 		_helpers = clampi(OS.get_processor_count() / 2 - 2, 0, 5)
 		if _step_thread == null:
+			if step_marks.is_empty():
+				step_marks.resize(1 + 3 * MARKS)
+				step_marks.fill(0)
 			_step_thread = Thread.new()
-			_step_thread.start(_step_loop.bind(_step_go, _step_done, _step_job), Thread.PRIORITY_HIGH)
+			# (normal priority, not high: on Windows a higher-priority thread wins a core from the one that
+			# draws for as long as it runs, a whole step (frames of 65 and 130 ms, one and two steps, with no
+			# game code in them, on the player's PC); the step has 100 ms a step to spare, a frame has 3)
+			_step_thread.start(_step_loop.bind(_step_go, _step_done, _step_job), Thread.PRIORITY_NORMAL)
 	else:
 		sim = back
 		sim._solid_log = null
@@ -613,7 +625,7 @@ static func _step_loop(go: Semaphore, done: Semaphore, job: Array) -> void:
 		go.wait()
 		if job.is_empty():
 			return
-		_thread_step(job[0], job[1], job[2], job[3], job[4])
+		_thread_step(job[0], job[1], job[2], job[3], job[4], job[5])
 		done.post()
 
 
@@ -702,7 +714,7 @@ func _thread_begin(ticks: Array) -> void:
 	_drop_later(_trash)
 	_trash = []
 	_step_job.clear()
-	_step_job.append_array([back, ais, todo, _job_out, _helpers])
+	_step_job.append_array([back, ais, todo, _job_out, _helpers, step_marks])
 	_job = ticks[0]
 	_step_go.post()
 
@@ -748,8 +760,11 @@ func _copy_guard_broken(what: String) -> void:
 ## snapshot for drawing, of the game after the last. Touches nothing but what it is handed.
 ## out.steps: one entry per step made, in order: {t, ai (the computer players' orders), and when due
 ## sum, hashes, checks}; out.us: the time taken, summed over the steps.
-static func _thread_step(s: Sim, ai_list: Array, todo: Array, out: Dictionary, helpers: int) -> void:
+static func _thread_step(s: Sim, ai_list: Array, todo: Array, out: Dictionary, helpers: int, marks: Array = []) -> void:
 	var us := [0, 0, 0, 0]
+	var at := 1 + 3 * (int(marks[0]) % MARKS) if not marks.is_empty() else -1
+	if at > 0:
+		marks[at] = Time.get_ticks_usec()
 	var made := []
 	for job in todo:
 		var t: int = job[0]
@@ -787,6 +802,10 @@ static func _thread_step(s: Sim, ai_list: Array, todo: Array, out: Dictionary, h
 	out["bver"] = s._bver
 	out["snap"] = s.snapshot(helpers, out.get("reuse", false))
 	us[3] = Time.get_ticks_usec() - t3
+	if at > 0:
+		marks[at + 1] = t3
+		marks[at + 2] = t3 + us[3]
+		marks[0] = int(marks[0]) + 1
 	out["steps"] = made
 	out["us"] = us
 
