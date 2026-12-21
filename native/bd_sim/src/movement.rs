@@ -131,7 +131,7 @@ fn road_user(cx: &Ctx, e: &Ent) -> bool {
     if !e.is_unit() || e.owner() < 0 {
         return false;
     }
-    let g = core::game(cx);
+    let g = cx.game().clone();
     let tech = g.get(key!("road_tech"));
     let tech = if tech.is_nil() { key!("beaten_paths").clone() } else { tech.stringify().to_variant() };
     cx.player(e.owner()).dict_or_empty(key!("techs")).has(&tech)
@@ -140,7 +140,7 @@ fn road_user(cx: &Ctx, e: &Ent) -> bool {
 
 /// A villager whose player has Paved Roads.
 fn paver(cx: &Ctx, e: &Ent) -> bool {
-    let g = core::game(cx);
+    let g = cx.game().clone();
     let tech = g.get(key!("paved_tech"));
     let tech = if tech.is_nil() { key!("paved_roads").clone() } else { tech.stringify().to_variant() };
     cx.player(e.owner()).dict_or_empty(key!("techs")).has(&tech)
@@ -151,7 +151,7 @@ fn cold_speed(cx: &Ctx, e: &Ent) -> f64 {
     if !e.flag(key!("cold")) {
         return 1.0;
     }
-    core::game(cx).dict_or_empty(key!("seasons")).dict_or_empty(key!("cold")).float_or(key!("speed"), 1.0)
+    cx.game().clone().dict_or_empty(key!("seasons")).dict_or_empty(key!("cold")).float_or(key!("speed"), 1.0)
 }
 
 /// `step_move(e)`: one step along the path. True when the path is finished.
@@ -251,11 +251,11 @@ fn tread(cx: &mut Ctx, e: &Ent, t: Vector2i) {
         let rv = cx.get_int(sn!("roads_ver"));
         cx.set(sn!("roads_ver"), &(rv + 1).to_variant());
     }
-    let mut pl = cx.player(e.owner());
+    let pl = cx.player(e.owner());
     let mut paved = cx.get_dict(sn!("paved"));
     if roads.contains_key(&iv) && !paved.contains_key(&iv) && paver(cx, e) {
         let pave_n = pl.int_or(key!("pave_n"), 0);
-        let mut res = pl.dict(key!("res")).expect("res");
+        let res = pl.dict(key!("res")).expect("res");
         if pave_n % 2 == 1 || res.int_or(key!("bricks"), 0) > 0 {
             if pave_n % 2 == 0 {
                 res.add_int(key!("bricks"), -1);

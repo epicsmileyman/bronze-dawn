@@ -172,7 +172,7 @@ pub fn build_grid(cx: &mut Ctx) {
     let mut cl_index: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
     let mut cl_list: Vec<(Variant, VarArray)> = Vec::new();
     for idv in active.iter_shared() {
-        let mut e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+        let e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
         if !is_str(&e.get(key!("k")).to::<GString>(), "u") {
             continue;
         }
