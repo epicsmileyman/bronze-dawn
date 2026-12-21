@@ -18,7 +18,7 @@ README.md and native/README.md (Rust sim design) before changing anything.
   routine work, Fable for hard design; stop agents once their job is merged.
 
 ## Where things are
-- Latest build: v1.40 (see 'v1.39/v1.40 desktop findings' below). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
+- Latest build: v1.42 (stutters SOLVED: see 'v1.41/v1.42' below). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
 - Engine: Godot 4.8-stable (`/home/claude/godot/Godot_v4.8-stable_linux.x86_64` in the old workspace; templates
   4.8.stable). Godot 4.3 is no longer used.
 - Rust sim: `native/bd_sim` (godot-rust gdext 0.5.6, `api-4-7` feature — loads in 4.8). Build:
@@ -71,7 +71,7 @@ v1.38 desktop findings (results in Downloads\BronzeDawn-138\results on Matt's PC
   slower than the main thread does — unexplained). Warm-up cover at game start; cheaper view turning; multi_core
   default ON again with 6+ threads.
 - v1.40: view_threads default OFF (migration MC_REV 4).
-- THE OPEN PROBLEM — multi-core stutters are NOT fixed. Facts gathered:
+- (Solved in v1.42, kept for the record) multi-core stutters, facts gathered:
   * Matt's settings.cfg (AppData\Roaming\Godot\app_userdata\Bronze Dawn) was last saved by v1.35 on Dec 20 with
     multi_core=true, view_threads=false: every "default" benchmark pass since v1.36 ran multi-core ON (so v1.38's
     "default off" was never a migration bug: his saved "on" was kept).
@@ -91,6 +91,22 @@ v1.38 desktop findings (results in Downloads\BronzeDawn-138\results on Matt's PC
   * The benchmark report should list view_threads and the gpu_* switches in its Settings line (it doesn't).
 - Until that is understood, multi-core OFF is the smoother setting on Matt's PC and steps faster (17-20 ms);
   multi-core ON gives higher average fps (213-456) with the stutters.
+
+## v1.41 / v1.42: the stutters are SOLVED (results in Downloads\BronzeDawn-141 and -142\results)
+Two causes, both outside the sim, found with BronzeDawn-141\RUN-STUTTER-TEST.bat (6 variants at Extreme):
+1. The benchmark window was not focused (started from Explorer): Windows shows an unfocused window late ->
+   ~40 stutter frames a view; focused/on top -> ~3. The benchmark now keeps its window on top and focused
+   (Benchmark.front, default true; --bench-back turns it off) and reports "window: focused in N% of the frames".
+2. AMD's OpenGL driver stalled ~70 ms a few times a view even when focused (ANGLE/D3D11 was worse). With the
+   Vulkan Mobile renderer: none. project.godot now has renderer/rendering_method.windows="mobile",
+   rendering_device/driver.windows="vulkan", rendering_device/fallback_to_opengl3=true (Linux/tests stay on
+   gl_compatibility). Pictures compared on the desktop (shots_gl vs shots_vk): same.
+v1.42 default run at Extreme (multi-core on): 399/332/277 fps, slowest 1% 70/62/49 fps, view turning 128 fps avg /
+45 slowest 1%, 0-4 frames over 25 ms a view, worst frame ~30 ms; step 24-30 ms (multi-core off: 15.6-17.8 ms).
+Loose ends: the report's "Renderer:" line still says gl_compatibility under Vulkan (shows the API version 1.4.x);
+the Mobile renderer is untested on Intel/NVIDIA and on PCs without Vulkan (fallback to OpenGL is the engine's);
+picture tests here only cover gl_compatibility (no GPU in the workspace); `--rendering-driver opengl3` forces the
+old renderer. The step still costs more on the second thread (24-30 ms) than on the main thread (16-18 ms).
 
 ## What's left, in order (biggest win first)
 1. DONE (r4_routes, native/bd_sim/src/routes.rs: ~0.55 ms a step now, see native/README.md). Was: Route finding: ~13.5 of the Rust units loop's ~29 ms is `set_path` from `_move_near` for gatherers
