@@ -62,8 +62,9 @@ const DEFAULTS := {
 	"post_quality": 1,         # 0 off, 1 colour grading, 2 + glow, 3 + tilt-shift (miniature) blur
 	"fx_quality": 2,           # 0 off, 1 low, 2 medium (+ combat sparks), 3 high (+ dust, more particles)
 	"pixel_filter": 0,         # 0 sharp pixels, 1 smoothed
-	"gpu_units": false,        # plain walking/idle units drawn as depth-banded MultiMeshes (filled once a game step)
-	"gpu_statics": false,      # with gpu_units: trees, rocks and bushes (and their shadows) drawn from cached depth-band MultiMeshes
+	"gpu_units": true,         # plain walking/idle units drawn as depth-banded MultiMeshes (filled once a game step)
+	"gpu_statics": true,       # with gpu_units: trees, rocks and bushes (and their shadows) drawn from cached depth-band MultiMeshes
+	"gpu_draw_rev": 1,         # (internal) 1: gpu_units/gpu_statics on by default; older settings files get them switched on once
 	"gpu_static": false,       # roads, scenery and snow tint drawn once into cached layers (redrawn only when they change)
 	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish
 	"ground_style": 0,         # 0 natural (blended, drawn by a shader), 1 classic diamond tiles
@@ -361,6 +362,12 @@ func _load_file() -> void:
 		for k in MC_KEYS:
 			if values[k] == false:
 				values[k] = default_of(k)
+	# files from before gpu_units/gpu_statics were on by default (saved with them off): switched on once
+	# (the picture is the same, gpu_switches_qa; at the population cap the entities pass costs 3 ms a frame instead of 16)
+	if int(c.get_value("options", "gpu_draw_rev", 0)) < 1:
+		values.gpu_units = DEFAULTS.gpu_units
+		values.gpu_statics = DEFAULTS.gpu_statics
+		values.gpu_draw_rev = DEFAULTS.gpu_draw_rev
 	# settings files from before the tabs existed
 	if c.has_section_key("video", "fullscreen") and not c.has_section_key("options", "window_mode"):
 		values.window_mode = 1 if c.get_value("video", "fullscreen") else 0
