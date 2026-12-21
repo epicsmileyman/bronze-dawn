@@ -16,10 +16,11 @@ func _ready() -> void:
 	# F1: picture first, then the window; the game stands still behind it
 	var sum0: int = s.checksum()
 	var tick0: int = s.tick
+	var shown0: int = g.sim.tick     # (multi-core: the tick on screen, a step behind the real game; the note records what was on screen)
 	g.open_bug_note()
 	check(note.visible, "F1 opens the note window")
 	check(note.shot != null, "a picture was taken")
-	check(note.info.contains("note taken at tick %d" % tick0), "what was on screen is kept from the moment F1 was pressed")
+	check(note.info.contains("note taken at tick %d" % shown0), "what was on screen is kept from the moment F1 was pressed")
 	check(g.is_paused(), "single player pauses while the note is open")
 	for i in 20:
 		g._process(0.1)
@@ -62,7 +63,7 @@ func _ready() -> void:
 		check(FileAccess.file_exists(d.path_join(f)), "note folder has " + f)
 	check(FileAccess.get_file_as_string(d.path_join("note.txt")).strip_edges() == "the top-left button's text overflows", "note.txt is the note")
 	var info := FileAccess.get_file_as_string(d.path_join("info.txt"))
-	check(info.begins_with("NOTE: the top-left") and info.contains("note taken at tick %d" % tick0) and info.contains("camera at tile"), "info.txt: note, tick, camera")
+	check(info.begins_with("NOTE: the top-left") and info.contains("note taken at tick %d" % shown0) and info.contains("camera at tile"), "info.txt: note, tick, camera")
 	var saved := Image.load_from_file(ProjectSettings.globalize_path(d.path_join("screenshot.png")))
 	var at := Vector2i(int(0.3 * saved.get_width()), int(0.2 * saved.get_height()))
 	check(saved.get_pixelv(at).r > 0.9 and saved.get_pixelv(at).g < 0.3, "the red mark is drawn into the saved picture")
