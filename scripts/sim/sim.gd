@@ -421,6 +421,8 @@ func _check_victory() -> void:
 	for p in players:
 		if not p["alive"] and p.has("collapse_at") and tick >= int(p["collapse_at"]):
 			_collapse(p)
+	var lead_n: Array = []
+	var sold_n: Array = []
 	for p in players:
 		if not p["alive"]:
 			continue
@@ -440,13 +442,13 @@ func _check_victory() -> void:
 		var leader := false
 		var soldiers := 0
 		if not has_cap:
-			for id in active:
-				var e: Dictionary = ents[id]
-				if e["owner"] == p["slot"] and e["k"] == "u":
-					if "leader" in udef(e).get("tags", []):
-						leader = true
-					elif is_military(e) and not e.get("slave", false):
-						soldiers += 1
+			# (everyone's Leaders and soldiers are counted in one look through all units, the first time a
+			# player needs them, rather than one look per player: what is done for one player below only
+			# ever touches that player's own units)
+			if lead_n.is_empty():
+				_count_leaders(lead_n, sold_n)
+			leader = lead_n[p["slot"]] > 0
+			soldiers = sold_n[p["slot"]]
 			if not p.get("founded", false):
 				has_cap = leader
 		if has_cap:
@@ -484,6 +486,30 @@ func _check_victory() -> void:
 			winner = players.filter(func(p): return p["alive"])[0]["slot"]
 		elif sides.is_empty():
 			winner = -1
+
+
+## For _check_victory: each player's Leaders and soldiers (not slaves) out on the map, by slot.
+func _count_leaders(lead_n: Array, sold_n: Array) -> void:
+	lead_n.resize(players.size())
+	lead_n.fill(0)
+	sold_n.resize(players.size())
+	sold_n.fill(0)
+	var kinds := {}          # unit type -> 1 Leader, 2 soldier, 0 neither
+	for id in active:
+		var e: Dictionary = ents[id]
+		if e["k"] != "u":
+			continue
+		var o: int = e["owner"]
+		if o < 0 or o >= lead_n.size():
+			continue
+		var kd = kinds.get(e["type"])
+		if kd == null:
+			kd = 1 if "leader" in udef(e).get("tags", []) else (2 if is_military(e) else 0)
+			kinds[e["type"]] = kd
+		if kd == 1:
+			lead_n[o] += 1
+		elif kd == 2 and not e.get("slave", false):
+			sold_n[o] += 1
 
 
 func remove_peer(peer: int) -> void:
