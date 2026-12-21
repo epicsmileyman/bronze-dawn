@@ -155,6 +155,7 @@ func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
 	var turned := _vsin != 0.0 or _vcos != 1.0
 	var mid := sim.N * 0.5
 	var tick: int = sim.tick
+	var sizes := _tgt_sizes()
 	var dust := PackedVector2Array()          # feet of the walkers, for the dust
 	var dust_f := PackedByteArray()
 	var want_dust := _fx >= 3
@@ -201,7 +202,12 @@ func _units_under(keys: PackedInt64Array, view: Rect2) -> void:
 		# which way it faces on screen (with the view turned: the way it last walked across the screen)
 		var fc: int = e.get("face", 1)
 		if turned:
-			if pp != null:
+			var tdx := 0.0                    # (at work or in a fight: to its target, see _target_dx)
+			if AT_TARGET.has(e["st"]) and e["path"].is_empty():
+				tdx = _target_dx(e, ents, sizes, _vcos, _vsin)
+			if absf(tdx) > TARGET_DX:
+				_sface[id] = 1 if tdx > 0 else -1
+			elif pp != null:
 				var mx: float = (ex - pp.x) / m
 				var my: float = (ey - pp.y) / m
 				var sdx := ((mx * _vcos - my * _vsin) - (mx * _vsin + my * _vcos)) * HALF_W
@@ -273,9 +279,8 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 	f = mini(f, frames - 1)
 	if act != "":
 		var rows: Dictionary = kind[5]
-		if act == "fish" and rows.has("hunt"):
-			row = int(rows["hunt"])         # holding the rod out (the spear-raised pose)
-			f = 0
+		if act == "fish":
+			f = mini(3, frames - 1)         # holding the rod out (arm stretched; _draw_fishing_line draws the rod)
 		elif rows.has(act):
 			row = int(rows[act])
 			f = int(Time.get_ticks_msec() / 140 + id * 3) % int(kind[6])
@@ -879,6 +884,7 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var ubuf := PackedFloat32Array()            # the units (each with its load after it), as met...
 	var keys := PackedInt64Array()              # ...and their band and order (_gu_key)
 	var btab := _gu_btab(gx0, gx1, gy0, gy1)
+	var sizes := _tgt_sizes()
 	var shadow := PackedFloat32Array()
 	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
 	var bars := PackedFloat32Array()          # the dark backs...
@@ -937,7 +943,12 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 					continue
 				var fc: int = e.get("face", 1)
 				if turned:
-					if pp != null:
+					var tdx := 0.0                    # (at work or in a fight: to its target, see _target_dx)
+					if AT_TARGET.has(e["st"]) and e["path"].is_empty():
+						tdx = _target_dx(e, ents, sizes, _vcos, _vsin)
+					if absf(tdx) > TARGET_DX:
+						_sface[id] = 1 if tdx > 0 else -1
+					elif pp != null:
 						var mx: float = (ex - pp.x) / m
 						var my: float = (ey - pp.y) / m
 						var sdx := ((mx * _vcos - my * _vsin) - (mx * _vsin + my * _vcos)) * HALF_W
@@ -1413,6 +1424,7 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 		"explored": vision.explored if fog else PackedByteArray(),
 		"last": _gu_wlast, "hit": _gu_whit, "reps": _gu_reps,
 		"vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5, "face_mul": _face_mul, "va": view_angle,
+		"sface": _sface.duplicate() if view_angle != 0.0 else {}, "sizes": _tgt_sizes(),
 	}
 	_gu_task = WorkerThreadPool.add_task(_gu_work.bind(_gu_job), false, "gpu_units bands")
 
@@ -1456,6 +1468,9 @@ static func _gu_work(job: Dictionary) -> void:
 	var turned := vsin != 0.0 or vcos != 1.0
 	var mid: float = job["mid"]
 	var face_mul: int = job["face_mul"]
+	var sface: Dictionary = job["sface"]     # (its own copy: the facings so far)
+	var sizes: Dictionary = job["sizes"]
+	var faced: Dictionary = {}               # ...and the ones seen now, for the main thread's table
 	var vcell: int = 4                       # (vision.gd's CELL)
 	var new_last := {}
 	var hits: Array = []                     # [id, where its sparks go] of the plain units hit since the last fill
@@ -1565,10 +1580,19 @@ static func _gu_work(job: Dictionary) -> void:
 					px = mid + dx * vcos - dy * vsin
 					py = mid + dx * vsin + dy * vcos
 					var sdx := ((tx - ty) - (px - py)) * HALF_W
-					if pp != null and absf(sdx) > 0.05:
+					var tdx := 0.0
+					if AT_TARGET.has(st) and e["path"].is_empty():
+						tdx = _target_dx(e, ents, sizes, vcos, vsin)
+					if absf(tdx) > TARGET_DX:
+						fc = 1 if tdx > 0 else -1
+						sface[id] = fc
+						faced[id] = fc
+					elif pp != null and absf(sdx) > 0.05:
 						fc = 1 if sdx > 0 else -1
+						sface[id] = fc
+						faced[id] = fc
 					else:
-						fc = fc * face_mul
+						fc = int(sface.get(id, fc * face_mul))
 				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
 				if not area.has_point(p):
 					continue
@@ -1746,6 +1770,7 @@ static func _gu_work(job: Dictionary) -> void:
 	job["missing_k"] = missing_k
 	job["missing_a"] = missing_a
 	job["new_last"] = new_last
+	job["faced"] = faced
 	job["n_plain"] = n_plain
 
 
@@ -1755,6 +1780,8 @@ func _gu_take(job: Dictionary) -> void:
 		return
 	var old_last := _gu_wlast
 	_gu_wlast = job["new_last"]
+	if float(job["va"]) == view_angle:       # (turned since: those facings were for another view)
+		_sface.merge(job["faced"], true)
 	for h in job["hits"]:
 		_hit_until[h[0]] = int(job["now"]) + 140
 		_last_hp[h[0]] = -1                      # (so the old path, should it draw this unit, doesn't flash it again... nor spark)

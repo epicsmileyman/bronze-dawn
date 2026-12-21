@@ -47,7 +47,7 @@ func _ready() -> void:
 	ok(g.hud.buttons.get_child_count() >= 8, "build menu still there")
 	var wood: Button = null
 	for b in jb:
-		if b.tooltip_text.contains("cutting wood"):
+		if str(b.get_meta("tip", "")).contains("cutting wood"):   # (the HUD keeps its own hover text, not tooltip_text)
 			wood = b
 	ok(wood != null, "a wood button")
 	if wood:

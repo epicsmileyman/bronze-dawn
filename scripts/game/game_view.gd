@@ -44,14 +44,82 @@ func tile_xform() -> Transform2D:
 	return Transform2D(iso(1, 0) - o, iso(0, 1) - o, o)
 
 
-## Which way a unit (or animal) faces on screen: when the view is turned, by the way it was last
-## seen moving on screen, else the map facing turned with the view.
+## What units stand still at and turn to (their "tgt"), and how far to the side it must be (px on screen;
+## the sim's own 0.2 tiles): straight above or below, they keep facing the way they did.
+const AT_TARGET := {"attack": true, "gather": true, "build": true, "craft": true, "cannibal": true}
+const TARGET_DX := 6.4
+
+
+## How far to the right on screen (px) the target of this unit is, 0 for none. The sim's "face" is left
+## or right of an unturned view, so on a turned one it can't tell. Static, tables only: the worker of
+## "view_threads" asks too. Called for units standing at work or in a fight, with the view turned.
+static func _target_dx(e: Dictionary, ents: Dictionary, sizes: Dictionary, vcos: float, vsin: float) -> float:
+	var t = ents.get(e.get("tgt", 0))
+	if t == null:
+		return 0.0
+	var m := float(Sim.M)
+	var dx: float
+	var dy: float
+	if t["k"] == "u":
+		dx = t["x"] / m
+		dy = t["y"] / m
+	elif t.has("ax"):
+		dx = t["ax"] / m
+		dy = t["ay"] / m
+	else:
+		var half: float = sizes.get(t["type"], 1) * 0.5
+		dx = t["tx"] + half
+		dy = t["ty"] + half
+	dx -= e["x"] / m
+	dy -= e["y"] / m
+	return ((dx * vcos - dy * vsin) - (dx * vsin + dy * vcos)) * HALF_W
+
+
+## The sizes _target_dx needs (made once).
+func _tgt_sizes() -> Dictionary:
+	if _tgt_size.is_empty():
+		for defs in [Mods.data.resources, Mods.data.buildings]:
+			for k in defs:
+				_tgt_size[k] = int(defs[k].get("size", 1))
+	return _tgt_size
+
+
+## Which way a wild animal out of its spot faces on screen: the way it runs ("ahead": what is left of
+## its way on the map, tiles), or to the one it gores.
+func _beast_face(e: Dictionary, ahead: Vector2) -> int:
+	var f := int(e.get("face", 1))
+	if _vsin == 0.0 and _vcos == 1.0:
+		return f
+	var dx := (iso(ahead.x, ahead.y) - iso(0, 0)).x
+	if absf(dx) < 0.5:
+		dx = 0.0
+		var foe = sim.ents.get(int(e.get("angry", 0)))
+		if foe != null and foe["k"] == "u" and sim.tick < int(e.get("calm_at", 0)):
+			var to := Vector2(foe["x"] - e["ax"], foe["y"] - e["ay"]) / float(Sim.M)
+			if to.length() < 0.7:                 # (as near as it runs up to)
+				dx = (iso(to.x, to.y) - iso(0, 0)).x
+				if absf(dx) <= TARGET_DX:
+					dx = 0.0
+	if dx != 0.0:
+		_sface[e["id"]] = 1 if dx > 0 else -1
+	return int(_sface.get(e["id"], f * _face_mul))
+
+
+## Which way a unit (or animal) faces on screen: when the view is turned, to its target if it stands at
+## one, else the way it was last seen moving on screen, else the map facing turned with the view.
 func _face(e: Dictionary) -> int:
 	var f := int(e.get("face", 1))
 	if _vsin == 0.0 and _vcos == 1.0:
 		return f
+	if not e.has("id"):               # (a body being eaten: only where it lies is kept)
+		return f * _face_mul
 	var was = _prev_of(e["id"]) if e.get("k", "") == "u" else null
-	if was != null:
+	var tdx := 0.0
+	if was != null and AT_TARGET.has(e["st"]) and e["path"].is_empty():
+		tdx = _target_dx(e, sim.ents, _tgt_sizes(), _vcos, _vsin)
+	if absf(tdx) > TARGET_DX:
+		_sface[e["id"]] = 1 if tdx > 0 else -1
+	elif was != null:
 		var a: Vector2 = was
 		var dx := (iso(float(e["x"]) / Sim.M, float(e["y"]) / Sim.M) - iso(a.x / Sim.M, a.y / Sim.M)).x
 		if absf(dx) > 0.05:
