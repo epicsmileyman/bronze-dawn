@@ -3,11 +3,13 @@ extends "res://scripts/sim/sim_combat.gd"
 
 
 func _gather_ticks(e: Dictionary, rtype: String) -> int:
+	if _n_economy != null: return _n_economy.gather_ticks(self, e, rtype)
 	var rate := stat(e, "gather_rate", 1) * stat(e, "gather_" + rtype, 1) * cold_mul(e, "gather")
 	return maxi(1, int(round(TPS / maxf(rate, 0.05))))
 
 
 func _is_gatherable(e: Dictionary, t: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.is_gatherable(self, e, t)
 	if t.is_empty():
 		return false
 	if t["k"] == "r":
@@ -17,6 +19,7 @@ func _is_gatherable(e: Dictionary, t: Dictionary) -> bool:
 
 ## A field with food in it. Farms marked "infinite" never run out.
 func has_food_left(t: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.has_food_left(self, t)
 	if not bdef(t).has("resource"):
 		return false
 	return bdef(t).resource.get("infinite", false) or t["amount"] > 0
@@ -25,6 +28,7 @@ func has_food_left(t: Dictionary) -> bool:
 ## Farms (anything with max_workers) only take that many villagers. Villagers already working
 ## there keep their place; newcomers get in only if there's a free spot.
 func has_room(b: Dictionary, e: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.has_room(self, b, e)
 	var mw := int(bdef(b).get("max_workers", 0))
 	if mw <= 0:
 		return true
@@ -34,6 +38,7 @@ func has_room(b: Dictionary, e: Dictionary) -> bool:
 
 
 func _claim(b: Dictionary, e: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.claim(self, b, e)
 	if b["k"] != "b":
 		return
 	if not claims.has(b["id"]):
@@ -56,12 +61,14 @@ func workers_at(b: Dictionary) -> Array:
 
 
 func _rtype(t: Dictionary) -> String:
+	if _n_economy != null: return _n_economy.rtype(self, t)
 	if t["k"] == "r":
 		return t["rtype"]
 	return str(bdef(t).resource.get("type", "food"))
 
 
 func _do_gather(e: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.do_gather(self, e)
 	# the tree being worked (or walked to) has caught fire: drop it and go for another (or just get away)
 	if disaster.has("burning") and disaster["burning"].has(e["tgt"]) and ents.has(e["tgt"]):
 		var ft: Dictionary = ents[e["tgt"]]
@@ -189,6 +196,7 @@ func _do_gather(e: Dictionary) -> void:
 ## weight) divided by how heavy one piece is (game.json "carry_weights"; meat from a hunt brings its
 ## hide too). Weights are worked in tenths so it stays whole numbers on every computer.
 func carry_cap(e: Dictionary, t: Dictionary, rtype: String) -> int:
+	if _n_economy != null: return _n_economy.carry_cap(self, e, t, rtype)
 	var w: Dictionary = D["game"].get("carry_weights", {})
 	var cap10 := int(round(stat(e, "carry", 20) * 10))
 	var piece := int(round(float(w.get(rtype, 1)) * 10))
@@ -200,6 +208,7 @@ func carry_cap(e: Dictionary, t: Dictionary, rtype: String) -> int:
 ## A spear hits a wild animal. Small game drops at once; big game takes a few (resources.json "hp").
 ## Animals with "aggressive" turn on whoever hurt them: they charge, gore, and calm down once left alone.
 func _wound_beast(t: Dictionary, hunter: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.wound_beast(self, t, hunter)
 	t["hp"] -= 1
 	t["hurt"] = tick
 	if t["hp"] > 0:
@@ -222,6 +231,7 @@ func _wound_beast(t: Dictionary, hunter: Dictionary) -> void:
 ## Angry animals: run at the one who hurt them and gore them; once that one is gone, dead, far from
 ## the animal's grazing spot, or has left it alone a while, it walks back and grazes again.
 func _update_beasts() -> void:
+	if _n_economy != null: return _n_economy.update_beasts(self)
 	for id in _beasts.duplicate():
 		var b = ents.get(id)
 		if b == null or not b.get("alive", false) or not b.has("ax"):
@@ -275,6 +285,7 @@ func _update_beasts() -> void:
 ## A wild animal falls where it stood: if it was out of its spot, the carcass moves to that tile (if
 ## free) so butchering happens where the body lies.
 func _settle_beast(t: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.settle_beast(self, t)
 	_beasts.erase(t["id"])
 	if not t.has("ax"):
 		return
@@ -296,6 +307,7 @@ func _settle_beast(t: Dictionary) -> void:
 ## The material a villager is working on: what they were last gathering (or sent to gather), else
 ## what they carry. (Their load alone could be from an older job, or empty.)
 func _job_t(e: Dictionary, fallback: String) -> String:
+	if _n_economy != null: return _n_economy.job_t(self, e, fallback)
 	var g := str(e.get("gather_t", ""))
 	if g != "":
 		return g
@@ -305,6 +317,7 @@ func _job_t(e: Dictionary, fallback: String) -> String:
 ## One item gathered (a piece of fruit, a log, a lump of clay...). With room for more the villager
 ## carries straight on at the same spot (e.cont); with a full load they head for the drop-off.
 func _gathered_one(e: Dictionary, t: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.gathered_one(self, e, t)
 	e["timer"] = 0
 	e["carry_t"] = str(e.get("rt", "food"))
 	e["carry_n"] += 1
@@ -331,6 +344,7 @@ func _gathered_one(e: Dictionary, t: Dictionary) -> void:
 
 
 func _retarget(e: Dictionary, rtype: String) -> bool:
+	if _n_economy != null: return _n_economy.retarget(self, e, rtype)
 	# a farmer goes back to their own field whenever there's room on it
 	var field := ent(int(e.get("field", 0)))
 	var skips: bool = not e.get("gskip", []).is_empty()
@@ -378,6 +392,7 @@ func _retarget(e: Dictionary, rtype: String) -> bool:
 ## choices for GATHER_SKIP seconds (e.gskip: [id, until tick, ...], a list replaced, never changed in
 ## place) and another of the kind is taken; none: it goes home with what it carries, or stands idle.
 func _give_up_target(e: Dictionary, t: Dictionary, rtype: String) -> void:
+	if _n_economy != null: return _n_economy.give_up_target(self, e, t, rtype)
 	var keep := []
 	var old: Array = e.get("gskip", [])
 	for i in range(0, old.size() - 1, 2):
@@ -397,8 +412,14 @@ func _give_up_target(e: Dictionary, t: Dictionary, rtype: String) -> void:
 		e["path"] = []
 
 
+## nearest_resource(from, rtype, r) leaving out what e has given up on lately (for the native _retarget).
+func _nearest_unskipped(from: Vector2i, rtype: String, r: int, e: Dictionary) -> Dictionary:
+	return nearest_resource(from, rtype, r, func(t): return not _skipped(e, t))
+
+
 ## Whether e has given up on t lately (see _give_up_target).
 func _skipped(e: Dictionary, t: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.skipped(self, e, t)
 	if disaster.has("burning") and disaster["burning"].has(t["id"]):
 		return true         # (a tree on fire)
 	var fa: Array = e.get("fire_at", [])
@@ -413,11 +434,13 @@ func _skipped(e: Dictionary, t: Dictionary) -> bool:
 
 
 func _dist_pt(from: Vector2i, t: Dictionary) -> int:
+	if _n_economy != null: return _n_economy.dist_pt(self, from, t)
 	var c := center_milli(t)
 	return isqrt((c.x - from.x) * (c.x - from.x) + (c.y - from.y) * (c.y - from.y))
 
 
 func _do_return(e: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.do_return(self, e)
 	# carrying it home along a planned route: just walk (the drop-off is checked when the route ends)
 	if e["carry_n"] > 0 and e["pi"] < e["path"].size() and e["pi"] > 0 and ents.has(int(e.get("drop", 0))):
 		step_move(e)
@@ -481,11 +504,13 @@ func _do_return(e: Dictionary) -> void:
 
 ## An unfinished building of this unit's owner.
 func _is_site(e: Dictionary, t: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.is_site(self, e, t)
 	return not t.is_empty() and t["k"] == "b" and t["owner"] == e["owner"] and not t["done"]
 
 
 ## Move on to the next site in the build list. False when the list is empty.
 func _next_site(e: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.next_site(self, e)
 	var q: Array = e.get("bq", [])
 	while q.size() > 0:
 		var nxt := ent(int(q.pop_front()))
@@ -500,6 +525,7 @@ func _next_site(e: Dictionary) -> bool:
 ## a batch at a time (bricks: 20 clay + 5 wood -> 10 bricks every 6 s), for as long as there are
 ## materials. With nobody working it, it makes nothing. The batch in hand stays with the building.
 func _do_craft(e: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.do_craft(self, e)
 	var t := ent(e["tgt"])
 	if t.is_empty() or t["k"] != "b" or t["owner"] != e["owner"] or not t["done"] or not bdef(t).has("crafts"):
 		e["st"] = "idle"
@@ -536,6 +562,7 @@ func _do_craft(e: Dictionary) -> void:
 ## A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
 ## goes on to the nearest piece of the same job still to be built, until the whole job is done.
 func _next_in_job(e: Dictionary) -> bool:
+	if _n_economy != null: return _n_economy.next_in_job(self, e)
 	var job := int(e.get("bjob", 0))
 	if job == 0:
 		return false
@@ -559,6 +586,7 @@ func _next_in_job(e: Dictionary) -> bool:
 
 
 func _do_build(e: Dictionary) -> void:
+	if _n_economy != null: return _n_economy.do_build(self, e)
 	var t := ent(e["tgt"])
 	if not _is_site(e, t) and (_next_site(e) or _next_in_job(e)):
 		return
