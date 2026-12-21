@@ -6,31 +6,62 @@
 //! (see native/README.md, "Phase 3") by changing this file only.
 //!
 //! Threads: every function here may be called on any thread (the sim's own thread, route workers).
-//! Nothing is shared between threads: the cached keys are per thread and never freed.
+//! Only the cached names (`key!`, `sn!`) are shared between threads: read-only, never freed.
 use godot::prelude::*;
 
-/// A dictionary key (a Godot String, as GDScript's `e["x"]` uses), made once per thread and call site.
+/// A name used at one place in the code, made on first use and never freed; one copy for all threads
+/// (they only read it, and Godot counts references to Strings and StringNames atomically).
+/// NOT a `thread_local!`: in the Windows build each of those takes one of the program's 1088 TLS slots, and
+/// with a `key!` or `sn!` in ~2000 places the game died mid-match with "out of TLS indexes".
+pub struct Once<T>(std::sync::atomic::AtomicPtr<T>);
+
+impl<T> Once<T> {
+    pub const fn new() -> Self {
+        Self(std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()))
+    }
+
+    #[inline(always)]
+    pub fn get(&'static self, make: fn() -> T) -> &'static T {
+        let p = self.0.load(std::sync::atomic::Ordering::Acquire);
+        if !p.is_null() {
+            // SAFETY: only ever set to a leaked Box, fully made before it was stored
+            return unsafe { &*p };
+        }
+        self.fill(make)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn fill(&'static self, make: fn() -> T) -> &'static T {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire};
+        let mine = Box::into_raw(Box::new(make()));
+        // (two threads at once: the first one's copy is kept, the other's freed)
+        match self.0.compare_exchange(std::ptr::null_mut(), mine, AcqRel, Acquire) {
+            Ok(_) => unsafe { &*mine },
+            Err(theirs) => {
+                drop(unsafe { Box::from_raw(mine) });
+                unsafe { &*theirs }
+            }
+        }
+    }
+}
+
+/// A dictionary key (a Godot String, as GDScript's `e["x"]` uses), made once per call site.
 /// `key!("x")` gives a `&'static Variant`. Also right for comparing string values: `e.is(key!("st"), key!("gather"))`.
 #[macro_export]
 macro_rules! key {
     ($s:literal) => {{
-        thread_local! {
-            static K: &'static godot::prelude::Variant =
-                Box::leak(Box::new(godot::prelude::ToGodot::to_variant(&godot::prelude::GString::from($s))));
-        }
-        K.with(|k| *k)
+        static K: $crate::store::Once<godot::prelude::Variant> = $crate::store::Once::new();
+        K.get(|| godot::prelude::ToGodot::to_variant(&godot::prelude::GString::from($s)))
     }};
 }
 
-/// A property or method name of the Sim (a StringName), made once per thread and call site.
+/// A property or method name of the Sim (a StringName), made once per call site.
 #[macro_export]
 macro_rules! sn {
     ($s:literal) => {{
-        thread_local! {
-            static K: &'static godot::prelude::StringName =
-                Box::leak(Box::new(godot::prelude::StringName::from($s)));
-        }
-        K.with(|k| *k)
+        static K: $crate::store::Once<godot::prelude::StringName> = $crate::store::Once::new();
+        K.get(|| godot::prelude::StringName::from($s))
     }};
 }
 

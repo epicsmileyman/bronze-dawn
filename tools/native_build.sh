@@ -34,6 +34,12 @@ build_one() {      # build_one <cargo's extra arguments> <built file> <where it 
   ) 9>"$TD/.bd_sim_build.lock" || { echo "native_build: FAILED ($to not updated)"; return 1; }
   echo "$prof $stamp" > "$to.stamp"
 }
+# In the Windows build every thread_local! takes one of the 1088 TLS slots a program gets; when key!/sn! were
+# made that way (~2000 places) long matches died with "out of TLS indexes". A handful is fine, not one per call site.
+tl=$(grep -rhE '^\s*thread_local!' native/bd_sim/src | wc -l)
+if [ "$tl" -gt 8 ] || sed -n '/macro_rules!/,/^}/p' native/bd_sim/src/*.rs | grep -q 'thread_local!'; then
+  echo "native_build: thread_local! in a macro or in $tl places: Windows has too few TLS slots (see Once in store.rs)"; exit 1
+fi
 build_one "" "$TD/$prof/libbd_sim.so" native/bin/libbd_sim.so
 if [ "${1:-}" = windows ]; then
   command -v x86_64-w64-mingw32-gcc >/dev/null || { echo "native_build: mingw-w64 is not installed (apt install mingw-w64)"; exit 1; }
