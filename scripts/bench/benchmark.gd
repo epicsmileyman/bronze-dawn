@@ -137,6 +137,7 @@ func run() -> void:
 	# what the PC can do, not what the frame cap allows
 	var was_fps := Engine.max_fps
 	Engine.max_fps = 0
+	Settings.benchmarking = true       # (and it stays off if the window loses focus: no 10 fps background cap)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_header()
 	var rid := get_viewport().get_viewport_rid()
@@ -156,6 +157,7 @@ func run() -> void:
 	var whole := sysmon.overall()
 	sysmon.stop()
 	# back to the title screen, everything as it was
+	Settings.benchmarking = false
 	Engine.max_fps = was_fps
 	Settings.apply()
 	if main.game != null:
@@ -209,7 +211,7 @@ func _header() -> void:
 		_out("(The computer's own load is read about once a second while this runs: the 'system' lines.)")
 	else:
 		_out("(No system readings: %s.)" % sysmon.why)
-	_out("(The frame cap and vsync are off during the benchmark.)")
+	_out("(The frame cap, the background cap and vsync are off during the benchmark.)")
 
 
 func _progress(part: float) -> float:

@@ -174,7 +174,12 @@ func _notification(what: int) -> void:
 		_apply_fps()
 
 
+var benchmarking := false     # the benchmark runs: no frame cap at all, even with the window in the background
+
 func _apply_fps() -> void:
+	if benchmarking:
+		Engine.max_fps = 0
+		return
 	var cap: int = FPS_CAPS[clampi(int(get_v("fps_cap")), 0, FPS_CAPS.size() - 1)]
 	if not _focused and get_v("bg_fps"):
 		cap = 10          # in the background: barely draw (the game itself keeps running at full speed)
