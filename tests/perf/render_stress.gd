@@ -137,13 +137,17 @@ func _ready() -> void:
 			print("  %-22s %6.1f ms" % [name, best / 1000.0])
 		get_tree().quit()
 		return
-	for zoom in [2.0, 1.0, 0.6]:
+	# ZOOMS=2.0,1.0 / FRAMES=n: fewer zoom levels or frames (quicker runs on a slow box)
+	var zooms := [2.0, 1.0, 0.6]
+	if OS.get_environment("ZOOMS") != "":
+		zooms = Array(OS.get_environment("ZOOMS").split(",")).map(func(z): return float(z))
+	for zoom in zooms:
 		g.zoom_level = zoom
 		g._apply_zoom()
 		for i in 20:
 			await get_tree().process_frame
 		g.perf_us.clear()
-		var frames := 90
+		var frames := int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 90
 		var t0 := Time.get_ticks_usec()
 		var worst := 0
 		var sim_worst := 0
