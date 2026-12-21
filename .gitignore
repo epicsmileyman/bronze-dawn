@@ -5,3 +5,5 @@ __pycache__/
 *_turn.png
 *_turn.png.import
 dist/
+native/bin/
+native/target/
