@@ -333,11 +333,13 @@ def outpost(stage):
     d.line([P(iso, 0.8, 0.8, top + 10), P(iso, 0.8, 0.2, top + 10)], fill=A.WOOD_D + (255,), width=2)
     for (u, v) in ((0.2, 0.8), (0.8, 0.8), (0.8, 0.2)):
         d.line([P(iso, u, v, top + 3), P(iso, u, v, top + 10)], fill=A.WOOD_D + (255,))
-    A.poly(d, [iso.p(0.15, 0.85, top + 16), iso.p(0.85, 0.85, top + 16), iso.p(0.85, 0.15, top + 22), iso.p(0.15, 0.15, top + 22)], (190, 160, 96, 255))
-    A.poly(d, [iso.p(0.85, 0.85, top + 16), iso.p(0.85, 0.15, top + 22), iso.p(0.85, 0.15, top + 20), iso.p(0.85, 0.85, top + 14)], (150, 124, 70, 255))
+    with A.prop(d, "roof", 0.5, 0.5, top + 14, h=8, lift=0.4, rigid=False):      # (over the rails from every side)
+        A.poly(d, [iso.p(0.15, 0.85, top + 16), iso.p(0.85, 0.85, top + 16), iso.p(0.85, 0.15, top + 22), iso.p(0.15, 0.15, top + 22)], (190, 160, 96, 255))
+        A.poly(d, [iso.p(0.85, 0.85, top + 16), iso.p(0.85, 0.15, top + 22), iso.p(0.85, 0.15, top + 20), iso.p(0.85, 0.85, top + 14)], (150, 124, 70, 255))
     x, y = P(iso, 0.5, 0.5, top + 20)
-    d.line([(x, y), (x, y - 16)], fill=A.WOOD_D + (255,), width=2)
-    d.polygon([(x + 1, y - 16), (x + 11, y - 13), (x + 1, y - 9)], fill=A.MAG + (255,))
+    with A.prop(d, "flag", 0.5, 0.5, top + 20, h=16, lift=0.5):       # (over the roof from every side)
+        d.line([(x, y), (x, y - 16)], fill=A.WOOD_D + (255,), width=2)
+        d.polygon([(x + 1, y - 16), (x + 11, y - 13), (x + 1, y - 9)], fill=A.MAG + (255,))
     return img
 
 

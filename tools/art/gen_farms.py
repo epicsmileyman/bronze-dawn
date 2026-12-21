@@ -3,10 +3,19 @@ The field fills its square of ground, but its edge is soft and uneven, like the 
 a wavy border of lighter, dry earth that breaks up into the grass in a pixel dither. No fence posts;
 a small flag (in the owner's colour) stands inside the field.
 Run: python3 tools/art/gen_farms.py  -> mods/core/sprites/buildings/farm_soil<0-4>.png (and farm_soil<0-4>_1.png while building)
+
+For a turned view every field picture (farm_0-2 too) also comes in two parts, so the soil can lie on the
+ground while what grows and stands on it stays upright (scripts/game/game_static.gd _draw_field):
+  <name>_flat.png     the bare field: the game turns this with the ground
+  <name>_up.png       crops, posts and flag alone, and <name>_up_turn.png: the same from 128 angles
+                      (a sheet like the buildings', gen_buildings_all.py; not in git, made with those)
 """
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_art as A
+import light3d as L
+import views3d as V
+import views16 as V16
 from PIL import Image, ImageDraw
 
 SOILS = [
@@ -68,15 +77,100 @@ def soften(img, n, h, soil, seed):
     return img
 
 
-def flag(img, n, h):
+def flag(img, n, h, p=None):
     """A little pole with a magenta flag (painted in the owner's colour in the game), inside the field."""
-    iso = A.Iso(n, h)
     d = ImageDraw.Draw(img)
-    x, y = iso.p(n - 0.55, n - 0.45)
+    x, y = (p or A.Iso(n, h).p)(n - 0.55, n - 0.45)
     x, y = round(x) // 2 * 2, round(y) // 2 * 2
     d.rectangle([x, y - 16, x + 1, y], fill=A.WOOD_D + (255,))
     d.rectangle([x + 2, y - 16, x + 7, y - 12], fill=A.MAG + (255,))
     return img
+
+
+# ------------------------------------------------------------------ the parts for a turned view
+def _sheet(name, frames):
+    """The 128 angles as gen_buildings_all.four_views saves them: angle 0 full size, a half-size sheet."""
+    A.save(frames[0], f"{name}_up.png")
+    w, h = frames[0].size
+    w, h = (w + 1) // 2, (h + 1) // 2
+    cols = 16
+    sheet = Image.new("RGBA", (w * cols, h * (len(frames) // cols)), (0, 0, 0, 0))
+    for i, f in enumerate(frames):
+        sheet.paste(f.resize((w, h), Image.NEAREST), (i % cols * w, i // cols * h))
+    A.save(sheet, f"{name}_up_turn.png")
+
+
+def _upright(n, h, size, things):
+    """Pictures from every angle of things standing at points of the field: [(u, v, draw(d, x, y))]."""
+    out = []
+    for a in range(V16.ANGLES):
+        vw = V16.View(n, h, size, a * math.tau / V16.ANGLES)
+        img = Image.new("RGBA", size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        for u, v, draw in sorted(things, key=lambda t: vw.depth(t[0], t[1])):
+            x, y = vw.p(u, v)
+            draw(d, x, y)
+        out.append(A.pixelate(img))
+    return out
+
+
+def _crop(soil):
+    def draw(d, x, y):
+        x, y = round(x) // 2 * 2, round(y) // 2 * 2
+        d.rectangle([x, y - 4, x + 1, y - 1], fill=soil[2] + (255,))
+        d.rectangle([x, y - 6, x + 1, y - 5], fill=soil[3] + (255,))
+    return draw
+
+
+def _soil_flag(d, x, y):
+    flag(d._image, 0, 0, lambda u, v: (x, y))
+
+
+def _post(d, x, y):
+    d.line([(round(x), round(y)), (round(x), round(y) - 6)], fill=A.WOOD_D + (255,), width=2)
+
+
+def _post_flag(d, x, y):
+    x, y = round(x), round(y)
+    _post(d, x, y)
+    d.line([(x, y - 6), (x, y - 16)], fill=A.WOOD_D + (255,))
+    d.rectangle([x + 1, y - 16, x + 6, y - 12], fill=A.MAG + (255,))
+
+
+def parts():
+    """Every field picture's flat part and its upright parts from all angles."""
+    n, h = A.BUILDINGS["farm"]
+    size = A.Iso(n, h).new().size
+    organic, soil0 = A.FARM_ORGANIC, A.FARM_SOIL
+    A.FARM_ORGANIC = True
+    for i, soil in enumerate(SOILS):
+        A.FARM_SOIL = soil
+        flat = A.pixelate(soften(A.building("farm", n, h, 1), n, h, soil, seed=3 + i))
+        pole = (n - 0.55, n - 0.45, _soil_flag)
+        crops = [(u, v, _crop(soil)) for u, v in A.farm_crops(n, soil[4])]
+        for name, things in ((f"buildings/farm_soil{i}", crops + [pole]), (f"buildings/farm_soil{i}_1", [pole])):
+            A.save(flat, f"{name}_flat.png")
+            _sheet(name, _upright(n, h, size, things))
+    # the plain fields (no soil known) and the site just marked out
+    A.FARM_SOIL = soil0
+    c = [(0.1, 0.1, _post), (n - 0.1, 0.1, _post), (0.1, n - 0.1, _post), (n - 0.1, n - 0.1, _post_flag)]
+    bare = A.building("farm", n, h, 1)
+    A.FARM_ORGANIC = organic
+    ground = A.Iso(n, h).new()
+    A.pad(A.Iso(n, h), ImageDraw.Draw(ground))
+    for st in (1, 2):
+        whole = ground.copy()
+        whole.alpha_composite(bare)
+        A.save(A.pixelate(whole), f"buildings/farm_{st}_flat.png")
+        _sheet(f"buildings/farm_{st}", _upright(n, h, size, c))
+    A.save(A.pixelate(ground), "buildings/farm_0_flat.png")
+    installed = A.box is L.box
+    if not installed:
+        L.install()
+    rec, img = V.record(lambda: A.building("farm", n, h, 0), [A])
+    _sheet("buildings/farm_0", [A.pixelate(V16.render(rec, img.size, n, h, a)) for a in range(V16.ANGLES)])
+    if not installed:
+        L.uninstall()
 
 
 if __name__ == "__main__":
@@ -93,4 +187,6 @@ if __name__ == "__main__":
             if stage == 2:
                 sheet.alpha_composite(img, (i * 140, 5))
     sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST).save("/tmp/farm_soils.png")
+    A.FARM_ORGANIC = False
+    parts()
     print("done")

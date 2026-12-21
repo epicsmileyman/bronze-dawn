@@ -423,6 +423,8 @@ func _draw() -> void:
 			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) * (VIEW_ANGLES / 4) + _va)
 			ppath = pv[0]
 			pflip = pv[1]
+		elif farm and d.get("flat", false):
+			pflip = place_rot == 1 and can_rotate(placing)      # (as it will lie: _flip_of)
 		var tex := Mods.team_tex(ppath, Mods.team_color(my_slot))
 		if tex and row_anchor.x >= 0 and d.get("drag_row", false):
 			# dragging out a row: a see-through house on every spot (red where it can't go or can't be paid for)
@@ -437,7 +439,9 @@ func _draw() -> void:
 			var gcol := Color(1, 1, 1, 0.6) if ok else Color(1, 0.3, 0.3, 0.6)
 			var flip := pflip
 			var spin := clampf((Time.get_ticks_msec() / 1000.0 - _rot_t) / 0.22, 0.0, 1.0)
-			if spin < 1.0:
+			if farm and view_angle != 0.0 and d.get("flat", false):
+				_draw_field(ppath, tex, sprite_pos(pt.x, pt.y, n, tex), iso(pt.x + n * 0.5, pt.y + n * 0.5), flip, my_slot, gcol)
+			elif spin < 1.0:
 				# just turned: the ghost swings round (narrows to an edge, then opens out the other way)
 				var sx := absf(cos(spin * PI))
 				var sp := sprite_pos(pt.x, pt.y, n, tex)

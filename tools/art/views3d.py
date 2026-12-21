@@ -62,15 +62,22 @@ class Recorder:
         self.pmap = {}
         self.recent = []
         self.iso = None
+        self.prop = None         # the prop being drawn (gen_art.prop), and which calls belong to which
+        self.props = {}
+
+    def _add(self, op):
+        if self.prop is not None:
+            self.props[len(self.ops)] = self.prop
+        self.ops.append(op)
 
     def _raw(self, name, xy, kw):
-        self.ops.append(("raw", name, xy, kw))
+        self._add(("raw", name, xy, kw))
 
     def polygon(self, xy, fill=None, outline=None, width=1):
-        self.ops.append(("rawpoly", list(xy), fill, outline))
+        self._add(("rawpoly", list(xy), fill, outline))
 
     def line(self, xy, fill=None, width=1, joint=None):
-        self.ops.append(("rawline", list(xy), fill, width))
+        self._add(("rawline", list(xy), fill, width))
 
     def ellipse(self, xy, fill=None, outline=None, width=1):
         self._raw("ellipse", xy, {"fill": fill, "outline": outline, "width": width})
@@ -207,7 +214,7 @@ def visible(k, nrm):
 
 # ------------------------------------------------------------------ rendering
 class Item:
-    __slots__ = ("kind", "data", "key", "order", "box", "pts3", "nrm", "anchor", "sheet")
+    __slots__ = ("kind", "data", "key", "order", "box", "pts3", "nrm", "anchor", "sheet", "prop")
 
     def __init__(self, kind, data, order):
         self.kind, self.data, self.order = kind, data, order
@@ -216,6 +223,7 @@ class Item:
         self.pts3 = None
         self.nrm = None
         self.anchor = None
+        self.prop = None         # a gen_art.Prop: stands where that says, sorted by views16.prop_key
         self.sheet = False       # a lone sheet (awning, flag cloth): seen from both sides
 
 
@@ -272,8 +280,20 @@ def build_items(rec, n):
         items.append(it)
         return it
 
-    for op in rec.ops:
+    for oi, op in enumerate(rec.ops):
         t = op[0]
+        prop = rec.props.get(oi)
+        if prop is not None and prop.rigid:
+            # part of a named prop: moves in one piece with the point the prop stands on (guessing the
+            # nearest known point for each stroke tore flags, dummies and flames apart as the view turned)
+            if t == "raw":
+                name, xy, kw = op[1], op[2], op[3]
+            elif t == "rawpoly":
+                name, xy, kw = "polygon", _flat_pts(op[1]), {"fill": op[2], "outline": op[3]}
+            else:
+                name, xy, kw = "line", _flat_pts(op[1]), {"fill": op[2], "width": op[3]}
+            add("raw", (name, xy, kw), anchor=(prop.u, prop.v, prop.z), prop=None if prop.wall else prop)
+            continue
         if t == "pad":
             add("pad", op[1])
         elif t == "box":
@@ -313,7 +333,7 @@ def build_items(rec, n):
                     break
                 p3.append(uvz)
             if p3:
-                add("poly3", (fill, outline), pts3=p3, nrm=normal3(p3))
+                add("poly3", (fill, outline), pts3=p3, nrm=normal3(p3), prop=prop)
             else:
                 c = _flat_pts(pts)
                 cx = sum(p[0] for p in c) / len(c)
@@ -323,7 +343,7 @@ def build_items(rec, n):
             pts = _flat_pts(op[1])
             p3 = [getattr(p, "uvz", None) or _lookup(rec, p) for p in pts]
             if len(pts) == 2 and all(p3):
-                add("line3", (op[2], op[3]), pts3=p3)
+                add("line3", (op[2], op[3]), pts3=p3, prop=prop)
             else:
                 cx = sum(p[0] for p in pts) / len(pts)
                 cy = sum(p[1] for p in pts) / len(pts)
@@ -337,7 +357,7 @@ def build_items(rec, n):
 
     # ---- attach polys / lines / props drawn on a box's wall or roof to that box
     for it in items:
-        if it.kind in ("poly3", "line3", "raw") and it.box is None:
+        if it.kind in ("poly3", "line3", "raw") and it.box is None and it.prop is None:
             pts = it.pts3 or ([it.anchor] if it.anchor else [])
             if not pts:
                 continue
@@ -385,7 +405,7 @@ def build_items(rec, n):
             if pit is bit:
                 continue
             pa0, pb0, pa1, pb1, pz0, pz1 = pb
-            if (pa1 - pa0) < 0.6 or (pb1 - pb0) < 0.6 or abs(z0 - pz1) > 7 or z0 < pz1 - 7:
+            if (pa1 - pa0) < 0.5 or (pb1 - pb0) < 0.5 or abs(z0 - pz1) > 7 or z0 < pz1 - 7:
                 continue
             if not (pa0 - 0.05 <= a0 and a1 <= pa1 + 0.05 and pb0 - 0.05 <= b0 and b1 <= pb1 + 0.05):
                 continue
@@ -401,7 +421,7 @@ def build_items(rec, n):
             break
     # ---- free shapes drawn only from the front (tents, pyramids, domes, leaning walls): each connected
     # shape (polygons sharing corners) gets its back half, turned half a turn about its own centre
-    free = [it for it in items if it.kind == "poly3" and it.box is None and it.nrm is not None]
+    free = [it for it in items if it.kind == "poly3" and it.box is None and it.nrm is not None and it.prop is None]
     parent = list(range(len(free)))
 
     def find(i):

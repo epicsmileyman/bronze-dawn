@@ -113,6 +113,9 @@ PROPS = {
 }
 
 
+PROP_H = {p_dummy: 24, p_target: 18, p_brazier: 14}       # how tall they are (px); the others 8
+
+
 def add_props(img, kind, n):
     """A few things standing on the ground in front of the left wall (on the pad's front edge)."""
     if kind not in PROPS:
@@ -121,7 +124,8 @@ def add_props(img, kind, n):
     iso = A.Iso(n, img.size[1] - n * A.TH)
     for s, fn in PROPS[kind]:
         x, y = iso.p(n * s, n - 0.05)
-        fn(d, x, y)
+        with A.prop(d, fn.__name__[2:], n * s, n - 0.05, h=PROP_H.get(fn, 8)):
+            fn(d, x, y)
 
 
 def set_style(civ):
@@ -272,6 +276,8 @@ def main():
     set_style("")
     import gen_stone_houses          # the Stone Housing upgrade's houses, made from the new house art
     gen_stone_houses.main()
+    import gen_farms                 # the fields' parts for a turned view
+    gen_farms.parts()
     import prune_civ_dupes           # civ copies identical to the standard picture only take up space
     prune_civ_dupes.main()
 

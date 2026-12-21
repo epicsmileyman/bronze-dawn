@@ -67,9 +67,10 @@ def column(iso, d, u, v, z0, z1, shaft, cap, r=0.07):
     P = iso.p
     x0, y0 = P(u, v, z0); x1, y1 = P(u, v, z1)
     w = max(2, round(r * A.TW))
-    d.rectangle([round(x0) - w // 2, round(y1), round(x0) + w // 2, round(y0)], fill=L(shaft))
-    d.line([(round(x0) + w // 2, round(y1)), (round(x0) + w // 2, round(y0))], fill=L(tuple(int(c * 0.8) for c in shaft)))
-    d.rectangle([round(x1) - w // 2 - 2, round(y1) - 3, round(x1) + w // 2 + 2, round(y1)], fill=L(cap), outline=L(A.OUT))
+    with A.prop(d, "column", u, v, z0, h=z1 - z0):
+        d.rectangle([round(x0) - w // 2, round(y1), round(x0) + w // 2, round(y0)], fill=L(shaft))
+        d.line([(round(x0) + w // 2, round(y1)), (round(x0) + w // 2, round(y0))], fill=L(tuple(int(c * 0.8) for c in shaft)))
+        d.rectangle([round(x1) - w // 2 - 2, round(y1) - 3, round(x1) + w // 2 + 2, round(y1)], fill=L(cap), outline=L(A.OUT))
 
 
 def cone(iso, d, cu, cv, r, h, light, dark, segs=16, z0=0):
@@ -113,12 +114,14 @@ def dome(iso, d, cu, cv, r, h, col, col_d, z0=0):
         if rx < 0.6:
             continue
         shade = tuple(int(col_d[k] + (col[k] - col_d[k]) * (0.55 + 0.45 * t)) for k in range(3))
-        d.ellipse([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], fill=L(shade))
-        # darker right-hand side
-        d.chord([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], -60, 60, fill=L(tuple(int(v * 0.85) for v in shade)))
+        with A.prop(d, "dome", cu, cv, z0, h=h):
+            d.ellipse([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], fill=L(shade))
+            # darker right-hand side
+            d.chord([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], -60, 60, fill=L(tuple(int(v * 0.85) for v in shade)))
     c = P(cu, cv, z0)
     rx = r * A.TW / math.sqrt(2) * 0.72
-    d.arc([c[0] - rx, P(cu, cv, z0 + h)[1] - 2, c[0] + rx, c[1] + r * A.TH / math.sqrt(2) * 0.72], 180, 360, fill=L(A.OUT))
+    with A.prop(d, "dome", cu, cv, z0, h=h):
+        d.arc([c[0] - rx, P(cu, cv, z0 + h)[1] - 2, c[0] + rx, c[1] + r * A.TH / math.sqrt(2) * 0.72], 180, 360, fill=L(A.OUT))
 
 
 def ridge_tent(iso, d, a0, b0, a1, b1, h, eave, col, col_d, col_l, stripes=True, door=True):
@@ -159,7 +162,8 @@ def pennant(iso, d, u, v, z0, z1, col=MAG):
     P = iso.p
     ln(d, P(u, v, z0), P(u, v, z1), A.WOOD_D, 2)
     x, y = P(u, v, z1)
-    d.polygon([(round(x) + 1, round(y)), (round(x) + 9, round(y) + 3), (round(x) + 1, round(y) + 6)], fill=L(col))
+    with A.prop(d, "pennant", u, v, z1 - 6, h=6):
+        d.polygon([(round(x) + 1, round(y)), (round(x) + 9, round(y) + 3), (round(x) + 1, round(y) + 6)], fill=L(col))
 
 
 def stepped_merlons(iso, d, a0, b0, a1, b1, z, step=0.3, col=None, col_d=None):
@@ -194,7 +198,8 @@ def glazed_front(iso, d, a0, b0, a1, b1, z0, z1, animals=True):
                                  ((a1, b1 - (b1 - b0) * (t - 0.04), z), (a1, b1 - (b1 - b0) * (t + 0.04), z))):
                     ln(d, P(*p0), P(*p1), GOLD, 2)
                     x, y = P(*p1)
-                    d.point((round(x) + 1, round(y) - 2), fill=L(GOLD))
+                    with A.prop(d, "lion", *p1, wall=True):
+                        d.point((round(x) + 1, round(y) - 2), fill=L(GOLD))
         for f in ("L", "R"):
             A.face_rect(iso, d, f, a0, b0, a1, b1, 0, 1, z1 - 2, z1, GOLD_D)
             A.face_rect(iso, d, f, a0, b0, a1, b1, 0, 1, z0, z0 + 2, GOLD_D)
@@ -218,7 +223,8 @@ def statue(iso, d, u, v, h, col, col_d, wings=False):
     d.rectangle([round(x) - 2, round(y) - 4, round(x) + 2, round(y)], fill=L(col), outline=L(A.OUT))
     if wings:
         x2, y2 = P(u + 0.1, v + 0.14, h)
-        ln(d, (x2, y2 - 1), (x2 + 6, y2 - 5), col_d, 2)
+        with A.prop(d, "wing", u + 0.1, v + 0.14, h, h=5):
+            ln(d, (x2, y2 - 1), (x2 + 6, y2 - 5), col_d, 2)
 
 
 def corner_tower(iso, d, a0, b0, a1, b1, z, top, left, right, cren=True, step=0.22):
@@ -275,7 +281,8 @@ def wanderers(kind, iso, d, n, img):
         apex = cone(iso, d, c, c, n * 0.4, 30, HIDE, HIDE_D)
         for t in (0.3, 0.55):
             ln(d, P(c - n * 0.4 * 0.7 * (1 - t), c + n * 0.4 * 0.7 * (1 - t), 30 * t), P(c + n * 0.4 * 0.7 * (1 - t), c - n * 0.4 * 0.7 * (1 - t), 30 * t), MAG)
-        ln(d, apex, (apex[0] - 3, apex[1] - 6), A.WOOD_D, 2); ln(d, apex, (apex[0] + 3, apex[1] - 6), A.WOOD_D, 2)
+        with A.prop(d, "tent poles", c, c, 30, h=6, lift=0.5):
+            ln(d, apex, (apex[0] - 3, apex[1] - 6), A.WOOD_D, 2); ln(d, apex, (apex[0] + 3, apex[1] - 6), A.WOOD_D, 2)
         A.poly(d, [P(c + 0.15, c + n * 0.38, 0), P(c + 0.45, c + n * 0.3, 0), P(c + 0.25, c + 0.3, 14)], L(A.DARK))
     elif kind == "barracks":
         # a war camp: a long tent, a rack of spears, a stake fence
@@ -294,8 +301,9 @@ def wanderers(kind, iso, d, n, img):
         for k, (u, v) in enumerate([(a1 - 0.5, b0 + 0.5), (a1 - 0.5, b0 + 1.5), (a1 - 0.5, b1 - 0.5)]):
             ln(d, P(u, v, 0), P(u, v, 12), A.WOOD_D, 2)
             x, y = P(u, v, 16)
-            d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
-            d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
+            with A.prop(d, "target", u, v, h=18):
+                d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
+                d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
         for k in range(10):
             u = a0 + k * (a1 - a0) / 9
             ln(d, P(u, b1, 0), P(u, b1, 6), A.WOOD)
@@ -309,8 +317,9 @@ def wanderers(kind, iso, d, n, img):
             ln(d, P(a0 + (a1 - a0) * t, b0, 22), P(a0 + (a1 - a0) * t, b0 + 0.8, 4), MAG)
         for u, v in [(0.6, 1.1), (1.1, 1.0), (1.5, 1.2), (0.8, 1.5), (1.3, 1.6)]:
             x, y = P(u, v, 0)
-            d.ellipse([x - 7, y - 10, x + 7, y + 2], fill=L((214, 182, 118)), outline=L(A.OUT))
-            ln(d, (x - 6, y - 6), (x + 6, y - 6), (170, 136, 84))
+            with A.prop(d, "basket", u, v, h=10):
+                d.ellipse([x - 7, y - 10, x + 7, y + 2], fill=L((214, 182, 118)), outline=L(A.OUT))
+                ln(d, (x - 6, y - 6), (x + 6, y - 6), (170, 136, 84))
         x, y = P(0.5, 1.6, 0)
         d.ellipse([x - 4, y - 11, x + 4, y], fill=L((196, 120, 76)), outline=L(A.OUT))
     elif kind == "smithy":
@@ -325,8 +334,9 @@ def wanderers(kind, iso, d, n, img):
         roof = [P(a0, b0, 20), P(a1, b0, 20), P(a1, b0 + 0.7, 12), P(a0, b0 + 0.7, 12)]
         A.poly(d, roof, L(TENT_L)); outline_poly(d, roof)
         ln(d, P(a0 + 0.1, b0 + 0.6, 13), P(a1 - 0.1, b0 + 0.6, 13), MAG, 2)
-        for k in range(3):
-            d.ellipse([x - 3 + k * 2, y - 26 - k * 7, x + 4 + k * 2, y - 20 - k * 7], fill=(150, 150, 150, 170))
+        with A.prop(d, "smoke", n / 2 - 0.2, n / 2 + 0.2, 20, h=26, lift=0.5):
+            for k in range(3):
+                d.ellipse([x - 3 + k * 2, y - 26 - k * 7, x + 4 + k * 2, y - 20 - k * 7], fill=(150, 150, 150, 170))
     elif kind == "temple":
         # a ring of standing stones around a fire altar
         c = n / 2
@@ -383,7 +393,8 @@ def egyptians(kind, iso, d, n, img):
         A.box(iso, d, a0 + 1.0, b1 - 0.6, a1 - 1.0, b1 - 0.1, 0, 28, top=W, left=Wl, right=Wd)
         A.face_rect(iso, d, "L", a0 + 1.0, b1 - 0.6, a1 - 1.0, b1 - 0.1, 0.2, 0.8, 0, 20, A.DARK)
         A.face_rect(iso, d, "L", a0 + 1.0, b1 - 0.6, a1 - 1.0, b1 - 0.1, 0, 1, 24, 28, BLUE)
-        A.palm(d, round(P(a1, b1 - 0.2)[0]) + 2, round(P(a1, b1 - 0.2)[1]))
+        with A.prop(d, "palm", a1, b1 - 0.2, h=24):
+            A.palm(d, round(P(a1, b1 - 0.2)[0]) + 2, round(P(a1, b1 - 0.2)[1]))
     elif kind == "house":
         battered(iso, d, a0, b0, a1, b1, 0, 22, 0.06, W, Wl, Wd)
         cornice(iso, d, a0, b0, a1, b1, 22, 0.06)
@@ -396,7 +407,8 @@ def egyptians(kind, iso, d, n, img):
         for u in (a0 + 0.95, a1 - 0.15):
             ln(d, P(u, b1 - 0.12, 22), P(u, b1 - 0.12, 30), A.WOOD_D)
         A.box(iso, d, a0 + 0.9, b1 - 0.5, a1 - 0.1, b1 - 0.1, 30, 31, top=MAG, left=MAG_D, right=MAG_DD, outline=False)
-        A.palm(d, round(P(a0, b1)[0]) - 2, round(P(a0, b1)[1]), 0.8)
+        with A.prop(d, "palm", a0, b1, h=20):
+            A.palm(d, round(P(a0, b1)[0]) - 2, round(P(a0, b1)[1]), 0.8)
     elif kind == "barracks":
         # a walled compound with sloping walls, a gate and a drill yard
         battered(iso, d, a0, b0, a1, b0 + 1.0, 0, 30, 0.08, W, Wl, Wd)
@@ -420,8 +432,9 @@ def egyptians(kind, iso, d, n, img):
         for (u, v) in ((a0 + 0.7, b1 - 0.5), (a1 - 0.7, b1 - 0.5)):
             ln(d, P(u, v, 0), P(u, v, 8), A.WOOD_D, 2)
             x, y = P(u, v, 12)
-            d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
-            d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
+            with A.prop(d, "target", u, v, h=18):
+                d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
+                d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
         battered(iso, d, a0, b1 - 0.2, a1, b1, 0, 8, 0.03, W, Wl, Wd)
         pennant(iso, d, a1 - 0.2, b0 + 1.0, 22, 40)
     elif kind == "storehouse":
@@ -430,7 +443,8 @@ def egyptians(kind, iso, d, n, img):
         for (u, v) in ((0.6, 0.6), (1.4, 0.6), (0.6, 1.4), (1.4, 1.4)):
             dome(iso, d, u, v, 0.42, 26, PLASTER, PLASTER_D, 6)
             x, y = P(u, v, 30)
-            d.rectangle([x - 1, y - 2, x + 2, y], fill=L(A.DARK))
+            with A.prop(d, "dome", u, v, 6, h=26):
+                d.rectangle([x - 1, y - 2, x + 2, y], fill=L(A.DARK))
         ln(d, P(1.4, 1.85, 0), P(1.4, 1.85, 24), A.WOOD_D)
         ln(d, P(1.6, 1.85, 0), P(1.6, 1.85, 24), A.WOOD_D)
         for z in range(3, 24, 4):
@@ -445,8 +459,9 @@ def egyptians(kind, iso, d, n, img):
         A.face_rect(iso, d, "L", a0, b0, a1, b1, 0.35, 0.6, 2, 8, (236, 120, 40))
         A.box(iso, d, a0 + 0.2, b0 + 0.2, a0 + 0.5, b0 + 0.5, 22, 36, top=GREY, left=GREY_L, right=GREY_D)
         x, y = P(a0 + 0.35, b0 + 0.35, 36)
-        for k in range(3):
-            d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
+        with A.prop(d, "smoke", a0 + 0.35, b0 + 0.35, 36, h=18):
+            for k in range(3):
+                d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
         A.banner(iso, d, "R", a0, b0, a1, b1, 0.5, 6, 20)
     elif kind == "tower":
         a0, b0, a1, b1 = 0.15, 0.15, n - 0.15, n - 0.15
@@ -484,7 +499,8 @@ def babylonians(kind, iso, d, n, img):
         A.face_rect(iso, d, "L", a0, b0, a1, b1, 0.38, 0.62, 0, 16, BLUE)
         A.door(iso, d, "L", a0, b0, a1, b1, 0.42, 0.16, 13)
         A.face_rect(iso, d, "R", a0, b0, a1, b1, 0.2, 0.8, 18, 21, MAG)
-        A.palm(d, round(P(n / 2, n / 2, 24)[0]), round(P(n / 2, n / 2, 24)[1]), 0.8)
+        with A.prop(d, "palm", n / 2, n / 2, 24, h=20):
+            A.palm(d, round(P(n / 2, n / 2, 24)[0]), round(P(n / 2, n / 2, 24)[1]), 0.8)
     elif kind == "barracks":
         A.box(iso, d, a0, b0, a1, b1, 0, 30, top=R, left=Wl, right=Wd)
         A.face_rect(iso, d, "L", a0, b0, a1, b1, 0, 1, 16, 26, BLUE)
@@ -505,8 +521,9 @@ def babylonians(kind, iso, d, n, img):
         for (u, v) in ((a0 + 0.6, b0 + 1.5), (a0 + 1.4, b0 + 1.5)):
             x, y = P(u, v, 12)
             ln(d, P(u, v, 0), P(u, v, 8), A.WOOD_D, 2)
-            d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
-            d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
+            with A.prop(d, "target", u, v, h=18):
+                d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
+                d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
     elif kind == "storehouse":
         # a granary with a vaulted mud-brick roof
         A.box(iso, d, a0, b0, a1, b1, 0, 16, top=R, left=Wl, right=Wd)
@@ -538,8 +555,9 @@ def babylonians(kind, iso, d, n, img):
         A.face_rect(iso, d, "R", a0, b0, a1, b1, 0.15, 0.35, 2, 10, (236, 120, 40))
         A.box(iso, d, a0 + 0.2, b0 + 0.2, a0 + 0.55, b0 + 0.55, 22, 38, top=Wd, left=Wl, right=Wd)
         x, y = P(a0 + 0.37, b0 + 0.37, 38)
-        for k in range(3):
-            d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
+        with A.prop(d, "smoke", a0 + 0.37, b0 + 0.37, 38, h=18):
+            for k in range(3):
+                d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
         A.banner(iso, d, "R", a0, b0, a1, b1, 0.6, 4, 12)
     elif kind == "temple":
         # Etemenanki: a three-stage ziggurat with a grand stairway up the front and a blue glazed shrine on top
@@ -620,8 +638,9 @@ def assyrians(kind, iso, d, n, img):
         A.crenels(iso, d, a0, b1 - 0.2, a1, b1, 10, 0.22)
         x, y = P(a0 + 1.5, b0 + 1.7, 10)
         ln(d, P(a0 + 1.5, b0 + 1.7, 0), P(a0 + 1.5, b0 + 1.7, 6), A.WOOD_D, 2)
-        d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
-        d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
+        with A.prop(d, "target", a0 + 1.5, b0 + 1.7, h=18):
+            d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=L((214, 184, 96)), outline=L(A.OUT))
+            d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG))
         A.banner(iso, d, "R", a0, b0, a1, b0 + 1.2, 0.5, 8, 20)
     elif kind == "storehouse":
         fortress(a0, b0, a1, b1, 24, False)
@@ -636,8 +655,9 @@ def assyrians(kind, iso, d, n, img):
         A.door(iso, d, "L", a0, b0, a1, b1, 0.3, 0.18, 14)
         A.box(iso, d, a0 + 0.2, b0 + 0.2, a0 + 0.55, b0 + 0.55, 22, 40, top=GREY, left=GREY_L, right=GREY_D)
         x, y = P(a0 + 0.37, b0 + 0.37, 40)
-        for k in range(3):
-            d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
+        with A.prop(d, "smoke", a0 + 0.37, b0 + 0.37, 40, h=18):
+            for k in range(3):
+                d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
         A.banner(iso, d, "R", a0, b0, a1, b1, 0.6, 8, 18)
     elif kind == "tower":
         a0, b0, a1, b1 = 0.15, 0.15, n - 0.15, n - 0.15
@@ -733,8 +753,9 @@ def hittites(kind, iso, d, n, img):
         A.door(iso, d, "L", a0, b0, a1, b1, 0.3, 0.18, 12)
         A.box(iso, d, a0 + 0.2, b0 + 0.2, a0 + 0.55, b0 + 0.55, 26, 40, top=GREY, left=GREY_L, right=GREY_D)
         x, y = P(a0 + 0.37, b0 + 0.37, 40)
-        for k in range(3):
-            d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
+        with A.prop(d, "smoke", a0 + 0.37, b0 + 0.37, 40, h=18):
+            for k in range(3):
+                d.ellipse([x - 3 + k * 2, y - 6 - k * 6, x + 3 + k * 2, y - k * 6], fill=(150, 150, 150, 170))
         A.banner(iso, d, "R", a0 - 0.05, b0 - 0.05, a1 + 0.05, b1 + 0.05, 0.6, 16, 23)
     elif kind == "tower":
         a0, b0, a1, b1 = 0.12, 0.12, n - 0.12, n - 0.12

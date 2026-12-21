@@ -69,6 +69,23 @@ func _ready() -> void:
 	check(missing.is_empty(), "every building (walls, gates, bridges and ruins too) has all 128 angles (%d missing: %s)" % [missing.size(), str(mk.keys())])
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
+	# fields: the soil turns with the ground, what stands on it has a picture from every angle; mirrored
+	# (turned once with R) or not is the same at every view angle, so nothing jumps as the view starts to turn
+	for sp in Mods.data.buildings.farm.sprites + Mods.data.buildings.farm.soil_sprites + Mods.data.buildings.farm.soil_sprites_building:
+		var b0: String = str(Mods.civ_sprite(str(sp), "")).get_basename()
+		check(Mods.tex(b0 + "_flat.png") != null and g._has_turns(b0 + "_up.png"), "%s has its flat and upright parts" % b0.get_file())
+		if g._has_turns(b0 + "_up.png"):
+			var whole := Mods.tex(b0 + ".png")
+			var fr: Texture2D = g.view_tex(b0 + "_up.png", 37)[0]
+			check(fr is ScaledFrame and fr.get_size() == whole.get_size() and Mods.tex(b0 + "_flat.png").get_size() == whole.get_size(), "%s: the parts are its size" % b0.get_file())
+	for r in 4:
+		var field := {"k": "b", "type": "farm", "rot": r, "owner": me, "tx": 1, "ty": 1}
+		var flips := []
+		for a in [0.0, 0.1, PI / 2.0, 2.0, PI, 5.0]:
+			g.set_view_angle(a)
+			flips.append(g._flip_of(field))
+		check(flips.count(flips[0]) == flips.size() and flips[0] == (r == 1), "a field placed turned %d times keeps its side at every angle (%s)" % [r, str(flips)])
+	g.set_view_angle(0.0)
 	# R turns a building four ways while placing, a gate two
 	g.start_placing("house")
 	g.place_rot = 0

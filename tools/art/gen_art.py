@@ -12,6 +12,7 @@ use the same magenta in their own sprites.
 
 Run:  python3 tools/art/gen_art.py      (needs Pillow)
 """
+import contextlib
 import os, random
 from PIL import Image, ImageDraw
 
@@ -218,8 +219,20 @@ def crenels(iso, d, a0, b0, a1, b1, z, step=0.25):
         k += step
 
 
-def scaffold(iso, d, a0, b0, a1, b1, z):
+def scaffold(iso, d, a0, b0, a1, b1, z, foot=None):
+    """Poles and rails round the front of a building site; foot = the height they stand at (given: they
+    also sort against the walls they stand by, not just by how near they are)."""
     P = iso.p
+    if foot is not None:
+        for (u, v) in [(a0, b1), (a1, b1), (a1, b0), ((a0 + a1) / 2, b1), (a1, (b0 + b1) / 2)]:
+            x, y = P(u, v, foot); x2, y2 = P(u, v, z + 6)
+            with prop(d, "pole", u, v, foot, h=z + 6 - foot, rigid=False):
+                d.line([(round(x), round(y)), (round(x2), round(y2))], fill=WOOD_D + (255,), width=2)
+        for zz in (foot + (z - foot) * 0.45, z + 2):
+            with prop(d, "rail", a1, b1, foot, h=zz - foot, rigid=False):
+                d.line([tuple(map(round, P(a0, b1, zz))), tuple(map(round, P(a1, b1, zz)))], fill=WOOD + (255,))
+                d.line([tuple(map(round, P(a1, b1, zz))), tuple(map(round, P(a1, b0, zz)))], fill=WOOD + (255,))
+        return
     for (u, v) in [(a0, b1), (a1, b1), (a1, b0), ((a0 + a1) / 2, b1), (a1, (b0 + b1) / 2)]:
         x, y = P(u, v, 0); x2, y2 = P(u, v, z + 6)
         d.line([(round(x), round(y)), (round(x2), round(y2))], fill=WOOD_D + (255,), width=2)
@@ -256,6 +269,30 @@ def door(iso, d, face, a0, b0, a1, b1, s=0.42, w=0.16, hgt=14):
 def windows(iso, d, face, a0, b0, a1, b1, ss, z0, z1):
     for s in ss:
         face_rect(iso, d, face, a0, b0, a1, b1, s, s + 0.06, z0, z1, DARK)
+
+
+class Prop:
+    """A small thing drawn flat on the picture (a flag, a pot, a palm) and the point it stands on."""
+    def __init__(self, name, u, v, z=0.0, h=0.0, lift=0.0, wall=False, rigid=True):
+        self.name, self.u, self.v, self.z, self.h = name, u, v, z, h
+        self.lift, self.wall, self.rigid = lift, wall, rigid
+
+
+@contextlib.contextmanager
+def prop(d, name, u, v, z=0.0, **kw):
+    """Everything drawn inside belongs to one prop standing at (u, v, z): it keeps together and moves with
+    that point when the view turns (views3d.py). h = how tall it is, lift = drawn later by so much (things
+    on the very top), wall = painted on a wall (shows with that wall, copied to the opposite one),
+    rigid=False = lines that do turn in 3D and only take their place in the drawing order from this."""
+    old = getattr(d, "prop", None)
+    if not getattr(d, "recording", False):
+        yield
+        return
+    d.prop = Prop(name, u, v, z, **kw)
+    try:
+        yield
+    finally:
+        d.prop = old
 
 
 def palm(img_d, x, y, s=1.0):
@@ -329,6 +366,12 @@ def obelisk(iso, d, u, v, h):
 FARM_SOIL = ((150, 112, 70), (120, 86, 54), GREEN, GREEN_L, 1)
 
 
+def farm_crops(n, every, row=None):
+    """Where the plants of a field stand (u, v): all of them, or those of one row."""
+    return [(i * n / (2 * n), j * n / (4 * n)) for i in (range(1, 2 * n) if row is None else [row])
+            for j in range(2, 4 * n - 1, 2) if (i + j // 2) % every == 0]
+
+
 def building(kind, n, h, stage):
     iso = Iso(n, h)
     img = iso.new(); d = ImageDraw.Draw(img)
@@ -357,10 +400,8 @@ def building(kind, n, h, stage):
             u = i * n / (2 * n)
             d.line([tuple(map(round, iso.p(u, 0.2))), tuple(map(round, iso.p(u, n - 0.2)))], fill=row + (255,))
             if full:
-                for j in range(2, 4 * n - 1, 2):
-                    if (i + j // 2) % every:
-                        continue
-                    x, y = iso.p(u, j * n / (4 * n))
+                for u, v in farm_crops(n, every, i):
+                    x, y = iso.p(u, v)
                     x, y = round(x) // 2 * 2, round(y) // 2 * 2   # land on the 2x2 art-pixel grid
                     d.rectangle([x, y - 4, x + 1, y - 1], fill=crop + (255,))
                     d.rectangle([x, y - 6, x + 1, y - 5], fill=crop_l + (255,))
@@ -457,7 +498,8 @@ def building(kind, n, h, stage):
         windows(iso, d, "L", a0, b0, a1, b1, [0.12, 0.7], 26, 32)
         windows(iso, d, "R", a0, b0, a1, b1, [0.15, 0.4], 26, 32)
         banner(iso, d, "R", a0, b0, a1, b1, 0.66, 8, 36)
-        palm(d, round(iso.p(0.1, n - 0.5)[0]), round(iso.p(0.1, n - 0.5)[1]))
+        with prop(d, "palm", 0.1, n - 0.5, h=30):
+            palm(d, round(iso.p(0.1, n - 0.5)[0]), round(iso.p(0.1, n - 0.5)[1]))
     elif kind == "house":
         door(iso, d, "L", a0, b0, a1, b1, 0.5, 0.18, 12)
         windows(iso, d, "R", a0, b0, a1, b1, [0.3], 14, 18)
@@ -472,8 +514,9 @@ def building(kind, n, h, stage):
         # spear rack on roof
         for k in range(5):
             x, y = iso.p(a0 + 0.3 + k * 0.25, b0 + 0.4, zt)
-            d.line([(round(x), round(y)), (round(x) + 1, round(y) - 12)], fill=WOOD_D + (255,))
-            d.point((round(x) + 1, round(y) - 13), fill=BRONZE + (255,))
+            with prop(d, "spear", a0 + 0.3 + k * 0.25, b0 + 0.4, zt, h=13):
+                d.line([(round(x), round(y)), (round(x) + 1, round(y) - 12)], fill=WOOD_D + (255,))
+                d.point((round(x) + 1, round(y) - 13), fill=BRONZE + (255,))
     elif kind == "range":
         door(iso, d, "L", a0, b0, a1, b1, 0.2, 0.16, 12)
         banner(iso, d, "R", a0, b0, a1, b1, 0.4, 4, 18)
@@ -493,8 +536,9 @@ def building(kind, n, h, stage):
         banner(iso, d, "R", a0, b0, a1, b1, 0.55, 6, 20)
         box(iso, d, a0 + 0.2, b0 + 0.2, a0 + 0.6, b0 + 0.6, zt, zt + 16, top=STONE, left=STONE_L, right=STONE_D)
         x, y = iso.p(a0 + 0.4, b0 + 0.4, zt + 16)
-        for k, c in enumerate([(120, 120, 120), (150, 150, 150), (180, 180, 180)]):
-            d.ellipse([round(x) - 3 + k * 2, round(y) - 6 - k * 5, round(x) + 3 + k * 2, round(y) - k * 5], fill=c + (200,))
+        with prop(d, "smoke", a0 + 0.4, b0 + 0.4, zt + 16, h=16):
+            for k, c in enumerate([(120, 120, 120), (150, 150, 150), (180, 180, 180)]):
+                d.ellipse([round(x) - 3 + k * 2, round(y) - 6 - k * 5, round(x) + 3 + k * 2, round(y) - k * 5], fill=c + (200,))
         # glowing forge mouth
         face_rect(iso, d, "R", a0, b0, a1, b1, 0.15, 0.35, 2, 10, (236, 120, 40))
     elif kind == "tower":
@@ -516,8 +560,8 @@ def palace(iso, d, img, n, full):
         box(iso, d, 0.4, 0.4, 3.6, 1.6, 8, 22, top=(150, 118, 82))
         box(iso, d, 0.4, 1.6, 1.3, 3.0, 8, 18, top=(150, 118, 82))
         box(iso, d, 2.7, 1.6, 3.6, 3.0, 8, 18, top=(150, 118, 82))
-        scaffold(iso, d, 0.4, 0.4, 3.6, 1.6, 22)
-        scaffold(iso, d, 1.4, 0.5, 2.6, 1.5, 36)
+        scaffold(iso, d, 0.4, 0.4, 3.6, 1.6, 22, foot=8)
+        scaffold(iso, d, 1.4, 0.5, 2.6, 1.5, 36, foot=16)      # (on the hall's sunken roof)
         texture_walls(img)
         return img
     glaze = STYLE.get("glaze")
@@ -536,9 +580,10 @@ def palace(iso, d, img, n, full):
     # gilded finial and the owner's banner on top
     box(iso, d, 1.88, 0.88, 2.12, 1.12, 70, 80, top=GOLD, left=GOLD, right=GOLD_D)
     x, y = iso.p(2.0, 1.0, 80)
-    d.polygon([(round(x) - 4, round(y) + 1), (round(x) + 4, round(y) + 1), (round(x), round(y) - 7)], fill=GOLD + (255,), outline=OUT + (255,))
-    d.line([(round(x), round(y) - 7), (round(x), round(y) - 20)], fill=WOOD_D + (255,))
-    d.rectangle([round(x) + 1, round(y) - 20, round(x) + 10, round(y) - 14], fill=MAG + (255,))
+    with prop(d, "banner", 2.0, 1.0, 80, h=20):
+        d.polygon([(round(x) - 4, round(y) + 1), (round(x) + 4, round(y) + 1), (round(x), round(y) - 7)], fill=GOLD + (255,), outline=OUT + (255,))
+        d.line([(round(x), round(y) - 7), (round(x), round(y) - 20)], fill=WOOD_D + (255,))
+        d.rectangle([round(x) + 1, round(y) - 20, round(x) + 10, round(y) - 14], fill=MAG + (255,))
     # door into the hall from the courtyard
     door(iso, d, "L", 0.4, 0.4, 3.6, 1.6, 0.5, 0.08, 18)
     # the two wings
@@ -581,7 +626,8 @@ def stall(iso, d, u0, v0, u1, v1, h, awning_a, awning_b):
     box(iso, d, u0 + 0.05, v0 + 0.05, u1 - 0.05, v1 - 0.05, 0, 7, top=WOOD_L, left=WOOD, right=WOOD_D)
     for k, c in enumerate([(206, 170, 100), (176, 70, 52), (120, 160, 70), (214, 182, 118)]):
         x, y = P(u0 + 0.2 + k * (u1 - u0 - 0.3) / 4, (v0 + v1) / 2, 7)
-        d.ellipse([round(x) - 3, round(y) - 4, round(x) + 3, round(y) + 1], fill=c + (255,), outline=OUT + (255,))
+        with prop(d, "goods", u0 + 0.2 + k * (u1 - u0 - 0.3) / 4, (v0 + v1) / 2, 7, h=4):
+            d.ellipse([round(x) - 3, round(y) - 4, round(x) + 3, round(y) + 1], fill=c + (255,), outline=OUT + (255,))
     steps = 6
     for k in range(steps):
         t0, t1 = k / steps, (k + 1) / steps
@@ -626,7 +672,8 @@ def trade_building(kind, iso, d, img, n, full):
         else:
             for k in range(8):
                 x, y = P(0.2 + k * 0.35, 0.2, 0)
-                d.line([(round(x), round(y)), (round(x), round(y) - 8)], fill=WOOD + (255,))
+                with prop(d, "stake", 0.2 + k * 0.35, 0.2, h=8):
+                    d.line([(round(x), round(y)), (round(x), round(y) - 8)], fill=WOOD + (255,))
         stall(iso, d, 0.6, 0.6, 1.5, 1.3, 18, aw1, aw2)
         stall(iso, d, 1.8, 0.6, 2.7, 1.3, 18, (196, 150, 70) if aw1 == MAG else aw2, aw1 if aw1 != MAG else CLOTH)
         x, y = P(1.5, 1.95, 0)
@@ -635,7 +682,8 @@ def trade_building(kind, iso, d, img, n, full):
         stall(iso, d, 0.6, 2.2, 1.4, 2.85, 16, aw2, aw1)
         for (u, v) in ((2.3, 2.3), (2.6, 2.0), (2.5, 2.6)):
             x, y = P(u, v, 0)
-            d.ellipse([round(x) - 4, round(y) - 10, round(x) + 4, round(y)], fill=CLAY + (255,), outline=OUT + (255,))
+            with prop(d, "jar", u, v, h=10):
+                d.ellipse([round(x) - 4, round(y) - 10, round(x) + 4, round(y)], fill=CLAY + (255,), outline=OUT + (255,))
         x, y = P(2.0, 2.7, 0)
         d.rectangle([round(x) - 6, round(y) - 6, round(x) + 6, round(y)], fill=(214, 190, 120, 255), outline=OUT + (255,))
         if wall != "none":
@@ -653,8 +701,9 @@ def trade_building(kind, iso, d, img, n, full):
         c = P(cu, cv, i)
         rx = r * TW / 2 * 1.2; ry = r * TH / 2 * 1.2
         col = tuple(int(v * (0.85 + 0.15 * t)) for v in CLAY_L)
-        d.ellipse([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], fill=col + (255,))
-        d.chord([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], -70, 70, fill=tuple(int(v * 0.8) for v in col) + (255,))
+        with prop(d, "dome", cu, cv, h=hgt - 2):
+            d.ellipse([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], fill=col + (255,))
+            d.chord([c[0] - rx, c[1] - ry, c[0] + rx, c[1] + ry], -70, 70, fill=tuple(int(v * 0.8) for v in col) + (255,))
     if not full:
         scaffold(iso, d, 0.2, 0.2, n - 0.2, n - 0.2, 10)
         return img
@@ -666,15 +715,17 @@ def trade_building(kind, iso, d, img, n, full):
     box(iso, d, cu - 0.1, cv - 0.1, cu + 0.1, cv + 0.1, hgt - 2, hgt + 8, top=CLAY_D, left=CLAY, right=CLAY_D)
     x, y = P(cu, cv, hgt + 8)
     for k, c in enumerate([(130, 130, 130), (160, 160, 160), (190, 190, 190)]):
-        d.ellipse([round(x) - 3 + k * 2, round(y) - 6 - k * 6, round(x) + 3 + k * 2, round(y) - k * 6], fill=c + (190,))
+        with prop(d, "smoke", cu, cv, hgt + 8, h=18):
+            d.ellipse([round(x) - 3 + k * 2, round(y) - 6 - k * 6, round(x) + 3 + k * 2, round(y) - k * 6], fill=c + (190,))
     # stacks of finished bricks
     for (u, v) in ((n - 0.55, 0.35), (n - 0.55, 0.85), (1.1, n - 0.45)):
         for lay in range(3):
             box(iso, d, u - 0.22, v - 0.15, u + 0.22, v + 0.15, lay * 3, lay * 3 + 3, top=(196, 110, 70), left=(176, 92, 58), right=(140, 70, 44))
     # a pennant in the owner's colour on the chimney
     x, y = P(cu, cv, hgt + 8)
-    d.line([(round(x) + 4, round(y)), (round(x) + 4, round(y) - 10)], fill=WOOD_D + (255,))
-    d.rectangle([round(x) + 5, round(y) - 10, round(x) + 10, round(y) - 6], fill=MAG + (255,))
+    with prop(d, "pennant", cu, cv, hgt + 8, h=10):
+        d.line([(round(x) + 4, round(y)), (round(x) + 4, round(y) - 10)], fill=WOOD_D + (255,))
+        d.rectangle([round(x) + 5, round(y) - 10, round(x) + 10, round(y) - 6], fill=MAG + (255,))
     return img
 
 
