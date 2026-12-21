@@ -3,6 +3,7 @@ extends "res://scripts/sim/sim_space.gd"
 
 
 func _add(e: Dictionary) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.add(self, e)
 	e["id"] = next_id
 	next_id += 1
 	ents[e["id"]] = e
@@ -25,6 +26,7 @@ var _owned_n := -1               # how many ids the lists hold together (-1: not
 
 ## The units and buildings in `active` that belong to this player, in the order of `active`. Not to be changed.
 func owned_active(slot: int) -> Array:
+	if _n_spawn != null: return _n_spawn.owned_active(self, slot)
 	if _owned_n != active.size():
 		_owned_a.clear()
 		for id in active:
@@ -40,6 +42,7 @@ func owned_active(slot: int) -> Array:
 
 ## e has just been put into `active`.
 func _own_add(e: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.own_add(self, e)
 	if _owned_n < 0:
 		return
 	var id: int = e["id"]
@@ -56,6 +59,7 @@ func _own_add(e: Dictionary) -> void:
 
 ## e has just been taken out of `active` (or is about to change hands). True if it was listed.
 func _own_remove(e: Dictionary) -> bool:
+	if _n_spawn != null: return _n_spawn.own_remove(self, e)
 	if _owned_n < 0:
 		return false
 	var l = _owned_a.get(int(e["owner"]))
@@ -76,6 +80,7 @@ func _cell_of(e: Dictionary) -> Vector2i:
 
 
 func _index_add(e: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.index_add(self, e)
 	if e["k"] == "b":
 		var key := _cell_of(e)
 		if not _bgrid.has(key):
@@ -96,6 +101,7 @@ func _index_add(e: Dictionary) -> void:
 
 
 func _index_remove(e: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.index_remove(self, e)
 	if e["k"] == "b":
 		var key := _cell_of(e)
 		if _bgrid.has(key):
@@ -235,6 +241,7 @@ func resource_near_dropoff(slot: int, rtype: String, from: Vector2i, max_tiles: 
 
 
 func spawn_unit(slot: int, type: String, tx: int, ty: int) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.spawn_unit(self, slot, type, tx, ty)
 	var e := {"k": "u", "type": type, "owner": slot, "x": tx * M + M / 2, "y": ty * M + M / 2,
 		"st": "idle", "tgt": 0, "path": [], "pi": 0, "goal": Vector2i(tx, ty), "cd": 0, "timer": 0,
 		"carry_t": "", "carry_n": 0, "face": 1, "act_tick": -100, "heal_acc": 0, "waiting": false,
@@ -253,6 +260,7 @@ func spawn_unit(slot: int, type: String, tx: int, ty: int) -> Dictionary:
 
 
 func spawn_building(slot: int, type: String, tx: int, ty: int, done: bool) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.spawn_building(self, slot, type, tx, ty, done)
 	var d: Dictionary = D["buildings"][type]
 	var n := int(d.get("size", 1))
 	if d.get("bridge", false):
@@ -286,6 +294,7 @@ func spawn_building(slot: int, type: String, tx: int, ty: int, done: bool) -> Di
 
 
 func spawn_resource(type: String, tx: int, ty: int) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.spawn_resource(self, type, tx, ty)
 	var d: Dictionary = D["resources"][type]
 	var e := {"k": "r", "type": type, "owner": -1, "tx": tx, "ty": ty, "rtype": d.get("type", "wood"),
 		"amount": int(round(int(d.get("amount", 100)) * amount_mul)), "hp": int(d.get("hp", 1)), "var": rand(d.get("sprites", [""]).size()),
@@ -297,6 +306,7 @@ func spawn_resource(type: String, tx: int, ty: int) -> Dictionary:
 
 
 func _nudge_units(tx: int, ty: int, n: int) -> void:
+	if _n_spawn != null: return _n_spawn.nudge_units(self, tx, ty, n)
 	for id in active:
 		var e: Dictionary = ents[id]
 		if e["k"] != "u":
@@ -313,6 +323,7 @@ func _nudge_units(tx: int, ty: int, n: int) -> void:
 ## A bridge piece has gone (pulled down or broken): everyone standing on it falls in. They struggle in
 ## the water for DROWN_SECONDS (nobody can order them or attack them), then go under and drown.
 func _drown_on(b: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.drown_on(self, b)
 	var lost := []
 	for id in active:
 		var u: Dictionary = ents[id]
@@ -337,6 +348,7 @@ func _drown_on(b: Dictionary) -> void:
 
 
 func kill(e: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.kill(self, e)
 	if not ents.has(e["id"]):
 		return
 	ents.erase(e["id"])
@@ -374,6 +386,7 @@ func kill(e: Dictionary) -> void:
 ## Both halves of a gate: g0 on the first tile, g1 on the second. They're built, upgraded and
 ## destroyed together; g1 (the one in front) draws the whole wide gate. Returns g0.
 func _spawn_gate(slot: int, type: String, tiles: Array, done: bool) -> Dictionary:
+	if _n_spawn != null: return _n_spawn.spawn_gate(self, slot, type, tiles, done)
 	for t in tiles:
 		var w := wall_piece_at(slot, t.x, t.y)
 		if not w.is_empty():
@@ -393,6 +406,7 @@ func _spawn_gate(slot: int, type: String, tiles: Array, done: bool) -> Dictionar
 ## stock divided by how many finished drop-offs for it the owner has, this one included), times
 ## game.json "plunder" "share" (1.0 = all of it). The owner loses it, the destroyer gains it.
 func _plunder(b: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.plunder(self, b)
 	var by := int(b.get("killer", -1))
 	if by < 0 or b["owner"] < 0 or by == b["owner"] or not b["done"] or not is_enemy(by, b["owner"]):
 		return
@@ -432,6 +446,7 @@ func _plunder(b: Dictionary) -> void:
 
 ## The scoreboard: who killed what, who lost what.
 func _count_death(t: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.count_death(self, t)
 	var by := int(t.get("killer", -1))
 	if t["k"] == "u":
 		stat_add(t["owner"], "units_lost")
@@ -444,6 +459,7 @@ func _count_death(t: Dictionary) -> void:
 
 
 func _on_complete(b: Dictionary, announce := true) -> void:
+	if _n_spawn != null: return _n_spawn.on_complete(self, b, announce)
 	b["done"] = true
 	_bver += 1
 	# finished: now it blocks the way (a bridge piece: now it can be walked on). Anyone standing where
@@ -490,6 +506,7 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 ## Units standing inside a building that has just been finished (it was walkable while going up)
 ## step out to the nearest free tile.
 func _push_out(b: Dictionary) -> void:
+	if _n_spawn != null: return _n_spawn.push_out(self, b)
 	# (who might be standing there: the units in the 8x8-tile cells around it, and those that have
 	# appeared or been put somewhere since the cells were last filled. Not every unit on the map: with
 	# thousands of them that was a pause each time a building was finished.)
