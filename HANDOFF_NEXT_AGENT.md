@@ -64,7 +64,7 @@ v1.38 desktop findings (results in Downloads\BronzeDawn-138\results on Matt's PC
   consider a shader warm-up at game start to remove the first-run stutters.
 
 ## What's left, in order (biggest win first)
-1. Route finding: ~13.5 of the Rust units loop's ~29 ms is `set_path` from `_move_near` for gatherers
+1. DONE (r4_routes, native/bd_sim/src/routes.rs: ~0.55 ms a step now, see native/README.md). Was: Route finding: ~13.5 of the Rust units loop's ~29 ms is `set_path` from `_move_near` for gatherers
    (Godot AStarGrid2D). Ideas: more routes worked out ahead (opt_path's batch only predicts some requests), route
    reuse for villagers shuttling between the same resource and drop-off, cheaper re-targeting.
 2. Phase 3 of the Rust port (native/README.md): hot unit fields (x, y, path index, timer, carry, state) in

@@ -26,6 +26,7 @@ const ROAD_MAX: i64 = 100;
 #[derive(GodotClass)]
 #[class(base=RefCounted, init)]
 pub struct BdMove {
+    pub routes: std::sync::Arc<crate::routes::Routes>,
     base: Base<RefCounted>,
 }
 
@@ -55,6 +56,21 @@ impl BdMove {
     fn detour(&self, sim: Gd<RefCounted>, e: VarDictionary) {
         detour(&mut Ctx::new(sim), &mut Ent(e));
     }
+    /// `grid.get_id_path(from, to, partial)` (routes.rs), on any thread: the cores searching ahead
+    #[func]
+    fn find(&self, grid: Variant, from: Vector2i, to: Vector2i, partial: bool) -> Variant {
+        self.routes.find(&grid, from, to, partial)
+    }
+    /// A tile of a route grid was made solid, or walkable
+    #[func]
+    fn solid_set(&self, grid: Variant, t: Vector2i, solid: bool) {
+        self.routes.set(&grid, t, solid);
+    }
+    /// The route grids changed wholesale: routes.rs copies them again when next asked
+    #[func]
+    fn solid_drop(&self) {
+        self.routes.drop_all();
+    }
     #[func]
     fn decay_roads(&self, sim: Gd<RefCounted>) {
         decay_roads(&mut Ctx::new(sim));
@@ -77,10 +93,14 @@ fn cheb(a: Vector2i, b: Vector2i) -> i64 {
     ((a.x - b.x).abs().max((a.y - b.y).abs())) as i64
 }
 
-/// `grid.get_id_path(from, to, partial)`
-#[inline]
-fn id_path(grid: &Variant, from: Vector2i, to: Vector2i, partial: bool) -> Variant {
-    grid.call(sn!("get_id_path"), &[from.to_variant(), to.to_variant(), partial.to_variant()])
+/// `grid.get_id_path(from, to, partial)`: the same route, from routes.rs
+fn id_path(cx: &Ctx, grid: &Variant, from: Vector2i, to: Vector2i, partial: bool) -> Variant {
+    let p = match cx.routes() {
+        Some(r) => r.find(grid, from, to, partial),
+        None => return grid.call(sn!("get_id_path"), &[from.to_variant(), to.to_variant(), partial.to_variant()]),
+    };
+    crate::routes::check(grid, from, to, partial, &p);
+    p
 }
 
 #[inline]
@@ -352,7 +372,7 @@ pub fn set_path_in(cx: &mut Ctx, e: &mut Ent, goal_in: Vector2i) -> bool {
         let mut rec = rec.to::<VarArray>();
         near = Some(rec.at(0).to::<Vector2i>());
         if tick - rec.at(1).to::<i64>() > DEAD_KEEP {
-            if solid(&grid, goal) || path_len(&id_path(&grid, goal, start, false)) == 0 {
+            if solid(&grid, goal) || path_len(&id_path(cx, &grid, goal, start, false)) == 0 {
                 rec.set(1, &tick.to_variant());
             } else {
                 known.remove(&goalv);
@@ -366,7 +386,7 @@ pub fn set_path_in(cx: &mut Ctx, e: &mut Ent, goal_in: Vector2i) -> bool {
             e.set_int(key!("pi"), 0);
             return true;
         }
-        p = id_path(&grid, start, nr, true);
+        p = id_path(cx, &grid, start, nr, true);
         if path_len(&p) == 0 || last(&p) != nr {
             p = Variant::nil();
         }
@@ -378,13 +398,15 @@ pub fn set_path_in(cx: &mut Ctx, e: &mut Ent, goal_in: Vector2i) -> bool {
     }
     let empty = |p: &Variant| p.is_nil() || path_len(p) == 0;
     if empty(&p) && cheb(start, goal) >= SHARE_MIN - SHARE_NEAR {
-        p = shared_route(&routes, &grid, start, goal);
+        p = shared_route(cx, &routes, &grid, start, goal);
     }
     if empty(&p) {
         p = if cx.get_dict(sn!("_pf_cache")).is_empty() {
-            id_path(&grid, start, goal, true)
+            id_path(cx, &grid, start, goal, true)
         } else {
-            cx.call(sn!("_pf_find"), &[grid.clone(), start.to_variant(), goal.to_variant()])
+            let p = cx.call(sn!("_pf_find"), &[grid.clone(), start.to_variant(), goal.to_variant()]);
+            crate::routes::check(&grid, start, goal, true, &p);
+            p
         };
         if path_len(&p) > 0 && last(&p) != goal {
             if known.is_empty() {
@@ -411,7 +433,7 @@ pub fn set_path_in(cx: &mut Ctx, e: &mut Ent, goal_in: Vector2i) -> bool {
 }
 
 /// `_shared_route(grid, start, goal)`: a way made from one of this step's long routes, or nil.
-fn shared_route(routes: &VarArray, grid: &Variant, start: Vector2i, goal: Vector2i) -> Variant {
+fn shared_route(cx: &Ctx, routes: &VarArray, grid: &Variant, start: Vector2i, goal: Vector2i) -> Variant {
     let j = SHARE_JOIN;
     for recv in routes.iter_shared() {
         let rec = recv.to::<VarArray>();
@@ -425,7 +447,7 @@ fn shared_route(routes: &VarArray, grid: &Variant, start: Vector2i, goal: Vector
             continue;
         }
         let qj = at(&q, j);
-        let head = id_path(grid, start, qj, true);
+        let head = id_path(cx, grid, start, qj, true);
         let hn = path_len(&head);
         if hn == 0 || last(&head) != qj || hn > 3 * j {
             continue;
@@ -434,7 +456,7 @@ fn shared_route(routes: &VarArray, grid: &Variant, start: Vector2i, goal: Vector
             return cat(&head, &slice(&q, j + 1, None));
         }
         let m = path_len(&q) - 1 - j;
-        let tail = id_path(grid, at(&q, m), goal, true);
+        let tail = id_path(cx, grid, at(&q, m), goal, true);
         let tn = path_len(&tail);
         if tn == 0 || last(&tail) != goal || tn > 3 * j {
             continue;
@@ -496,8 +518,8 @@ pub fn detour(cx: &mut Ctx, e: &mut Ent) {
             continue;
         }
         let s = if walkable_for(cx, owner, from) { from } else { nearest_free(cx, from, 4, owner) };
-        let a = id_path(&grid, s, w, false);
-        let b = id_path(&grid, w, goal, true);
+        let a = id_path(cx, &grid, s, w, false);
+        let b = id_path(cx, &grid, w, goal, true);
         if path_len(&a) < 2 || path_len(&b) == 0 {
             continue;
         }

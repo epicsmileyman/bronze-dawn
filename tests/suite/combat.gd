@@ -32,6 +32,7 @@ func arena(s: Sim) -> void:
 	for y in s.N:
 		for x in s.N:
 			s.astar.set_point_solid(Vector2i(x, y), false)
+	s._pf_drop()          # (what is kept of the route grids: they were changed behind its back)
 	s.winner = -2
 	for p in s.players:
 		p.alive = true

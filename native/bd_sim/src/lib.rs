@@ -24,6 +24,7 @@ pub mod combat;
 pub mod commands;
 pub mod economy;
 pub mod movement;
+pub mod routes;
 pub mod seasons;
 pub mod space;
 pub mod spawn;
