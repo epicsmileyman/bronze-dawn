@@ -31,6 +31,23 @@ func _perf(key: String, t0: int) -> void:
 	perf_us[key] = perf_us.get(key, 0) + Time.get_ticks_usec() - t0
 
 
+## The cached bands (units' and statics') standing no nearer than a depth, drawn in their order: as the sorted
+## pass does it before each thing. Returns how far both lists got.
+func _bands_to(kd: int, bi: int, si: int, nb: int, ns: int, view: Rect2) -> Vector2i:
+	while true:
+		var ub: bool = bi < nb and _gu_bands[bi][0] <= kd
+		var sb: bool = si < ns and _gs_bands[si][0] <= kd
+		if ub and (not sb or _gu_bands[bi][0] <= _gs_bands[si][0]):
+			_gu_emit(bi, view)
+			bi += 1
+		elif sb:
+			_gs_emit(si, view)
+			si += 1
+		else:
+			break
+	return Vector2i(bi, si)
+
+
 func _draw() -> void:
 	_f_ground = Settings.get_v("ground_details")
 	_ground_min_zoom = [1.2, 0.8, 0.45][clampi(int(Settings.get_v("detail_level")), 0, 2)]
@@ -48,6 +65,8 @@ func _draw() -> void:
 		if _static_layer != null:
 			move_child(_road_layer, _static_layer.get_index())
 	_road_layer.refresh()
+	if sim != null and not _decor.is_empty():
+		_stand_update()
 	var cached: bool = Settings.get_v("gpu_static") and sim != null
 	if cached:
 		if _static_layer == null:
@@ -210,6 +229,7 @@ func _draw() -> void:
 	if fog:
 		for pl in sim.players:
 			friends.append(vision.is_friend(pl.slot))
+	_fish_layer.clear(view_angle)
 	for id in cand:
 		var e = all_ents.get(id)
 		if e == null:
@@ -238,6 +258,9 @@ func _draw() -> void:
 		else:
 			var n := sim.size_of(e)
 			if not big.has_point(iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)):
+				continue
+			if e["k"] == "r" and _fish_types.has(e["type"]):
+				_draw_fish(e)         # (with the water, under everything)
 				continue
 			depth = dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
 			if e.has("ax"):
@@ -285,10 +308,20 @@ func _draw() -> void:
 	var ns := _gs_bands.size() if gs else 0
 	var ui := -1
 	last = -1
+	# the scenery standing near walls (nearly always none): taken in turn with the sorted things
+	var stk := _stand_list(x0, x1, y0, y1)
+	var sti := 0
+	var nst := stk.size()
 	for kk in keys:
 		if kk == last:
 			continue
 		last = kk
+		while sti < nst and stk[sti] < kk:
+			var bs := _bands_to((stk[sti] >> 32) - 0x40000000, bi, si, nb, ns, view)
+			bi = bs.x
+			si = bs.y
+			_draw_standing(stk[sti] & 0xffffffff)
+			sti += 1
 		var id := kk & 0xffffffff
 		var e: Dictionary = sim.ents[id]
 		if gs:
@@ -329,6 +362,12 @@ func _draw() -> void:
 				_draw_static(e, view)
 		else:
 			_draw_static(e, view)
+	while sti < nst:
+		var bs := _bands_to((stk[sti] >> 32) - 0x40000000, bi, si, nb, ns, view)
+		bi = bs.x
+		si = bs.y
+		_draw_standing(stk[sti] & 0xffffffff)
+		sti += 1
 	while bi < nb or si < ns:
 		if bi < nb and (si >= ns or _gu_bands[bi][0] <= _gs_bands[si][0]):
 			_gu_emit(bi, view)

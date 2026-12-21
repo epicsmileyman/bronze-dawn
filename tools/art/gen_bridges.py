@@ -265,25 +265,26 @@ def deck3d(stage, gated):
 
 
 def gate_end3d(end, open_):
-    """The gatehouse over the -x ("a") or +x ("b") end of a gated bridge piece."""
+    """The gatehouse over the -x ("a") or +x ("b") end of a gated bridge piece. Its roof reaches past the
+    tile, so the picture is 2x2 tiles with the bridge piece in the middle (the game centres it: sprite_pos)."""
     A = _a()
-    iso = A.Iso(1, 64)
+    iso = A.Iso(2, 64)
     img = iso.new()
     d = ImageDraw.Draw(img)
     lift = LIFT * 2
-    u = 0.06 if end == "a" else 0.94
-    v0, v1 = 0.1, 0.9
+    u = 0.56 if end == "a" else 1.44
+    v0, v1 = 0.6, 1.4
     hgt = 36
     r = 0.05
     for vv in (v0, v1):
         A.box(iso, d, u - r, vv - r, u + r, vv + r, lift, lift + hgt, top=STONE, left=STONE, right=STONE_D, outline=False)
     if not open_:
-        A.box(iso, d, u - 0.015, v0 + r, u + 0.015, v1 - r, lift, lift + 26, top=WOOD_D, left=WOOD_D, right=WOOD_DD, outline=False)
+        A.box(iso, d, u - 0.015, v0 + r, u + 0.015, v1 - r, lift, lift + 32, top=WOOD_D, left=WOOD_D, right=WOOD_DD, outline=False)
         for k in range(1, 8):
             vv = v0 + r + (v1 - v0 - 2 * r) * k / 8
-            A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, k / 8 - 0.01, k / 8 + 0.01, 0 + lift, lift + 26, WOOD_DD)
+            A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, k / 8 - 0.01, k / 8 + 0.01, 0 + lift, lift + 32, WOOD_DD)
         A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, 0.0, 1.0, lift + 8, lift + 10, WOOD_DD)
-        A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, 0.0, 1.0, lift + 20, lift + 22, WOOD_DD)
+        A.face_rect(iso, d, "R", u - 0.015, v0 + r, u + 0.015, v1 - r, 0.0, 1.0, lift + 24, lift + 26, WOOD_DD)
     else:
         du = 0.28 if end == "a" else -0.28
         for vv in (v0 + 0.06, v1 - 0.06):

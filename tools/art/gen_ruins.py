@@ -227,13 +227,17 @@ def mine(iso, d, n):
     for _ in range(6):
         x, y = P(iso, rng.uniform(0.5, 1.2), rng.uniform(0.5, 0.9), rng.randint(6, 18))
         d.rectangle([x, y, x + 1, y + 1], fill=COPPER_L + (255,))
-    # the shaft: dark mouth framed by old timbers, one beam fallen
-    x, y = P(iso, 0.95, 1.05, 0)
-    d.polygon([(x - 9, y), (x - 9, y - 15), (x + 7, y - 17), (x + 7, y - 1)], fill=DARK + (255,))
-    d.line([(x - 10, y + 1), (x - 10, y - 16)], fill=WOOD_OLD + (255,), width=3)
-    d.line([(x + 8, y), (x + 8, y - 18)], fill=WOOD_OLD + (255,), width=3)
-    d.line([(x - 12, y - 17), (x + 5, y - 22)], fill=WOOD_OLD_L + (255,), width=3)
-    d.line([(x + 6, y - 19), (x + 14, y - 4)], fill=WOOD_OLD_D + (255,), width=2)   # fallen
+    # the shaft: a dark mouth in a block of rock at the mound's foot, framed by old timbers, one beam
+    # fallen (solid shapes, so it stays put as the view turns)
+    def timber(a0, b0, a1, b1, z0, z1):
+        A.box(iso, d, a0, b0, a1, b1, z0, z1, top=WOOD_OLD_L, left=WOOD_OLD, right=WOOD_OLD_D, outline=False)
+    # (no corner straight below a mound's middle on screen: the mounds' rings would be tied to it)
+    A.box(iso, d, 0.78, 0.8, 1.24, 1.2, 0, 17, top=STONE_L, left=STONE_L, right=STONE, outline=False)
+    A.box(iso, d, 0.86, 1.2, 1.17, 1.21, 0, 15, top=DARK, left=DARK, right=DARK, outline=False)     # (a box: a flat shape gets a twin on the back)
+    timber(0.79, 1.2, 0.87, 1.27, 0, 16)
+    timber(1.16, 1.2, 1.23, 1.27, 0, 16)
+    timber(0.77, 1.2, 1.26, 1.27, 16, 20)
+    d.line([iso.p(1.26, 1.24, 18), iso.p(1.42, 1.34, 0)], fill=WOOD_OLD_D + (255,), width=2)   # fallen
     # rails and a cart on its side, spilling ore
     d.line([P(iso, 1.0, 1.1), P(iso, 1.7, 1.8)], fill=(110, 100, 90, 255))
     d.line([P(iso, 1.15, 1.05), P(iso, 1.8, 1.65)], fill=(110, 100, 90, 255))
@@ -260,9 +264,8 @@ def fort(iso, d, n):
         s = rng.uniform(0.07, 0.12)
         z = rng.randint(0, 6)
         A.box(iso, d, u - s, v - s, u + s, v + s, z, z + rng.randint(4, 7), top=STONE_L, left=STONE, right=STONE_D, outline=False)
-    # dark doorway in the long wall
-    x, y = P(iso, 0.9, 0.48, 0)
-    d.rectangle([x - 4, y - 14, x + 3, y], fill=DARK + (255,))
+    # dark doorway through the long wall (on the wall's own face, so it turns with it)
+    A.face_rect(iso, d, "L", 0.2, 0.2, 1.8, 0.48, 0.36, 0.52, 0, 14, DARK)
     # a round shield face down and a broken spear
     x, y = P(iso, 1.05, 1.35)
     d.ellipse([x - 7, y - 4, x + 7, y + 3], fill=(150, 104, 54, 255), outline=WOOD_OLD_D + (255,))

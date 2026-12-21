@@ -516,9 +516,11 @@ func _build_decor() -> void:
 	_decor_small.clear()
 	_decor_frames.clear()
 	_decor_dry.clear()
+	_decor_tall.clear()
 	for nm0 in _decor_names:
 		var nm: String = nm0
 		_decor_flower.append(nm.begins_with("flowers"))
+		_decor_tall.append(["bush", "reed", "rock", "boul", "scru"].has(nm.left(4)))
 		var dn := nm
 		if nm.begins_with("tuft_") and not nm.begins_with("tuft_dry"):
 			dn = "tuft_dry_" + nm.substr(5)
@@ -602,6 +604,7 @@ func _draw_decor(view: Rect2) -> void:
 	var autumn := sn == "autumn"
 	var has_worn := not worn.is_empty()
 	var occ: PackedInt32Array = sim.occ
+	var stand := _stand
 	var frames_of: Array = _decor_dry if dry else _decor_frames
 	var small_i := 1 if dry else 0
 	var tex := _decor_tex
@@ -610,7 +613,7 @@ func _draw_decor(view: Rect2) -> void:
 		for tx in range(box[0], box[1] + 1):
 			var i := row + tx
 			var di: int = _decor[i]
-			if di < 0 or occ[i] != 0:
+			if di < 0 or occ[i] != 0 or stand[i] != 0:
 				continue
 			if _decor_flower[di] and (winter or (autumn and (tx + ty) % 3 != 0)):
 				continue
@@ -627,6 +630,144 @@ func _draw_decor(view: Rect2) -> void:
 			var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
 			var c := iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
 			draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
+
+
+## Which scenery stands near a wall (see _stand in game_base.gd). Called every frame: one number compared
+## until a building comes or goes, and then only the walls that did are worked in or out. Scenery near a
+## bridge stays on the ground (a bridge sorts further back than it stands: it is walked on).
+func _stand_update() -> void:
+	var bver: int = buildings_ver()
+	if bver == _stand_bver and _stand_sim == sim and _stand.size() == sim.N * sim.N:
+		return
+	_stand_bver = bver
+	var n: int = sim.N
+	if _stand_sim != sim or _stand.size() != n * n:
+		_stand_sim = sim
+		_stand.resize(n * n)
+		_stand.fill(0)
+		_stand_near.clear()
+		_stand_b.clear()
+		_stand_ver += 1
+	var ents: Dictionary = sim.ents
+	var seen := 0
+	var changed := false
+	var grid: Array = sim._bgrid.values()
+	for bl in grid:
+		for id in bl:
+			var b = ents.get(id)
+			if b == null:
+				continue
+			var kind = _stand_kind.get(b["type"])
+			if kind == null:
+				var d: Dictionary = sim.bdef(b)
+				kind = 2 if d.get("bridge", false) else (1 if d.get("wall", false) else 0)
+				_stand_kind[b["type"]] = kind
+			if kind == 0:
+				continue
+			seen += 1
+			if _stand_b.has(id):
+				continue
+			var tiles := []
+			var sz := sim.size_of(b)
+			for y in range(maxi(int(b["ty"]) - 2, 0), mini(int(b["ty"]) + sz + 2, n)):
+				for x in range(maxi(int(b["tx"]) - 2, 0), mini(int(b["tx"]) + sz + 2, n)):
+					var i := y * n + x
+					if _decor[i] >= 0 and _decor_tall[_decor[i]]:
+						if not _stand_near.has(i):
+							_stand_near[i] = {}
+						_stand_near[i][id] = kind == 2
+						tiles.append(i)
+						changed = _stand_set(i) or changed
+			_stand_b[id] = tiles
+	if seen != _stand_b.size():
+		var here := {}
+		for bl in grid:
+			for id in bl:
+				here[id] = true
+		for id in _stand_b.keys():
+			if not here.has(id):
+				for i in _stand_b[id]:
+					_stand_near[i].erase(id)
+					changed = _stand_set(i) or changed
+				_stand_b.erase(id)
+	if changed:
+		_stand_ver += 1
+
+
+func _stand_set(i: int) -> bool:
+	var near: Dictionary = _stand_near[i]
+	var v := 1 if not near.is_empty() and not near.values().has(true) else 0
+	if near.is_empty():
+		_stand_near.erase(i)
+	if _stand[i] == v:
+		return false
+	_stand[i] = v
+	return true
+
+
+## The standing scenery in view (tiles x0..x1, y0..y1), in drawing order. Made once and kept until the view
+## turns, a wall comes or goes, or the view leaves the part of the map it was made for.
+func _stand_list(x0: int, x1: int, y0: int, y1: int) -> PackedInt64Array:
+	if _stand_near.is_empty() or _decor_tex == null or not Settings.get_v("scenery"):
+		return PackedInt64Array()
+	var box := Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+	var want := [view_angle, _stand_bver]
+	if want == _stand_for and _stand_box.encloses(box):
+		return _stand_keys
+	_stand_for = want
+	_stand_box = box.grow(0 if is_turning() else 12)
+	_stand_keys.clear()
+	var n: int = sim.N
+	for i in _stand_near:
+		if _stand[i] != 0 and _stand_box.has_point(Vector2i(i % n, i / n)):
+			_stand_keys.append(((int(floor(_stand_depth(i) * 256.0)) + 0x40000000) << 32) | int(i))
+	_stand_keys.sort()
+	return _stand_keys
+
+
+## Where a tile's scenery comes in the drawing order: after every wall near it that it stands in front of, before
+## the ones it stands behind (the cached meshes draw a whole depth row of walls at once, at the row's start).
+func _stand_depth(i: int) -> float:
+	var at := Vector2(i % sim.N + 0.5, i / sim.N + 0.5)
+	var d := dsum(at.x, at.y)
+	var lo := -INF
+	var hi := INF
+	for id in _stand_near[i]:
+		var e = sim.ents.get(id)
+		if e == null:
+			continue
+		var h := sim.size_of(e) * 0.5
+		var w := dsum(e["tx"] + h, e["ty"] + h)       # (the depth it is drawn at)
+		var near := w                                 # (the depth of its nearest part)
+		if e.has("pair"):
+			# a gate of two tiles is one picture, drawn at its front half's depth
+			var m: Dictionary = sim.ents.get(int(e["pair"]), {})
+			if not m.is_empty():
+				w = maxf(w, dsum(m.tx + 0.5, m.ty + 0.5))
+				near = dsum(clampf(at.x, minf(e["tx"], m.tx) + 0.5, maxf(e["tx"], m.tx) + 0.5),
+					clampf(at.y, minf(e["ty"], m.ty) + 0.5, maxf(e["ty"], m.ty) + 0.5))
+		if d > near:
+			lo = maxf(lo, w + 1.0 / 256.0)
+		else:
+			hi = minf(hi, floorf(w) - 1.0 / 256.0)
+	return maxf(minf(d, hi), lo)
+
+
+## One tile's standing scenery (as _draw_decor draws it).
+func _draw_standing(i: int) -> void:
+	if sim.occ[i] != 0 or (ground != null and not ground.worn.is_empty() and ground.worn[i] != 0):
+		return
+	var tx: int = i % sim.N
+	var ty: int = i / sim.N
+	var sn := sim.season() if sim.season_ticks > 0 else "summer"
+	var frames: Array = (_decor_dry if sn == "autumn" or sn == "winter" else _decor_frames)[_decor[i]]
+	var fr := 0
+	if frames.size() > 1:
+		fr = 1 if sin(Time.get_ticks_msec() / 1000.0 * 1.6 - (tx + ty) * 0.45) > 0.35 else 0
+	var r: Rect2 = frames[fr]
+	var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
+	var c := iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
+	draw_texture_rect_region(_decor_tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
 
 
 func _draw_life(view: Rect2) -> void:

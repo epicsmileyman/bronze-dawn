@@ -10,6 +10,7 @@ Usage: python3 tools/art/gen_buildings_all.py [style ...]     styles: base wande
                                                               assyrians hittites romans  (default: all)
 The ground pad under each building is left out (the game's natural ground draws dirt round it).
 """
+import math
 import os
 import random
 import sys
@@ -159,7 +160,9 @@ def four_views(make, rel_base, post=None):
     frames = []
     for a in range(V16.ANGLES):
         im = V16.render(rec, img.size, iso.n, iso.h, a)
-        if post:
+        if getattr(post, "by_angle", False):
+            im = post(im, a)
+        elif post:
             im = post(im)
         full = A.pixelate(im)
         if a == 0:
@@ -197,6 +200,29 @@ def buildings(civ):
                 return im
             count += four_views(make, f"{root}buildings/{kind}_{st}", A.tower_big if kind == "tower" else None)
     return count
+
+
+def deck_outlined(im, a):
+    """A bridge piece's outline, without the part along the end further from the viewer: that would lie on
+    the piece behind it, a dark bar across the deck at every tile. (The near end's is covered by the next piece.)"""
+    vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / V16.ANGLES)
+    o, e = vw.p(0.0, 0.5), vw.p(1.0, 0.5)
+    dx, dy = round(e[0] - o[0]), round(e[1] - o[1])
+    if dy > 0 or (dy == 0 and dx > 0):
+        dx, dy = -dx, -dy                       # (one tile along the bridge, away from the viewer)
+    behind = Image.new("L", im.size, 0)
+    behind.paste(im.getchannel("A"), (dx, dy))  # where the next piece that way is drawn
+    out = im.copy()
+    GW._outline(out)
+    far, px, src = behind.load(), out.load(), im.load()
+    for y in range(im.size[1]):
+        for x in range(im.size[0]):
+            if src[x, y][3] == 0 and px[x, y][3] > 0 and far[x, y] > 200:
+                px[x, y] = src[x, y]
+    return out
+
+
+deck_outlined.by_angle = True
 
 
 def walls(civ):
@@ -240,7 +266,7 @@ def walls(civ):
         for st in range(3):
             for gated in (False, True):
                 name = "gate_bridge" if gated else "bridge"
-                count += four_views(lambda: GB.deck3d(st, gated), f"buildings/bridges/{name}_{st}", outlined)
+                count += four_views(lambda: GB.deck3d(st, gated), f"buildings/bridges/{name}_{st}", deck_outlined)
         for end in ("a", "b"):
             for op in (False, True):
                 count += four_views(lambda: GB.gate_end3d(end, op), f"buildings/bridges/gate_bridge_end_{end}_{'open' if op else 'closed'}", outlined)
