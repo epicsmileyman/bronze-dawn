@@ -22,6 +22,7 @@ func season_left() -> int:
 
 ## Winter: villagers far from a Village Center, house or Palace of their own get cold.
 func _update_cold() -> void:
+	if _n_seasons != null: return _n_seasons.update_cold(self)
 	var winter: bool = season_def().get("cold", false)
 	var reach := int(D["game"].get("seasons", {}).get("warm_radius", 7))
 	if disaster.get("active", false) and disaster["id"] == "blizzard":
@@ -91,6 +92,7 @@ func disaster_def() -> Dictionary:
 
 
 func _roll_disaster() -> void:
+	if _n_seasons != null: return _n_seasons.roll_disaster(self)
 	if not disaster.is_empty():
 		return
 	var sn := season()
@@ -113,6 +115,7 @@ func force_disaster(sn: String) -> void:
 
 
 func _update_disaster() -> void:
+	if _n_seasons != null: return _n_seasons.update_disaster(self)
 	if not disaster["active"]:
 		if tick >= int(disaster["start"]):
 			_start_disaster()
@@ -132,6 +135,7 @@ func _update_disaster() -> void:
 
 
 func _start_disaster() -> void:
+	if _n_seasons != null: return _n_seasons.start_disaster(self)
 	var dd := disaster_def()
 	disaster["active"] = true
 	disaster_n += 1
@@ -155,6 +159,7 @@ func _start_disaster() -> void:
 
 
 func _end_disaster() -> void:
+	if _n_seasons != null: return _n_seasons.end_disaster(self)
 	var dd := disaster_def()
 	var id: String = disaster["id"]
 	var msg := "The %s is over." % str(dd.get("name", "")).to_lower()
@@ -184,6 +189,7 @@ func _end_disaster() -> void:
 
 # ---- spring: flood. Land within a few tiles of water goes under; fields there grow nothing.
 func _start_flood(dd: Dictionary) -> void:
+	if _n_seasons != null: return _n_seasons.start_flood(self, dd)
 	var reach := int(dd.get("reach", 3))
 	# distance from water (in steps of one tile, diagonals too), two passes over the map
 	var big := 1 << 20
@@ -250,6 +256,7 @@ func flooded(tx: int, ty: int) -> bool:
 
 # ---- summer: wildfire. Starts in a wood and spreads from tree to tree.
 func _trees_near(tx: int, ty: int, r: int) -> Array:
+	if _n_seasons != null: return _n_seasons.trees_near(self, tx, ty, r)
 	var out := []
 	var cells: Dictionary = _rgrid.get("wood", {})
 	for gy in range(floori(float(ty - r) / CELL), floori(float(ty + r) / CELL) + 1):
@@ -262,6 +269,7 @@ func _trees_near(tx: int, ty: int, r: int) -> Array:
 
 
 func _start_fire() -> bool:
+	if _n_seasons != null: return _n_seasons.start_fire(self)
 	var cells: Dictionary = _rgrid.get("wood", {})
 	var keys := cells.keys().filter(func(k): return cells[k].size() > 0)
 	if keys.is_empty():
@@ -335,6 +343,7 @@ func _start_fire() -> bool:
 
 
 func _fire_tick() -> void:
+	if _n_seasons != null: return _n_seasons.fire_tick(self)
 	var dd := disaster_def()
 	var burn := int(dd.get("burn_seconds", 14)) * TPS
 	var burning: Dictionary = disaster["burning"]
@@ -384,6 +393,7 @@ func _fire_tick() -> void:
 
 # ---- autumn: locusts. A swarm flies from field to field and strips them.
 func _start_locusts() -> void:
+	if _n_seasons != null: return _n_seasons.start_locusts(self)
 	# comes in from a random edge of the map
 	var side := rand(4)
 	var along := rand(N) * M
@@ -396,6 +406,7 @@ func _start_locusts() -> void:
 
 
 func _locust_target() -> void:
+	if _n_seasons != null: return _n_seasons.locust_target(self)
 	var fields := []
 	for p in players:
 		if not p["alive"]:
@@ -452,6 +463,7 @@ func _locust_target() -> void:
 
 
 func _locust_tick() -> void:
+	if _n_seasons != null: return _n_seasons.locust_tick(self)
 	var dd := disaster_def()
 	var dx: int = int(disaster["tx"]) - int(disaster["x"])
 	var dy: int = int(disaster["ty"]) - int(disaster["y"])
@@ -493,6 +505,7 @@ func _locust_tick() -> void:
 ## The season's upkeep multiplier for a slave, in thousandths: the same "unit:*" and "tag:villager"
 ## upkeep effects a villager gets (winter: 1.2 x 1.25 = 1500).
 func _slave_upkeep_milli() -> int:
+	if _n_seasons != null: return _n_seasons.slave_upkeep_milli(self)
 	var m := 1000
 	for ef in season_def().get("effects", []):
 		if str(ef.get("stat", "")) == "upkeep" and str(ef.get("target", "")) in ["unit:*", "tag:villager"] and ef.has("mul"):
@@ -504,6 +517,7 @@ func _slave_upkeep_milli() -> int:
 ## Kept in whole hundredths of food so every computer gets exactly the same numbers.
 ## Can't pay: food hits 0 and the people starve (slower, weaker, slower to work) until fed again.
 func _eat() -> void:
+	if _n_seasons != null: return _n_seasons.eat(self)
 	var per_min: Array = []
 	per_min.resize(players.size())
 	per_min.fill(0.0)
@@ -574,6 +588,7 @@ func _eat() -> void:
 ## deserts first) instead of every villager dying in the same minute. After a long famine the survivors, desperate, eat the dead: a little food, but it shakes them
 ## (they work slower for a while).
 func _starve(p: Dictionary, short := 1.0) -> void:
+	if _n_seasons != null: return _n_seasons.starve(self, p, short)
 	var hg: Dictionary = D["game"].get("hunger", {})
 	var dmg := int(hg.get("damage", 2))
 	var dead := 0
@@ -644,6 +659,7 @@ func _is_villager(e: Dictionary) -> bool:
 ## from the moment it ran out), up to FREE_VILLAGER_MAX a game (none more once one is deleted).
 ## Returns false when the player is finished: free villagers used up, no villager and no soldier.
 func _free_villager(p: Dictionary) -> bool:
+	if _n_seasons != null: return _n_seasons.free_villager(self, p)
 	var slot: int = p["slot"]
 	# out of food: villagers sheltering inside are let out (to find food) rather than starve in there
 	if int(p["res"].get("food", 0)) <= 0:
@@ -691,6 +707,7 @@ func _free_villager(p: Dictionary) -> bool:
 
 
 func _maybe_hunt(p: Dictionary) -> void:
+	if _n_seasons != null: return _n_seasons.maybe_hunt(self, p)
 	if not is_desperate(p["slot"]) or tick < int(p.get("next_hunt", 0)):
 		return
 	var hg: Dictionary = D["game"].get("hunger", {})
@@ -727,6 +744,7 @@ func _maybe_hunt(p: Dictionary) -> void:
 
 
 func _do_cannibal(e: Dictionary) -> void:
+	if _n_seasons != null: return _n_seasons.do_cannibal(self, e)
 	var t := ent(e["tgt"])
 	# fed again, or the prey is gone: they come to their senses
 	if not players[e["owner"]].get("starving", false) or t.is_empty() or t["k"] != "u":
@@ -770,6 +788,7 @@ func _do_cannibal(e: Dictionary) -> void:
 
 
 func _do_feast(e: Dictionary) -> void:
+	if _n_seasons != null: return _n_seasons.do_feast(self, e)
 	e["act_tick"] = tick
 	if tick < int(e.get("feast_until", 0)):
 		return
@@ -793,6 +812,7 @@ func _do_feast(e: Dictionary) -> void:
 
 ## Winter: homes burn firewood. Paid from wood like food is from food; when it runs out, the homes go cold.
 func _burn_firewood(p: Dictionary) -> void:
+	if _n_seasons != null: return _n_seasons.burn_firewood(self, p)
 	if not season_def().get("cold", false):
 		if p.get("no_firewood", false):
 			p["no_firewood"] = false
@@ -811,6 +831,7 @@ func _burn_firewood(p: Dictionary) -> void:
 
 ## Wood a minute this player's homes burn in winter.
 func firewood_per_min(slot: int) -> float:
+	if _n_seasons != null: return _n_seasons.firewood_per_min(self, slot)
 	var t := 0.0
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]
@@ -821,6 +842,7 @@ func firewood_per_min(slot: int) -> float:
 
 ## Each second of a blizzard: slaves, with no home to shelter in, freeze (dead in SLAVE_BLIZZARD_SECONDS).
 func _freeze_slaves() -> void:
+	if _n_seasons != null: return _n_seasons.freeze_slaves(self)
 	for id in active:
 		var e: Dictionary = ents[id]
 		if e["k"] != "u" or not e.get("slave", false) or dying.has(id):
