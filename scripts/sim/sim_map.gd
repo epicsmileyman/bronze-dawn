@@ -546,6 +546,8 @@ func _ensure_connected() -> void:
 					terrain[idx(t.x, t.y)] = 2
 					_grid_ver += 1
 					_opened.append(t)
+					if _n_movement != null:
+						_n_movement.solid_set(astar, t, false)
 					astar.set_point_solid(t, false)
 
 

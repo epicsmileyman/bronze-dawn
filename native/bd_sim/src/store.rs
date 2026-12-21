@@ -620,6 +620,7 @@ pub struct Ctx {
     tick: std::cell::Cell<i64>,
     n: std::cell::Cell<i64>,
     nat: std::cell::Cell<u32>,
+    routes: std::cell::OnceCell<Option<std::sync::Arc<crate::routes::Routes>>>,
 }
 
 /// The systems a Sim runs native (`cx.on(NAT_ECONOMY)`): read from its `_n_*` variables once per Ctx. A
@@ -650,7 +651,15 @@ impl Ctx {
             tick: std::cell::Cell::new(i64::MIN),
             n: std::cell::Cell::new(i64::MIN),
             nat: std::cell::Cell::new(0),
+            routes: Default::default(),
         }
+    }
+    /// The route finder of this Sim (kept by its BdMove; None: movement is not native).
+    #[inline]
+    pub fn routes(&self) -> Option<&crate::routes::Routes> {
+        self.routes
+            .get_or_init(|| self.get(sn!("_n_movement")).try_to::<Gd<crate::movement::BdMove>>().ok().map(|m| m.bind().routes.clone()))
+            .as_deref()
     }
     /// Is this system native in this Sim (its `_n_*` variable set)? Read once per Ctx.
     #[inline]

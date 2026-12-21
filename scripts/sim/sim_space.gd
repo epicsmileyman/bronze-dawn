@@ -28,6 +28,8 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 			if not _pf_slots.is_empty() and astar.is_point_solid(pt) != solid:
 				_pf_changed.append(pt)          # (routes worked out ahead on other cores: sim_move._pf_ahead)
 				_pf_log.append([astar, pt, solid])
+			if _n_movement != null and astar.is_point_solid(pt) != solid:
+				_n_movement.solid_set(astar, pt, solid)          # (its own copy of the solid tiles: native routes.rs)
 			astar.set_point_solid(pt, solid)
 			for side in side_grids:
 				var g: AStarGrid2D = side_grids[side]
@@ -38,6 +40,8 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 				if not _pf_slots.is_empty() and g.is_point_solid(pt) != solid:
 					_pf_changed.append(pt)
 					_pf_log.append([g, pt, solid])
+				if _n_movement != null and g.is_point_solid(pt) != solid:
+					_n_movement.solid_set(g, pt, solid)
 				g.set_point_solid(pt, solid)
 
 

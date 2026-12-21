@@ -12,6 +12,7 @@ the library must stay in step with one that is not).
       src/core.rs             sim_base.gd's helpers (dist_to, stat, isqrt, rand...) + class BdCore [base]
       src/economy.rs          sim_economy.gd   -> class BdEconomy    (r2_gather)
       src/movement.rs         sim_move.gd      -> class BdMove       (r2_stutter)
+      src/routes.rs           Godot's AStarGrid2D.get_id_path, tile for tile, for movement.rs      [r4_routes]
       src/space.rs            sim_space.gd     -> class BdSpace      (r2_stutter)
       src/combat.rs           sim_combat.gd    -> class BdCombat     (r2_gpu)
       src/buildings.rs        sim_buildings.gd -> class BdBuildings  (r2_gpu)
@@ -141,7 +142,9 @@ have to stay the truth while the port is under way. Rust reads and writes the sa
 * Setters take `&self` (an entity is a reference, as in GDScript): `e.set_int(key!("timer"), 0)`.
 * `e.int(k)` and `e.is(k, s)` are for fields that are always there (GDScript's `e["x"]`); for one that may
   be absent use `int_or` / `flag` / `has` / `e.get(k) == *key!("...")`.
-* Engine objects (AStarGrid2D) stay Godot's: `grid.call("get_id_path", &[...])`. Path search is already native code.
+* The route grids (AStarGrid2D) stay Godot's, but native code finds its ways with `cx.routes()` (routes.rs), which
+  keeps a copy of their solid tiles: whoever calls `set_point_solid` on one must tell it (`solid_set`, or
+  `_pf_drop()` after a wholesale change). BD_ROUTE_CHECK=1 compares every route with Godot's as the game runs.
 
 What it costs (measured on this box, tests/perf/native_bench; GDScript reads a field in ~35 ns):
 
@@ -222,6 +225,12 @@ So the gain is in having no GDScript and no boundary between units, not in porti
   `loop_stats` "t ..."): about half is route finding (`set_path` from `_move_near`: AStarGrid2D itself, 13.5 ms
   a step at PATH_THREADS=1 on a 2-core box; worked out ahead on other cores on bigger PCs), the rest ~1.5 us a
   unit, mostly Dictionary reads/writes with String keys (each hashes the key). Phase 3 below is what cuts that.
+
+* r4_routes: 9/10 of route finding was searches for places that can't be reached (12-16 ms each: the whole
+  map). routes.rs knows from the start which tiles are joined up, and finds the same routes as Godot
+  (tests/suite/routes_qa). Extreme, 2-core box: all routes ~0.55 ms a step (was ~7.6, plus 1.2 s in the
+  first step). Searching ahead on other cores now costs more than it saves and is off with native movement
+  (`_pf_k`); keeping finished routes for reuse would save under 0.2 ms a step: not done.
 
 Next:
 

@@ -99,13 +99,15 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 # game is the same whatever the number of cores (tests/suite/path_qa). An answer is only used if the
 # map hasn't changed since in a place that search could have looked at (_pf_still).
 ## How many cores search ahead. By the PC: all but two (the screen's, and one to spare), 8 at most;
-## none on a PC with fewer than 4 threads. PATH_THREADS in the environment says otherwise (tests).
+## none on a PC with fewer than 4 threads, and none when routes are found in Rust (native routes.rs): all of
+## a step's take 0.4 ms there at the population cap, less than sharing them out costs.
+## PATH_THREADS in the environment says otherwise (tests).
 func _pf_k() -> int:
 	if path_threads > 0:
 		return path_threads
 	if _pf_auto < 0:
 		var n := OS.get_processor_count()
-		_pf_auto = clampi(n - 2, 1, 8) if n >= 4 else 1
+		_pf_auto = clampi(n - 2, 1, 8) if n >= 4 and _n_movement == null else 1
 		if OS.get_environment("PATH_THREADS") != "":
 			_pf_auto = maxi(1, int(OS.get_environment("PATH_THREADS")))
 	return _pf_auto
@@ -118,6 +120,8 @@ func _pf_drop() -> void:
 	_pf_log.clear()
 	_pf_epoch += 1
 	_pf_full = true
+	if _n_movement != null:
+		_n_movement.solid_drop()
 
 
 ## Start of a step: the routes about to be asked for, worked out on several cores (see above).
@@ -200,6 +204,10 @@ func _pf_work(wi: int) -> void:
 			var known = _dead_ends.get(grid)
 			if known != null and known.has(goal):
 				continue          # (a place known to be out of reach: set_path doesn't search for those)
+			if _n_movement != null:
+				# (native routes.rs: many cores can search one grid at once, no copies needed)
+				out[j] = [grid, start, goal, _n_movement.find(grid, start, goal, true)]
+				continue
 			var own = grids.get(grid)
 			if own == null:
 				own = _pf_copy_grid(grid)
