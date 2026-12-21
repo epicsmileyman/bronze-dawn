@@ -70,7 +70,8 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	if p.is_empty() and maxi(absi(start.x - goal.x), absi(start.y - goal.y)) >= SHARE_MIN - SHARE_NEAR:
 		p = _shared_route(grid, start, goal)
 	if p.is_empty():
-		p = grid.get_id_path(start, goal, true)
+		# (a route worked out ahead on another core this step, if it still stands: see _pf_ahead)
+		p = grid.get_id_path(start, goal, true) if _pf_cache.is_empty() else _pf_find(grid, start, goal)
 		if not p.is_empty() and p[-1] != goal:
 			if known.is_empty():
 				_dead_ends[grid] = known
@@ -82,6 +83,237 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 		return false
 	e["path"] = p
 	e["pi"] = 1
+	return true
+
+
+# ---- routes worked out ahead, on several cores
+# Finding a way is most of a step with thousands of villagers, and a search only reads the map. So at
+# the start of a step the villagers known to be about to ask for a route (_pf_want: they changed job or
+# target last step) are shared out between the cores of the PC: each core works out, for its villagers,
+# the very search set_path is about to ask for (the same start, the same goal) on a route grid of its
+# own (a copy of the game's: a search writes its working notes into its grid, so two cores can't share
+# one). The answers wait in _pf_cache; set_path, called in the usual order as each unit takes its turn,
+# takes its answer from there instead of searching, when the search it would make is exactly the one
+# made ahead. Nothing else is done ahead: every decision is still made in order, on one core, so the
+# game is the same whatever the number of cores (tests/suite/path_qa). An answer is only used if the
+# map hasn't changed since in a place that search could have looked at (_pf_still).
+## How many cores search ahead. By the PC: all but two (the screen's, and one to spare), 8 at most;
+## none on a PC with fewer than 4 threads. PATH_THREADS in the environment says otherwise (tests).
+func _pf_k() -> int:
+	if path_threads > 0:
+		return path_threads
+	if _pf_auto < 0:
+		var n := OS.get_processor_count()
+		_pf_auto = clampi(n - 2, 1, 8) if n >= 4 else 1
+		if OS.get_environment("PATH_THREADS") != "":
+			_pf_auto = maxi(1, int(OS.get_environment("PATH_THREADS")))
+	return _pf_auto
+
+
+## Everything worked out ahead is dropped, and the cores' own grids with it (the map changed wholesale).
+func _pf_drop() -> void:
+	_pf_cache.clear()
+	_pf_changed.clear()
+	_pf_log.clear()
+	_pf_epoch += 1
+	_pf_full = true
+
+
+## Start of a step: the routes about to be asked for, worked out on several cores (see above).
+func _pf_ahead(ids: Array) -> void:
+	if not _pf_cache.is_empty():
+		_pf_cache.clear()
+	if not _pf_changed.is_empty():
+		_pf_changed.clear()
+	var k := _pf_k()
+	_pf_on = k > 1
+	if k <= 1:
+		if not _pf_want.is_empty():
+			_pf_want.clear()
+		return
+	var cands := _pf_want
+	_pf_want = []
+	if _pf_full:
+		_pf_full = false
+		cands = []
+		for id in ids:
+			var e = ents.get(id)
+			if e != null and e["k"] == "u" and e["st"] != "idle" and e["st"] != "move" and e["pi"] >= e["path"].size():
+				cands.append(e)
+	var n := cands.size()
+	if n < 4:
+		return
+	if _pf_log.size() > PF_LOG_MAX:
+		_pf_log.clear()
+		_pf_epoch += 1
+	while _pf_slots.size() < k:
+		_pf_slots.append({"epoch": -1, "at": 0, "grids": {}})
+	k = mini(k, (n + 3) / 4)
+	_pf_cands = cands
+	_pf_out = []
+	_pf_out.resize(n)
+	_pf_next = 0
+	# (small lots of 4, taken by whichever core is free: fast and slow cores each do what they can)
+	var group := WorkerThreadPool.add_group_task(_pf_work, k, k, true, "routes ahead")
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	for r in _pf_out:
+		if r != null:
+			_pf_cache[_pf_key(r[0], r[1], r[2])] = r
+			pf_made += 1
+	_pf_cands = []
+	_pf_out = []
+
+
+## One core's share of the batch. Reads the game, writes only its own slot and its own places in _pf_out.
+func _pf_work(wi: int) -> void:
+	var slot: Dictionary = _pf_slots[wi]
+	if slot["epoch"] != _pf_epoch:
+		slot["epoch"] = _pf_epoch
+		slot["grids"] = {}
+	var grids: Dictionary = slot["grids"]
+	# its own grids follow the tiles that changed since it last worked
+	if not grids.is_empty():
+		for i in range(int(slot["at"]), _pf_log.size()):
+			var ch: Array = _pf_log[i]
+			var own = grids.get(ch[0])
+			if own != null:
+				own.set_point_solid(ch[1], ch[2])
+	slot["at"] = _pf_log.size()
+	var cands := _pf_cands
+	var out := _pf_out
+	var n := cands.size()
+	while true:
+		_pf_mx.lock()
+		var i := _pf_next
+		_pf_next = i + 4
+		_pf_mx.unlock()
+		if i >= n:
+			break
+		for j in range(i, mini(i + 4, n)):
+			var rq := _pf_predict(cands[j])
+			if rq.is_empty():
+				continue
+			var grid := grid_for(rq[0])
+			var start: Vector2i = rq[1]
+			var goal: Vector2i = rq[2]
+			var known = _dead_ends.get(grid)
+			if known != null and known.has(goal):
+				continue          # (a place known to be out of reach: set_path doesn't search for those)
+			var own = grids.get(grid)
+			if own == null:
+				own = _pf_copy_grid(grid)
+				grids[grid] = own
+			out[j] = [grid, start, goal, own.get_id_path(start, goal, true)]
+
+
+func _pf_copy_grid(grid: AStarGrid2D) -> AStarGrid2D:
+	var g := AStarGrid2D.new()
+	g["region"] = grid.region
+	g["cell_size"] = grid.cell_size
+	g["diagonal_mode"] = grid.diagonal_mode
+	g["default_compute_heuristic"] = grid.default_compute_heuristic
+	g["default_estimate_heuristic"] = grid.default_estimate_heuristic
+	g.update()
+	for y in N:
+		for x in N:
+			if grid.is_point_solid(Vector2i(x, y)):
+				g.set_point_solid(Vector2i(x, y), true)
+	return g
+
+
+## The search set_path will make for unit e when its turn comes this step, as far as can be told now:
+## [owner, start, goal], or [] if it isn't about to ask for one. Only reads (it runs on several cores at
+## once); follows _do_gather, _do_return, _do_build, _do_craft -> _move_near -> _set_path_in. A wrong
+## guess costs a search nobody uses, never a different game: set_path only takes an answer made for
+## exactly the grid, start and goal it has itself.
+func _pf_predict(e: Dictionary) -> Array:
+	if not ents.has(e["id"]) or e["k"] != "u":
+		return []
+	var path: Array = e["path"]
+	if not (path.is_empty() or e["pi"] >= path.size()) or tick < int(e.get("repath_at", 0)):
+		return []
+	var t = null
+	var reach := REACH
+	match e["st"]:
+		"gather":
+			t = ents.get(e["tgt"])
+			if t == null:
+				return []
+			if t["k"] == "r" and t.get("alive", false):
+				reach = HUNT_RANGE
+			elif e["timer"] > 0 and path.is_empty():
+				return []          # (at work)
+		"return":
+			if e["carry_n"] <= 0 or (tick + e["id"]) % 20 == 0:
+				return []
+			t = ents.get(e.get("drop", 0))
+			if t == null or not t["done"]:
+				return []
+		"build", "craft":
+			t = ents.get(e["tgt"])
+			if t == null or t["k"] != "b":
+				return []
+		_:
+			return []
+	if dist_to(e, t) <= reach:
+		return []
+	var sl: int = e["owner"]
+	var start := tile_of(e)
+	if not walkable_for(sl, start):
+		start = nearest_free(start, 4, sl)
+	var goal := approach_tile(e, t)
+	if not walkable_for(sl, goal):
+		goal = nearest_free(goal, 8, sl)
+	if start == goal:
+		return []
+	return [sl, start, goal]
+
+
+func _pf_key(grid: AStarGrid2D, a: Vector2i, b: Vector2i) -> int:
+	var gi = _pf_gids.get(grid)
+	if gi == null:
+		gi = _pf_gids.size()
+		_pf_gids[grid] = gi
+	return (int(gi) << 50) | ((a.y * N + a.x) << 25) | (b.y * N + b.x)
+
+
+## The way from start to goal on this grid: the one worked out ahead if there is one and it still
+## stands, or searched for now. Either way exactly what grid.get_id_path(start, goal, true) gives.
+func _pf_find(grid: AStarGrid2D, start: Vector2i, goal: Vector2i) -> Array:
+	var key := _pf_key(grid, start, goal)
+	var r = _pf_cache.get(key)
+	if r != null:
+		_pf_cache.erase(key)
+		if _pf_changed.is_empty() or _pf_still(r[3], start, goal):
+			pf_hits += 1
+			return r[3]
+	return grid.get_id_path(start, goal, true)
+
+
+## Would a search from start to goal still find route p, tiles having changed (_pf_changed) since it was
+## made? Yes if none of them is a tile that search could have looked at. A search that reached its goal
+## only looks at tiles next to those it took up, and it only takes up tiles from which the straight-line
+## (octile) way to the start plus that to the goal is no longer than the route found. So a changed tile
+## whose own such sum is more than the route's length plus two diagonal steps (next to, both ways) was
+## never looked at, and the search would run exactly as it did. (In thousandths of a tile, rounded to
+## the careful side, with a tenth of a tile to spare for the search's own rounding.) A route that
+## didn't reach its goal looked everywhere it could: any change and it is searched again.
+func _pf_still(p: Array, start: Vector2i, goal: Vector2i) -> bool:
+	if p.is_empty() or p[-1] != goal:
+		return false
+	var c := 2829 + 100
+	var a: Vector2i = p[0]
+	for i in range(1, p.size()):
+		var b: Vector2i = p[i]
+		c += 1415 if (a.x != b.x and a.y != b.y) else 1000
+		a = b
+	for t in _pf_changed:
+		var dx := absi(t.x - start.x)
+		var dy := absi(t.y - start.y)
+		var ex := absi(t.x - goal.x)
+		var ey := absi(t.y - goal.y)
+		if 1000 * (maxi(dx, dy) + maxi(ex, ey)) + 414 * (mini(dx, dy) + mini(ex, ey)) <= c:
+			return false
 	return true
 
 

@@ -109,6 +109,11 @@ func step_units(deadline: int) -> bool:
 	var n := ids.size()
 	var i := _step_i
 	var i0 := i
+	if i == 0:
+		var tp := Time.get_ticks_usec() if profiling else 0
+		_pf_ahead(ids)
+		if profiling:
+			_prof("routes ahead", tp)
 	while i < n:
 		# (the clock is looked at every 32, and never before some have been done: a call always gets on)
 		if deadline > 0 and (i & 31) == 0 and i > i0 and Time.get_ticks_usec() >= deadline:
@@ -577,7 +582,7 @@ const SNAP_NONE: Array = []     # the empty list every copied unit with nothing 
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "ents", "events", "_spare", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
 
 
 ## With `reuse`, a unit that changed since the last snapshot is not given a new table each time: it has
@@ -789,6 +794,7 @@ func adopt(snap: Dictionary) -> Dictionary:
 		for side in side_grids:
 			side_grids[side].set_point_solid(pt, _solid_for(side, x, y, occ[i]))
 	# and what it had worked out from the old state is dropped
+	_pf_drop()
 	_near_cache.clear()
 	_drop_cache.clear()
 	_field_cache.clear()
