@@ -516,32 +516,48 @@ func _update_pop_cap(slot: int) -> void:
 
 
 func _update_pop() -> void:
-	for p in players:
-		p["pop"] = 0
-		p["pop_cap"] = 0
-	# (what one of a kind counts for is looked up once per player and kind, not once per unit)
+	# (counted into plain arrays, one entry per player, and written to the players at the end; what one
+	# of a kind counts for, or a building provides, is looked up once per player and kind)
+	var np := players.size()
+	var pop: Array = []
+	pop.resize(np)
+	pop.fill(0)
+	var cap: Array = []
+	cap.resize(np)
+	cap.fill(0)
 	var memo := []
+	var bmemo := []
 	for p in players:
 		memo.append({})
+		bmemo.append({})
 	for id in active:
 		var e: Dictionary = ents[id]
 		var o: int = e["owner"]
 		if o < 0:
 			continue
-		if e["k"] == "u":
+		var k: String = e["k"]
+		if k == "u":
 			if e.has("slave"):              # a slave takes 1 house room
-				players[o]["pop"] += 1
+				pop[o] += 1
 			else:
 				var m: Dictionary = memo[o]
 				var v = m.get(e["type"])
 				if v == null:
 					v = int(stat(e, "pop", 1))
 					m[e["type"]] = v
-				players[o]["pop"] += v
-		elif e["k"] == "b" and e["done"]:
-			players[e["owner"]]["pop_cap"] += int(stat(e, "pop_provided", 0))
+				pop[o] += v
+		elif k == "b" and e["done"]:
+			var bm: Dictionary = bmemo[o]
+			var c = bm.get(e["type"])
+			if c == null:
+				c = int(stat(e, "pop_provided", 0))
+				bm[e["type"]] = c
+			cap[o] += c
 			for u in e.get("garrison", []):
-				players[e["owner"]]["pop"] += int(stat(u, "pop", 1))
+				pop[o] += int(stat(u, "pop", 1))
+	for p in players:
+		p["pop"] = pop[p["slot"]]
+		p["pop_cap"] = cap[p["slot"]]
 	var mx := max_pop
 	for p in players:
 		p["pop_cap"] = mini(p["pop_cap"], mx)
