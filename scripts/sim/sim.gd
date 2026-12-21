@@ -599,16 +599,19 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 	if helpers <= 0 or ids.size() < snap_split_min:
 		_copy_ents(ids, 0, ids.size(), es, moved, news)
 	else:
+		# (many small stretches, 4 for each core, taken by whichever core is free: on a PC with fast and
+		# slow cores (Intel's P and E cores) or cores busy with other work, no core waits for a slow one
+		# with a big fixed share. Put back together in order, so the copy is the same whatever the count)
 		var parts: Array = []
 		var moves: Array = []
 		var newss: Array = []
-		for i in helpers + 1:
+		var n := ids.size()
+		var k := mini((helpers + 1) * 4, maxi(1, n / 256))
+		for i in k:
 			parts.append({})
 			moves.append({})
 			newss.append([[], [], []])
-		var n := ids.size()
-		var k := helpers + 1
-		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i], newss[i]), k, k, true)
+		var group := WorkerThreadPool.add_group_task(func(i: int): _copy_ents(ids, n * i / k, n * (i + 1) / k, parts[i], moves[i], newss[i]), k, helpers + 1, true)
 		WorkerThreadPool.wait_for_group_task_completion(group)
 		for p in parts:
 			es.merge(p)
