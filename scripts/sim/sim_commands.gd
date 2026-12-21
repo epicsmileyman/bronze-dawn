@@ -3,6 +3,7 @@ extends "res://scripts/sim/sim_move.gd"
 
 
 func apply_cmd(peer: int, c: Dictionary) -> void:
+	if _n_commands != null: return _n_commands.apply_cmd(self, peer, c)
 	if not peer_slot.has(peer):
 		return
 	var slot: int = peer_slot[peer]
@@ -510,6 +511,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 
 ## Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
 func rule_allows(ud: Dictionary) -> bool:
+	if _n_commands != null: return _n_commands.rule_allows(self, ud)
 	match str(ud.get("rule", "")):
 		"":
 			return true
@@ -519,6 +521,7 @@ func rule_allows(ud: Dictionary) -> bool:
 
 
 func _own_units(slot: int, ids) -> Array:
+	if _n_commands != null: return _n_commands.own_units(self, slot, ids)
 	var out := []
 	if typeof(ids) != TYPE_ARRAY:
 		return out
@@ -530,6 +533,7 @@ func _own_units(slot: int, ids) -> Array:
 
 
 func _formation(dest: Vector2i, n: int) -> Array:
+	if _n_commands != null: return _n_commands.formation(self, dest, n)
 	var out := []
 	var r := 0
 	while out.size() < n and r < 10:
@@ -547,6 +551,7 @@ func _formation(dest: Vector2i, n: int) -> Array:
 
 
 func _count_units(slot: int, type: String) -> int:
+	if _n_commands != null: return _n_commands.count_units(self, slot, type)
 	var n := 0
 	for id in active:
 		var e: Dictionary = ents[id]
@@ -565,6 +570,7 @@ func _count_units(slot: int, type: String) -> int:
 
 ## The building types that research this upgrade ([] = none: bought from the Upgrades window).
 func tech_buildings(tech: String) -> Array:
+	if _n_commands != null: return _n_commands.tech_buildings(self, tech)
 	var out := []
 	for bt in D["buildings"]:
 		if tech in D["buildings"][bt].get("researches", []):
@@ -573,6 +579,7 @@ func tech_buildings(tech: String) -> Array:
 
 
 func _research_anywhere(slot: int, tech: String) -> void:
+	if _n_commands != null: return _n_commands.research_anywhere(self, slot, tech)
 	if not D["techs"].has(tech) or players[slot]["techs"].has(tech) or not has_reqs(slot, D["techs"][tech].get("requires", [])):
 		return
 	if not tech_allowed(slot, tech):
@@ -585,6 +592,7 @@ func _research_anywhere(slot: int, tech: String) -> void:
 
 
 func _tech_queued(slot: int, tech: String) -> bool:
+	if _n_commands != null: return _n_commands.tech_queued(self, slot, tech)
 	for id in buildings_of(slot):
 		for q in ents[id]["queue"]:
 			if q["k"] == "t" and q["id"] == tech:
@@ -594,6 +602,7 @@ func _tech_queued(slot: int, tech: String) -> bool:
 
 ## How many ticks the first item in a building's queue takes (as _work_queue counts them).
 func _queue_need(b: Dictionary, q: Dictionary) -> int:
+	if _n_commands != null: return _n_commands.queue_need(self, b, q)
 	var slot: int = b["owner"]
 	match str(q.get("k", "")):
 		"u":

@@ -229,7 +229,7 @@ const NAT_DEFAULT_OFF := ["economy", "buildings"]
 static var nat_want := ""
 var nat_on: Array = []           # the systems this Sim runs native (for reports and tests)
 ## The step's own loop over the units in Rust too (native/bd_sim/src/step.rs)? "1" / "0"; "" = what
-## BD_NATIVE_LOOP says (unset: no, until the systems it calls are native: see that file).
+## BD_NATIVE_LOOP says (unset: yes, whenever the library is loaded; BD_NATIVE_LOOP=0 for the GDScript loop).
 static var nat_loop_want := ""
 var _nat_loop := false
 # (untyped, and the classes never named in a script: they don't exist on a PC where the library didn't load)
@@ -279,7 +279,7 @@ func _nat_load() -> void:
 		elif (by_name or must) and not sys in nat_missing:
 			nat_missing.append(sys)
 			printerr("FAIL: BD_NATIVE asks for '%s' but the native library has no %s (built from %s)" % [sys, cls, core.src_stamp()])
-	_nat_loop = _n_core != null and (nat_loop_want if nat_loop_want != "" else OS.get_environment("BD_NATIVE_LOOP")) == "1"
+	_nat_loop = _n_core != null and (nat_loop_want if nat_loop_want != "" else OS.get_environment("BD_NATIVE_LOOP")) != "0"
 	if _nat_loop:
 		nat_on.append("loop")
 	for nm in names:
