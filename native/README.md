@@ -23,9 +23,14 @@ the library must stay in step with one that is not).
 
 ## Build
 
-    export CARGO_TARGET_DIR=/home/claude/cargo_target        # shared by every clone on this box
-    flock /tmp/godot_a.lock tools/native_build.sh            # Linux .so, ~20 s after a change (first build ~2 min)
+    flock /tmp/godot_a.lock tools/native_build.sh            # Linux .so (first build in a clone ~1-2 min, then ~20 s)
     flock /tmp/godot_a.lock tools/native_build.sh windows    # + native/bin/bd_sim.dll (x86_64-pc-windows-gnu, mingw-w64)
+
+It builds in `native/target`, this clone's own folder, and does NOT use `CARGO_TARGET_DIR`: clones sharing a
+target folder take each other's `libbd_sim.so` (cargo calls it "Fresh"), and the game then runs on a library
+made from other sources, or quietly on none. The script puts a fingerprint of the crate's sources into the
+library (`bdsrc:<hash>`, `BdCore.src_stamp()`), looks for it in the built file before copying it to
+native/bin, prints it, and skips cargo altogether when native/bin already holds a library with it.
 
 The script also adds `res://native/bd_sim.gdextension` to `.godot/extension_list.cfg` (Godot only loads the
 extensions listed there; the editor writes that file, a test clone has none). Godot prints
@@ -47,7 +52,12 @@ They are `null` when the library is missing, was built for another boundary (`NA
     BD_NATIVE=economy,movement      only these (to find which system differs when a checksum does)
     Sim.nat_want = "off" / "all" / "economy"    the same from a script, for the Sims made after it (tests)
 
-`sim.nat_on` lists what a Sim runs native.
+    BD_NATIVE=all!                  every system in NAT_SYSTEMS, and it is an error if one is missing
+
+`sim.nat_on` lists what a Sim runs native. A system asked for BY NAME (or with `all!`) that the library
+doesn't have, or no library at all, is never a quiet fallback: `FAIL: BD_NATIVE asks for ...` on stderr,
+`Sim.nat_missing` is filled, and step_ref / native_cmp fail. (Unset or plain `all` is what players have:
+there a missing library just means the GDScript sim.) step_ref prints `step_ref <scene>: native [...]`.
 
 ## How a system plugs in
 
@@ -122,13 +132,32 @@ have to stay the truth while the port is under way. Rust reads and writes the sa
 * Dictionaries and Arrays are references: what Rust changes, GDScript sees. Packed arrays (`occ`, `terrain`,
   `flood_mask`) are copy-on-write: read them from `cx.get`, change them only through the GDScript function
   that owns them (`_occupy`) until that function is ported with a `cx.set` of the whole array.
+* Arrays: `e.arr(k)` is for untyped arrays; a typed one (`e["path"]` is an `Array[Vector2i]` after set_path)
+  is read with `e.any_arr(k)` (len, at, iter, find, pop...), added to with `e.any_push(k, &v)`;
+  `tile_at(&path, i)` gives a route's tile as (x, y); `ints(&arr)` / `ints_any(&arr)` copy a list of ids.
+* Setters take `&self` (an entity is a reference, as in GDScript): `e.set_int(key!("timer"), 0)`.
+* `e.int(k)` and `e.is(k, s)` are for fields that are always there (GDScript's `e["x"]`); for one that may
+  be absent use `int_or` / `flag` / `has` / `e.get(k) == *key!("...")`.
 * Engine objects (AStarGrid2D) stay Godot's: `grid.call("get_id_path", &[...])`. Path search is already native code.
 
-What it costs, so you know what to expect: a Dictionary read from Rust is one call into Godot (~40-70 ns),
-`cx.get` ~100 ns, `cx.call` ~1 us, GDScript -> Rust ~0.3 us. A ported function runs about as many Dictionary
-operations as before but none of the interpreter between them, which is where most of GDScript's time goes.
-The large gain (no Dictionaries at all in the hot loops) is phase 3; phase 1 is what makes it possible while
-the game keeps working at every commit.
+What it costs (measured on this box, tests/perf/native_bench; GDScript reads a field in ~35 ns):
+
+    a number read / written in an entity (e.int, e.set_int, e.has)      6-22 ns   (store.rs goes straight to
+                                                                                  Godot's C interface)
+    e.is(k, "gather")                                                   ~19 ns
+    e.get(k) of a string / array (a Variant is copied)                  ~50 ns
+    cx.ent(id), e.dict(k), core::udef/bdef (a Dictionary handle)        80-130 ns
+    cx.get(sn!("tick")) (any Sim variable; tick/N/ents/players/D are kept for the call)   ~65 ns
+    core::stat ~220 ns, core::dist_to ~250 ns (GDScript: 630, 1250)
+    GDScript -> Rust call: ~200 ns + ~150 ns for the `sim` argument + ~45 ns per Dictionary argument
+    cx.call back into GDScript: ~1 us
+
+So: a small helper called across the boundary gains nothing (dist_to: 1.1 us native from GDScript against
+1.25 us in GDScript) and is NOT switched; a whole per-unit function (GDScript: 3-7 us) run in Rust in one
+call gains 2-3x; a loop over everything (checksum(): 1.2 ms -> 0.43 ms on 1,263 things) nearly 3x. Port
+at the level of `_do_gather(e)`, `step_move(e)`, `_build_grid()`, never one-liners. The large gain (no
+Dictionaries at all in the hot loops, no boundary between units) is phases 2 and 3; phase 1 is what makes
+them possible while the game keeps working at every commit.
 
 ### Rules that keep the game identical
 

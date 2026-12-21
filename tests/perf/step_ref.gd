@@ -63,6 +63,9 @@ func _ready() -> void:
 			else:
 				n += 1
 		print("REF %s (%d of %d checksum lines the same as %s)" % ["MISMATCH" if bad else "MATCH", n, lines.size(), ref])
+	if not Sim.nat_missing.is_empty():
+		print("step_ref: NATIVE MISSING %s: BD_NATIVE asked for it and the run was on the GDScript instead: FAIL" % str(Sim.nat_missing))
+		bad = true
 	get_tree().quit(1 if bad else 0)
 
 
@@ -88,6 +91,7 @@ func _run(sc: String) -> PackedStringArray:
 		if s.ents[id]["k"] == "u":
 			units += 1
 	print("step_ref %s: %d players, map %d, %d units, %d active, built in %d ms; %d steps" % [sc, plist.size(), s.N, units, s.active.size(), Time.get_ticks_msec() - t_build, steps])
+	print("step_ref %s: native %s" % [sc, str(s.nat_on)])     # (the systems on the Rust library: native/README.md; [] = all GDScript)
 	s.profiling = OS.get_environment("PROF") == "1"
 	var out: PackedStringArray = []
 	var cpu0 := _cpu_ms()

@@ -530,6 +530,7 @@ func remove_peer(peer: int) -> void:
 ## (state, target, cargo), so two machines' copies can be compared entity by entity. Trees, rocks etc.
 ## are left out to keep it cheap (checksum() still covers them).
 func entity_hashes() -> PackedInt64Array:
+	if _n_core != null: return _n_core.entity_hashes(self)
 	var out := PackedInt64Array()
 	out.resize(active.size() * 2 + players.size() * 2)
 	var i := 0
@@ -552,6 +553,7 @@ func entity_hashes() -> PackedInt64Array:
 
 
 func checksum() -> int:
+	if _n_core != null: return _n_core.checksum(self)
 	var h := tick
 	for id in order:
 		var e: Dictionary = ents[id]
