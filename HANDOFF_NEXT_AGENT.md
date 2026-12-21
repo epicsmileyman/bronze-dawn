@@ -18,7 +18,7 @@ README.md and native/README.md (Rust sim design) before changing anything.
   routine work, Fable for hard design; stop agents once their job is merged.
 
 ## Where things are
-- Latest build: v1.38 (this handoff's commit). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
+- Latest build: v1.40 (see 'v1.39/v1.40 desktop findings' below). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
 - Engine: Godot 4.8-stable (`/home/claude/godot/Godot_v4.8-stable_linux.x86_64` in the old workspace; templates
   4.8.stable). Godot 4.3 is no longer used.
 - Rust sim: `native/bd_sim` (godot-rust gdext 0.5.6, `api-4-7` feature — loads in 4.8). Build:
@@ -64,6 +64,33 @@ v1.38 desktop findings (results in Downloads\BronzeDawn-138\results on Matt's PC
   the one-time migration in settings.gd didn't catch his saved settings. Given the results, multi-core ON is now the
   better default anyway: switch the default back to ON for 6+ threads (remove the native-sim exception), and
   consider a shader warm-up at game start to remove the first-run stutters.
+
+## v1.39 / v1.40 desktop findings (results in Downloads\BronzeDawn-139 and -140\results on Matt's PC)
+- v1.39: route search in Rust with connectivity (native/bd_sim/src/routes.rs): hopeless searches end at once.
+  Extreme step, multi-core OFF: 17-20 ms (v1.38: 26-28). Multi-core ON: ~30 ms (the second thread runs the step
+  slower than the main thread does — unexplained). Warm-up cover at game start; cheaper view turning; multi_core
+  default ON again with 6+ threads.
+- v1.40: view_threads default OFF (migration MC_REV 4).
+- THE OPEN PROBLEM — multi-core stutters are NOT fixed. Facts gathered:
+  * Matt's settings.cfg (AppData\Roaming\Godot\app_userdata\Bronze Dawn) was last saved by v1.35 on Dec 20 with
+    multi_core=true, view_threads=false: every "default" benchmark pass since v1.36 ran multi-core ON (so v1.38's
+    "default off" was never a migration bug: his saved "on" was kept).
+  * Stutter frames are always ~65-85 ms or ~125-140 ms (slowest 1% = 14-16 fps), whatever the step costs (59 ms in
+    v1.36, 30 ms in v1.40) and whether the second core is stepping, copying or idle. => a fixed ~68 ms stall, not
+    the sim. Script time in those frames is ~1 ms.
+  * Smooth multi-core runs exist: v1.38 pass 2 (--set multi_core=true,view_threads=true: slowest 1% 127-148 fps),
+    v1.39 RUN-STUTTER-TEST pass 1 (mc on, view_threads off: no frame over 25 ms close/normal) and pass 3 (gpu_units
+    and gpu_statics off: none at all, but 86-120 fps). The same settings as v1.39's smooth pass 1 stuttered in v1.40's
+    default passes. So view_threads is not (the whole) cause; the trigger varies run to run.
+  * Multi-core OFF: few/no stutters up close (slowest 1% 35-57 fps at Extreme), more when zoomed out / turning.
+  * Suspects to test next (cheap, on the desktop): window focus/occlusion (the benchmark window is started from
+    Explorer and may be unfocused or behind other windows — Windows/driver throttles presentation of such windows),
+    the 240 Hz + second monitor compositor, AMD driver features (Chill, Anti-Lag, frame limiter), gl_compatibility
+    on AMD's OpenGL driver vs the Vulkan/D3D12 renderers, exclusive fullscreen. Make the benchmark report window
+    focus state and record present/swap time per frame; try --rendering-driver / --rendering-method variants.
+  * The benchmark report should list view_threads and the gpu_* switches in its Settings line (it doesn't).
+- Until that is understood, multi-core OFF is the smoother setting on Matt's PC and steps faster (17-20 ms);
+  multi-core ON gives higher average fps (213-456) with the stutters.
 
 ## What's left, in order (biggest win first)
 1. DONE (r4_routes, native/bd_sim/src/routes.rs: ~0.55 ms a step now, see native/README.md). Was: Route finding: ~13.5 of the Rust units loop's ~29 ms is `set_path` from `_move_near` for gatherers
