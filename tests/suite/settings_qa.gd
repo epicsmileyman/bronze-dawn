@@ -21,6 +21,45 @@ func _snap(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png("/home/claude/art/" + name + ".png")
 
 
+## Multi-core's default (on with 6+ processor threads, native sim or not) and what becomes of the values
+## in files saved by earlier versions (rev: their "mc_default", 0 = none). Reads and writes the test's own
+## settings file; _load_file leaves BD_SET (the mc pass) out of it.
+func _mc_default_checks() -> void:
+	var cores := OS.get_environment("BD_CORES")
+	var was := FileAccess.get_file_as_string(Settings.PATH)
+	for n in [8, 6, 4]:
+		OS.set_environment("BD_CORES", str(n))
+		var big: bool = n >= 6
+		for k in Settings.MC_KEYS:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+			Settings._load_file()
+			ok(Settings.values[k] == big, "%d threads, no file: %s is %s" % [n, k, big])
+			for rev in [0, 1, 2, 3]:
+				for saved in [false, true]:
+					var c := ConfigFile.new()
+					if rev > 0:
+						c.set_value("player", "mc_default", rev)
+					for k2 in Settings.MC_KEYS:
+						c.set_value("options", k2, saved if k2 == k else true)
+					c.save(Settings.PATH)
+					Settings._load_file()
+					var want: bool = saved or (big and rev in [0, 2])
+					ok(Settings.values[k] == want, "%d threads, file of kind %d with %s %s: now %s" % [n, rev, k, saved, want])
+					# chosen by hand after that, and the game started again (twice): kept
+					for pick in [false, true]:
+						Settings._forced.clear()
+						Settings.values[k] = pick
+						for again in 2:
+							Settings.save_settings()
+							Settings._load_file()
+						ok(Settings.values[k] == pick, "... and %s chosen after that stays" % pick)
+	OS.set_environment("BD_CORES", cores)
+	var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
+	f.store_string(was)
+	f.close()
+	Settings.load_settings()
+
+
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
@@ -109,6 +148,8 @@ func _ready() -> void:
 	Settings.values = {}
 	Settings.load_settings()
 	ok(absf(float(Settings.get_v("brightness")) - 1.2) < 0.001 and float(Settings.get_v("game_speed")) == 2.0, "saved and loaded")
+
+	_mc_default_checks()
 
 	# capture a key through the actual panel
 	sp.show_tab("Controls")

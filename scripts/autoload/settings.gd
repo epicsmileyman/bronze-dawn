@@ -99,7 +99,7 @@ const DEFAULTS := {
 	"idle_alerts": false,
 	"message_time": 6.0,
 	"game_speed": 1.0,         # single player only
-	"multi_core": false,       # the game's step on a second processor core (on by default with 6+ processor threads and no native sim: default_of)
+	"multi_core": false,       # the game's step on a second processor core (on by default with 6+ processor threads: default_of)
 	"fog_spread": false,       # the fog's work spread over several frames (no single frame carries a big lump of it; the fog may trail a frame or two behind) (experimental)
 	"view_threads": false,     # with multi_core: drawing-side work done on other cores (the minimap's count of every unit; the gpu_units batches) (experimental)
 	"pause_in_menu": true,     # single player only
@@ -135,6 +135,7 @@ var always_show_health: bool:
 
 
 const MC_KEYS := ["multi_core", "view_threads"]
+const MC_REV := 3            # which default of theirs a file was saved under (see _load_file)
 
 
 func _ready() -> void:
@@ -197,32 +198,15 @@ func get_v(key: String):
 ## An option's default on THIS computer. The same as DEFAULTS but for multi_core and view_threads: on
 ## with 6 or more processor threads (whatever the make of processor), off below that, where the game's
 ## own thread would only take time from the drawing. (BD_CORES=<n>: tests pretend to have n threads.)
-## Off too whenever the native (Rust) sim is loaded: its step is quick enough for one core, and on the
-## player's 16-thread PC at the population cap (v1.37) multi-core then lost on everything but the average
-## frame rate: a step 31-37 ms instead of 26-28 (the second core runs it more slowly, and the copy for
-## drawing costs 21 ms more), the slowest 1% of frames 15 fps instead of 28-38 (frames of 65-135 ms,
-## one or two steps long). Still there to turn on by hand.
+## (The native sim makes no difference: v1.38 on the player's 16-thread PC at the population cap has
+## 470/397/338 frames a second with it on, the slowest 1% at 127-148.)
 func default_of(key: String):
 	if key == "multi_core" or key == "view_threads":
 		var n := OS.get_processor_count()
 		if OS.get_environment("BD_CORES") != "":
 			n = int(OS.get_environment("BD_CORES"))
-		return n >= 6 and not native_sim()
+		return n >= 6
 	return DEFAULTS[key]
-
-
-## Is the native (Rust) sim here (the library loaded, of this version, not turned off with BD_NATIVE=off)?
-## (Asked once: the answer can't change while the game runs.)
-var _native := -1
-func native_sim() -> bool:
-	if _native < 0:
-		_native = 0
-		var want := OS.get_environment("BD_NATIVE")
-		if want != "off" and want != "0" and ClassDB.class_exists(&"BdCore"):
-			var core = ClassDB.instantiate(&"BdCore")
-			if core != null and int(core.abi()) == Sim.NAT_ABI:
-				_native = 1
-	return _native == 1
 
 
 ## Change one option, apply it right away and save.
@@ -374,19 +358,20 @@ func _load_file() -> void:
 		var v = c.get_value("options", k, default_of(k))
 		if typeof(v) == typeof(DEFAULTS[k]) or (typeof(DEFAULTS[k]) == TYPE_FLOAT and typeof(v) == TYPE_INT):
 			values[k] = v
-	# a settings file saved before multi-core became the default on 6+ thread PCs holds "off" whether or
-	# not the player ever chose it: once, an "off" in such a file becomes this computer's default. After
-	# that (the file carries mc_default) what the player sets is kept.
+	# Multi-core's default changed over the versions, and a file holds every option's value whether or not
+	# the player ever chose it. "mc_default" in the file (MC_REV when it is saved) says which default the
+	# values were saved under, so which of them can only be a choice:
+	#   none (before 1.36)  default off: an "off" may be nobody's choice -> this computer's default; "on" was chosen
+	#   1    (1.36, 1.37)   default on with 6+ threads: "on" is the default or a choice, "off" was chosen -> both kept
+	#   2    (1.38)         default off with the native sim, and 1.38 turned an "on" from 1.36/1.37 off by
+	#                       itself: an "off" may be nobody's choice -> this computer's default; "on" is kept
+	#   3    (since)        default on with 6+ threads again: whatever the file says is kept
+	# (An "off" chosen by hand in a file of the first or third kind can't be told from the default's and
+	# is switched on this once; turned off again after that, it stays off: the file is then saved with 3.)
 	var mc_rev := int(c.get_value("player", "mc_default", 0))
-	if mc_rev < 1:
+	if mc_rev == 0 or mc_rev == 2:
 		for k in MC_KEYS:
 			if values[k] == false:
-				values[k] = default_of(k)
-	# and one saved while multi-core was on by default whatever the sim (mc_default 1) holds "on" whether or
-	# not the player chose it: once, that becomes this computer's default now (off with the native sim)
-	elif mc_rev < 2:
-		for k in MC_KEYS:
-			if values[k] == true:
 				values[k] = default_of(k)
 	# files from before gpu_units/gpu_statics were on by default (saved with them off): switched on once
 	# (the picture is the same, gpu_switches_qa; at the population cap the entities pass costs 3 ms a frame instead of 16)
@@ -408,7 +393,7 @@ func save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("player", "name", player_name)
 	c.set_value("player", "last_code", last_code)
-	c.set_value("player", "mc_default", 2)
+	c.set_value("player", "mc_default", MC_REV)
 	for k in values:
 		var v = values[k]
 		# (an option forced by BD_SET is saved as it was before the forcing, unless changed since)
