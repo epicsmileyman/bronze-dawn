@@ -223,7 +223,7 @@ const NAT_SYSTEMS := {"core": "BdCore", "space": "BdSpace", "spawn": "BdSpawn", 
 ## Systems that are ported and proven the same game but measured SLOWER than the GDScript for now (every
 ## call crosses the boundary: native/README.md "What it costs"): left on the GDScript unless asked for by
 ## name (BD_NATIVE=economy, or "all!"). Players get the others.
-const NAT_DEFAULT_OFF := ["economy", "buildings"]
+const NAT_DEFAULT_OFF := ["buildings"]
 ## Which systems run native in the Sims made from now on: "all", "off", or names ("economy,movement").
 ## "" = what BD_NATIVE in the environment says (unset: all). Tests set it to play the same game both ways.
 static var nat_want := ""

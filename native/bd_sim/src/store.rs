@@ -619,7 +619,17 @@ pub struct Ctx {
     defs: [std::cell::OnceCell<Ent>; 4],
     tick: std::cell::Cell<i64>,
     n: std::cell::Cell<i64>,
+    nat: std::cell::Cell<u32>,
 }
+
+/// The systems a Sim runs native (`cx.on(NAT_ECONOMY)`): read from its `_n_*` variables once per Ctx. A
+/// system's function reached from Rust is called directly when its bit is on, through the Sim otherwise
+/// (`BD_NATIVE=movement` and the like must play the GDScript of the others).
+pub const NAT_MOVEMENT: u32 = 1;
+pub const NAT_ECONOMY: u32 = 2;
+pub const NAT_COMBAT: u32 = 4;
+pub const NAT_SEASONS: u32 = 8;
+const NAT_READ: u32 = 1 << 31;
 
 pub const M: i64 = 1000; // milli-tiles per tile
 pub const TPS: i64 = 10; // steps per second
@@ -639,7 +649,28 @@ impl Ctx {
             defs: Default::default(),
             tick: std::cell::Cell::new(i64::MIN),
             n: std::cell::Cell::new(i64::MIN),
+            nat: std::cell::Cell::new(0),
         }
+    }
+    /// Is this system native in this Sim (its `_n_*` variable set)? Read once per Ctx.
+    #[inline]
+    pub fn on(&self, sys: u32) -> bool {
+        let mut b = self.nat.get();
+        if b & NAT_READ == 0 {
+            b = NAT_READ;
+            for (bit, name) in [
+                (NAT_MOVEMENT, sn!("_n_movement")),
+                (NAT_ECONOMY, sn!("_n_economy")),
+                (NAT_COMBAT, sn!("_n_combat")),
+                (NAT_SEASONS, sn!("_n_seasons")),
+            ] {
+                if !self.get(name).is_nil() {
+                    b |= bit;
+                }
+            }
+            self.nat.set(b);
+        }
+        b & sys != 0
     }
     /// Any variable of the Sim: `cx.get(sn!("claims"))`. About 0.1 us: read once per call, not per loop turn.
     /// Dictionaries and Arrays come as references (changes show in the game). Packed arrays (occ, terrain)

@@ -560,7 +560,7 @@ pub fn do_attack(cx: &mut Ctx, e: &mut Ent) {
     }
     let walking = t_bld && full <= 2 * M && !path_done(e);
     if e.int_or(key!("kiting"), 0) > tick && !path_done(e) {
-        cx.call(sn!("step_move"), &[e.var()]);
+        crate::step::sys_step_move(cx, e);
         return;
     }
     if full > 2 * M && t_unit && e.int(key!("cd")) > 0 && tick >= e.int_or(key!("kite_at"), 0) {
@@ -608,9 +608,9 @@ pub fn do_attack(cx: &mut Ctx, e: &mut Ent) {
             cx.call(sn!("set_path"), &[e.var(), tt.clone()]);
             e.set(key!("chase_t"), &tt);
         }
-        cx.call(sn!("step_move"), &[e.var()]);
+        crate::step::sys_step_move(cx, e);
     } else {
-        cx.call(sn!("_move_near"), &[e.var(), t.var()]);
+        crate::step::sys_move_near(cx, e, &t);
     }
     // can't get any closer: a wall is in the way, so knock a hole in it
     let stuck = path_done(e) && (tick + id) % 5 == 0;
@@ -692,7 +692,7 @@ fn step_back(cx: &mut Ctx, e: &mut Ent, t: &Ent, full: i64) -> bool {
         e.set_int(key!("kite_at"), tick + 3 * TPS);
         e.set_int(key!("kiting"), tick + 2 * TPS);
         cx.call(sn!("set_path"), &[e.var(), v2(to.0, to.1)]);
-        cx.call(sn!("step_move"), &[e.var()]);
+        crate::step::sys_step_move(cx, e);
         return true;
     }
     false

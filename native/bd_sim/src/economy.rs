@@ -203,7 +203,7 @@ pub fn gather_ticks(cx: &mut Ctx, e: &Ent, rtype: &Variant) -> i64 {
 }
 
 fn cold_mul(cx: &mut Ctx, e: &Ent, what: &Variant) -> f64 {
-    cx.call(sn!("cold_mul"), &[e.var(), what.clone()]).to::<f64>()
+    if cx.on(NAT_SEASONS) { crate::seasons::cold_mul(cx, e, what) } else { cx.call(sn!("cold_mul"), &[e.var(), what.clone()]).to::<f64>() }
 }
 
 /// `_is_gatherable(e, t)` (t None = `{}`)
@@ -311,7 +311,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
     if timer == 0 {
         let pi = e.int(key!("pi"));
         if pi > 0 && (pi as usize) < path.len() && cx.ents().contains_key(&tgt) {
-            cx.call(sn!("step_move"), &[e.var()]);
+            crate::step::sys_step_move(cx, e);
             return;
         }
         going_on = e.int_or(key!("cont"), 0).to_variant() == tgt && e.int_or(key!("cont_t"), -9) == tick - 1;
@@ -388,7 +388,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
                 return;
             }
         }
-        cx.call(sn!("_move_near"), &[e.var(), t.var()]);
+        crate::step::sys_move_near(cx, e, &t);
         return;
     }
     e.set_int(key!("gw_n"), 0);
@@ -858,7 +858,7 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
     // carrying it home along a planned route: just walk
     let pi = e.int(key!("pi"));
     if carry_n > 0 && pi < aa(e, key!("path")).len() as i64 && pi > 0 && cx.ents().contains_key(&e.int_or(key!("drop"), 0).to_variant()) {
-        cx.call(sn!("step_move"), &[e.var()]);
+        crate::step::sys_step_move(cx, e);
         return;
     }
     if carry_n <= 0 {
@@ -919,7 +919,7 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
     let best_d = dist_to(cx, e, &drop);
     e.set_bool(key!("waiting"), false);
     if best_d > REACH {
-        cx.call(sn!("_move_near"), &[e.var(), drop.var()]);
+        crate::step::sys_move_near(cx, e, &drop);
         return;
     }
     let owner = e.get(key!("owner"));
@@ -1054,7 +1054,7 @@ pub fn do_build(cx: &mut Ctx, e: &mut Ent) {
         return;
     }
     if dist_to(cx, e, &t) > REACH {
-        cx.call(sn!("_move_near"), &[e.var(), t.var()]);
+        crate::step::sys_move_near(cx, e, &t);
         return;
     }
     e.set(key!("path"), &new_arr());
@@ -1113,7 +1113,7 @@ pub fn do_craft(cx: &mut Ctx, e: &mut Ent) {
         return;
     }
     if dist_to(cx, e, &t) > REACH {
-        cx.call(sn!("_move_near"), &[e.var(), t.var()]);
+        crate::step::sys_move_near(cx, e, &t);
         return;
     }
     e.set(key!("path"), &new_arr());

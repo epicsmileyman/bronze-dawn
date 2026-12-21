@@ -1133,7 +1133,7 @@ pub fn do_cannibal(cx: &mut Ctx, e: &mut Ent) {
             let tt = core::tile_of(&t);
             cx.call(sn!("set_path"), &[e.var(), Vector2i::new(tt.0 as i32, tt.1 as i32).to_variant()]);
         }
-        cx.call(sn!("step_move"), &[e.var()]);
+        crate::step::sys_step_move(cx, e);
         return;
     }
     e.set(key!("path"), &new_list());

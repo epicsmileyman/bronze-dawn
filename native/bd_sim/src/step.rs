@@ -81,17 +81,29 @@ pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent) {
         if (tick + id) % TPS == 0 && core::is_military(cx, e) {
             let stance = e.get(key!("stance"));
             let has_stance = !stance.is_nil() && !stance.stringify().is_empty();
-            let foe = if has_stance {
-                cx.call(sn!("_next_target"), &[e.var()])
+            let foe = if cx.on(NAT_COMBAT) && !lane.profiling {
+                if has_stance {
+                    crate::combat::next_target(cx, e)
+                } else {
+                    let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
+                    crate::combat::find_enemy(cx, e, radius, true, true)
+                }
+                .unwrap_or_else(|| Ent(VarDictionary::new()))
             } else {
-                let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
-                cx.call(sn!("_find_enemy"), &[e.var(), radius.to_variant(), true.to_variant(), true.to_variant()])
+                let foe = if has_stance {
+                    cx.call(sn!("_next_target"), &[e.var()])
+                } else {
+                    let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
+                    cx.call(sn!("_find_enemy"), &[e.var(), radius.to_variant(), true.to_variant(), true.to_variant()])
+                };
+                Ent(foe.to::<VarDictionary>())
             };
-            let foe = Ent(foe.to::<VarDictionary>());
             if !foe.is_empty() {
                 e.set(key!("st"), key!("attack"));
                 e.set(key!("tgt"), &foe.get(key!("id")));
                 e.set(key!("path"), &VarArray::new().to_variant());
+            } else if cx.on(NAT_COMBAT) {
+                crate::combat::back_to_post(cx, &mut e.clone());
             } else {
                 cx.call(sn!("_back_to_post"), &[e.var()]);
             }
@@ -172,6 +184,8 @@ pub struct Lane {
     /// a flood is on the map (walking through it is slower)
     flood: bool,
     roads: VarDictionary,
+    /// the profiler is on: calls that it times (`_find_enemy`) go through the Sim
+    profiling: bool,
 }
 
 impl Lane {
@@ -180,6 +194,7 @@ impl Lane {
             burning: cx.get_dict(sn!("disaster")).contains_key(key!("burning")),
             flood: !cx.get(sn!("flood_mask")).to::<PackedByteArray>().is_empty(),
             roads: cx.get_dict(sn!("roads")),
+            profiling: cx.get(sn!("profiling")).booleanize(),
         }
     }
 }
@@ -199,7 +214,7 @@ fn step_move(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
         }
         None => {
             count(3);
-            cx.call(sn!("step_move"), &[e.var()]).to::<bool>()
+            sys_step_move(cx, e)
         }
     }
 }
@@ -261,7 +276,11 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
 fn do_gather(cx: &mut Ctx, lane: &Lane, e: &Ent) {
     if !do_gather_quick(cx, lane, e) {
         count(6);
-        cx.call(sn!("_do_gather"), &[e.var()]);
+        if cx.on(NAT_ECONOMY) {
+            crate::economy::do_gather(cx, &mut e.clone());
+        } else {
+            cx.call(sn!("_do_gather"), &[e.var()]);
+        }
     }
 }
 
@@ -306,7 +325,11 @@ fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
                         return true;
                     }
                     count(9);
-                    cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
+                    if cx.on(NAT_ECONOMY) {
+                        crate::economy::gathered_one(cx, &mut e.clone(), &mut w.clone());
+                    } else {
+                        cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
+                    }
                     return true;
                 }
             }
@@ -331,7 +354,11 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
         }
     }
     count(8);
-    cx.call(sn!("_do_return"), &[e.var()]);
+    if cx.on(NAT_ECONOMY) {
+        crate::economy::do_return(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_return"), &[e.var()]);
+    }
 }
 
 // ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
@@ -348,7 +375,11 @@ fn unstick(cx: &mut Ctx, e: &Ent) {
     const STUCK_SECONDS: i64 = 15;
     let pi = e.int(key!("pi"));
     let Some((len, _)) = route_peek(e, -1) else {
-        cx.call(sn!("_unstick"), &[e.var()]);
+        if cx.on(NAT_MOVEMENT) {
+            crate::movement::unstick(cx, &mut e.clone());
+        } else {
+            cx.call(sn!("_unstick"), &[e.var()]);
+        }
         return;
     };
     if len == 0 || pi >= len {
@@ -370,11 +401,19 @@ fn unstick(cx: &mut Ctx, e: &Ent) {
         return;
     }
     e.set_int(key!("sk_t"), tick);
-    cx.call(sn!("_detour"), &[e.var()]);
+    if cx.on(NAT_MOVEMENT) {
+        crate::movement::detour(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_detour"), &[e.var()]);
+    }
 }
 fn do_attack(cx: &mut Ctx, e: &Ent) {
     count(10);
-    cx.call(sn!("_do_attack"), &[e.var()]);
+    if cx.on(NAT_COMBAT) {
+        crate::combat::do_attack(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_attack"), &[e.var()]);
+    }
 }
 fn do_garrison(cx: &mut Ctx, e: &Ent) {
     count(11);
@@ -386,17 +425,51 @@ fn do_retire(cx: &mut Ctx, e: &Ent) {
 }
 fn do_cannibal(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_cannibal"), &[e.var()]);
+    if cx.on(NAT_SEASONS) {
+        crate::seasons::do_cannibal(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_cannibal"), &[e.var()]);
+    }
 }
 fn do_feast(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_feast"), &[e.var()]);
+    if cx.on(NAT_SEASONS) {
+        crate::seasons::do_feast(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_feast"), &[e.var()]);
+    }
 }
 fn do_build(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_build"), &[e.var()]);
+    if cx.on(NAT_ECONOMY) {
+        crate::economy::do_build(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_build"), &[e.var()]);
+    }
 }
 fn do_craft(cx: &mut Ctx, e: &Ent) {
     count(11);
-    cx.call(sn!("_do_craft"), &[e.var()]);
+    if cx.on(NAT_ECONOMY) {
+        crate::economy::do_craft(cx, &mut e.clone());
+    } else {
+        cx.call(sn!("_do_craft"), &[e.var()]);
+    }
+}
+
+/// sim_move.gd `step_move(e)` from Rust: the native one when movement is on in this Sim.
+pub fn sys_step_move(cx: &mut Ctx, e: &Ent) -> bool {
+    if cx.on(NAT_MOVEMENT) {
+        crate::movement::step_move(cx, &mut e.clone())
+    } else {
+        cx.call(sn!("step_move"), &[e.var()]).to::<bool>()
+    }
+}
+
+/// sim_move.gd `_move_near(e, t)` from Rust: the native one when movement is on in this Sim.
+pub fn sys_move_near(cx: &mut Ctx, e: &Ent, t: &Ent) {
+    if cx.on(NAT_MOVEMENT) {
+        crate::movement::move_near(cx, &mut e.clone(), &mut t.clone());
+    } else {
+        cx.call(sn!("_move_near"), &[e.var(), t.var()]);
+    }
 }
