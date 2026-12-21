@@ -110,6 +110,15 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_color", UITheme.MUTED)
 	v.add_child(hint)
 	add_child(panel)
+	# clicks on the window go nowhere while it runs (the game's menu button, the pause button...: a game
+	# paused by a stray click made no steps for the rest of that level); Esc still stops it (_input)
+	var block := CanvasLayer.new()
+	block.layer = 120
+	var wall := Control.new()
+	wall.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wall.mouse_filter = Control.MOUSE_FILTER_STOP
+	block.add_child(wall)
+	add_child(block)
 	run.call_deferred()
 
 
@@ -532,6 +541,7 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	var draw_cpu_ms := 0.0        # the engine turning the frame into orders for the graphics card
 	var gpu_ms := 0.0             # the graphics card carrying them out
 	var waited := 0               # frames spent waiting for the other computer's orders
+	var paused_frames := 0        # frames that began with the game paused (and were made to go on)
 	var tick0: int = _s.tick
 	var angle := 0.0
 	var before := {}              # the per-part timers before this frame (to see what a slow frame was made of)
@@ -553,6 +563,8 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		if has_pan:
 			look = at.lerp(view.pan, 1.0 - absf(along * 2.0 - 1.0))      # there and back
 		g.cam.position = g.iso(look.x, look.y)
+		if _unpause(g):
+			paused_frames += 1
 		await get_tree().process_frame
 		if not is_instance_valid(g):
 			return {}
@@ -605,6 +617,8 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		1000.0 / avg_ms, avg_ms, median, sorted[mini(n - 1, n * 95 / 100)], p99, sorted[n - 1]])
 	_out("     game: %d steps (%.0f%% of full speed), a step costs %.1f ms, most step work in one frame %.1f ms" % [
 		steps, speed, cost_sum / n / 1000.0, slice_worst / 1000.0])
+	if paused_frames > 0:
+		_out("     (the game was found paused or a menu open %d times, and made to go on)" % paused_frames)
 	if view.get("net", false):
 		_out("     waiting for the other computer's orders: %d of %d frames (%.0f%%)" % [waited, n, 100.0 * waited / n])
 	# where a frame goes: the game's code and the engine's drawing run on the processor, one after the
@@ -777,6 +791,7 @@ func _profile_sim(g, what: String) -> void:
 	var th0: Array = g.thread_us.duplicate()
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < int(minf(seconds, 4.0) * 1000) and not cancelled:
+		_unpause(g)
 		await get_tree().process_frame
 		if not is_instance_valid(g):
 			return
@@ -805,6 +820,19 @@ func _profile_sim(g, what: String) -> void:
 		var room := 100.0 / float(Settings.get_v("game_speed"))
 		_out("     ...%.1f ms of the %.0f ms there is for a step (%.0f%%)%s; the copy shared with %d more cores" % [th_all, room, 100.0 * th_all / room,
 			"   <- TOO MUCH: the game runs slow" if th_all > room else "", int(g._helpers)])
+
+
+## The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
+## (Input is kept from the game while the benchmark runs, but a menu could be open already.)
+func _unpause(g) -> bool:
+	if not g.is_paused():
+		return false
+	g.paused = false
+	if g.hud != null:
+		g.hud.note.visible = false
+		g.hud.menu_panel.visible = false
+		g.hud.settings_panel.visible = false
+	return true
 
 
 ## The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
