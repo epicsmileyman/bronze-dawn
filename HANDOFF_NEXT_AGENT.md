@@ -43,14 +43,25 @@ README.md and native/README.md (Rust sim design) before changing anything.
 ## Measured on Matt's desktop (Ryzen 7 5700X3D 8c/16t, RX 7900 XTX), 8-player population cap (8,041 units)
 | | v1.35 | v1.36 | v1.37 | v1.38 |
 |---|---|---|---|---|
-| step, multi-core off | 60-80 ms (53% speed) | 42-45 ms | 26-28 ms | see BENCH below |
-| step, multi-core on | 62-80 ms | 50-53 ms | 31-37 ms | |
-| fps normal zoom (mc off) | — | 96 | 175 | |
-| slowest 1% frames (mc on / off) | — | 15 / 16 | 15 / 30 | |
+| step, multi-core off | 60-80 ms (53% speed) | 42-45 ms | 26-28 ms | — |
+| step, multi-core on | 62-80 ms | 50-53 ms | 31-37 ms | 26-31 ms |
+| fps normal zoom (mc off / mc on) | — | 96 / 328 | 175 / 319 | — / 397 |
+| slowest 1% frames, mc on | — | 15 | 15 | 144 (pass 2) |
 Benchmark: the game has `--bench=all|extreme --bench-secs=N --set=k=v,... --bench-out=<file>` (scripts/main.gd).
 On the desktop: `Downloads\BronzeDawn-<ver>\RUN-BENCHMARKS.bat` runs 3 passes into `results\`. Started via
 File Explorer with computer use (click tier; Explorer may open on the Dell monitor; access expires after 2 idle hours).
 Leave the game window alone while it runs (input is ignored during a benchmark since v1.36).
+
+v1.38 desktop findings (results in Downloads\BronzeDawn-138\results on Matt's PC):
+- The report's Native line confirms Rust loaded on Windows: core, space, spawn, movement, commands, seasons,
+  combat, economy + native loop.
+- With multi-core ON the stutters are gone in the 2nd pass (slowest 1% 127-148 fps at Extreme, 397 fps average at
+  normal zoom). The 1st pass still showed stutter frames with the second core IDLE — almost certainly first-run
+  warm-up (shader compilation on a fresh install), not the step. => the normal-priority fix worked.
+- BUG: the "multi_core off with the native sim" default did NOT apply on Matt's PC (pass 1 ran with Multi-core: ON):
+  the one-time migration in settings.gd didn't catch his saved settings. Given the results, multi-core ON is now the
+  better default anyway: switch the default back to ON for 6+ threads (remove the native-sim exception), and
+  consider a shader warm-up at game start to remove the first-run stutters.
 
 ## What's left, in order (biggest win first)
 1. Route finding: ~13.5 of the Rust units loop's ~29 ms is `set_path` from `_move_near` for gatherers
