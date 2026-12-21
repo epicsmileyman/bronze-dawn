@@ -8,6 +8,8 @@ extends Node
 ##   EVERY=n         compare every n steps (default 10): the checksum, the random numbers, and every unit,
 ##                   building, resource and player field by field, with the order of their fields
 ##   NATIVE=...      what the native side runs: "all" (default) or names ("economy,movement")
+##   STATS=1         with LOOP=1: how often each job took its quick way in Rust (a step's average)
+##   LOOP=1          the native side also runs the step's loop over the units in Rust (src/step.rs)
 ## Prints "NATIVE_CMP OK" or, at the first difference, which entity and which field (exit code 1).
 ## With no native library loaded (or nothing ported in it) the two are the same code: it says so, and passes.
 
@@ -36,8 +38,10 @@ func _make(sc: String, native: String) -> Array:
 	for i in int(lv["players"]):
 		plist.append({"peer": -(i + 1), "name": "AI %d" % (i + 1), "civ": civs[i % civs.size()]})
 	Sim.nat_want = native
+	Sim.nat_loop_want = OS.get_environment("LOOP") if native != "off" else "0"
 	var s := Sim.new(Mods.data, plist, SEED, {"size": lv["size"], "pop_limit": "1000", "disasters": "off"})
 	Sim.nat_want = ""
+	Sim.nat_loop_want = ""
 	Benchmark.fill(s, lv["id"])
 	if WITH_BATTLE[sc]:
 		var mid := Vector2i(s.N / 2, s.N / 2)
@@ -92,6 +96,10 @@ func _run(sc: String) -> bool:
 	if why != "":
 		print("native_cmp %s: DIFFERENT at step %d (tick %d): %s" % [sc, n, sa.tick, why])
 		return false
+	if OS.get_environment("STATS") == "1" and sa._n_core != null:
+		var st: Dictionary = sa._n_core.loop_stats()
+		for k in st:
+			print("    %-14s %8.1f a step" % [k, float(st[k]) / maxi(1, n)])
 	print("native_cmp %s: the same game for %d steps (checksum %d); step %.2f ms native, %.2f ms GDScript" % [sc, n, sa.checksum(), ua / 1000.0 / maxi(1, n), ub / 1000.0 / maxi(1, n)])
 	return true
 

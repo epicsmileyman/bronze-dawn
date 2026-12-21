@@ -1,0 +1,402 @@
+//! sim.gd's step in Rust (PHASE 2, native/README.md): the loop over everything that acts in a step and
+//! `_update_unit`'s dispatch, so that nothing of GDScript runs between two units. Owner: r2_rust (the base).
+//!
+//! Every job a unit can be doing is one small function at the end of this file. TODAY each of them calls the
+//! Sim's GDScript function (which hands over to its system's native code if that is switched on): right,
+//! and slower than the GDScript loop (a call back into GDScript is ~1 us), so the loop is OFF unless
+//! BD_NATIVE_LOOP=1. Once the systems are merged, each of those functions becomes a direct call
+//! (`crate::economy::do_gather(cx, e)`) behind `cx.on(...)`, and the loop is switched on for everyone.
+use crate::store::*;
+use crate::{core, key, sn};
+use godot::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+/// How often each job took its quick way, and how often the whole GDScript function was called instead
+/// (for tests/perf/native_cmp STATS=1: where the next quick way is worth writing). Counts only.
+pub const STAT_NAMES: [&str; 12] = [
+    "units", "buildings", "move quick", "move slow", "gather walk", "gather work", "gather slow", "return walk",
+    "return slow", "gathered_one", "attack", "other jobs",
+];
+pub static STATS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
+#[inline]
+fn count(i: usize) {
+    STATS[i].fetch_add(1, Relaxed);
+}
+
+/// `step_units`' loop from ids[from] on. `budget_us` > 0: stop (at a multiple of 32, never before some
+/// have been done) once that much time has gone by. Returns where it stopped (ids.len() = all done).
+pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> usize {
+    let n = ids.len();
+    let tick = cx.tick();
+    let lane = Lane::new(cx);
+    let t0 = std::time::Instant::now();
+    let mut i = from;
+    while i < n {
+        if budget_us > 0 && (i & 31) == 0 && i > from && t0.elapsed().as_micros() as i64 >= budget_us {
+            return i;
+        }
+        let id = int_at(ids, i);
+        i += 1;
+        let Some(e) = cx.ent(id) else { continue };
+        if e.is_unit() {
+            // a unit standing idle only looks around (and heals) once a second: skip it the other ticks
+            if e.is(key!("st"), key!("idle")) && e.int(key!("cd")) == 0 && (tick + e.id()) % TPS != 0 {
+                continue;
+            }
+            count(0);
+            update_unit(cx, &lane, &e);
+        } else if e.is_building() {
+            count(1);
+            update_building(cx, &e);
+        }
+    }
+    n
+}
+
+/// sim.gd `_update_unit(e)`
+pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent) {
+    let tick = cx.tick();
+    if e.is(key!("st"), key!("drown")) {
+        // (fallen in the river: rare, and all of it is other systems' work)
+        cx.call(sn!("_update_unit_drown"), &[e.var()]);
+        return;
+    }
+    let cd = e.int(key!("cd"));
+    if cd > 0 {
+        e.set_int(key!("cd"), cd - 1);
+    }
+    let id = e.id();
+    if e.flag(key!("awol")) && !e.is(key!("st"), key!("attack")) && (tick + id) % 5 == 0 {
+        cx.call(sn!("_awol_target"), &[e.var()]);
+    }
+    // healing (Medicine): checked once a second rather than every tick
+    if (tick + id) % TPS == 0 {
+        heal(cx, e);
+        regen(cx, e);
+        unstick(cx, e);
+    }
+    let st = e.get(key!("st"));
+    if st == *key!("idle") {
+        // soldiers standing about look around for enemies once a second
+        if (tick + id) % TPS == 0 && core::is_military(cx, e) {
+            let stance = e.get(key!("stance"));
+            let has_stance = !stance.is_nil() && !stance.stringify().is_empty();
+            let foe = if has_stance {
+                cx.call(sn!("_next_target"), &[e.var()])
+            } else {
+                let radius = (core::stat(cx, e, key!("range"), 1.0) * M as f64) as i64 + 5 * M;
+                cx.call(sn!("_find_enemy"), &[e.var(), radius.to_variant(), true.to_variant(), true.to_variant()])
+            };
+            let foe = Ent(foe.to::<VarDictionary>());
+            if !foe.is_empty() {
+                e.set(key!("st"), key!("attack"));
+                e.set(key!("tgt"), &foe.get(key!("id")));
+                e.set(key!("path"), &VarArray::new().to_variant());
+            } else {
+                cx.call(sn!("_back_to_post"), &[e.var()]);
+            }
+        }
+    } else if st == *key!("move") {
+        if step_move(cx, lane, e) {
+            e.set(key!("st"), key!("idle"));
+        }
+    } else if st == *key!("attack") {
+        do_attack(cx, e);
+    } else if st == *key!("garrison") {
+        do_garrison(cx, e);
+    } else if st == *key!("retire") {
+        do_retire(cx, e);
+    } else if st == *key!("cannibal") {
+        do_cannibal(cx, e);
+    } else if st == *key!("feast") {
+        do_feast(cx, e);
+    } else if st == *key!("gather") {
+        do_gather(cx, lane, e);
+    } else if st == *key!("return") {
+        do_return(cx, lane, e);
+    } else if st == *key!("build") {
+        do_build(cx, e);
+    } else if st == *key!("craft") {
+        do_craft(cx, e);
+    }
+}
+
+/// sim.gd `_heal(e)`: Medicine, a second's worth of healing.
+pub fn heal(cx: &Ctx, e: &Ent) {
+    let heal = core::stat(cx, e, key!("heal_per_second"), 0.0);
+    if heal > 0.0 && e.int(key!("hp")) < core::max_hp(cx, e) {
+        let mut acc = e.int(key!("heal_acc")) + core::round_int(heal * 100.0) * TPS;
+        e.set_int(key!("heal_acc"), acc);
+        while acc >= 100 * TPS {
+            acc -= 100 * TPS;
+            e.set_int(key!("heal_acc"), acc);
+            e.set_int(key!("hp"), (e.int(key!("hp")) + 1).min(core::max_hp(cx, e)));
+        }
+    }
+}
+
+/// sim.gd `regen_active(e)`
+pub fn regen_active(cx: &Ctx, e: &Ent) -> bool {
+    let rg = cx.game().dict_or_empty(key!("regen"));
+    if rg.int_or(key!("percent_per_minute"), 0) <= 0 || e.owner() < 0 || !e.is_unit() || e.flag(key!("slave")) {
+        return false; // (slaves are fed nothing)
+    }
+    if e.int(key!("hp")) >= core::max_hp(cx, e) || cx.player(e.owner()).flag(key!("starving")) {
+        return false;
+    }
+    cx.tick() - e.int_or(key!("hurt"), -100000) >= rg.int_or(key!("after_hit_seconds"), 10) * TPS
+}
+
+/// sim.gd `_regen(e)`: fed units slowly get their health back. Once a second.
+pub fn regen(cx: &Ctx, e: &Ent) {
+    if !regen_active(cx, e) {
+        e.erase(key!("regen_acc"));
+        return;
+    }
+    let mx = core::max_hp(cx, e);
+    // per second: mx * pct / 60 HP, kept in 1/6000ths of an HP so small units heal smoothly
+    let pct = cx.game().dict_or_empty(key!("regen")).int_or(key!("percent_per_minute"), 0);
+    let acc = e.int_or(key!("regen_acc"), 0) + mx * pct;
+    let gain = acc / 6000;
+    e.set_int(key!("regen_acc"), acc - gain * 6000);
+    if gain > 0 {
+        e.set_int(key!("hp"), (e.int(key!("hp")) + gain).min(mx));
+    }
+}
+
+/// What the quick ways below read of the Sim, looked up once for the whole step (none of it is replaced
+/// while the units are worked through: seasons and disasters are dealt with before, in step_begin).
+pub struct Lane {
+    /// a wildfire is burning: every gatherer takes the long way (it asks whether its tree is on fire)
+    burning: bool,
+    /// a flood is on the map (walking through it is slower)
+    flood: bool,
+    roads: VarDictionary,
+}
+
+impl Lane {
+    pub fn new(cx: &Ctx) -> Lane {
+        Lane {
+            burning: cx.get_dict(sn!("disaster")).contains_key(key!("burning")),
+            flood: !cx.get(sn!("flood_mask")).to::<PackedByteArray>().is_empty(),
+            roads: cx.get_dict(sn!("roads")),
+        }
+    }
+}
+
+// ---- the three jobs most units are doing most of the time, on their quick ways: walking along a route
+// already planned, and working on at the same tree. Each quick way does exactly what the GDScript does in
+// that case (sim_economy.gd _do_gather / _do_return, sim_move.gd step_move, as of v1.36) and is taken only
+// when it is certain to be that case; anything else, the whole of the GDScript function is called, before
+// anything has been changed.
+
+/// sim_move.gd `step_move(e)`: one tick along the route. True when the route is finished.
+fn step_move(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
+    match step_move_quick(cx, lane, e) {
+        Some(done) => {
+            count(2);
+            done
+        }
+        None => {
+            count(3);
+            cx.call(sn!("step_move"), &[e.var()]).to::<bool>()
+        }
+    }
+}
+
+/// The plain case: the next tile is open ground and the unit is not on a road. None: not that case (nothing changed).
+fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
+    let pi = e.int(key!("pi"));
+    let (len, nxt) = route_peek(e, pi)?;
+    let Some((nx, ny)) = nxt else {
+        return if pi >= len { Some(true) } else { None };
+    };
+    let n = cx.n();
+    let ni = ny * n + nx;
+    if cx.occ_at(ni) != 0 || cx.terrain_at(ni) == 3 {
+        return None; // (something on it, or water: the player's own route grid is asked, maybe a new route)
+    }
+    let tick = cx.tick();
+    // walking speed: refreshed once a second (upgrades, hunger, cold change it), not worked out every step
+    let mut spd = e.int_or(key!("spd"), 0);
+    if spd <= 0 || (tick + e.id()) % TPS == 0 {
+        if lane.flood || e.flag(key!("cold")) || e.flag(key!("slave")) {
+            return None; // (wading, the cold's and a slave's slower step: the GDScript works those out)
+        }
+        // stat * cold_mul (1.0) * wade (1.0) * M / TPS, in that order
+        spd = core::round_int(core::stat(cx, e, key!("speed"), 1.0) * M as f64 / TPS as f64).max(1);
+        e.set_int(key!("spd"), spd);
+    }
+    let ex = e.x();
+    let ey = e.y();
+    if !lane.roads.is_empty() {
+        let ri = core::clampi(ey / M, 0, n - 1) * n + core::clampi(ex / M, 0, n - 1);
+        if lane.roads.contains_key(&ri.to_variant()) {
+            return None; // (on a road: faster for some)
+        }
+    }
+    let tx = nx * M + M / 2;
+    let ty = ny * M + M / 2;
+    let dx = tx - ex;
+    let dy = ty - ey;
+    let dist = core::isqrt(dx * dx + dy * dy);
+    if dx - dy != 0 {
+        e.set_int(key!("face"), if dx - dy > 0 { 1 } else { -1 });
+    }
+    if dist <= spd {
+        e.set_int(key!("x"), tx);
+        e.set_int(key!("y"), ty);
+        e.set_int(key!("pi"), pi + 1);
+        if cx.get(sn!("_any_paths")).booleanize() {
+            cx.call(sn!("_tread"), &[e.var(), Vector2i::new(nx as i32, ny as i32).to_variant()]);
+        }
+        return Some(pi + 1 >= len);
+    }
+    e.set_int(key!("x"), ex + dx * spd / dist);
+    e.set_int(key!("y"), ey + dy * spd / dist);
+    Some(false)
+}
+
+/// sim_economy.gd `_do_gather(e)`
+fn do_gather(cx: &mut Ctx, lane: &Lane, e: &Ent) {
+    if !do_gather_quick(cx, lane, e) {
+        count(6);
+        cx.call(sn!("_do_gather"), &[e.var()]);
+    }
+}
+
+/// On the way there along a planned route, or mid-load at the same tree / bush / pit / field. False: neither
+/// (nothing changed).
+fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
+    if lane.burning {
+        return false;
+    }
+    let tgt_v = e.get(key!("tgt"));
+    if tgt_v.get_type() != VariantType::INT {
+        return false;
+    }
+    let tgt = tgt_v.to::<i64>();
+    let timer = e.int(key!("timer"));
+    let tick = cx.tick();
+    let Some((len, _)) = route_peek(e, -1) else { return false };
+    let mut going_on = false;
+    if timer == 0 {
+        let pi = e.int(key!("pi"));
+        if pi > 0 && pi < len && cx.has_ent(tgt) {
+            count(4);
+            step_move(cx, lane, e);
+            return true;
+        }
+        going_on = e.int_or(key!("cont"), 0) == tgt && e.int_or(key!("cont_t"), -9) == tick - 1;
+    }
+    if len == 0 && (timer > 0 || going_on) {
+        if let Some(w) = cx.ent(tgt) {
+            if w.int_or(key!("dz"), 0) > tick {
+                e.set_int(key!("act_tick"), tick); // a flooded field, or locusts on it: nothing to pick
+                return true;
+            }
+            if !w.flag(key!("alive")) {
+                let gt = e.int_or(key!("gt"), 10);
+                if timer + 1 < gt || going_on || !e.get(key!("rt")).is_nil() {
+                    count(5);
+                    let timer = timer + 1;
+                    e.set_int(key!("timer"), timer);
+                    e.set_int(key!("act_tick"), tick);
+                    if timer < gt {
+                        return true;
+                    }
+                    count(9);
+                    cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// sim_economy.gd `_do_return(e)`
+fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
+    // carrying it home along a planned route: just walk (the drop-off is checked when the route ends)
+    if e.int(key!("carry_n")) > 0 {
+        let pi = e.int(key!("pi"));
+        if pi > 0 {
+            if let Some((len, _)) = route_peek(e, -1) {
+                if pi < len && cx.has_ent(e.int_or(key!("drop"), 0)) {
+                    count(7);
+                    step_move(cx, lane, e);
+                    return;
+                }
+            }
+        }
+    }
+    count(8);
+    cx.call(sn!("_do_return"), &[e.var()]);
+}
+
+// ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
+// system's native code when it is on). After the merges: direct calls (see the top of this file).
+fn update_building(cx: &mut Ctx, b: &Ent) {
+    if !b.flag(key!("done")) {
+        return; // (a site going up does nothing of its own: sim_buildings.gd _update_building's first line)
+    }
+    cx.call(sn!("_update_building"), &[b.var()]);
+}
+/// sim_move.gd `_unstick(e)`, once a second: a unit that has somewhere to go but hasn't got more than a tile
+/// from the same spot in STUCK_SECONDS tries another way (`_detour`, GDScript).
+fn unstick(cx: &mut Ctx, e: &Ent) {
+    const STUCK_SECONDS: i64 = 15;
+    let pi = e.int(key!("pi"));
+    let Some((len, _)) = route_peek(e, -1) else {
+        cx.call(sn!("_unstick"), &[e.var()]);
+        return;
+    };
+    if len == 0 || pi >= len {
+        if e.has(key!("sk_t")) {
+            e.erase(key!("sk_t"));
+        }
+        return;
+    }
+    let x = e.x();
+    let y = e.y();
+    let tick = cx.tick();
+    if !e.has(key!("sk_t")) || (x - e.int_or(key!("sk_x"), 0)).abs() > M || (y - e.int_or(key!("sk_y"), 0)).abs() > M {
+        e.set_int(key!("sk_x"), x);
+        e.set_int(key!("sk_y"), y);
+        e.set_int(key!("sk_t"), tick);
+        return;
+    }
+    if tick - e.int_or(key!("sk_t"), 0) < STUCK_SECONDS * TPS {
+        return;
+    }
+    e.set_int(key!("sk_t"), tick);
+    cx.call(sn!("_detour"), &[e.var()]);
+}
+fn do_attack(cx: &mut Ctx, e: &Ent) {
+    count(10);
+    cx.call(sn!("_do_attack"), &[e.var()]);
+}
+fn do_garrison(cx: &mut Ctx, e: &Ent) {
+    count(11);
+    cx.call(sn!("_do_garrison"), &[e.var()]);
+}
+fn do_retire(cx: &mut Ctx, e: &Ent) {
+    count(11);
+    cx.call(sn!("_do_retire"), &[e.var()]);
+}
+fn do_cannibal(cx: &mut Ctx, e: &Ent) {
+    count(11);
+    cx.call(sn!("_do_cannibal"), &[e.var()]);
+}
+fn do_feast(cx: &mut Ctx, e: &Ent) {
+    count(11);
+    cx.call(sn!("_do_feast"), &[e.var()]);
+}
+fn do_build(cx: &mut Ctx, e: &Ent) {
+    count(11);
+    cx.call(sn!("_do_build"), &[e.var()]);
+}
+fn do_craft(cx: &mut Ctx, e: &Ent) {
+    count(11);
+    cx.call(sn!("_do_craft"), &[e.var()]);
+}

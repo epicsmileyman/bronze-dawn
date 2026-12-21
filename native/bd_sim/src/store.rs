@@ -51,6 +51,35 @@ mod raw {
     pub struct Fns {
         get: BuiltinFn,
         has: BuiltinFn,
+        arr_size: BuiltinFn,
+    }
+    pub const VECTOR2I: u32 = 6;
+    pub const ARRAY: u32 = 28;
+
+    /// The Array held by a Variant in place (at byte 8), for arr_len / arr_slot. Null if it isn't one.
+    #[inline]
+    pub unsafe fn arr_in(p: *const u8) -> *const u8 {
+        if ty(p) == ARRAY {
+            p.add(8)
+        } else {
+            std::ptr::null()
+        }
+    }
+    #[inline]
+    pub unsafe fn arr_len(f: &Fns, arr: *const u8) -> i64 {
+        let mut out = 0i64;
+        (f.arr_size)(arr as sys::GDExtensionTypePtr, std::ptr::null(), &mut out as *mut i64 as sys::GDExtensionTypePtr, 0);
+        out
+    }
+    /// `arr[i]` in place (null when out of range).
+    #[inline]
+    pub unsafe fn arr_slot(arr: *const u8, i: i64) -> *const u8 {
+        sys::interface_fn!(array_operator_index_const)(arr as sys::GDExtensionConstTypePtr, i) as *const u8
+    }
+    /// A Vector2i in place.
+    #[inline]
+    pub unsafe fn vec2i_at(p: *const u8) -> (i64, i64) {
+        (*(p.add(8) as *const i32) as i64, *(p.add(12) as *const i32) as i64)
     }
     static FNS: OnceLock<Option<Fns>> = OnceLock::new();
 
@@ -90,7 +119,22 @@ mod raw {
             let lookup = sys::interface_fn!(variant_get_ptr_builtin_method);
             let get = lookup(sys::GDEXTENSION_VARIANT_TYPE_DICTIONARY, get_name.string_sys(), 2205440559)?;
             let has = lookup(sys::GDEXTENSION_VARIANT_TYPE_DICTIONARY, has_name.string_sys(), 3680194679)?;
-            let fns = Fns { get, has };
+            let size_name = StringName::from("size");
+            let arr_size = lookup(sys::GDEXTENSION_VARIANT_TYPE_ARRAY, size_name.string_sys(), 3173160232)?;
+            let fns = Fns { get, has, arr_size };
+            // (an Array inside a Variant, and a Vector2i inside one, are where arr_in / vec2i_at take them to be)
+            let mut route = VarArray::new();
+            route.push(&Vector2i::new(3, -4).to_variant());
+            route.push(&Vector2i::new(70000, 5).to_variant());
+            let rv = route.to_variant();
+            let ap = arr_in(rv.var_sys() as *const u8);
+            if ap.is_null() || arr_len(&fns, ap) != 2 {
+                return None;
+            }
+            let s1 = arr_slot(ap, 1);
+            if s1.is_null() || ty(s1) != VECTOR2I || vec2i_at(s1) != (70000, 5) || vec2i_at(arr_slot(ap, 0)) != (3, -4) {
+                return None;
+            }
             // (the Dictionary inside a Variant is where lookup_dict takes it to be)
             let mut outer = VarDictionary::new();
             outer.set(&1i64.to_variant(), &pv);
@@ -511,6 +555,45 @@ pub fn ints(a: &VarArray) -> Vec<i64> {
     a.iter_shared().map(|v| v.to::<i64>()).collect()
 }
 
+/// A unit's route read in place: (how many tiles, tile `pi` if there is one). None: read it the slow way
+/// (`any_arr`), the quick way isn't to be had. Nothing is kept: ask again after anything may have replaced e["path"].
+#[inline]
+pub fn route_peek(e: &Ent, pi: i64) -> Option<(i64, Option<(i64, i64)>)> {
+    let f = raw::fns()?;
+    // SAFETY: see mod raw; the route is only read while nothing else runs
+    unsafe {
+        let arr = raw::arr_in(raw::slot(&e.0, key!("path")));
+        if arr.is_null() {
+            return None;
+        }
+        let n = raw::arr_len(f, arr);
+        if pi < 0 || pi >= n {
+            return Some((n, None));
+        }
+        let t = raw::arr_slot(arr, pi);
+        if t.is_null() || raw::ty(t) != raw::VECTOR2I {
+            return None;
+        }
+        Some((n, Some(raw::vec2i_at(t))))
+    }
+}
+
+/// `a[i]` of an Array of ints, without a Variant being made (`active[i]`).
+#[inline]
+pub fn int_at(a: &VarArray, i: usize) -> i64 {
+    if raw::fns().is_some() {
+        use godot::sys::GodotFfi;
+        // SAFETY: see mod raw; Godot gives null for an index out of range
+        unsafe {
+            let p = godot::sys::interface_fn!(array_operator_index_const)(a.sys(), i as i64) as *const u8;
+            if !p.is_null() && raw::ty(p) == raw::INT {
+                return raw::int_at(p);
+            }
+        }
+    }
+    a.at(i).to::<i64>()
+}
+
 /// The same for an array of any kind (an Array[int]).
 pub fn ints_any(a: &AnyArray) -> Vec<i64> {
     a.iter_shared().map(|v| v.to::<i64>()).collect()
@@ -531,6 +614,7 @@ pub struct Ctx {
     ents: std::cell::OnceCell<VarDictionary>,
     players: std::cell::OnceCell<VarArray>,
     player_list: std::cell::OnceCell<Vec<Ent>>,
+    terrain: std::cell::OnceCell<PackedByteArray>,
     data: std::cell::OnceCell<VarDictionary>,
     defs: [std::cell::OnceCell<Ent>; 4],
     tick: std::cell::Cell<i64>,
@@ -550,6 +634,7 @@ impl Ctx {
             ents: Default::default(),
             players: Default::default(),
             player_list: Default::default(),
+            terrain: Default::default(),
             data: Default::default(),
             defs: Default::default(),
             tick: std::cell::Cell::new(i64::MIN),
@@ -615,6 +700,21 @@ impl Ctx {
             return unsafe { raw::lookup_dict(f, self.ents(), k.as_ptr() as godot::sys::GDExtensionConstTypePtr) }.map(Ent);
         }
         Ent::from_variant(&self.ents().get_or_nil(&id.to_variant()))
+    }
+    /// `ents.has(id)`
+    #[inline]
+    pub fn has_ent(&self, id: i64) -> bool {
+        Ent(self.ents().clone()).has(&id.to_variant())
+    }
+    /// `occ[i]`: what stands on a tile. Read from the game each time (it changes inside a step).
+    #[inline]
+    pub fn occ_at(&self, i: i64) -> i64 {
+        self.get(sn!("occ")).to::<PackedInt32Array>().as_slice()[i as usize] as i64
+    }
+    /// `terrain[i]` (0 grass, 1 sand, 2 dirt, 3 water): fixed once the map is made.
+    #[inline]
+    pub fn terrain_at(&self, i: i64) -> i64 {
+        self.terrain.get_or_init(|| self.get(sn!("terrain")).to::<PackedByteArray>()).as_slice()[i as usize] as i64
     }
     /// `ents.get(v)` for an id held in a Variant (`e["tgt"]`).
     #[inline]
