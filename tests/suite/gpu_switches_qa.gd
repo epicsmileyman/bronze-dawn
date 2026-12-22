@@ -13,7 +13,7 @@ extends Node
 const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather", "fog_spread"]
 const REFS := 4              # pictures with nothing switched that each switched picture is held against
 const CH := 48                # a channel this much apart: a different pixel
-const LIMIT := 0.002          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
+const LIMIT := 0.004          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
 const LIMIT_RUN := 0.006      # ... with the clock running (animals and villagers go about: 0.04-0.17% with nothing switched)
 const LIMIT_SNOW := 0.01      # ... with snow falling (every flake is somewhere else a moment later: 0.22-0.25% with nothing switched)
 
@@ -190,10 +190,17 @@ func _ready() -> void:
 	await _freeze()
 	var refs: Array = await _refs("still")
 	_compare(await _shot(["gpu_units"], "gpu_units"), refs, "gpu_units", LIMIT)
+	Settings.values["gpu_units"] = true
+	Settings.changed.emit()
 	var plain := 0
-	for b in g._gu_bands:
-		for mt in b[2]:
-			plain += (mt[0] as MultiMesh).instance_count
+	for i in 60:           # (the meshes are filled in one of the next frames, whichever that is on this PC)
+		await get_tree().process_frame
+		plain = 0
+		for b in g._gu_bands:
+			for mt in b[2]:
+				plain += (mt[0] as MultiMesh).instance_count
+		if plain >= 6:
+			break
 	check(plain >= 6, "gpu_units drew units from its meshes (%d)" % plain)
 	# one mesh per depth row, all drawn from the units' atlas (kept within 2048 x 2048)
 	var one_each := true

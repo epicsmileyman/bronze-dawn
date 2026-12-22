@@ -16,6 +16,7 @@ func _ready() -> void:
 		sync_view()     # (multi-core: the selection is of what is on screen)
 		g.selected = [b.id]
 		g.hud._sig = ""
+		await pause(g, 0.4)       # (real time, not frames: at 300 frames a second 4 of them are over before the panel is made)
 		for i in 4:
 			await frame(g)
 		var tips := []

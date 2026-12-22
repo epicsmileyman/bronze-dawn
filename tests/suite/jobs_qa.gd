@@ -40,7 +40,9 @@ func job1() -> void:
 	if OS.get_environment("OUT") != "":
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_firing.png")
 	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
-	for i in 4:
+	for i in 60:           # (at least 4 frames, and until the pointer has got there: the real mouse may be moving)
+		if i >= 4 and g.hover_id == k.id:
+			break
 		await frame(g)
 		g._over_world = true
 	check(g.hover_id == k.id, "the mouse is on the kiln")

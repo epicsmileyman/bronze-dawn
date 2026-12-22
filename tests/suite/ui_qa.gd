@@ -121,6 +121,7 @@ func _ready() -> void:
 	g._finish_select(false)
 	var vsel: Array = g.selected.filter(func(id): return g.sim.ents[id].type == "villager")
 	check(vsel.size() >= 5, "drag box selects your villagers (%d)" % vsel.size())
+	await get_tree().create_timer(0.4).timeout      # (real time: 10 frames are over in no time on a fast PC)
 	await frames(10)
 	check(g.hud.buttons.get_child_count() >= 8, "villagers show the building buttons (%d)" % g.hud.buttons.get_child_count())
 	# right-click on the construction site makes them help build
