@@ -946,7 +946,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_show_benchmark(report, path)` 884
   - `_back_to_menu()` 940
 
-## game/wildlife.gd (818 lines) - The small life of each map type, only for looks: river - herons, ducks, dragonflies; desert - lizards, a vulture
+## game/wildlife.gd (820 lines) - The small life of each map type, only for looks: river - herons, ducks, dragonflies; desert - lizards, a vulture
   - `setup(g)` 83
   - `limit()` 100 - How many there may be now: 0 = none at all.
   - `_process(delta)` 106
@@ -955,26 +955,26 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_come(k, n, view)` 180 - n of a kind come (fewer, or none, when there is no place for them). Returns how many.
   - `_new(k, p)` 269
   - `_place(where, view, on)` 278 - A free spot of this kind in view and in sight, or (-1, -1). on: the ground it must be (0 grass, 1 sand), -1 an
-  - `_cell(cx, cy)` 306 - The tiles of a bucket of 8 x 8 by kind of place, worked out once (the land and the water never change).
-  - `_wet(p)` 332
-  - `_open_water(p)` 340 - Water all along a strip of mist lying here (it is long on the screen, whichever way the view is turned)?
-  - `_dry(p)` 348
-  - `_shoreward(p, to_land)` 356 - From the middle of this tile, the way to the land (or the water) next to it.
-  - `_unit_near(p, r)` 366 - The nearest thing to run from within r tiles (INF: none): any unit the player can see.
-  - `_check(th, view)` 393 - One thing looks round: gone when out of view, out of sight or built over; off when a unit comes near.
-  - `_see(th)` 430 - Is what this thing is on in sight (and free)? Takes it away, or hides it, if not. False: it is gone.
-  - `_ring(p)` 451
-- **moving** (line 456)
-  - `_move(dt)` 459
-  - `_duck(th, dt)` 602
-  - `_fly_off(th, dt, speed)` 641 - Up and away over the screen's edge.
-  - `_marmot(th, dt)` 650 - Marmots: 0 upright and looking about, 1 nibbling, 2 off to another spot, 3 home, 8 startled: home at a run,
-  - `_sail(th, dt, speed, turn, r)` 690 - Birds: to their place, round it in circles of r tiles, and away when their time is up.
-- **drawing** (line 703)
-  - `_pic(ci, at, name_, frame, col, face, foot, size)` 707 - (all of this node's and _sky's pictures come from one sheet: one batch each)
-  - `_heading(a)` 719 - Which of 16 pictures shows something heading this way (radians, in tiles) on the view as it is turned.
-  - `_draw()` 724
-  - `_draw_sky()` 790
+  - `_cell(cx, cy)` 308 - The tiles of a bucket of 8 x 8 by kind of place, worked out once (the land and the water never change).
+  - `_wet(p)` 334
+  - `_open_water(p)` 342 - Water all along a strip of mist lying here (it is long on the screen, whichever way the view is turned)?
+  - `_dry(p)` 350
+  - `_shoreward(p, to_land)` 358 - From the middle of this tile, the way to the land (or the water) next to it.
+  - `_unit_near(p, r)` 368 - The nearest thing to run from within r tiles (INF: none): any unit the player can see.
+  - `_check(th, view)` 395 - One thing looks round: gone when out of view, out of sight or built over; off when a unit comes near.
+  - `_see(th)` 432 - Is what this thing is on in sight (and free)? Takes it away, or hides it, if not. False: it is gone.
+  - `_ring(p)` 453
+- **moving** (line 458)
+  - `_move(dt)` 461
+  - `_duck(th, dt)` 604
+  - `_fly_off(th, dt, speed)` 643 - Up and away over the screen's edge.
+  - `_marmot(th, dt)` 652 - Marmots: 0 upright and looking about, 1 nibbling, 2 off to another spot, 3 home, 8 startled: home at a run,
+  - `_sail(th, dt, speed, turn, r)` 692 - Birds: to their place, round it in circles of r tiles, and away when their time is up.
+- **drawing** (line 705)
+  - `_pic(ci, at, name_, frame, col, face, foot, size)` 709 - (all of this node's and _sky's pictures come from one sheet: one batch each)
+  - `_heading(a)` 721 - Which of 16 pictures shows something heading this way (radians, in tiles) on the view as it is turned.
+  - `_draw()` 726
+  - `_draw_sky()` 792
 
 ## game/vision.gd (809 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
