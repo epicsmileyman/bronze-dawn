@@ -310,16 +310,19 @@ def sherds(n):
     return under(img, 9, 9, 7, 1.6)
 
 
-def dune(n):
+def dune(n, dry=False):
     """A small ridge of blown sand: a lit back, a crest, a shaded slip face."""
-    w, h = 44, 13
+    w, h, up, skew = [(44, 13, 5.6, 1.2), (28, 9, 3.2, -1.0), (58, 14, 6.2, -2.0), (36, 10, 3.6, 1.8)][n]
+    base = h - 5.0
     img = canvas(w, h)
     lit, top, shade, deep = (232, 189, 134), (238, 200, 147), (210, 164, 113), (200, 152, 104)
+    if dry:                      # (paler: under the snow's tint the shaded side would stand out dark)
+        lit, top, shade, deep = (238, 212, 178), (242, 220, 190), (228, 200, 164), (222, 192, 156)
     for x in range(1, w - 1):
         u = (x + 0.5) / w
-        rise = math.sin(u * math.pi) ** 0.8
-        crest = 8.0 - rise * (6.0 if n != 1 else 5.0) + (1.2 if n != 1 else -1.2) * math.sin(u * 5.2 + n)
-        foot = 8.0 + rise * 3.8 + 0.8 * math.sin(u * 7 + n * 2)
+        rise = math.sin(u ** (0.7 + 0.2 * n) * math.pi) ** 0.8       # (the highest point: left, middle or right of it)
+        crest = base - rise * up + skew * math.sin(u * 5.2 + n)
+        foot = base + rise * 3.8 + 0.8 * math.sin(u * 7 + n * 2)
         for y in range(h):
             if crest <= y < crest + 1:
                 put(img, x, y, top)
@@ -563,11 +566,10 @@ if __name__ == "__main__":
             items[f"{nm}_dry_{i}"] = [fn(i, 0, True), fn(i, 1, True)]
         items[f"lotus_{i}"] = [lotus(i)]
         items[f"lotus_dry_{i}"] = [lotus(i, True)]
-        items[f"dune_{i}"] = [dune(i)]
         # (flowers_...: these are flowers to the game: gone in winter, few in autumn, butterflies over them)
         items[f"flowers_poppy_{i}"] = [meadow(i, (204, 70, 50), (158, 46, 38), 7)]
         items[f"flowers_flax_{i}"] = [meadow(i + 5, (126, 146, 206), (98, 114, 176), 8, (118, 140, 74))]
-        items[f"flowers_alpine_{i}"] = [meadow(i + 9, [(250, 246, 236), (246, 212, 96), (128, 124, 214)][i], [(222, 214, 190), (206, 164, 60), (94, 88, 176)][i], 8, (86, 112, 66))]
+        items[f"flowers_alpine_{i}"] = [meadow(i + 9, [(250, 246, 236), (226, 146, 176), (128, 124, 214)][i], [(222, 214, 190), (188, 104, 140), (94, 88, 176)][i], 8, (86, 112, 66))]
         items[f"scree_{i}"] = [scree(i)]
     for i in range(2):
         for nm, fn in [("thorn", thorn), ("fern", fern), ("heather", heather)]:
@@ -576,6 +578,9 @@ if __name__ == "__main__":
         for nm, fn in [("drift", drift), ("bones", bones), ("sherds", sherds), ("anthill", anthill), ("shroom", shroom),
                        ("moss", moss), ("stump", stump), ("snowpatch", snowpatch)]:
             items[f"{nm}_{i}"] = [fn(i)]
+    for i in range(4):
+        items[f"dune_{i}"] = [dune(i)]
+        items[f"dune_dry_{i}"] = [dune(i, True)]
     # pack into one sheet (rows of up to 1024 px), every frame doubled to the 2-pixel art grid
     x = y = row_h = 0
     rects = {}

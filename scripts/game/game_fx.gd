@@ -553,6 +553,8 @@ func _build_decor() -> void:
 	pb.seed = (sim.map_seed & 0xffff) + 101
 	var pick := func(prefix: String, h: int, count: int) -> int:
 		return int(idx_of.get("%s_%d" % [prefix, h % count], -1))
+	var yellow := {idx_of.get("flowers_1", -2): true}
+	var stony: bool = sim.map_type in ["mountains", "desert"]
 	var near: PackedByteArray = ground.near_water
 	var terrain: PackedByteArray = sim.terrain
 	for y in n:
@@ -600,6 +602,8 @@ func _build_decor() -> void:
 			var hm := hash(Vector3i(x, y, sim.map_seed))
 			_decor_off[i] = Vector2((hm >> 10) % 27 - 13, (hm >> 15) % 15 - 7)
 			var own := _decor_own(tr, shore, i, (hm >> 20) % 1000, pa.get_noise_2d(x, y), pb.get_noise_2d(x, y), x < 1 or y < 1 or x > n - 2 or y > n - 2)
+			if yellow.has(d) and (stony or tr != 0):
+				d += 1                          # (no yellow specks among the stones: they'd look like gold)
 			if own == "-":
 				d = -1
 			elif own != "":
@@ -636,8 +640,8 @@ func _decor_own(tr: int, shore: bool, i: int, roll: int, a: float, b: float, rim
 				return "flowers" if roll < 420 else ""
 		"desert":
 			if tr == 1 and not shore:
-				if a > 0.22:
-					return "dune" if roll < 230 else ("thorn" if roll < 245 else "-")
+				if a > 0.36 and b < 0.2:            # (a few fields of dunes, open sand between)
+					return "dune" if roll < 300 else "-"
 				if b > 0.25:
 					return "thorn" if roll < 210 else ""
 				return "bones" if roll < 4 else ("sherds" if roll < 9 else ("thorn" if roll < 18 else ""))
@@ -705,8 +709,14 @@ func _draw_decor(view: Rect2) -> void:
 	var frames_of: Array = _decor_dry if dry else _decor_frames
 	var small_i := 1 if dry else 0
 	var tex := _decor_tex
+	# (iso() written out: a step along either side of the map is always the same step on screen)
+	var o := iso(0.5, 0.5)
+	var ax := iso(1.5, 0.5) - o
+	var ay := iso(0.5, 1.5) - o
+	var gust: float = t * 1.6
 	for ty in range(box[2], box[3] + 1):
 		var row := ty * n
+		var o_row := o + ay * ty
 		for tx in range(box[0], box[1] + 1):
 			var i := row + tx
 			var di: int = _decor[i]
@@ -722,10 +732,10 @@ func _draw_decor(view: Rect2) -> void:
 			var fr := 0
 			if frames.size() > 1:
 				# a gust of wind rolling across the land
-				fr = 1 if sin(t * 1.6 - (tx + ty) * 0.45) > 0.35 else 0
+				fr = 1 if sin(gust - (tx + ty) * 0.45) > 0.35 else 0
 			var r: Rect2 = frames[fr]
-			var c := iso(tx + 0.5, ty + 0.5) + off[i]
-			draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
+			var sz := r.size
+			draw_texture_rect_region(tex, Rect2(o_row + ax * tx + off[i] - Vector2(sz.x / 2.0, sz.y - 4.0), sz), r)
 
 
 ## Which scenery stands near a wall or bridge (see _stand in game_base.gd). Called every frame: one number compared

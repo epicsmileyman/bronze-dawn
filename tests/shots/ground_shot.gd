@@ -1,7 +1,7 @@
 extends Node
 ## The ground and scenery of one map type at its start, quickly (no match played first): open country, a shore and
 ## round the peaks, in summer, then winter, autumn, turned 40 degrees and far out, each with gpu_static off and on.
-##   MAP=<type> OUT=<folder> [QUICK=1: summer only] [SEED=17] godot --path . res://tests/shots/ground_shot.tscn
+##   MAP=<type> OUT=<folder> [QUICK=1: summer only] [ONLY=turned,winter] [SEED=17] godot --path . res://tests/shots/ground_shot.tscn
 var g
 var out := OS.get_environment("OUT")
 
@@ -48,9 +48,11 @@ func _ready() -> void:
 		await _snap("%s_%s" % [map, nm], spots[nm], 1.5)
 	if OS.get_environment("QUICK") != "1":
 		await _snap(map + "_far", spots["wild"], 0.5)
+		g.view_target = deg_to_rad(40.0)      # (or the game eases back to where it was)
 		g.set_view_angle(deg_to_rad(40.0))
 		await _snap(map + "_turned", spots["shore"], 1.5)
 		await _snap(map + "_turnedwild", spots["wild"], 1.5)
+		g.view_target = 0.0
 		g.set_view_angle(0.0)
 		for q in [["autumn", 250000], ["winter", 350000], ["spring", 50000]]:
 			s.tick = q[1]
@@ -60,6 +62,9 @@ func _ready() -> void:
 
 
 func _snap(nm: String, at: Vector2, zoom: float) -> void:
+	var only := OS.get_environment("ONLY")           # ONLY=turned,winter: just these
+	if only != "" and not Array(only.split(",")).has(nm.get_slice("_", 1)):
+		return
 	g.zoom_level = zoom
 	g._apply_zoom()
 	for on in ([true, false] if OS.get_environment("QUICK") != "1" else [true]):

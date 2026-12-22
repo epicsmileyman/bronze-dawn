@@ -24,13 +24,13 @@ const GROUND := {
 		"water": Color(0.98, 1.02, 0.95), "bank": [Color(0.43, 0.34, 0.23), 0.85], "hollow": [0.10, 0.5]},
 	"desert": {       # red-gold sand, ripples, pale cracked clay
 		"grass": [Color(0.83, 0.68, 0.41), Color(0.73, 0.67, 0.35), Color(0.59, 0.65, 0.30), Color(0.45, 0.60, 0.26), Color(0.35, 0.53, 0.22)],
-		"sand": Color(0.89, 0.71, 0.49), "dirt": Color(0.79, 0.62, 0.45), "grit": [Color(0.64, 0.47, 0.33), Color(0.88, 0.75, 0.58)],
+		"sand": Color(0.877, 0.723, 0.508), "dirt": Color(0.79, 0.62, 0.45), "grit": [Color(0.64, 0.47, 0.33), Color(0.88, 0.75, 0.58)],
 		"water": Color(0.95, 1.08, 1.03), "ripple": 1.0, "crack": 1.0},
 	"plains": {       # a golden steppe with greener hollows
 		"grass": [Color(0.85, 0.75, 0.47), Color(0.79, 0.72, 0.41), Color(0.69, 0.69, 0.34), Color(0.55, 0.64, 0.27), Color(0.40, 0.56, 0.22)],
 		"fleck": Color(0.95, 0.88, 0.56), "sand": Color(0.87, 0.76, 0.53), "hollow": [-0.75, 1.9], "tuft": 0.6},
 	"lakes": {        # cool, damp and mossy
-		"grass": [Color(0.64, 0.69, 0.43), Color(0.53, 0.65, 0.38), Color(0.41, 0.59, 0.33), Color(0.31, 0.53, 0.30), Color(0.24, 0.45, 0.27)],
+		"grass": [Color(0.66, 0.69, 0.42), Color(0.56, 0.66, 0.37), Color(0.45, 0.60, 0.31), Color(0.36, 0.55, 0.27), Color(0.29, 0.48, 0.24)],
 		"fleck": Color(0.72, 0.84, 0.54), "sand": Color(0.77, 0.70, 0.54), "dirt": Color(0.55, 0.45, 0.33), "grit": [Color(0.41, 0.33, 0.24), Color(0.67, 0.59, 0.46)],
 		"water": Color(0.88, 0.96, 1.0), "bank": [Color(0.27, 0.36, 0.20), 0.8], "hollow": [0.25, 0.8], "tuft": 0.8},
 	"mountains": {    # grey-green heights, broken stone round the peaks
