@@ -18,7 +18,7 @@ func ok(c: bool, what: String) -> void:
 func _snap(name: String) -> void:
 	for i in 6:
 		await get_tree().process_frame
-	var img := get_viewport().get_texture().get_image()
+	var img := Kit.stage.get_texture().get_image()
 	# the system cursor isn't in screenshots: paint ours in where the mouse is
 	var c: Texture2D = load(Cursors.DIR + Cursors.current + ".png") if Cursors.current != "arrow" else null
 	if c:
@@ -26,9 +26,9 @@ func _snap(name: String) -> void:
 		ci.convert(Image.FORMAT_RGBA8)
 		ci.resize(ci.get_width() * 2, ci.get_height() * 2, Image.INTERPOLATE_NEAREST)
 		img.convert(Image.FORMAT_RGBA8)
-		var mp := get_viewport().get_mouse_position() - Vector2(4, 4)
+		var mp := Kit.stage.get_mouse_position() - Vector2(4, 4)
 		img.blend_rect(ci, Rect2i(0, 0, ci.get_width(), ci.get_height()), Vector2i(mp))
-	img.save_png("/home/claude/art/" + name + ".png")
+	Kit.save_shot(img, name)
 
 
 func villagers(s: Sim, slot: int) -> Array:
@@ -238,7 +238,7 @@ func _ready() -> void:
 
 	# ---------- 3. in a real game: cursors and slots
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
+	Kit.make_stage(get_tree()).add_child.call_deferred(main)     # (the test's own pointer: the real mouse may be moving about)
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
 	Net.start_game()
@@ -300,12 +300,8 @@ func _ready() -> void:
 	g.cam.position = g.iso(f1.tx + 1, f1.ty + 1)
 	await Kit.frame(g)
 	var mp: Vector2 = g.to_screen(g.iso(f1.tx + 1, f1.ty + 1))
-	var mm := InputEventMouseMotion.new()
-	mm.position = mp
-	mm.global_position = mp
-	Input.warp_mouse(mp)
-	Input.parse_input_event(mm)
-	await Kit.pause(g, 0.3)
+	Kit.point(mp)
+	await Kit.wait_for(g, func(): return g.hover_id == f1.id and Cursors.current == "sickle")
 	ok(g.hover_id == f1.id, "hovering the farm (hover %d, farm %d)" % [g.hover_id, f1.id])
 	ok(Cursors.current == "sickle", "cursor became the sickle (%s)" % Cursors.current)
 	await _snap("hover_farm")
@@ -313,11 +309,8 @@ func _ready() -> void:
 	g.cam.position = g.iso(site.tx + 1, site.ty + 1)
 	await Kit.frame(g)
 	mp = g.to_screen(g.iso(site.tx + 1, site.ty + 1))
-	mm = InputEventMouseMotion.new()
-	mm.position = mp
-	Input.warp_mouse(mp)
-	Input.parse_input_event(mm)
-	await Kit.pause(g, 0.3)
+	Kit.point(mp)
+	await Kit.wait_for(g, func(): return g.hover_id == site.id and Cursors.current == "hammer")
 	ok(g.hover_id == site.id, "hovering the building site")
 	ok(Cursors.current == "hammer", "cursor became the hammer (%s)" % Cursors.current)
 	await _snap("hover_site")
@@ -329,10 +322,7 @@ func _ready() -> void:
 	g.cam.position = g.iso(f2.tx + 1, f2.ty + 1)
 	await Kit.frame(g)
 	mp = g.to_screen(g.iso(f2.tx + 1, f2.ty + 1))
-	mm = InputEventMouseMotion.new()
-	mm.position = mp
-	Input.warp_mouse(mp)
-	Input.parse_input_event(mm)
+	Kit.point(mp)
 	await Kit.pause(g, 0.3)
 	ok(g.worker_slots(f2)[1] == 0, "empty farm has no workers")
 	ok(Cursors.current == "arrow", "nothing selected: normal arrow")
@@ -383,9 +373,9 @@ func _ready() -> void:
 	g.cam.position = g.iso(row[2].tx + 1, row[2].ty + 1)
 	g.selected = []
 	var mp2 := Vector2(640, 420)
-	Input.warp_mouse(mp2)
+	Kit.point(mp2)
 	await Kit.pause(g, 0.6)
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/farm_soil_row.png")
+	Kit.save_shot(Kit.stage.get_texture().get_image(), "farm_soil_row")
 	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [ids[4]]
 	g.start_placing("farm")
@@ -393,12 +383,9 @@ func _ready() -> void:
 	g.cam.position = g.iso(gtc.tx + 6, gtc.ty + 2)
 	await Kit.frame(g)
 	c2 = g.to_screen(g.iso(gtc.tx + 6, gtc.ty + 2))
-	Input.warp_mouse(c2)
-	var mm3 := InputEventMouseMotion.new()
-	mm3.position = c2
-	Input.parse_input_event(mm3)
+	Kit.point(c2)
 	await Kit.pause(g, 0.6)
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/farm_soil_place.png")
+	Kit.save_shot(Kit.stage.get_texture().get_image(), "farm_soil_place")
 	g.placing = ""
 	# food readout in the top bar
 	rs.players[g.my_slot].res.food = 500
