@@ -4,6 +4,7 @@ extends Node
 ## Works on a pretend game folder, not the real one. OUT=<prefix> also saves screenshots of the
 ## Settings > Updates tab along the way (<prefix>_0_menu.png ... _4_done.png).
 
+const TIME_LIMIT := 120.0     # seconds for the whole test (it takes about 10)
 const FakeReleases := preload("res://tests/fake_releases.gd")
 var passes := 0
 var fails := 0
@@ -45,11 +46,13 @@ func _ready() -> void:
 		zp.close_file()
 	zp.close()
 	_write(rel.path_join("notes.txt"), "not a zip".to_utf8_buffer())
+	get_tree().create_timer(TIME_LIMIT).timeout.connect(_too_long)
 	var server := FakeReleases.new()
+	server.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(server)
 	if not server.start(rel, "v9.9", 3000):
 		ok(false, "the stand-in for GitHub found a free port")
 		server.stop()
-		server = null
 		await get_tree().create_timer(0.5).timeout      # (the engine has started up fully before it is told to stop)
 		print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
 		get_tree().quit(1)
@@ -172,6 +175,13 @@ func _ready() -> void:
 	_rm(base)
 	print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## Whatever stands still: the test ends and says so.
+func _too_long() -> void:
+	ok(false, "the test was not done after %d seconds (updater state %d: %s)" % [int(TIME_LIMIT), Updater.state, Updater.message])
+	print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
+	get_tree().quit(1)
 
 
 func _wait(cond: Callable, secs: float) -> void:
