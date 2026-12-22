@@ -91,6 +91,7 @@ func _clear(list: Array) -> void:
 func _ready() -> void:
 	checks = false                # (it puts things on the map by hand)
 	out = OS.get_environment("OUT")
+	preload("res://scripts/game/land_look.gd").plain = true      # (where a shadow doesn't stand out as much as an animal)
 	await start({"seed": 77, "map": "plains", "size": "small"}, 1)
 	g.ais.clear()
 	g.vision.reveal_all = true
@@ -204,10 +205,6 @@ func _animals(deg: int) -> void:
 					continue
 				var q := img.get_pixel(x, y)
 				var o := before.get_pixel(x, y)
-				# (the same ground, only darker: its shadow, which falls beside it)
-				var f := q.get_luminance() / maxf(0.01, o.get_luminance())
-				if f < 1.0 and absf(q.r - o.r * f) + absf(q.g - o.g * f) + absf(q.b - o.b * f) < 0.12:
-					continue
 				if absf(q.r - o.r) + absf(q.g - o.g) + absf(q.b - o.b) > 0.6:
 					got[clampi(int((x - p.x + w * 1.5) / w), 0, 2)] += 1
 		if got[1] < 8 or got[0] + got[2] > got[1]:

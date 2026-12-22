@@ -196,3 +196,11 @@ r3_mc (multi-core priority/default, benchmark native line).
   leak from match to match.
 - **HUD jobs** (hud.gd `_job_now`): one bigger job an update, the longest waiting first. In a fixed order the selection
   panel and the open scoreboard never got their turn under ~10 fps (housing_qa and scoreboard_qa check it).
+
+## After v1.44 (branch day/life, 2026-12-22; not pushed, not built)
+- day/all: the updater's clean-up fix, hud.gd's fair queue, new still things without delay, tests that hold on a fast PC.
+- **Each map type has its own land** (scripts/game/land_look.gd: colours and features in one table; `_decor_own` in game_fx.gd: its
+  plants) and **its own small wildlife** (scripts/game/wildlife.gd, tools/art/gen_wildlife.py). Looks only: same checksums as before on
+  all five maps. tests/shots/env_film films the same places for before-and-after pictures.
+- To measure on Matt's PC: perf_us["wildlife"] and the bigger ground shader's cost on the graphics card (a benchmark run).
+- Open: updater_qa stops without a word on Windows (which step is unknown); still_qa's last fix has not run there.

@@ -40,7 +40,10 @@ const GROUND := {
 }
 
 
+static var plain := false      # (tests: every map in the DEFAULT colours, for pictures compared pixel by pixel)
 static func ground(map_type: String, key: String):
+	if plain:
+		return DEFAULT[key]
 	return GROUND.get(map_type, {}).get(key, DEFAULT[key])
 
 
