@@ -230,6 +230,41 @@ def off_end_on(a):
     return abs((a - 16 + 32) % 64 - 32)
 
 
+def deck_post(stage, gated):
+    """deck_outlined, and seen (nearly) end-on the planks' lines drawn anew: there they lie level, closer
+    together than two of the 2x2 blocks the picture is halved to, and the halving lost all but one a tile. Four
+    a tile, each one block high (the same step from tile to tile)."""
+    top, line = (GB.WOOD_D, GB.WOOD_DD) if gated else (GB.WOOD, GB.PLANK)
+    v0, v1, z = 0.19, 0.81, GB.LIFT * 2             # (the deck between the rails)
+
+    def post(im, a):
+        if stage > 0 and off_end_on(a) <= 1:
+            vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / V16.ANGLES)
+            um = 1.0 if stage == 2 else 0.5
+            mask = Image.new("L", im.size, 0)
+            ImageDraw.Draw(mask).polygon([vw.p(u, v, z) for u, v in ((0, v0), (um, v0), (um, v1), (0, v1))], fill=255)
+            m, px = mask.load(), im.load()
+            for y in range(im.size[1]):
+                for x in range(im.size[0]):
+                    c = px[x, y]
+                    if m[x, y] and c[3] == 255 and min(sum(abs(c[i] - k[i]) for i in range(3)) for k in (top, line)) < 30:
+                        px[x, y] = tuple(top) + (255,)
+                    else:
+                        m[x, y] = 0
+            for k in range(4):
+                u = (k + 0.5) / 4
+                if u < um:
+                    (xa, ya), (xb, yb) = vw.p(u, v0, z), vw.p(u, v1, z)
+                    for x in range(im.size[0]):
+                        yy = ya + (yb - ya) * ((x // 2 * 2 + 1) - xa) / (xb - xa)
+                        for y in (int(yy // 2) * 2, int(yy // 2) * 2 + 1):
+                            if m[x, y]:
+                                px[x, y] = tuple(line) + (255,)
+        return deck_outlined(im, a)
+    post.by_angle = True
+    return post
+
+
 def arm_merlons(im, a):
     """A brick wall's arm seen (nearly) end-on: a strip of each merlon's face shows above the next one, only a
     pixel or two of the same colour as the wall's top round it, and the halving to 2x2 blocks lost it (the wall
@@ -296,7 +331,7 @@ def walls(civ):
         for st in range(3):
             for gated in (False, True):
                 name = "gate_bridge" if gated else "bridge"
-                count += four_views(lambda: GB.deck3d(st, gated), f"buildings/bridges/{name}_{st}", deck_outlined)
+                count += four_views(lambda: GB.deck3d(st, gated), f"buildings/bridges/{name}_{st}", deck_post(st, gated))
         for end in ("a", "b"):
             for op in (False, True):
                 count += four_views(lambda: GB.gate_end3d(end, op), f"buildings/bridges/gate_bridge_end_{end}_{'open' if op else 'closed'}", outlined)
