@@ -4,16 +4,33 @@ extends "res://tests/kit.gd"
 var peer := 0
 
 
+var heard: Array = []       # every message so far (the list on screen drops them after 6 s, or when there are more than 6)
+
+
 func _count(txt: String) -> int:
-	return g.messages.filter(func(m): return txt in str(m[0])).size()
+	_hear()
+	return heard.filter(func(m): return txt in str(m[0])).size()
+
+
+func _hear() -> void:
+	for m in g.messages:
+		if not heard.any(func(h): return is_same(h, m)):
+			heard.append(m)
+
+
+func _process(_d: float) -> void:
+	if g != null and is_instance_valid(g):
+		_hear()
 
 
 func _ready() -> void:
+	process_priority = -100          # (before the HUD, which drops the old ones)
 	await start()
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
 			peer = p
 	g.messages.clear()
+	heard.clear()
 	# a failed action names the material
 	s.players[me].res.wood = 10
 	sync_view()     # (multi-core: the message is worked out from what is on screen, a step later)
@@ -27,10 +44,10 @@ func _ready() -> void:
 		unit("villager", 1, 1)
 		s._update_pop()
 	run(60)
-	await get_tree().create_timer(0.3).timeout      # (multi-core: told a frame or more after the step)
-	sync_view()
+	await wait_for(g, func(): return _count("houses are full") >= 1)      # (multi-core: told some frames after the step)
 	check(_count("houses are full") == 1, "the houses full: told once (%d)" % _count("houses are full"))
 	run(100)
+	await pause(g, 0.3)
 	check(_count("houses are full") == 1, "and not again while they stay full (%d)" % _count("houses are full"))
 	# auto-training stalls for want of food: told once, naming it
 	building("house", true)
@@ -39,8 +56,10 @@ func _ready() -> void:
 	s.players[me].res.food = 0
 	s.apply_cmd(peer, {"t": "auto_train", "b": tc.id, "u": "villager"})
 	run(80)
+	await wait_for(g, func(): return _count("out of food") >= 1)
 	check(_count("out of food") == 1, "auto-training stalled: 'out of food', once (%d)" % _count("out of food"))
 	run(100)
+	await pause(g, 0.3)
 	check(_count("out of food") == 1, "not repeated while it stays stalled (%d)" % _count("out of food"))
 	# cleared, then it happens again (after the cooldown): told again
 	s.players[me].res.food = 3000
@@ -51,8 +70,7 @@ func _ready() -> void:
 	while str(tc.get("auto_wait", "")) != "food" and s.tick - t0 < Sim.TPS * 120:
 		run(20)
 	run(30)
-	await get_tree().create_timer(0.3).timeout
-	sync_view()
+	await wait_for(g, func(): return _count("out of food") >= 2)
 	check(_count("out of food") == 2, "when it happens again, told again (%d)" % _count("out of food"))
 	# can be switched off
 	Settings.set_v("shortage_alerts", false)
@@ -60,6 +78,7 @@ func _ready() -> void:
 	g._alert_ms.clear()
 	var n: int = _count("out of food") + _count("houses are full")
 	run(40)
+	await pause(g, 0.3)
 	check(_count("out of food") + _count("houses are full") == n, "switched off in Settings: no alerts")
 	Settings.set_v("shortage_alerts", true)
 	finish("alerts_qa")

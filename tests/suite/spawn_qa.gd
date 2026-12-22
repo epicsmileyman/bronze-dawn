@@ -54,6 +54,7 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
 	Net.add_ai()
+	Net.set_setting("seed", 4242)     # (the same land every time)
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
@@ -72,11 +73,14 @@ func _ready() -> void:
 	s._update_pop()
 	g.zoom_level = 2.0
 	g._apply_zoom()
-	var flag_tile := Vector2i(bp.x + 7, bp.y + 4)
+	# (open ground all round the flag: with a tree beside it one of the five stands a tile further out, as it should)
+	var flag_tile := Vector2i(-1, -1)
+	for d in [[7, 4], [7, 3], [7, 5], [6, 4], [8, 4], [7, 2], [7, 6], [6, 6], [4, 7], [5, 7], [3, 7], [-4, 4], [-4, 2], [4, -4]]:
+		if flag_tile.x < 0 and s.area_free(bp.x + d[0] - 1, bp.y + d[1] - 1, 3):
+			flag_tile = Vector2i(bp.x + d[0], bp.y + d[1])
+	ok(flag_tile.x >= 0, "open ground near the barracks for the flag")
 	g.cam.position = g.iso((bp.x + flag_tile.x) / 2.0 + 1, (bp.y + flag_tile.y) / 2.0 + 1)
-	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
-	g.selected = [bar.id]
-	await Kit.pause(g, 0.6)
+	await Kit.show_panel(g, [bar.id])
 
 	# ---- the button
 	var btn := find_button(g.hud, "SpawnPoint")
@@ -91,13 +95,13 @@ func _ready() -> void:
 		return vp.get_canvas_transform() * g.iso(tile.x + 0.5, tile.y + 0.5)
 	var at: Vector2 = screen_of.call(flag_tile)
 	Kit.point(at)
-	await Kit.pause(g, 0.3)
+	await Kit.wait_for(g, func(): return Cursors.current == "flag")
 	ok(Cursors.current == "flag", "the cursor turns into a little flag (%s)" % Cursors.current)
 	_shot("spawn_placing_raw")
 	print("cursor at %d,%d" % [int(at.x), int(at.y)])
 	await Kit.click(at)
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
-	await Kit.pause(g, 0.3)
+	await Kit.wait_for(g, func(): return bar.rally == flag_tile and Cursors.current != "flag")
 	ok(bar.rally == flag_tile, "clicking the map plants the flag there (%s, wanted %s)" % [bar.rally, flag_tile])
 	ok(g.rally_ids.is_empty() and Cursors.current != "flag", "...and the cursor is back to normal")
 
@@ -126,9 +130,7 @@ func _ready() -> void:
 		far = maxi(far, maxi(absi(tt.x - flag_tile.x), absi(tt.y - flag_tile.y)))
 	ok(far <= 1, "every new spearman walked to the flag (furthest %d tiles from it)" % far)
 	ok(spots.size() == 5, "...and they stand round it, not on top of each other (%d spots)" % spots.size())
-	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
-	g.selected = [bar.id]
-	await Kit.pause(g, 0.6)
+	await Kit.show_panel(g, [bar.id])
 	_shot("spawn_troops")
 
 	# ---- right-click / Esc cancel; clicking the building removes the flag
@@ -153,7 +155,7 @@ func _ready() -> void:
 	await Kit.frame(g)
 	await Kit.click(screen_of.call(Vector2i(bp.x + n / 2, bp.y + n / 2)))
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
-	await Kit.pause(g, 0.3)
+	await Kit.wait_for(g, func(): return bar.rally.x < 0)
 	ok(bar.rally.x < 0, "clicking the building itself takes the flag away")
 	g.send({"t": "train", "b": bar.id, "u": "spearman"})
 	var before := s.order.size()
@@ -169,9 +171,7 @@ func _ready() -> void:
 	# ---- several barracks at once, and the Village Center too
 	var bp2 := free_spot(s, me, "barracks", Vector2i(bp.x, bp.y + 7))
 	var bar2 := s.spawn_building(me, "barracks", bp2.x, bp2.y, true)
-	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
-	g.selected = [bar.id, bar2.id]
-	await Kit.pause(g, 0.4)
+	await Kit.show_panel(g, [bar.id, bar2.id])
 	btn = find_button(g.hud, "SpawnPoint")
 	btn.pressed.emit()
 	var t2 := Vector2i(bp.x + 6, bp.y + 6)
@@ -181,23 +181,19 @@ func _ready() -> void:
 	await Kit.frame(g)
 	await Kit.click(screen_of.call(t2))
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
-	await Kit.pause(g, 0.3)
+	await Kit.wait_for(g, func(): return bar.rally == t2 and bar2.rally == t2)
 	ok(bar.rally == t2 and bar2.rally == t2, "with two barracks selected, both get the same flag")
 	var tc: Dictionary = {}
 	for id in s.buildings_of(me):
 		if s.ents[id].type == "town_center":
 			tc = s.ents[id]
-	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
-	g.selected = [tc.id]
-	await Kit.pause(g, 0.4)
+	await Kit.show_panel(g, [tc.id])
 	ok(find_button(g.hud, "SpawnPoint") != null, "the Village Center has a Spawn point button too")
 	var house_id := 0
 	for id in s.buildings_of(me):
 		if s.ents[id].type == "house":
 			house_id = id
-	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
-	g.selected = [house_id]
-	await Kit.pause(g, 0.4)
+	ok(await Kit.show_panel(g, [house_id]), "the house's panel shows")
 	ok(find_button(g.hud, "SpawnPoint") == null, "a house (trains nothing) has no Spawn point button")
 
 	print("spawn_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
