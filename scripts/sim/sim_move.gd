@@ -31,7 +31,7 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 	# the next one to ask doesn't search the whole map for a way again: that search is the slowest
 	# single thing a step can hold (16 ms on a huge map). A remembered dead end is dropped when a tile
 	# opens up within DEAD_NEAR tiles of it (a tree felled, a wall down, a gate opened) or DEAD_KEEP
-	# steps have passed, it is checked again, cheaply (below), and dropped if there is a way now.
+	# steps have passed: it is checked again, cheaply (below), and dropped if there is a way now.
 	if not _opened.is_empty():
 		for g in _dead_ends:
 			var kn: Dictionary = _dead_ends[g]
@@ -395,8 +395,8 @@ func step_move(e: Dictionary) -> bool:
 ## Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
 ## STUCK_SECONDS (blocked, or going back and forth) tries another way: a path out to one side first,
 ## then on to where it was going. Each unit keeps its own anchor (sk_x/sk_y where it was, sk_t when).
-## (Called for each unit on its own once-a-second tick, from _update_unit: checking all of them in one
-## go was a 20 ms pause every second with 8,000 units.)
+## (Called for each unit on its own once-a-second tick, from _update_unit: all of them in one go is a
+## 20 ms pause with 8,000 units.)
 func _unstick(e: Dictionary) -> void:
 	if _n_movement != null: return _n_movement.unstick(self, e)
 	var path: Array = e["path"]

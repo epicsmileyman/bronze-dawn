@@ -31,7 +31,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				if str(u.get("stance", "")) == "guard":
 					u["gpt"] = spots[i]          # guarding: wherever they're sent is the spot they guard
 		"stance":
-			# soldiers' stance (CMB-1): "guard" (Guard Area, the spot they're on), "aggressive", "" (normal)
+			# soldiers' stance: "guard" (Guard Area, the spot they're on), "aggressive", "" (normal)
 			var st := str(c.get("s", ""))
 			if not st in ["", "guard", "aggressive"]:
 				return
@@ -71,7 +71,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			var tg := ent(int(c["tgt"]))
 			if tg.is_empty() or tg["k"] != "b" or tg["owner"] != slot:
 				return
-			# a finished workshop (the kiln): villagers go and work it, as many as it has room for (JOB-1)
+			# a finished workshop (the kiln): villagers go and work it, as many as it has room for
 			if tg["done"] and bdef(tg).has("crafts"):
 				var room: int = int(bdef(tg).get("max_workers", 1)) - claims.get(tg["id"], []).filter(func(id): return not us.any(func(u): return u["id"] == id)).size()
 				for u in us:
@@ -129,7 +129,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				u["tgt"] = b["id"]
 				u["path"] = []
 		"build_many":
-			# a row of buildings dragged out in one go (houses, CON-4): each spot placed and paid for if it
+			# a row of buildings dragged out in one go (houses): each spot placed and paid for if it
 			# can be, all one job for the builders (like a wall)
 			var bt: String = str(c.get("b", ""))
 			if not D["buildings"].has(bt) or not D["buildings"][bt].get("drag_row", false):
@@ -274,7 +274,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 					placed.append(b["id"])
 			if placed.is_empty():
 				return
-			# one drag = one job: whoever works on any piece of it carries on to the rest (CON-3)
+			# one drag = one job: whoever works on any piece of it carries on to the rest
 			for id in placed:
 				ents[id]["job"] = placed[0]
 			if is_bridge:
@@ -408,7 +408,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				pay(slot, cost)
 				_learn(slot, what, cost)
 		"auto_train":
-			# keep training this unit here (AUTO-1/2): {b, u} ("" stops it)
+			# keep training this unit here: {b, u} ("" stops it)
 			var b := ent(int(c.get("b", 0)))
 			if b.is_empty() or b["k"] != "b" or b["owner"] != slot or not b["done"]:
 				return

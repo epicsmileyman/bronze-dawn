@@ -98,8 +98,7 @@ func _update_building(b: Dictionary) -> void:
 	_work_queue(b)
 
 
-## Training, research, workshop goods and upgrades: the front of a building's queue.
-## Auto-train (AUTO-1/2): keeps one of the chosen unit in this building's queue. Holds off (and says
+## Auto-train: keeps one of the chosen unit in this building's queue. Holds off (and says
 ## why, in b.auto_wait) while the houses are full or a material is short, and carries on by itself
 ## once there's room and enough.
 func _auto_train(b: Dictionary) -> void:
@@ -134,6 +133,7 @@ func _auto_train(b: Dictionary) -> void:
 	b["auto_wait"] = ""
 
 
+## Training, research, workshop goods and upgrades: the front of a building's queue.
 func _work_queue(b: Dictionary) -> void:
 	var q: Dictionary = b["queue"][0]
 	var slot: int = b["owner"]

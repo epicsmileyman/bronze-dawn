@@ -4,7 +4,7 @@ extends "res://scripts/sim/sim_seasons.gd"
 
 ## The closest enemy (units before buildings if units_first). With spread, an enemy that other soldiers
 ## are already on counts as further off (SPREAD a soldier), so a group shares out its targets instead of
-## all piling onto one (CMB-2).
+## all piling onto one.
 func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false) -> Dictionary:
 	if not profiling:
 		return _find_enemy_in(e, radius, units_first, spread)
@@ -202,7 +202,7 @@ func _do_attack(e: Dictionary) -> void:
 		else:
 			e["tgt"] = next["id"]
 		return
-	# Guard Area: don't chase off too far from the spot (CMB-1)
+	# Guard Area: don't chase off too far from the spot
 	if str(e.get("stance", "")) == "guard" and e.has("gpt") and t["k"] == "u":
 		var gp: Vector2i = e["gpt"]
 		var tt0 := tile_of(t)
@@ -221,7 +221,7 @@ func _do_attack(e: Dictionary) -> void:
 	elif full <= 2 * M:
 		rng = mini(rng, REACH)      # hand-to-hand troops walk right up against a building
 	var d := dist_to(e, t)
-	# (if no spot against it can be reached, they hit it from where they ended up, as before)
+	# (if no spot against it can be reached, they hit it from where they ended up)
 	if d > rng and t["k"] == "b" and d <= full and (e["path"].is_empty() or e["pi"] >= e["path"].size()) \
 			and tile_of(e) == e.get("goal", Vector2i(-9, -9)) and int(e.get("repath_at", 0)) > tick:
 		rng = full
@@ -232,7 +232,7 @@ func _do_attack(e: Dictionary) -> void:
 		step_move(e)
 		return
 	# archers (and other shooters) step back from a soldier who comes at them hand to hand while
-	# they reload, as long as they can still reach their target from there (CMB-2)
+	# they reload, as long as they can still reach their target from there
 	if full > 2 * M and t["k"] == "u" and e["cd"] > 0 and tick >= int(e.get("kite_at", 0)):
 		if _step_back(e, t, full):
 			return
@@ -250,7 +250,7 @@ func _do_attack(e: Dictionary) -> void:
 	else:
 		if t["k"] == "u":
 			# a hand-to-hand soldier that hasn't landed a blow for a while (crowded out by its own side):
-			# take on another enemy nearby instead of shuffling about (CMB-2)
+			# take on another enemy nearby instead of shuffling about
 			if full <= 2 * M and tick - int(e.get("act_tick", 0)) > 4 * TPS and (tick + e["id"]) % TPS == 0 \
 					and int(attackers.get(t["id"], 0)) > 2:
 				var alt := _find_enemy(e, 6 * M, true, true)

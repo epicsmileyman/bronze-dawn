@@ -515,7 +515,7 @@ func _next_site(e: Dictionary) -> bool:
 	return false
 
 
-## Working a workshop (JOB-1: the kiln): while a villager is there, it turns stored materials into goods,
+## Working a workshop (the kiln): while a villager is there, it turns stored materials into goods,
 ## a batch at a time (bricks: 20 clay + 5 wood -> 10 bricks every 6 s), for as long as there are
 ## materials. With nobody working it, it makes nothing. The batch in hand stays with the building.
 func _do_craft(e: Dictionary) -> void:
@@ -553,7 +553,7 @@ func _do_craft(e: Dictionary) -> void:
 		t["cprog"] = 0
 
 
-## A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
+## A wall (or bridge) dragged out in one go is one job: when a builder's own list runs out, it
 ## goes on to the nearest piece of the same job still to be built, until the whole job is done.
 func _next_in_job(e: Dictionary) -> bool:
 	if _n_economy != null: return _n_economy.next_in_job(self, e)

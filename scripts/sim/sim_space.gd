@@ -81,7 +81,7 @@ func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
 					return true
 				return side_of(e["owner"]) != side
 			if not e["done"] or d.get("walkable", false):
-				# a site going up can be walked through (CON-2), and so can a field (farm), finished or not
+				# a site going up can be walked through and so can a field (farm), finished or not
 				return terrain[idx(x, y)] == 3
 			if d.get("gate", false) and side != null and e["owner"] >= 0 and side_of(e["owner"]) == side \
 					and not e.get("locked", false) and terrain[idx(x, y)] != 3:
@@ -196,8 +196,8 @@ func build_cost(slot: int, type: String) -> Dictionary:
 	return _scaled(bd.get("cost", {}), pstat(slot, "building:" + type, "cost_mul", 1.0))
 
 
-## Unit cost after upgrades that make units cheaper.
-## What training `type` costs this player (for the Elite version once upgraded).
+## What training `type` costs this player (for the Elite version once upgraded), after upgrades that make
+## units cheaper.
 func unit_cost(slot: int, type: String) -> Dictionary:
 	type = unit_for(slot, type)
 	return _scaled(D["units"].get(type, {}).get("cost", {}), pstat(slot, "unit:" + type, "cost_mul", 1.0))
@@ -325,7 +325,7 @@ func enemy_mask(slot: int) -> int:
 
 func _build_grid() -> void:
 	if _n_space != null: return _n_space.build_grid(self)
-	# the cell lists are emptied and refilled rather than thrown away and made again every tick
+	# the cell lists are emptied and refilled rather than thrown away and made again
 	# (cells nobody has stood in for a while are dropped now and then, so the table doesn't grow)
 	if tick % 300 == 0:
 		_grid.clear()
