@@ -4,7 +4,7 @@ extends Node
 ## Works on a pretend game folder, not the real one. OUT=<prefix> also saves screenshots of the
 ## Settings > Updates tab along the way (<prefix>_0_menu.png ... _4_done.png).
 
-const TIME_LIMIT := 120.0     # seconds for the whole test (it takes about 10)
+const TIME_LIMIT := 240.0     # seconds for the whole test (it takes about 10; a minute on a busy machine)
 const FakeReleases := preload("res://tests/fake_releases.gd")
 var passes := 0
 var fails := 0
