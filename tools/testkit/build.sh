@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build.sh <source tree> <out name> : packs a tree's game and tests into one Windows test program
 # Copy the out folder to a PC and start the .exe: every test runs there, results.txt says how it went.
+# PATCH_ONLY=1: only patch.pck, what changed since the last full build.
 # run.json beside the exe picks tests, patch.pck beside it replaces files without a new exe (see boot.gd).
 set -euo pipefail
 SRC=$1; NAME=$2; K=${KIT_DIR:-/tmp/testkit}/$NAME; G=${G:-/home/claude/godot/Godot_v4.8-stable_linux.x86_64}
@@ -38,5 +39,5 @@ nice timeout 900 $G --headless --path . --export-debug "Windows Desktop" $K/out/
 nice timeout 900 $G --headless --path . --export-release "Windows Desktop" $K/out/$NAME/BronzeDawnBench.exe >> $K/export.log 2>&1 || true
 nice timeout 900 $G --headless --path . --export-pack "Windows Desktop" $K/base.pck >> $K/export.log 2>&1 || true
 cp -r mods $K/out/$NAME/; rm -rf $K/out/$NAME/mods/core/sprites
-cp -r native/bin/bd_sim.dll $K/out/$NAME/ 
+cp native/bin/bd_sim.dll $K/out/$NAME/
 ls -la $K/out/$NAME; grep -iE "error" $K/export.log | head -5

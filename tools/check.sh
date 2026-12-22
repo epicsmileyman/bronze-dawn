@@ -9,8 +9,8 @@
 #                             $LOGS/mc. `mc all`: every test (not the network checks); `mc`: the quick set.
 #   tools/check.sh both wall_qa ...   the normal pass, then the mc pass, and one report of the two side by
 #                             side (`both all`, `both`: as above for each pass). Logs: $LOGS and $LOGS/mc.
-#   SYNTAX=0 tools/check.sh ...   skips the syntax check (when the scripts were just checked)
-# Runs tests in parallel, prints one line per test, puts full logs in /tmp/bd_logs/<test>.log.
+#   SYNTAX=0 tools/check.sh ...   skips the syntax check (when the scripts were just checked); NATIVE=0 the Rust build
+# Runs tests in parallel (JOBS at a time), prints one line per test, puts full logs in $LOGS/<test>.log (/tmp/bd_logs).
 # Exit code 0 only if everything passed.
 set -u
 G=${G:-/home/claude/godot/Godot_v4.8-stable_linux.x86_64}
@@ -73,7 +73,6 @@ python3 tools/codemap.py . >/dev/null   # keep CODEMAP.md current
 # changed). NATIVE=0 skips it: the tests then run on whatever library is in native/bin, or with none on
 # the GDScript sim alone (BD_NATIVE=off does that with the library there).
 if [ "${NATIVE:-1}" != 0 ]; then
-  mkdir -p "$LOGS"
   if ! tools/native_build.sh > "$LOGS/_native_build.log" 2>&1; then
     sed 's/^/  /' "$LOGS/_native_build.log" | tail -40
     echo "NATIVE BUILD FAILED - fix native/bd_sim (or install Rust: https://rustup.rs), or run with NATIVE=0 to test the GDScript sim only"
@@ -81,13 +80,13 @@ if [ "${NATIVE:-1}" != 0 ]; then
   fi
 fi
 
-# --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
 # the buildings' turning pictures are made, not stored (git and the source zip leave them out)
 if ! python3 tools/art/angles.py; then      # (missing, or made with another number of angles)
   echo "== building angle sheets missing or old: making them (python3 tools/art/gen_buildings_all.py, ~12 min)"
   python3 tools/art/gen_buildings_all.py || exit 1
   timeout 600 "$G" --headless --path . --import >/dev/null 2>&1
 fi
+# --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
 [ "${SYNTAX:-1}" = 0 ] || {
 echo "== syntax"
 # every script checked by its own Godot, several at once (they mostly wait on loading)
@@ -144,12 +143,12 @@ run_one() {
 export -f run_one
 export G LOGS XDG_DATA_HOME
 
+# --- 3. real network sync (host + client) for "all": beside the tests with more than two cores, after them otherwise
+# (NET_ALONGSIDE); its report comes at the end
 # the host stays a few seconds after the client leaves: wait for its last line (at most 40 s)
 wait_host() {
   for _ in $(seq 1 40); do grep -q "^host: checksum@" "$1" 2>/dev/null && return; sleep 1; done
 }
-# --- 3. real network sync (host + client) for "all": started first and run alongside the tests (it
-# mostly waits on the network clock), its report printed at the end
 net_checks() {
   echo "== network sync (host + client)"
   (ROLE=host timeout 400 xvfb-run -a "$G" --rendering-driver opengl3 --path . res://tests/suite/nettest.tscn > "$LOGS/nettest_host.log" 2>&1 &)
