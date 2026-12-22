@@ -1,26 +1,30 @@
 # Bronze Dawn's simulation in Rust
 
-The rules of the game (scripts/sim/, one GDScript class `Sim` in a chain of files) are moving to Rust, system
-by system, as a GDExtension made with godot-rust (gdext). Drawing, UI, networking and the computer players
+The rules of the game (scripts/sim/, one GDScript class `Sim` in a chain of files) run in Rust, system by
+system, as a GDExtension made with godot-rust (gdext). Drawing, UI, networking and the computer players
 stay GDScript. The GDScript sim stays in the game as the fallback: a PC where the library doesn't load plays
 on it, and both must give EXACTLY the same game (multiplayer compares checksums between PCs, and a PC on
 the library must stay in step with one that is not).
 
     native/bd_sim/            the crate (one dependency: godot = 0.5.6, api-4-7, experimental-threads)
-      src/lib.rs              entry point + the list of modules (nobody needs to edit it)
-      src/store.rs            THE DATA BOUNDARY: Ent (an entity), Ctx (the Sim), key!() / sn!()   [base]
-      src/core.rs             sim_base.gd's helpers (dist_to, stat, isqrt, rand...) + class BdCore [base]
-      src/economy.rs          sim_economy.gd   -> class BdEconomy    (r2_gather)
-      src/movement.rs         sim_move.gd      -> class BdMove       (r2_stutter)
-      src/routes.rs           Godot's AStarGrid2D.get_id_path, tile for tile, for movement.rs      [r4_routes]
-      src/space.rs            sim_space.gd     -> class BdSpace      (r2_stutter)
-      src/combat.rs           sim_combat.gd    -> class BdCombat     (r2_gpu)
-      src/buildings.rs        sim_buildings.gd -> class BdBuildings  (r2_gpu)
-      src/spawn.rs seasons.rs commands.rs      -> BdSpawn, BdSeasons, BdCommands (r2_engine)
+      src/lib.rs              entry point + the list of modules
+      src/store.rs            THE DATA BOUNDARY: Ent (an entity), Ctx (the Sim), key!() / sn!()
+      src/core.rs             sim_base.gd's helpers (dist_to, stat, isqrt, rand...) + class BdCore
+      src/economy.rs          sim_economy.gd   -> class BdEconomy
+      src/movement.rs         sim_move.gd      -> class BdMove
+      src/routes.rs           Godot's AStarGrid2D.get_id_path, tile for tile, for movement.rs
+      src/space.rs            sim_space.gd     -> class BdSpace
+      src/combat.rs           sim_combat.gd    -> class BdCombat
+      src/buildings.rs        sim_buildings.gd -> class BdBuildings
+      src/spawn.rs seasons.rs commands.rs      -> BdSpawn, BdSeasons, BdCommands
+      src/step.rs             the step's own loop over units and buildings (BdCore.step_units)
+      src/slots.rs            BD_NATIVE_SLOTS: where units' hot fields are (on trial, see the end)
+      src/copy.rs             the copy of the game for drawing (sim.gd snapshot(), multi-core)
       src/draw.rs             NOT the sim: the view's loops (game_units.gd) -> class BdDraw (see "Drawing" below)
+      src/view.rs             the same for fog, the corner map, the top bar, bars over buildings -> class BdView
     native/bd_sim.gdextension where Godot finds the library: native/bin/libbd_sim.so, native/bin/bd_sim.dll
     native/bin/               the built libraries (not in git: tools/native_build.sh makes them)
-    native/spec/<system>.md   what each port must reproduce (written by its owner)
+    native/spec/<system>.md   what each port must reproduce
     tools/native_build.sh     builds the .so (and with `windows`, the .dll) into native/bin/
 
 ## Build
@@ -49,15 +53,15 @@ an extension built for 4.7 loads in 4.8 (`compatibility_minimum = 4.7`).
 They are `null` when the library is missing, was built for another boundary (`NAT_ABI` != the library's
 `ABI`), or switched off. What is wanted:
 
-    BD_NATIVE unset or "all"        every system the library has          (the default: what players get)
+    BD_NATIVE unset or "all"        every system but those in NAT_DEFAULT_OFF (buildings)   (what players get)
     BD_NATIVE=off                   none: all GDScript
     BD_NATIVE=economy,movement      only these (to find which system differs when a checksum does)
     Sim.nat_want = "off" / "all" / "economy"    the same from a script, for the Sims made after it (tests)
 
     BD_NATIVE=all!                  every system in NAT_SYSTEMS, and it is an error if one is missing
 
-    BD_NATIVE_LOOP=1                the step's own loop over the units in Rust too (src/step.rs; needs core).
-                                    From a script: Sim.nat_loop_want = "1". Off unless asked for, for now.
+    BD_NATIVE_LOOP=0                not the step's own loop over the units (src/step.rs; needs core; on by default).
+                                    From a script: Sim.nat_loop_want = "0".
 
 `sim.nat_on` lists what a Sim runs native ("loop" among them when the loop is). A system asked for BY NAME (or with `all!`) that the library
 doesn't have, or no library at all, is never a quiet fallback: `FAIL: BD_NATIVE asks for ...` on stderr,
@@ -68,8 +72,8 @@ there a missing library just means the GDScript sim.) step_ref prints `step_ref 
 
 1. In `src/<system>.rs`, the system's class and its functions. Every `#[func]` takes `&self` (never
    `&mut self`: calls come from the sim's own thread and from route workers, at the same time) and the Sim as
-   its first argument. The real work is in a plain `pub fn` beside it, so that once everything is merged other
-   modules can call it without going through Godot:
+   its first argument. The real work is in a plain `pub fn` beside it, so that other modules
+   can call it without going through Godot:
 
         use crate::store::*;
         use crate::{core, key, sn};
@@ -105,21 +109,19 @@ there a missing library just means the GDScript sim.) step_ref prints `step_ref 
    Never write a native class's name (`BdEconomy`) in a script: on a PC without the library the script would
    not load. `_n_*` are untyped on purpose.
 
-3. Calling another system's function (ported or not, yours or not): `cx.call(sn!("name"), &[args])`. It goes
-   to the Sim's GDScript function, whose first line sends it on to Rust if that system is native. Slower
-   than a direct call (~1 us), always right, and needs no agreement between owners. Functions in your own
-   file: call the Rust `pub fn` directly. `core::*`: direct. After the merge the base owner replaces the
-   hot cross-system `cx.call`s by direct calls (phase 2).
+3. Calling another system's function: `cx.call(sn!("name"), &[args])`. It goes to the Sim's GDScript function,
+   whose first line sends it on to Rust if that system is native. Slower than a direct call (~1 us), always
+   right. In hot code: directly, behind `cx.on(NAT_...)` (as step.rs does). `core::*` and your own file: direct.
 
 4. Port whole functions, hottest first, and their private helpers with them. A function is either ported
    whole or not at all: no half-native paths with a "not handled, do it in GDScript" return.
 
 ## The data boundary (store.rs)
 
-Phase 1 (now): the state stays where it is. Entities are Godot Dictionaries in `sim.ents` (id -> entity),
+The state stays where it is. Entities are Godot Dictionaries in `sim.ents` (id -> entity),
 players are Dictionaries in `sim.players`, everything else is a variable of the Sim. The UI, the drawing copy
-(`snapshot`), the checksum, replays, the computer players and every system not yet ported read those, so they
-have to stay the truth while the port is under way. Rust reads and writes the same objects:
+(`snapshot`), the checksum, replays, the computer players and everything not ported read those, so they
+are the truth. Rust reads and writes the same objects:
 
 * `Ent` wraps one Dictionary (an entity, a player, a definition). `e.int(key!("x"))`, `e.int_or(key!("gw"), 0)`
   (= `int(e.get("gw", 0))`), `e.set_int`, `e.add_int`, `e.flag(key!("waiting"))` (= `e.get("waiting", false)`),
@@ -138,8 +140,8 @@ have to stay the truth while the port is under way. Rust reads and writes the sa
   `flood_mask`) are copy-on-write: read them from `cx.get`, change them only through the GDScript function
   that owns them (`_occupy`) until that function is ported with a `cx.set` of the whole array.
 * Arrays: `e.arr(k)` is for untyped arrays; a typed one (`e["path"]` is an `Array[Vector2i]` after set_path)
-  is read with `e.any_arr(k)` (len, at, iter, find, pop...), added to with `e.any_push(k, &v)`;
-  `tile_at(&path, i)` gives a route's tile as (x, y); `ints(&arr)` / `ints_any(&arr)` copy a list of ids.
+  is read with `e.any_arr(k)` (len, at, iter, find, pop...), `route_peek(&e, pi)` reads a route in place;
+  `ints(&arr)` / `ints_any(&arr)` copy a list of ids.
 * Setters take `&self` (an entity is a reference, as in GDScript): `e.set_int(key!("timer"), 0)`.
 * `e.int(k)` and `e.is(k, s)` are for fields that are always there (GDScript's `e["x"]`); for one that may
   be absent use `int_or` / `flag` / `has` / `e.get(k) == *key!("...")`.
@@ -162,9 +164,7 @@ What it costs (measured on this box, tests/perf/native_bench; GDScript reads a f
 So: a small helper called across the boundary gains nothing (dist_to: 1.1 us native from GDScript against
 1.25 us in GDScript) and is NOT switched; a whole per-unit function (GDScript: 3-7 us) run in Rust in one
 call gains 2-3x; a loop over everything (checksum(): 1.2 ms -> 0.43 ms on 1,263 things) nearly 3x. Port
-at the level of `_do_gather(e)`, `step_move(e)`, `_build_grid()`, never one-liners. The large gain (no
-Dictionaries at all in the hot loops, no boundary between units) is phases 2 and 3; phase 1 is what makes
-them possible while the game keeps working at every commit.
+at the level of `_do_gather(e)`, `step_move(e)`, `_build_grid()`, never one-liners.
 
 ### Rules that keep the game identical
 
@@ -218,65 +218,38 @@ step_ref prints `native: [...]` (the systems in use) so a run that silently fell
 it is there). If cargo or mingw is missing the release build stops (set `NATIVE=0` to make a GDScript-only
 release on purpose).
 
-## Where it stands, and the plan
+## Where it stands
 
-Measured (v1.36, this box, extreme = 8,040 units at the population cap, step_ref):
+What was learnt (2-core box, extreme = 8,040 units at the population cap, step_ref):
 
-* Phase 1, each system's functions ported one by one over the Dictionaries (the owners' branches): identical
-  games, but little or no gain, and losses where a function is called per unit (economy made the step ~20 ms
-  slower, step_move 5-25% slower): every call pays the boundary (~0.4 us), a new Ctx and its `sim.get`s, and
-  ~1 us for each call back into GDScript. Combat and the grid gained 17-35% per call.
-* Phase 2, the step's own loop in Rust (`src/step.rs`, `BD_NATIVE_LOOP=1`, shows as "loop" in `nat_on`):
-  ONE Ctx for the whole step, `_update_unit`'s dispatch, `_heal`/`_regen`, and quick lanes for what most
-  units do on most ticks (walking a planned route, working on at the same tree, carrying home); everything
-  else calls the whole GDScript function before anything was changed. Extreme: step 62.0 -> 43.4 ms (-30%),
-  step_ref 22/22, native_cmp LOOP=1 identical field by field. Off by default until it has been through the
-  full suite with every system native.
+* Porting functions one by one gains little, and loses where one is called per unit: every call pays the boundary
+  (~0.4 us), a new Ctx and its `sim.get`s, and ~1 us for each call back into GDScript. The gain is in having no
+  GDScript and no boundary between units: the step's loop in Rust (step.rs), ONE Ctx for the whole step, and quick
+  lanes for what most units do on most ticks.
+* 9/10 of route finding was searches for places that can't be reached (12-16 ms each: the whole map). routes.rs knows
+  from the start which tiles are joined up, and finds the same routes as Godot (tests/suite/routes_qa): ~0.55 ms a
+  step. Searching ahead on other cores costs more than it saves and is off with native movement (`_pf_k`); keeping
+  finished routes for reuse would save under 0.2 ms a step.
+* What is left is mostly Dictionary reads and writes with String keys (each hashes the key).
 
-So the gain is in having no GDScript and no boundary between units, not in porting functions.
+`BD_NATIVE_SLOTS=1` (or `Sim.nat_slots_want = "1"`; needs the loop; shows as "slots" in `nat_on`), src/slots.rs, is the
+first cut at that: ON TRIAL, OFF by default. The library remembers the ADDRESS of each unit's 20 hot fields inside its
+Dictionary; it is not a copy.
 
-* r3 (v1.38): step.rs calls the merged systems directly behind `cx.on(NAT_*)` (economy, combat, seasons,
-  movement's step_move / move_near / unstick / detour; economy now on by default), and reads a unit's `st`
-  once per visit. Extreme: step 45.7 -> ~37 ms. What is left of the units' loop (step.rs TIMING = true, then
-  `loop_stats` "t ..."): about half is route finding (`set_path` from `_move_near`: AStarGrid2D itself, 13.5 ms
-  a step at PATH_THREADS=1 on a 2-core box; worked out ahead on other cores on bigger PCs), the rest ~1.5 us a
-  unit, mostly Dictionary reads/writes with String keys (each hashes the key). Phase 3 below is what cuts that.
+* Who owns a field: the Dictionary, always. Rust reads and writes the value GDScript sees, so there is no
+  write-back and nothing to go stale (UI, drawing, AI, checksums, replays, desync reports: unchanged).
+* What must hold: whoever takes an id out of `ents`, or erases a key listed in slots.rs `F`, calls
+  `_slot_drop(id)` BEFORE it (done in kill, _do_garrison, _do_retire, _retype_unit). Forgetting it is a read of
+  freed memory, not a wrong number. BD_SLOT_CHECK=1 compares the whole table with the game before and after each step.
+* It relies on Godot's Dictionary giving each key an element that never moves (HashMap, checked in the source of
+  the 4.8 release used here): look again at every Godot upgrade.
+* It does not make units plain data: stepping them on several cores needs the state to live in Rust, with every
+  GDScript reader of `e["x"]` served from there.
 
-* r4_routes: 9/10 of route finding was searches for places that can't be reached (12-16 ms each: the whole
-  map). routes.rs knows from the start which tiles are joined up, and finds the same routes as Godot
-  (tests/suite/routes_qa). Extreme, 2-core box: all routes ~0.55 ms a step (was ~7.6, plus 1.2 s in the
-  first step). Searching ahead on other cores now costs more than it saves and is off with native movement
-  (`_pf_k`); keeping finished routes for reuse would save under 0.2 ms a step: not done.
+Measured, ms a step off -> on (4 alternated runs each): large (2,500 units) 11.7 -> 5.9 and 10.2 -> 6.1; extreme
+18.7 -> 10.5 and 19.1 -> 14.8; render_stress CAP=1 (8,048) 33.9 -> 17.7. Not settled: with the switch OFF,
+render_stress was ~8% slower than the library without slots.rs (34.0 against 31.6 ms, ranges overlap), while step_ref
+was ~10-14% quicker.
 
-Next:
-
-1. (done in r3 for the unit jobs; `_update_building` -> buildings.rs is still unproven and not wired) Wire the merged systems into step.rs directly: each `cx.call(sn!("_do_attack"), ...)` at the end of that file
-   becomes `crate::combat::do_attack(cx, e)` behind a per-Sim switch (read `_n_combat != null` once per step
-   into the Lane), and the systems take the step's Ctx instead of making their own. The slow paths of
-   gather/return/step_move (economy.rs, movement.rs) then run without leaving Rust; `_unstick`'s once-a-second
-   test, the walking speed's refresh and `_update_building`'s idle case are the next quick lanes.
-2. The state moves into Rust (phase 3). Hot unit fields (x, y, st, tgt, timer, pi, path, carry_n, hp, cd, owner,
-   spd, act_tick...) in a struct-of-arrays owned by the library, keyed by id; `Ent` keeps its API (`key!`
-   resolves to a slot for those fields, the rest stays in the entity's Dictionary). The hard part is every
-   GDScript reader of `e["x"]`: the UI, the computer players, the drawing copy and the unported systems. Two
-   ways: (a) write-through, where Rust keeps the Dictionary fields current at the end of each step (cheap: ~20 ns a
-   changed field) and GDScript writers are found by making those fields read-only views outside the step; or
-   (b) all readers go through the snapshot the multi-core mode already makes. (a) can be done system by system.
-   Only then can units be stepped on several cores (plain data, no Godot objects).
-   FIRST SLICE DONE, on trial, OFF by default: `BD_NATIVE_SLOTS=1` (or `Sim.nat_slots_want = "1"`; needs the loop; shows as
-   "slots" in `nat_on`), src/slots.rs. Before it, a step was ~80% finding fields in Dictionaries by name, ~2-3% rules
-   worked out in Rust and ~5-8% calls back into GDScript.
-   Not a copy: the library remembers the ADDRESS of each unit's 20 hot fields inside its Dictionary.
-   * Who owns a field: the Dictionary, always. Rust reads and writes the value GDScript sees, so there is no
-     write-back and nothing to go stale (UI, drawing, AI, checksums, replays, desync reports: unchanged).
-   * What must hold: whoever takes an id out of `ents`, or erases a key listed in slots.rs `F`, calls
-     `_slot_drop(id)` BEFORE it (done in kill, _do_garrison, _do_retire, _retype_unit). Forgetting it is a read of
-     freed memory, not a wrong number. BD_SLOT_CHECK=1 compares the whole table with the game before and after each step.
-   * It relies on Godot's Dictionary giving each key an element that never moves (HashMap, checked in the source of
-     the 4.8 release used here): look again at every Godot upgrade.
-   * It does not make units plain data: stepping them on several cores still needs the real move.
-   Measured, 2-core box, 4 alternated runs each, ms a step off -> on: large (2,500 units) 11.7 -> 5.9 and 10.2 -> 6.1;
-   extreme (8,040) 18.7 -> 10.5 and 19.1 -> 14.8; render_stress CAP=1 (8,048) 33.9 -> 17.7.
-   Not settled: with the switch OFF, render_stress was ~8% slower than the library before this slice (34.0 against 31.6 ms,
-   8 runs each, ranges overlap), while step_ref was ~10-14% quicker. Settle that before shipping it switched off.
-3. Not planned: ai.gd, sim_map.gd (once per game), sim_checks.gd.
+Not ported or not switched on: `_update_building` (buildings.rs: proven, slower when called from GDScript; it would be
+called from step.rs), ai.gd, sim_map.gd (once per game), sim_checks.gd.
