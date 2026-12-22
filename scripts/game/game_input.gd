@@ -564,13 +564,13 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 	var tick: int = sim.tick
 	# (who struck or worked in any of the steps since this last ran: one step, or those taken over together)
 	var last: int = _snd_tick if _snd_tick >= 0 and _snd_tick < tick else tick - 1
-	_snd_tick = tick
 	var near := _near
 	_near = {}
 	if near.get("tick", -1) != tick and vision != null and vision._nv != null:
 		near = _near_job(sim.ents, sim._grid)
 		if vision._nv.near(near) == true:
 			near["tick"] = tick
+	_snd_tick = tick               # (only now: _near_job looks for who worked since the last time)
 	if near.get("tick", -1) == tick:
 		# (the library went through them, on another core when the step was made there)
 		for id in near["on"]:

@@ -17,6 +17,8 @@ func run(mode: String, main: Node, shot: String) -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.5).timeout
 	var g = main.game
+	if g.back != null:
+		g._set_multi_core(false)      # (units are put into the game below: not into a copy for drawing)
 	var s: Sim = g.sim
 	var me: int = g.my_slot
 	var foe := 1 - me

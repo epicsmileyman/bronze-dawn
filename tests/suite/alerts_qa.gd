@@ -27,6 +27,8 @@ func _ready() -> void:
 		unit("villager", 1, 1)
 		s._update_pop()
 	run(60)
+	await get_tree().create_timer(0.3).timeout      # (multi-core: told a frame or more after the step)
+	sync_view()
 	check(_count("houses are full") == 1, "the houses full: told once (%d)" % _count("houses are full"))
 	run(100)
 	check(_count("houses are full") == 1, "and not again while they stay full (%d)" % _count("houses are full"))
@@ -49,6 +51,8 @@ func _ready() -> void:
 	while str(tc.get("auto_wait", "")) != "food" and s.tick - t0 < Sim.TPS * 120:
 		run(20)
 	run(30)
+	await get_tree().create_timer(0.3).timeout
+	sync_view()
 	check(_count("out of food") == 2, "when it happens again, told again (%d)" % _count("out of food"))
 	# can be switched off
 	Settings.set_v("shortage_alerts", false)
