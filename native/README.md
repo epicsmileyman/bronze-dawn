@@ -257,8 +257,10 @@ Next:
      `_slot_drop(id)` BEFORE it (done in kill, _do_garrison, _do_retire, _retype_unit). Forgetting it is a read of
      freed memory, not a wrong number. BD_SLOT_CHECK=1 compares the whole table with the game before and after each step.
    * It relies on Godot's Dictionary giving each key an element that never moves (HashMap, checked in the source of
-     Godot's master branch): look again at every Godot upgrade.
+     the 4.8 release used here): look again at every Godot upgrade.
    * It does not make units plain data: stepping them on several cores still needs the real move.
    Measured, 2-core box, 4 alternated runs each, ms a step off -> on: large (2,500 units) 11.7 -> 5.9 and 10.2 -> 6.1;
-   extreme (8,040) 18.7 -> 10.5 and 19.1 -> 14.8; render_stress CAP=1 (8,048, 3 runs) 33.3 -> 17.3.
+   extreme (8,040) 18.7 -> 10.5 and 19.1 -> 14.8; render_stress CAP=1 (8,048) 33.9 -> 17.7.
+   Not settled: with the switch OFF, render_stress was ~8% slower than the library before this slice (34.0 against 31.6 ms,
+   8 runs each, ranges overlap), while step_ref was ~10-14% quicker. Settle that before shipping it switched off.
 3. Not planned: ai.gd, sim_map.gd (once per game), sim_checks.gd.
