@@ -138,3 +138,17 @@ old renderer. The step still costs more on the second thread (24-30 ms) than on 
 master (v1.38) has everything merged. Topic branches kept for history: opt_* (round 1: step end, threads, GPU
 batching, gather, Godot 4.8, parallel routes), r2_* (Rust ports), r3_units (direct calls + St enum),
 r3_mc (multi-core priority/default, benchmark native line).
+
+## After v1.42 (on master, not built or released)
+- **Windows crash fixed:** v1.42 died in long matches with "out of TLS indexes" (exit code 0xC0000409): `key!`/`sn!` made a
+  `thread_local!` at ~2000 places and Windows gives a program 1088 slots. They are shared statics now (`Once` in store.rs);
+  tools/native_build.sh refuses the old pattern. Linux never showed it: run the tests on Windows before a release.
+- **Tests on Windows:** `tools/testkit/build.sh <tree> <name>` packs game + tests into one exe that runs them all, several at
+  once, each with its own settings folder. Known there: camera_qa (real mouse), art_qa (lists files an export doesn't have),
+  updater_qa (needs the fake server), benchmark_qa's multiplayer lines. Open: with 7 windows at once many lost the
+  graphics device (VkResult -4) about 35 s in, twice; try fewer at once.
+- **Models from every angle:** props have named anchors (`gen_art.prop`), roofs and tents whole, fish_layer.gd, fields in two
+  parts (`_flat`/`_up`), units face their target in a turned view (facing_qa). `*_turn.png` are git-ignored: regenerate.
+- Known: brick merlons vanish exactly end-on; bridge plank lines fade at angle 16; scenery in front of bridges is cut;
+  tower archers can face wrong near 90/270 degrees; tests/suite/combat prints "PROBLEMS FOUND: 14" yet passes (its
+  expectations predate the current rules: rewrite it and make it fail).
