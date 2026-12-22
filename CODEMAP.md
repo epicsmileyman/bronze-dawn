@@ -1161,28 +1161,28 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_work(sim, us)` 305 - Goes on with it for about `us` (0: to the end).
   - `_draw()` 365
 
-## autoload/updater.gd (344 lines) - Updates the game from GitHub (autoload "Updater").
-  - `_ready()` 40
-  - `current()` 46
-  - `repo()` 50
-  - `can_install()` 59 - Only the downloaded game can update itself (running from the Godot editor, there's nothing to swap).
-  - `install_dir()` 63
-  - `newer(a, b)` 69 - 1.10 is newer than 1.9: compare the numbers one by one.
-  - `busy()` 80
-  - `_set_state(st, msg)` 84
-  - `_new_http()` 90
-  - `check()` 102
-  - `_on_checked(result, code, _headers, body)` 120
-  - `download()` 164
-  - `_process(_d)` 183
-  - `_on_downloaded(result, code, _headers, _body)` 194
-  - `install()` 209 - Unpacks the zip, swaps the files in and restarts. Returns "" when done, else what went wrong.
-  - `_undo(moved)` 291
-  - `cleanup()` 299 - Deletes the .old files the last update left behind (and a half-unpacked update).
-  - `_remove_old(path, depth)` 305
-  - `_remove_tree(path)` 317
-  - `_common_folder(files)` 328
-  - `_mb(n)` 342
+## autoload/updater.gd (352 lines) - Updates the game from GitHub (autoload "Updater").
+  - `_ready()` 43
+  - `current()` 49
+  - `repo()` 53
+  - `can_install()` 62 - Only the downloaded game can update itself (running from the Godot editor, there's nothing to swap).
+  - `install_dir()` 66
+  - `newer(a, b)` 72 - 1.10 is newer than 1.9: compare the numbers one by one.
+  - `busy()` 83
+  - `_set_state(st, msg)` 87
+  - `_new_http()` 93
+  - `check()` 105
+  - `_on_checked(result, code, _headers, body)` 123
+  - `download()` 167
+  - `_process(_d)` 186
+  - `_on_downloaded(result, code, _headers, _body)` 197
+  - `install()` 212 - Unpacks the zip, swaps the files in and restarts. Returns "" when done, else what went wrong.
+  - `_undo(moved)` 294
+  - `cleanup()` 305 - Deletes the .old files the last update left behind (and a half-unpacked update). Only those of the game's own
+  - `_remove_old(path)` 314
+  - `_remove_tree(path)` 325
+  - `_common_folder(files)` 336
+  - `_mb(n)` 350
 
 ## game/ground.gd (302 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 155

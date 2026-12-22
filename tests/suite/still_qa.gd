@@ -61,7 +61,8 @@ func _look(deg: int, fps: int) -> void:
 				await get_tree().process_frame
 			var t0 := Time.get_ticks_usec()
 			var n := 0
-			while is_same(g._gs_cell.get(ck), old) and n < 200:
+			# (multi-core: the first drawing afresh may still be for the last thing's going: until this one is in it)
+			while (is_same(g._gs_cell.get(ck), old) or (kind == "deer" and not e.id in g._gs_special)) and n < 200:
 				await get_tree().process_frame
 				n += 1
 			var ms := (Time.get_ticks_usec() - t0) / 1000.0
