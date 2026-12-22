@@ -146,7 +146,11 @@ func set_view_angle(a: float) -> void:
 		ground.update_view()
 	_sface.clear()
 	_turned_ms = Time.get_ticks_msec()
-	queue_redraw()
+	# (_process asks for a redraw every frame. Asking here as well drew the whole world TWICE a frame when the
+	# caller runs before _process, as the benchmark's turning view and the perf tests do: Godot carries out the
+	# redraws asked for in between)
+	if not is_processing():
+		queue_redraw()
 
 
 const FREE_TURN_SPEED := PI * 0.55       # radians a second while Q / E are held (free rotation)
