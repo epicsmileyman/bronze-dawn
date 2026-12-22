@@ -260,7 +260,6 @@ func _build_terrain() -> void:
 ## afresh (thousands of things: a pause of several ms on a huge map). Otherwise only what has gone since
 ## the last time is taken off it, which is nearly always all that happened.
 var _base_px := {}       # resource id -> where it is on the picture
-var _base_next := 0      # (fog_spread) ids from here on were not there at the last refresh
 const RES_COL := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
 func _refresh_base(full := true) -> void:
 	if not full:
@@ -270,87 +269,20 @@ func _refresh_base(full := true) -> void:
 				base_img.set_pixel(q.x, q.y, terrain_img.get_pixel(q.x, q.y))
 				base_img.set_pixel(q.x + 1, q.y, terrain_img.get_pixel(q.x + 1, q.y))
 				_base_px.erase(id)
-		if bool(Settings.get_v("fog_spread")):
-			# and what has appeared since (sim.order is kept in id order, and ids only go up)
-			var order: Array = sim.order
-			var ents: Dictionary = sim.ents
-			var j := order.size() - 1
-			while j >= 0 and int(order[j]) >= _base_next:
-				var e = ents.get(order[j])
-				if e != null and e["k"] == "r" and not _base_px.has(order[j]):
-					_base_px[order[j]] = _draw_res(base_img, e)
-				j -= 1
-			_base_next = int(order[-1]) + 1 if not order.is_empty() else 0
 		base_tex.update(base_img)
 		return
-	_base_next = int(sim.order[-1]) + 1 if not sim.order.is_empty() else 0
 	_base_px.clear()
 	base_img.copy_from(terrain_img)
 	for id in sim.order:
 		var e: Dictionary = sim.ents[id]
 		if e["k"] != "r":
 			continue
-		_base_px[id] = _draw_res(base_img, e)
+		var p := Vector2i(e["tx"] - e["ty"] + sim.N - 1, (e["tx"] + e["ty"]) / 2)      # (_px, written out: thousands of these)
+		var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
+		base_img.set_pixel(p.x, p.y, c)
+		base_img.set_pixel(p.x + 1, p.y, c)
+		_base_px[id] = p
 	base_tex.update(base_img)
-
-
-## A tree, bush, rock or herd onto the map picture. Returns where.
-func _draw_res(img: Image, e: Dictionary) -> Vector2i:
-	var p := Vector2i(e["tx"] - e["ty"] + sim.N - 1, (e["tx"] + e["ty"]) / 2)      # (_px, written out: thousands of these)
-	var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
-	img.set_pixel(p.x, p.y, c)
-	img.set_pixel(p.x + 1, p.y, c)
-	return p
-
-
-## (fog_spread) The map picture made afresh a slice a frame: drawn on a copy of the bare ground going
-## through the list of things as it was at the start (each looked up as it stands at its turn), and
-## put up in place of the old one when it is done.
-var _base_i := -1           # how far it has got (-1: not under way)
-var _base_ids: Array = []
-var _base_img2: Image
-var _base_px2 := {}
-var _base_next2 := 0
-var _base_turn := true
-var _base_spread_done := false
-
-
-func _start_base() -> void:
-	_base_ids = sim.order.duplicate()
-	_base_next2 = int(_base_ids[-1]) + 1 if not _base_ids.is_empty() else 0
-	_base_img2 = terrain_img.duplicate()
-	_base_px2 = {}
-	_base_i = 0
-
-
-func _run_base() -> void:
-	var t0 := Time.get_ticks_usec()
-	var ents: Dictionary = sim.ents
-	var ids := _base_ids
-	var img := _base_img2
-	var px := _base_px2
-	var cnt := ids.size()
-	var i := _base_i
-	while i < cnt:
-		if (i & 63) == 0 and i > _base_i and Time.get_ticks_usec() - t0 > SLICE_US:
-			break
-		var id = ids[i]
-		i += 1
-		var e = ents.get(id)
-		if e == null or e["k"] != "r":
-			continue
-		px[id] = _draw_res(img, e)
-	if i < cnt:
-		_base_i = i
-		return
-	_base_i = -1
-	_base_ids = []
-	base_img = img
-	_base_img2 = null
-	_base_px = px
-	_base_px2 = {}
-	_base_next = _base_next2
-	_refresh_base(false)     # (whatever went or appeared while it was being made)
 
 
 func sight_of(e: Dictionary) -> int:
@@ -380,7 +312,7 @@ func _friend_slots() -> Dictionary:
 
 ## Does update() have more than a clock to move on, `delta` from now?
 func has_work(delta: float) -> bool:
-	return _t + delta >= 0.25 or _base_t + delta > 3.0 or _pass_i >= 0 or _base_i >= 0 or not _view_later.is_empty()
+	return _t + delta >= 0.25 or _base_t + delta > 3.0
 
 
 var one_job := false        # (the game's own frame: the map picture and the look round never in one call)
@@ -391,22 +323,7 @@ func update(delta: float) -> void:
 		_base_t = 0.0
 		# only when a tree, bush, rock or herd has gone (or appeared): the map has thousands of them
 		var rn := sim.order.size() - sim.active.size()
-		if bool(Settings.get_v("fog_spread")):
-			# (fog_spread) what appeared and what went are both put right on the picture as it is; it is
-			# only made afresh every 30 s (for the herds that wander off), a slice a frame
-			if _base_px.is_empty() and _base_i < 0 and not _base_spread_done:
-				_refresh_base()
-				_base_spread_done = true
-			elif _base_age >= 10:
-				_base_age = 0
-				_start_base()
-			elif rn != _base_n and _base_i < 0:
-				_base_age += 1
-				_refresh_base(false)
-			else:
-				_base_age += 1
-			_base_n = rn
-		elif rn > _base_n or _base_age >= 10 or _base_px.is_empty():
+		if rn > _base_n or _base_age >= 10 or _base_px.is_empty():
 			_base_n = rn
 			_base_age = 0
 			_refresh_base()
@@ -419,96 +336,29 @@ func update(delta: float) -> void:
 			_base_age += 1
 		if one_job:
 			return             # (the look round is due as before: next time)
-	if not _view_later.is_empty():
-		# (fog_spread) the look at the screen put off from the last frame, done now instead of a slice
-		var a := _view_later
-		_view_later = PackedInt32Array()
-		update_view(a[0], a[1], a[2], a[3])
-		return
-	if _base_i >= 0 and (_pass_i < 0 or _base_turn):
-		# (fog_spread) the map picture being made afresh: the next slice of it (taking turns with the
-		# look round when both are under way)
-		_base_turn = false
-		_slice_frame = Engine.get_process_frames()
-		_run_base()
-		return
-	_base_turn = true
-	if _pass_i >= 0:
-		# (fog_spread) a pass already under way: the next slice of it
-		_slice_frame = Engine.get_process_frames()
-		_pass_age += delta
-		_run_pass(SLICE_US if _pass_age < 0.25 else SLICE_US * 4)
-		return
 	if _t < 0.25:
 		return
 	_t = 0.0
 	take_aside(true)
 	if _nv != null and _native_pass():
-		_slice_frame = Engine.get_process_frames()
 		return
-	_start_pass(bool(Settings.get_v("fog_spread")))
-	_slice_frame = Engine.get_process_frames()
-	_run_pass(-1 if not _spread else SLICE_US)
+	_run_pass()
 
 
 ## One look round at everything of ours: which coarse cells are in sight (seen) and which tiles are
-## newly explored. Without fog_spread it is done whole in one go; with it, a slice of about SLICE_US
-## per frame, going through the list of things as it was when it began (copied: without multi_core
-## it changes in place as the game steps), each looked up as it stands at its turn, and the cells in
-## sight only swapped in when it is all done.
-const SLICE_US := 500
-var _spread := false
-var _pass_i := -1           # where the pass under way has got to (-1: none)
-var _pass_age := 0.0
-var _pass_ids: Array = []
-var _pass_seen: PackedByteArray
-var _slice_frame := -1      # the frame the last slice was done in
-var _view_later := PackedInt32Array()   # update_view put off to the next frame (x0, y0, x1, y1)
-var _friends := {}
-var _marked := {}           # (a crowd in one place lights the same cells: each block of cells is marked once)
-var _sight := {}            # unit type -> how far it sees right now (the same for every one of a kind)
-var _bsight := {}           # finished building type -> [how far it sees, its size]
-
-
-func _start_pass(spread: bool) -> void:
-	_spread = spread
-	_pass_i = 0
-	_pass_age = 0.0
-	_friends = _friend_slots()
-	_marked = {}
-	_sight = {}
-	_bsight = {}
-	if spread:
-		_pass_ids = sim.active.duplicate()     # (without multi_core the list changes in place as the game steps)
-		_pass_seen = PackedByteArray()
-		_pass_seen.resize(cells * cells)
-	else:
-		_pass_ids = sim.active
-		seen.fill(0)
-
-
-## Go on with the pass for about `budget` microseconds (-1: to the end).
-func _run_pass(budget: int) -> void:
-	var t0 := Time.get_ticks_usec()
+## newly explored.
+func _run_pass() -> void:
 	var n := sim.N
-	# (the tables as they are now, not as they were when the pass began: with multi_core, holding on to
-	# an old copy's tables means letting go of thousands of entities here later, a pause of many ms)
 	var ents: Dictionary = sim.ents
-	var ids := _pass_ids
-	var friends := _friends
-	var marked := _marked
-	var sight := _sight
-	var bsight := _bsight
-	var sn: PackedByteArray = _pass_seen if _spread else seen
+	var friends := _friend_slots()
+	var marked := {}           # (a crowd in one place lights the same cells: each block of cells is marked once)
+	var sight := {}            # unit type -> how far it sees right now (the same for every one of a kind)
+	var bsight := {}           # finished building type -> [how far it sees, its size]
+	seen.fill(0)
+	var sn := seen
 	var m: int = Sim.M
 	var cl := cells
-	var i := _pass_i
-	var cnt := ids.size()
-	while i < cnt:
-		if budget >= 0 and (i & 15) == 0 and i > _pass_i and Time.get_ticks_usec() - t0 > budget:
-			break
-		var id = ids[i]
-		i += 1
+	for id in sim.active:
 		var e = ents.get(id)
 		if e == null or not friends.has(e["owner"]):
 			continue
@@ -580,19 +430,7 @@ func _run_pass(budget: int) -> void:
 					fog_img.set_pixel(p.x, p.y, Color(0, 0, 0, 0))
 					fog_img.set_pixel(p.x + 1, p.y, Color(0, 0, 0, 0))
 					_fog_dirty = true
-	if _spread:
-		_pass_seen = sn
-	else:
-		seen = sn
-	if i < cnt:
-		_pass_i = i
-		return
-	# the pass is done
-	_pass_i = -1
-	_pass_ids = []
-	if _spread:
-		seen = _pass_seen
-		_pass_seen = PackedByteArray()
+	seen = sn
 	if _fog_dirty:
 		_fog_dirty = false
 		fog_tex.update(fog_img)
@@ -628,12 +466,6 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 	y0 = clampi(y0, 0, n - 1)
 	x1 = clampi(x1, 0, n - 1)
 	y1 = clampi(y1, 0, n - 1)
-	# (fog_spread) a slice of the look round was done this frame and the view is where it was: this is
-	# only the regular refresh, so it waits for the next frame (the two never land in the same one)
-	if _spread and _slice_frame == Engine.get_process_frames() and vis_rect == Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1):
-		_view_later = PackedInt32Array([x0, y0, x1, y1])
-		return
-	_view_later = PackedInt32Array()
 	take_aside(true)
 	if _nv != null and _native_view(Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)):
 		return

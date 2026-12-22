@@ -99,7 +99,6 @@ const DEFAULTS := {
 	"message_time": 6.0,
 	"game_speed": 1.0,         # single player only
 	"multi_core": false,       # the game's step on a second processor core (on by default with 6+ processor threads: default_of)
-	"fog_spread": false,       # the fog's work spread over several frames (no single frame carries a big lump of it; the fog may trail a frame or two behind) (experimental)
 	"view_threads": false,     # with multi_core: drawing-side work done on other cores (the minimap's count of every unit; the gpu_units batches) (experimental)
 	"pause_in_menu": true,     # single player only
 	"confirm_resign": true,

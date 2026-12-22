@@ -13,20 +13,12 @@ func snap(name: String) -> void:
 	save_shot(get_viewport().get_texture().get_image(), "fog_%s_%s" % [tag, name])
 
 
-## (a fog_spread pass still under way; false with code that has none)
-func _busy(v: Vision, what: String) -> bool:
-	var i = v.get(what)
-	return i != null and int(i) >= 0
-
-
 func _ready() -> void:
 	await start({"size": "medium", "seed": 4242}, 1)     # (the same map every run, so pictures can be compared pixel for pixel)
 	g.ais.clear()
 	# the game stands still from here on, and the scout is put down step by step along its way, the
-	# fog brought up to date at each (FOG_SPREAD=1: with the fog_spread setting, each pass run through)
+	# fog brought up to date at each
 	Engine.time_scale = 0.0
-	if OS.get_environment("FOG_SPREAD") == "1":
-		Settings.values["fog_spread"] = true
 	var v: Vision = g.vision
 	var mst: Vector2i = s.start_tiles[me]
 	var est: Vector2i = s.start_tiles[1 - me]
@@ -39,8 +31,6 @@ func _ready() -> void:
 		sc.y = int(at.y) * Sim.M + Sim.M / 2
 		g.prev_pos.erase(sc.id)
 		v.update(1.0)
-		while _busy(v, "_pass_i") or _busy(v, "_base_i"):
-			v.update(0.0)
 	check(s.tile_of(sc).distance_to(Vector2(goal)) <= 6, "the scout crossed the map (%d tiles)" % int(Vector2(mst).distance_to(Vector2(goal))))
 	g.selected = [sc.id]
 	# the middle of the trail: explored, but nothing of ours sees it any more
