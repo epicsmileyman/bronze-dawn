@@ -64,6 +64,9 @@ func _ready() -> void:
 	# cleared, then it happens again (after the cooldown): told again
 	s.players[me].res.food = 3000
 	run(30)
+	# (the game has to have seen that there is food again, or running out is no news: with multi-core it looks in a
+	# frame of its own after the step, and steps made by hand have no frames between them)
+	check(await wait_for(g, func(): return not g._alerting.has("auto:food")), "food again: the alert is over")
 	s.players[me].res.food = 0
 	g._alert_ms.clear()
 	var t0 := s.tick
