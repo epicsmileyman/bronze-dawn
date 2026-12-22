@@ -8,7 +8,7 @@ The same for the parts of walls and gates, the wooden watchtower, outposts, brid
 Every image keeps its exact size, so buildings sit where they did.
 Usage: python3 tools/art/gen_buildings_all.py [style ...]     styles: base wanderers egyptians babylonians
                                                               assyrians hittites romans  (default: all)
-JOBS=2: that many styles at once (default: one per processor core). It takes about 7 min on 2 free cores.
+JOBS=2: that many styles at once (default: one per processor core). About 12 min on 2 cores (22 min of processor time).
 The ground pad under each building is left out (the game's natural ground draws dirt round it).
 """
 import math
