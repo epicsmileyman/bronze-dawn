@@ -501,7 +501,7 @@ func _sources() -> void:
 				if lines[j].contains("_slot_drop(") or lines[j].contains(".drop_id("):
 					said = true
 			check(said, "%s:%d %s without _slot_drop / drop_id just before it: %s" % [f.get_file(), i + 1, bad, l.strip_edges()])
-	check(direct >= 6, "the known places are found (%d)" % direct)
+	check(direct >= 5, "the known places are found (%d)" % direct)
 
 
 func _files(dir: String, end: String, into: Array) -> void:

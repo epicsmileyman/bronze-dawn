@@ -276,6 +276,8 @@ func _new(k: int, p: Vector2) -> Thing:
 
 ## A free spot of this kind in view and in sight, or (-1, -1). on: the ground it must be (0 grass, 1 sand), -1 any.
 func _place(where: int, view: Rect2, on: int) -> Vector2:
+	if view.size.x <= 0.0 or view.size.y <= 0.0:      # (a window too small to come into view in)
+		return Vector2(-1, -1)
 	var sim: Sim = game.sim
 	for i in 5:
 		var q: Vector2 = game.world_to_tile(view.position + Vector2(rng.randf(), rng.randf()) * view.size)
