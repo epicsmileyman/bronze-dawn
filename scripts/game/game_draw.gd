@@ -266,7 +266,7 @@ func _draw() -> void:
 			if e.has("ax"):
 				depth = dsum(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M)   # a charging animal: where it is now
 			elif e["k"] == "b" and sim.bdef(e).get("bridge", false):
-				depth = dsum(e["tx"] + 0.5, e["ty"] + 0.5) - 1.5      # a bridge is walked on: drawn under whoever's crossing
+				depth = dsum(e["tx"] + 0.5, e["ty"] + 0.5) - BRIDGE_BACK      # a bridge is walked on: drawn under whoever's crossing
 		# depth and id packed into one number (depth in 1/256 tile steps, then id): sorted natively,
 		# with no little arrays made and no script comparisons, every frame
 		keys.append(((int(floor(depth * 256.0)) + 0x40000000) << 32) | int(id))
@@ -308,7 +308,7 @@ func _draw() -> void:
 	var ns := _gs_bands.size() if gs else 0
 	var ui := -1
 	last = -1
-	# the scenery standing near walls (nearly always none): taken in turn with the sorted things
+	# the scenery standing near walls and bridges (nearly always none): taken in turn with the sorted things
 	var stk := _stand_list(x0, x1, y0, y1)
 	var sti := 0
 	var nst := stk.size()

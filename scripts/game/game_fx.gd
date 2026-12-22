@@ -632,9 +632,8 @@ func _draw_decor(view: Rect2) -> void:
 			draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
 
 
-## Which scenery stands near a wall (see _stand in game_base.gd). Called every frame: one number compared
-## until a building comes or goes, and then only the walls that did are worked in or out. Scenery near a
-## bridge stays on the ground (a bridge sorts further back than it stands: it is walked on).
+## Which scenery stands near a wall or bridge (see _stand in game_base.gd). Called every frame: one number compared
+## until a building comes or goes, and then only the walls that did are worked in or out.
 func _stand_update() -> void:
 	var bver: int = buildings_ver()
 	if bver == _stand_bver and _stand_sim == sim and _stand.size() == sim.N * sim.N:
@@ -676,7 +675,7 @@ func _stand_update() -> void:
 					if _decor[i] >= 0 and _decor_tall[_decor[i]] > (1 if far else 0):      # (only the boulders reach two tiles)
 						if not _stand_near.has(i):
 							_stand_near[i] = {}
-						_stand_near[i][id] = kind == 2
+						_stand_near[i][id] = kind == 2      # (a bridge: drawn further back than it stands)
 						tiles.append(i)
 						changed = _stand_set(i) or changed
 			_stand_b[id] = tiles
@@ -697,7 +696,7 @@ func _stand_update() -> void:
 
 func _stand_set(i: int) -> bool:
 	var near: Dictionary = _stand_near[i]
-	var v := 1 if not near.is_empty() and not near.values().has(true) else 0
+	var v := 0 if near.is_empty() else 1
 	if near.is_empty():
 		_stand_near.erase(i)
 	if _stand[i] == v:
@@ -745,6 +744,19 @@ func _stand_depth(i: int) -> float:
 			g = _stand_wall(id, c)
 			_stand_geo[id] = g
 		var w: float = g.position.x * cx + g.position.y * cy      # (the depth it is drawn at)
+		if _stand_near[i][id]:
+			# a bridge piece: drawn BRIDGE_BACK further back than it stands. In front or behind goes by the
+			# side of the whole span, not of the piece (so all pieces near agree), past its end by the piece
+			var side: float = d - w
+			if g.size.x < 0.0 and y != g.position.y:
+				side = (y - g.position.y) * cy
+			elif g.size.y < 0.0 and x != g.position.x:
+				side = (x - g.position.x) * cx
+			if side > 0.0:
+				lo = maxf(lo, w - BRIDGE_BACK + 1.0 / 256.0)
+			else:
+				hi = minf(hi, w - BRIDGE_BACK - 1.0 / 256.0)
+			continue
 		var near := w                                             # (the depth of its nearest part)
 		if g.size != Vector2.ZERO:
 			# a gate of two tiles is one picture, drawn at its front half's depth
@@ -758,13 +770,15 @@ func _stand_depth(i: int) -> float:
 
 
 ## Where a wall stands: its middle (from the map's middle), and for a two-tile gate a box from the middle
-## of one half to the middle of the other.
+## of one half to the middle of the other. A bridge piece: its middle, and -1 along the way its span runs.
 func _stand_wall(id: int, c: float) -> Rect2:
 	var e: Dictionary = sim.ents.get(id, {})
 	if e.is_empty():
 		return Rect2(-1e6, -1e6, 0, 0)
 	var h := sim.size_of(e) * 0.5 - c
 	var a := Vector2(e["tx"] + h, e["ty"] + h)
+	if sim.bdef(e).get("bridge", false):
+		return Rect2(a, Vector2(0, -1) if int(e.get("rot", 0)) % 2 == 1 else Vector2(-1, 0))
 	var m: Dictionary = sim.ents.get(int(e.get("pair", 0)), {})
 	return Rect2(a, Vector2.ZERO) if m.is_empty() else Rect2(a, Vector2.ZERO).expand(Vector2(m.tx + h, m.ty + h))
 
