@@ -6,6 +6,7 @@
 //! and slower than the GDScript loop (a call back into GDScript is ~1 us), so the loop is OFF unless
 //! BD_NATIVE_LOOP=1. Once the systems are merged, each of those functions becomes a direct call
 //! (`crate::economy::do_gather(cx, e)`) behind `cx.on(...)`, and the loop is switched on for everyone.
+use crate::slots::{here, thing, Kind, F, U};
 use crate::store::*;
 use crate::{core, key, sn};
 use godot::prelude::*;
@@ -30,6 +31,11 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
     let n = ids.len();
     let tick = cx.tick();
     let lane = Lane::new(cx);
+    if from == 0 {
+        if let Some(s) = cx.slots() {
+            s.begin(cx.ents(), n);
+        }
+    }
     let t0 = std::time::Instant::now();
     let mut i = from;
     while i < n {
@@ -38,20 +44,20 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
         }
         let id = int_at(ids, i);
         i += 1;
-        let Some(e) = cx.ent(id) else { continue };
-        // (`k` and `st` read once each: string compares through Godot are the dearest reads here)
-        let k = e.get(key!("k"));
-        if k == *key!("u") {
-            let st = St::of(&e);
+        let Some(e) = thing(cx, id) else { continue };
+        // (what it is and `st` read once each: string compares through Godot are the dearest reads here)
+        let k = e.kind();
+        if k == Kind::Unit {
+            let st = e.state(cx);
             // a unit standing idle only looks around (and heals) once a second: skip it the other ticks
-            if st == St::Idle && e.int(key!("cd")) == 0 && (tick + e.id()) % TPS != 0 {
+            if st == St::Idle && e.n(F::Cd) == 0 && (tick + id) % TPS != 0 {
                 continue;
             }
             count(0);
             let tm = timing();
             update_unit(cx, &lane, &e, st);
             timed(tm, st as usize);
-        } else if k == *key!("b") {
+        } else if k == Kind::Building {
             count(1);
             let tm = timing();
             update_building(cx, &e);
@@ -62,29 +68,29 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
 }
 
 /// sim.gd `_update_unit(e)`
-pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent, st0: St) {
+pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &U, st0: St) {
     let tick = cx.tick();
     if st0 == St::Drown {
         // (fallen in the river: rare, and all of it is other systems' work)
         cx.call(sn!("_update_unit_drown"), &[e.var()]);
         return;
     }
-    let cd = e.int(key!("cd"));
+    let cd = e.n(F::Cd);
     if cd > 0 {
-        e.set_int(key!("cd"), cd - 1);
+        e.put(F::Cd, cd - 1);
     }
     let id = e.id();
     let mut st = st0;
     if e.flag(key!("awol")) && st0 != St::Attack && (tick + id) % 5 == 0 {
         cx.call(sn!("_awol_target"), &[e.var()]);
-        st = St::of(e);
+        st = e.state(cx);
     }
     // healing (Medicine): checked once a second rather than every tick
     if (tick + id) % TPS == 0 {
         heal(cx, e);
         regen(cx, e);
         unstick(cx, e);
-        st = St::of(e); // (a detour may have changed it)
+        st = e.state(cx); // (a detour may have changed it)
     }
     if st == St::Idle {
         // soldiers standing about look around for enemies once a second
@@ -113,7 +119,7 @@ pub fn update_unit(cx: &mut Ctx, lane: &Lane, e: &Ent, st0: St) {
                 e.set(key!("tgt"), &foe.get(key!("id")));
                 e.set(key!("path"), &VarArray::new().to_variant());
             } else if cx.on(NAT_COMBAT) {
-                crate::combat::back_to_post(cx, &mut e.clone());
+                crate::combat::back_to_post(cx, &mut Ent::clone(e));
             } else {
                 cx.call(sn!("_back_to_post"), &[e.var()]);
             }
@@ -271,7 +277,7 @@ impl Lane {
 // anything has been changed.
 
 /// sim_move.gd `step_move(e)`: one tick along the route. True when the route is finished.
-fn step_move(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
+fn step_move(cx: &mut Ctx, lane: &Lane, e: &U) -> bool {
     match step_move_quick(cx, lane, e) {
         Some(done) => {
             count(2);
@@ -285,9 +291,9 @@ fn step_move(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
 }
 
 /// The plain case: the next tile is open ground and the unit is not on a road. None: not that case (nothing changed).
-fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
-    let pi = e.int(key!("pi"));
-    let (len, nxt) = route_peek(e, pi)?;
+fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &U) -> Option<bool> {
+    let pi = e.n(F::Pi);
+    let (len, nxt) = e.route(pi)?;
     let Some((nx, ny)) = nxt else {
         return if pi >= len { Some(true) } else { None };
     };
@@ -298,17 +304,17 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
     }
     let tick = cx.tick();
     // walking speed: refreshed once a second (upgrades, hunger, cold change it), not worked out every step
-    let mut spd = e.int_or(key!("spd"), 0);
+    let mut spd = e.n_or(F::Spd, 0);
     if spd <= 0 || (tick + e.id()) % TPS == 0 {
         if lane.flood || e.flag(key!("cold")) || e.flag(key!("slave")) {
             return None; // (wading, the cold's and a slave's slower step: the GDScript works those out)
         }
         // stat * cold_mul (1.0) * wade (1.0) * M / TPS, in that order
         spd = core::round_int(core::stat(cx, e, key!("speed"), 1.0) * M as f64 / TPS as f64).max(1);
-        e.set_int(key!("spd"), spd);
+        e.put(F::Spd, spd);
     }
-    let ex = e.x();
-    let ey = e.y();
+    let ex = e.n(F::X);
+    let ey = e.n(F::Y);
     if !lane.roads.is_empty() {
         let ri = core::clampi(ey / M, 0, n - 1) * n + core::clampi(ex / M, 0, n - 1);
         if lane.roads.contains_key(&ri.to_variant()) {
@@ -321,28 +327,28 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> Option<bool> {
     let dy = ty - ey;
     let dist = core::isqrt(dx * dx + dy * dy);
     if dx - dy != 0 {
-        e.set_int(key!("face"), if dx - dy > 0 { 1 } else { -1 });
+        e.put(F::Face, if dx - dy > 0 { 1 } else { -1 });
     }
     if dist <= spd {
-        e.set_int(key!("x"), tx);
-        e.set_int(key!("y"), ty);
-        e.set_int(key!("pi"), pi + 1);
+        e.put(F::X, tx);
+        e.put(F::Y, ty);
+        e.put(F::Pi, pi + 1);
         if cx.get(sn!("_any_paths")).booleanize() {
             cx.call(sn!("_tread"), &[e.var(), Vector2i::new(nx as i32, ny as i32).to_variant()]);
         }
         return Some(pi + 1 >= len);
     }
-    e.set_int(key!("x"), ex + dx * spd / dist);
-    e.set_int(key!("y"), ey + dy * spd / dist);
+    e.put(F::X, ex + dx * spd / dist);
+    e.put(F::Y, ey + dy * spd / dist);
     Some(false)
 }
 
 /// sim_economy.gd `_do_gather(e)`
-fn do_gather(cx: &mut Ctx, lane: &Lane, e: &Ent) {
+fn do_gather(cx: &mut Ctx, lane: &Lane, e: &U) {
     if !do_gather_quick(cx, lane, e) {
         count(6);
         if cx.on(NAT_ECONOMY) {
-            crate::economy::do_gather(cx, &mut e.clone());
+            crate::economy::do_gather(cx, &mut Ent::clone(e));
         } else {
             cx.call(sn!("_do_gather"), &[e.var()]);
         }
@@ -351,47 +357,43 @@ fn do_gather(cx: &mut Ctx, lane: &Lane, e: &Ent) {
 
 /// On the way there along a planned route, or mid-load at the same tree / bush / pit / field. False: neither
 /// (nothing changed).
-fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
+fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &U) -> bool {
     if lane.burning {
         return false;
     }
-    let tgt_v = e.get(key!("tgt"));
-    if tgt_v.get_type() != VariantType::INT {
-        return false;
-    }
-    let tgt = tgt_v.to::<i64>();
-    let timer = e.int(key!("timer"));
+    let Some(tgt) = e.int_only(F::Tgt) else { return false };
+    let timer = e.n(F::Timer);
     let tick = cx.tick();
-    let Some((len, _)) = route_peek(e, -1) else { return false };
+    let Some((len, _)) = e.route(-1) else { return false };
     let mut going_on = false;
     if timer == 0 {
-        let pi = e.int(key!("pi"));
-        if pi > 0 && pi < len && cx.has_ent(tgt) {
+        let pi = e.n(F::Pi);
+        if pi > 0 && pi < len && here(cx, tgt) {
             count(4);
             step_move(cx, lane, e);
             return true;
         }
-        going_on = e.int_or(key!("cont"), 0) == tgt && e.int_or(key!("cont_t"), -9) == tick - 1;
+        going_on = e.n_or(F::Cont, 0) == tgt && e.n_or(F::ContT, -9) == tick - 1;
     }
     if len == 0 && (timer > 0 || going_on) {
         if let Some(w) = cx.ent(tgt) {
             if w.int_or(key!("dz"), 0) > tick {
-                e.set_int(key!("act_tick"), tick); // a flooded field, or locusts on it: nothing to pick
+                e.put(F::ActTick, tick); // a flooded field, or locusts on it: nothing to pick
                 return true;
             }
             if !w.flag(key!("alive")) {
-                let gt = e.int_or(key!("gt"), 10);
+                let gt = e.n_or(F::Gt, 10);
                 if timer + 1 < gt || going_on || !e.get(key!("rt")).is_nil() {
                     count(5);
                     let timer = timer + 1;
-                    e.set_int(key!("timer"), timer);
-                    e.set_int(key!("act_tick"), tick);
+                    e.put(F::Timer, timer);
+                    e.put(F::ActTick, tick);
                     if timer < gt {
                         return true;
                     }
                     count(9);
                     if cx.on(NAT_ECONOMY) {
-                        crate::economy::gathered_one(cx, &mut e.clone(), &mut w.clone());
+                        crate::economy::gathered_one(cx, &mut Ent::clone(e), &mut w.clone());
                     } else {
                         cx.call(sn!("_gathered_one"), &[e.var(), w.var()]);
                     }
@@ -404,13 +406,13 @@ fn do_gather_quick(cx: &mut Ctx, lane: &Lane, e: &Ent) -> bool {
 }
 
 /// sim_economy.gd `_do_return(e)`
-fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
+fn do_return(cx: &mut Ctx, lane: &Lane, e: &U) {
     // carrying it home along a planned route: just walk (the drop-off is checked when the route ends)
-    if e.int(key!("carry_n")) > 0 {
-        let pi = e.int(key!("pi"));
+    if e.n(F::CarryN) > 0 {
+        let pi = e.n(F::Pi);
         if pi > 0 {
-            if let Some((len, _)) = route_peek(e, -1) {
-                if pi < len && cx.has_ent(e.int_or(key!("drop"), 0)) {
+            if let Some((len, _)) = e.route(-1) {
+                if pi < len && here(cx, e.n_or(F::Drop, 0)) {
                     count(7);
                     step_move(cx, lane, e);
                     return;
@@ -420,7 +422,7 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
     }
     count(8);
     if cx.on(NAT_ECONOMY) {
-        crate::economy::do_return(cx, &mut e.clone());
+        crate::economy::do_return(cx, &mut Ent::clone(e));
     } else {
         cx.call(sn!("_do_return"), &[e.var()]);
     }
@@ -428,20 +430,20 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &Ent) {
 
 // ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
 // system's native code when it is on). After the merges: direct calls (see the top of this file).
-fn update_building(cx: &mut Ctx, b: &Ent) {
-    if !b.flag(key!("done")) {
+fn update_building(cx: &mut Ctx, b: &U) {
+    if !b.yes(F::Done).unwrap_or(false) {
         return; // (a site going up does nothing of its own: sim_buildings.gd _update_building's first line)
     }
     cx.call(sn!("_update_building"), &[b.var()]);
 }
 /// sim_move.gd `_unstick(e)`, once a second: a unit that has somewhere to go but hasn't got more than a tile
 /// from the same spot in STUCK_SECONDS tries another way (`_detour`, GDScript).
-fn unstick(cx: &mut Ctx, e: &Ent) {
+fn unstick(cx: &mut Ctx, e: &U) {
     const STUCK_SECONDS: i64 = 15;
-    let pi = e.int(key!("pi"));
-    let Some((len, _)) = route_peek(e, -1) else {
+    let pi = e.n(F::Pi);
+    let Some((len, _)) = e.route(-1) else {
         if cx.on(NAT_MOVEMENT) {
-            crate::movement::unstick(cx, &mut e.clone());
+            crate::movement::unstick(cx, &mut Ent::clone(e));
         } else {
             cx.call(sn!("_unstick"), &[e.var()]);
         }
@@ -453,8 +455,8 @@ fn unstick(cx: &mut Ctx, e: &Ent) {
         }
         return;
     }
-    let x = e.x();
-    let y = e.y();
+    let x = e.n(F::X);
+    let y = e.n(F::Y);
     let tick = cx.tick();
     if !e.has(key!("sk_t")) || (x - e.int_or(key!("sk_x"), 0)).abs() > M || (y - e.int_or(key!("sk_y"), 0)).abs() > M {
         e.set_int(key!("sk_x"), x);
@@ -467,7 +469,7 @@ fn unstick(cx: &mut Ctx, e: &Ent) {
     }
     e.set_int(key!("sk_t"), tick);
     if cx.on(NAT_MOVEMENT) {
-        crate::movement::detour(cx, &mut e.clone());
+        crate::movement::detour(cx, &mut Ent::clone(e));
     } else {
         cx.call(sn!("_detour"), &[e.var()]);
     }

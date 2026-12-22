@@ -3,6 +3,8 @@
 //! (+ _enslave), _do_attack (+ _next_target, _back_to_post, _step_back, _wall_in_way, _back_to_work).
 //! Left in GDScript (rare: once per unit going in or out): garrisons, retiring, eject, _die_inside.
 use crate::core::{self, isqrt, round_int};
+use crate::slots::{thing, F};
+use crate::step::St;
 use crate::store::*;
 use crate::{key, sn};
 use godot::prelude::*;
@@ -201,17 +203,14 @@ pub fn find_enemy(cx: &Ctx, e: &Ent, radius: i64, units_first: bool, spread: boo
                 let mv = gmask.get_or_nil(&k);
                 if !mv.is_nil() && mv.to::<i64>() & em != 0 {
                     let cell = grid.get_or_nil(&k).to::<VarArray>();
-                    for idv in cell.iter_shared() {
-                        let tv = ents.get_or_nil(&idv);
-                        if tv.is_nil() {
+                    for i in 0..cell.len() {
+                        let id = int_at(&cell, i);
+                        let Some(t) = thing(cx, id) else { continue };
+                        if (em >> (t.n(F::Owner) + 1)) & 1 == 0 || t.n(F::Hp) <= 0 || t.state(cx) == St::Drown {
                             continue;
                         }
-                        let t = Ent(tv.to::<VarDictionary>());
-                        if (em >> (t.owner() + 1)) & 1 == 0 || t.int(key!("hp")) <= 0 || t.is(key!("st"), key!("drown")) {
-                            continue;
-                        }
-                        let dx = t.x() - ex;
-                        let dy = t.y() - ey;
+                        let dx = t.n(F::X) - ex;
+                        let dy = t.n(F::Y) - ey;
                         if dx > radius || dx < -radius || dy > radius || dy < -radius {
                             continue;
                         }
@@ -219,9 +218,8 @@ pub fn find_enemy(cx: &Ctx, e: &Ent, radius: i64, units_first: bool, spread: boo
                         if d > radius {
                             continue;
                         }
-                        let id = idv.to::<i64>();
                         if let Some(att) = &attackers {
-                            let a = att.get_or_nil(&idv);
+                            let a = att.get_or_nil(&id.to_variant());
                             let on = if a.is_nil() { 0 } else { a.to::<i64>() } - if my_tgt == id { 1 } else { 0 };
                             if on > 0 {
                                 d += on * SPREAD;
@@ -229,7 +227,7 @@ pub fn find_enemy(cx: &Ctx, e: &Ent, radius: i64, units_first: bool, spread: boo
                         }
                         if best_id == 0 || d < best_d || (d == best_d && id < best_id) {
                             best_d = d;
-                            best = Some(t);
+                            best = Some(Ent::clone(&t));
                             best_id = id;
                         }
                     }
@@ -286,7 +284,6 @@ pub fn close_enemy_unit(cx: &mut Ctx, e: &Ent, radius: i64) -> Option<Ent> {
         fine.clear();
         let grid = cx.get_dict(sn!("_grid"));
         let gmask = cx.get_dict(sn!("_gmask"));
-        let ents = cx.ents().clone();
         for (kv, cell) in grid.iter_shared() {
             let key = kv.to::<Vector2i>();
             let mut around = 0i64;
@@ -302,12 +299,8 @@ pub fn close_enemy_unit(cx: &mut Ctx, e: &Ent, radius: i64) -> Option<Ent> {
                 continue;
             }
             for idv in cell.to::<VarArray>().iter_shared() {
-                let uv = ents.get_or_nil(&idv);
-                if uv.is_nil() {
-                    continue;
-                }
-                let u = Ent(uv.to::<VarDictionary>());
-                let fk = (u.y() / M) * 4096 + u.x() / M;
+                let Some(u) = thing(cx, idv.to::<i64>()) else { continue };
+                let fk = (u.n(F::Y) / M) * 4096 + u.n(F::X) / M;
                 let fkv = fk.to_variant();
                 let c = fine.get_or_nil(&fkv);
                 if c.is_nil() {
@@ -327,7 +320,6 @@ pub fn close_enemy_unit(cx: &mut Ctx, e: &Ent, radius: i64) -> Option<Ent> {
     let ey = e.y();
     let fine_at = cx.get_int(sn!("_fine_at"));
     let far = radius + (cx.tick() - fine_at + 1) * FINE_DRIFT;
-    let ents = cx.ents();
     let mut best: Option<Ent> = None;
     let mut best_d = radius + 1;
     let mut best_id = 0i64;
@@ -338,31 +330,28 @@ pub fn close_enemy_unit(cx: &mut Ctx, e: &Ent, radius: i64) -> Option<Ent> {
             if c.is_nil() {
                 continue;
             }
-            for idv in c.to::<VarArray>().iter_shared() {
-                let tv = ents.get_or_nil(&idv);
-                if tv.is_nil() {
-                    continue;
-                }
-                let t = Ent(tv.to::<VarDictionary>());
-                let dx = t.x() - ex;
+            let c = c.to::<VarArray>();
+            for i in 0..c.len() {
+                let id = int_at(&c, i);
+                let Some(t) = thing(cx, id) else { continue };
+                let dx = t.n(F::X) - ex;
                 if dx > radius || dx < -radius {
                     continue;
                 }
-                let dy = t.y() - ey;
+                let dy = t.n(F::Y) - ey;
                 if dy > radius || dy < -radius {
                     continue;
                 }
-                if (em >> (t.owner() + 1)) & 1 == 0 || t.int(key!("hp")) <= 0 || t.is(key!("st"), key!("drown")) {
+                if (em >> (t.n(F::Owner) + 1)) & 1 == 0 || t.n(F::Hp) <= 0 || t.state(cx) == St::Drown {
                     continue;
                 }
                 let d = isqrt(dx * dx + dy * dy);
                 if d > radius {
                     continue;
                 }
-                let id = idv.to::<i64>();
                 if best_id == 0 || d < best_d || (d == best_d && id < best_id) {
                     best_d = d;
-                    best = Some(t);
+                    best = Some(Ent::clone(&t));
                     best_id = id;
                 }
             }

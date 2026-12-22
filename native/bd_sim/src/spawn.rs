@@ -696,6 +696,9 @@ pub fn kill(cx: &mut Ctx, e: &Ent) {
     if !ents.contains_key(&idv) {
         return;
     }
+    if let Some(s) = cx.slots() {
+        s.drop_id(e.id());
+    }
     ents.remove(&idv);
     let mut e = e.clone();
     // half a gate can't stand on its own: the other half goes too, once this one is fully removed

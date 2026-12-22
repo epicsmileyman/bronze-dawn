@@ -235,6 +235,7 @@ func _retype_unit(e: Dictionary, to: String) -> void:
 	var old_max := maxi(1, max_hp(e))
 	e["type"] = to
 	_bver += 1
+	_slot_drop(int(e.get("id", 0)))      # (two of the fields below have slots)
 	e.erase("key")       # cached stat key, speed and military flag belong to the old type
 	e.erase("spd")
 	e.erase("mil")
