@@ -31,9 +31,24 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT"))
 	# kept up to date while open
 	var ms0: int = g.hud._score_ms
-	await pause(g, 1.3)
-	await frame(g)
+	await wait_for(g, func(): return g.hud._score_ms > ms0, 5.0)
+	print("(the open scoreboard was made again after %.2f s)" % ((g.hud._score_ms - ms0) / 1000.0))
 	check(g.hud._score_ms > ms0, "it refreshes itself while open")
+	# and on a slow PC (0.4 s between the HUD's updates, one bigger job in each): its turn comes within four updates
+	g.hud.set_process(false)
+	await pause(g, 1.1)
+	ms0 = g.hud._score_ms
+	var ups := 0
+	for i in 60:
+		await frame(g)
+		g.hud._hud_acc = 0.0
+		g.hud._process(0.4)
+		if g.hud._hud_acc < 0.1:     # (an update was made; else the frame had another job and it was put off)
+			ups += 1
+		if g.hud._score_ms > ms0 or ups >= 12:
+			break
+	g.hud.set_process(true)
+	check(g.hud._score_ms > ms0 and ups <= 5, "on a slow PC the scoreboard still gets its turn (after %d updates)" % ups)
 	await _press(KEY_TAB)
 	real(g)     # (multi-core: the real game is safe to touch again)
 	check(not g.hud.score_panel.visible, "Tab again closes it")

@@ -5,6 +5,7 @@ var peer := 0
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about)
 	await start()
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -187,9 +188,9 @@ func con4() -> void:
 	await frame(g)
 	# the mouse at the far end of the drag (the house's middle there)
 	var end_tile := Vector2(x0 + 9 + 1, y0 + 1)
-	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(end_tile.x, end_tile.y))
-	for i in 3:
-		await frame(g)
+	await frame(g)          # (the view has moved there)
+	point(g.get_canvas_transform() * g.iso(end_tile.x, end_tile.y))
+	await frame(g)
 	var plan: Array = g.row_plan()
 	check(plan[0].size() == 4, "a drag 9 tiles long plans 4 houses (%d: %s)" % [plan[0].size(), plan[0]])
 	check(plan[0].size() < 2 or (plan[0][1] - plan[0][0]) == Vector2i(3, 0), "one free tile between them")
@@ -222,7 +223,7 @@ func con4() -> void:
 				s.kill(s.ents[k])
 	s.spawn_resource("rock" if Mods.data.resources.has("rock") else "metal", x0 + 3, y1)
 	g.row_anchor = Vector2i(x0, y1)
-	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(x0 + 10, y1 + 1))
+	point(g.get_canvas_transform() * g.iso(x0 + 10, y1 + 1))
 	await frame(g)
 	var p2: Array = g.row_plan()
 	check(p2[1].has(false) and p2[1].has(true) and p2[2] == p2[1], "blocked spots are skipped, the rest still go (%s)" % [p2[1]])
@@ -253,7 +254,7 @@ func _shot(name: String) -> void:
 		return
 	for i in 3:
 		await frame(g)
-	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
+	stage.get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
 
 
 ## CON-5: pulling down a bridge with people on it: they fall in and drown (with a splash).
