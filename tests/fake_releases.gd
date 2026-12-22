@@ -14,16 +14,20 @@ var _thread := Thread.new()
 var _stop := false
 
 
-## Starts it on the first free port from `first` on. False: none was free.
-func start(first: int, dir: String, tag: String, rate: int) -> bool:
+## Starts it on any free port (the system picks one: Windows keeps whole ranges of ports for itself, and refuses them),
+## or, should that be refused, on one of a few spread wide apart. False: none could be had (said why).
+func start(dir: String, tag: String, rate: int) -> bool:
 	_dir = dir
 	_tag = tag
 	_rate = rate
-	for p in range(first, first + 40):
-		if _tcp.listen(p, "127.0.0.1") == OK:
-			port = p
+	for p in [0, 18765, 8123, 23456, 34567, 45678, 61234]:
+		var err := _tcp.listen(p, "127.0.0.1")
+		if err == OK and _tcp.get_local_port() > 0:
+			port = _tcp.get_local_port()
 			_thread.start(_serve)
 			return true
+		print("(port %d can't be had: %s)" % [p, error_string(err)])
+		_tcp.stop()
 	return false
 
 

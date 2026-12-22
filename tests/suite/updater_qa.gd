@@ -4,7 +4,6 @@ extends Node
 ## Works on a pretend game folder, not the real one. OUT=<prefix> also saves screenshots of the
 ## Settings > Updates tab along the way (<prefix>_0_menu.png ... _4_done.png).
 
-const PORT := 18765          # (or the next free one)
 const FakeReleases := preload("res://tests/fake_releases.gd")
 var passes := 0
 var fails := 0
@@ -47,8 +46,11 @@ func _ready() -> void:
 	zp.close()
 	_write(rel.path_join("notes.txt"), "not a zip".to_utf8_buffer())
 	var server := FakeReleases.new()
-	if not server.start(PORT, rel, "v9.9", 3000):
+	if not server.start(rel, "v9.9", 3000):
 		ok(false, "the stand-in for GitHub found a free port")
+		server.stop()
+		server = null
+		await get_tree().create_timer(0.5).timeout      # (the engine has started up fully before it is told to stop)
 		print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
 		get_tree().quit(1)
 		return
