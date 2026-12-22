@@ -334,21 +334,30 @@ func _waiting_jobs(delta: float) -> void:
 	var _tv := Time.get_ticks_usec()
 	_view_t += delta
 	var vt := _view_tiles()
+	# (multi-core: both looks on a helper core, one after the other; the answer a frame or two later. Without
+	# it, and where the camera has come to new ground, here and now)
+	vision.reader = self
+	vision.aside = can_read_aside()
+	var busy: bool = vision.take_aside()
 	if not vision.reveal_all:
 		# what's in sight on screen, tile by tile: at once where the camera has moved on to new ground
 		var out := not _view_last.encloses(vt)
-		if out or (_view_t > 0.2 and may_run("fog on screen")):
+		if out or (_view_t > 0.2 and not busy and may_run("fog on screen")):
 			if out:
 				_heavy_ran("fog on screen")
+				vision.aside = false
 			_view_t = 0.0
 			_view_last = vt.grow(4)
 			vision.update_view(_view_last.position.x, _view_last.position.y, _view_last.end.x, _view_last.end.y)
+			vision.aside = can_read_aside()
+			busy = vision.take_aside()
 	_fog_dt += delta
-	if not vision.has_work(_fog_dt) or may_run("fog"):
+	if not vision.has_work(_fog_dt) or (not busy and may_run("fog")):
 		vision.one_job = true
 		vision.update(_fog_dt)
 		vision.one_job = false
 		_fog_dt = 0.0
+	vision.aside = false            # (a test calling update() itself has its answer at once)
 	if sim.winner != -2 or not sim.players[my_slot].alive:
 		vision.reveal_all = true     # game over (or out of it): show the whole map
 	_perf("vision", _tv)

@@ -7,6 +7,8 @@ extends RefCounted
 ##   engine  from frame_pre_draw to frame_post_draw: the drawing orders sent to the graphics card, the
 ##           buffers handed over, the wait for the screen.
 ##   between from frame_post_draw to the next process_frame: window messages, input, the frame cap.
+## On Linux also `stolen`: how long this thread stood ready while other threads and programs had its core. On a
+## computer with few cores that is most of the slowest frames, and none of the game's doing: `own` is without it.
 ## (`unnamed` includes letting go of what the frame's functions held, which no timer inside them sees.)
 
 ## The timers that don't sit inside one another: together, the game's named code in a frame.
@@ -14,12 +16,13 @@ const TOP := ["process(sim)", "entities", "ground", "tiles", "overlay", "hud", "
 const KEEP := 20000                  # frames kept (a benchmark view has a few thousand)
 
 var g
-var rows: Array = []                 # one a frame: [ms whole, ms game, ms engine, ms between, ms named, {part: us}, frame's start (us)]
+var rows: Array = []                 # one a frame: [ms whole, ms game, ms engine, ms between, ms named, {part: us}, frame's start (us), ms stolen]
 var _tree: SceneTree
 var _t0 := 0                         # process_frame, frame_pre_draw, frame_post_draw of the frame under way
 var _t1 := 0
 var _t2 := 0
 var _before := {}
+var _wait0 := 0
 
 
 func start(game) -> void:
@@ -45,6 +48,17 @@ func stop() -> void:
 	g = null
 
 
+## The nanoseconds this thread has waited for a core so far (Linux; elsewhere 0).
+static func _waited() -> int:
+	if OS.get_name() != "Linux":
+		return 0
+	var f := FileAccess.open("/proc/self/schedstat", FileAccess.READ)
+	if f == null:
+		return 0
+	var parts := f.get_line().split(" ")
+	return int(parts[1]) if parts.size() > 1 else 0
+
+
 func _on_pre() -> void:
 	_t1 = Time.get_ticks_usec()
 
@@ -58,6 +72,7 @@ func _on_frame() -> void:
 	if not is_instance_valid(g):
 		return
 	var us: Dictionary = g.perf_us
+	var wait := _waited()
 	if _t0 > 0 and (_t1 < _t0 or _t2 < _t1):
 		_t1 = now             # (nothing is drawn (--headless), so the engine never says so: all of it is the game's part)
 		_t2 = now
@@ -70,7 +85,8 @@ func _on_frame() -> void:
 				parts[k] = d
 				if k in TOP:
 					named += d
-		rows.append([(now - _t0) / 1000.0, (_t1 - _t0) / 1000.0, (_t2 - _t1) / 1000.0, (now - _t2) / 1000.0, named / 1000.0, parts, _t0])
+		rows.append([(now - _t0) / 1000.0, (_t1 - _t0) / 1000.0, (_t2 - _t1) / 1000.0, (now - _t2) / 1000.0, named / 1000.0, parts, _t0, (wait - _wait0) / 1000000.0])
+	_wait0 = wait
 	_before = us.duplicate()
 	_t0 = Time.get_ticks_usec()
 
@@ -85,8 +101,9 @@ func report(worst := 5) -> Array:
 	var out: Array = []
 	if rows.is_empty():
 		return out
-	for c in [[1, "game"], [4, "  named"], [-1, "  unnamed"], [2, "engine"], [3, "between"]]:
-		var v: Array = rows.map(func(r): return r[c[0]] if c[0] >= 0 else r[1] - r[4])
+	var linux := rows.any(func(r): return r[7] > 0.0)
+	for c in [[1, "game"], [4, "  named"], [-1, "  unnamed"], [2, "engine"], [3, "between"]] + ([[7, "stolen"], [-2, "own"]] if linux else []):
+		var v: Array = rows.map(func(r): return r[c[0]] if c[0] >= 0 else (r[1] - r[4] if c[0] == -1 else maxf(0.0, r[1] - r[7])))
 		v.sort()
 		out.append("%-10s ms: average %.2f, 95%% %.2f, 99%% %.2f, worst %.2f" % [c[1], v.reduce(func(a, b): return a + b, 0.0) / v.size(),
 			_pct(v, 0.95), _pct(v, 0.99), v[-1]])
@@ -99,6 +116,10 @@ func report(worst := 5) -> Array:
 			continue
 		var v: Array = c[0].map(func(r): return r[4])
 		v.sort()
+		if linux:
+			var w: Array = c[0].map(func(r): return maxf(0.0, r[1] - r[7]))
+			w.sort()
+			out.append("%s: own ms: middle %.2f, 90%% %.2f, 99%% %.2f, worst %.2f" % [c[1], _pct(w, 0.5), _pct(w, 0.9), _pct(w, 0.99), w[-1]])
 		out.append("%s (%d): named ms: middle %.2f, 90%% %.2f, 99%% %.2f" % [c[1], v.size(), _pct(v, 0.5), _pct(v, 0.9), _pct(v, 0.99)])
 		var sums := {}
 		for r in c[0]:
@@ -107,14 +128,17 @@ func report(worst := 5) -> Array:
 		var ks := sums.keys().filter(func(k): return sums[k] >= 100 * v.size())
 		ks.sort_custom(func(a, b): return sums[a] > sums[b])
 		out.append("  on average: " + ", ".join(ks.map(func(k): return "%s %.2f" % [k, sums[k] / 1000.0 / v.size()])))
-	for by in [[1, "game"], [0, "whole frame"]]:
+	for by in [[1, "game"], [0, "whole frame"]] + ([[-2, "own"]] if linux else []):
 		var s := rows.duplicate()
-		s.sort_custom(func(a, b): return a[by[0]] > b[by[0]])
+		if by[0] == -2:
+			s.sort_custom(func(a, b): return a[1] - a[7] > b[1] - b[7])
+		else:
+			s.sort_custom(func(a, b): return a[by[0]] > b[by[0]])
 		out.append("slowest by %s:" % by[1])
 		for r in s.slice(0, worst):
 			var parts: Dictionary = r[5]
 			var keys := parts.keys().filter(func(k): return parts[k] >= 150)
 			keys.sort_custom(func(a, b): return parts[a] > parts[b])
-			out.append("  %.2f = game %.2f (named %.2f) + engine %.2f + between %.2f | %s" % [r[0], r[1], r[4], r[2], r[3],
+			out.append("  %.2f = game %.2f (named %.2f) + engine %.2f + between %.2f%s | %s" % [r[0], r[1], r[4], r[2], r[3], (", stolen %.2f" % r[7]) if linux else "",
 				", ".join(keys.map(func(k): return "%s %.2f" % [k, parts[k] / 1000.0]))])
 	return out

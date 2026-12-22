@@ -55,6 +55,7 @@ var _tint: Callable
 const VIEW_ABI := 1
 var _nv = null                     # (untyped: the class doesn't exist where the library didn't load)
 var _nv_aside = null               # another one, for the helper cores (what only reads: the small map, the counting, the bars)
+var _nv_fog = null                 # and one for the fog alone: it remembers who has looked from where, and only one core may hold it at a time
 var owned = null                   # (multi-core) owner -> ids of what is theirs, as of the last step taken over; null: not known
 var _sight_for := []
 var _usight := {}                  # unit type -> how far it sees right now
@@ -90,6 +91,35 @@ func _nat_job() -> Dictionary:
 	return {"ents": sim.ents, "N": sim.N, "cells": cells, "friends": fr, "usight": _usight, "bsight": _bsight2, "explored": explored}
 
 
+## The look round and the look at the screen on a helper core (multi-core, the game's own frames: game_net.gd
+## _waiting_jobs), one at a time: begun by update() / update_view(), the answer put in place by take_aside().
+var reader = null                  # the game, whose helper cores are used (game_base.gd read_aside)
+var aside := false                 # ...for the call being made now
+var _aside_job := {}
+var _aside_pass := false
+
+
+static func _aside_run(job: Dictionary, nat, whole: bool) -> void:
+	job["ok"] = nat.fog_pass(job) if whole else nat.fog_view(job)
+
+
+## True while one is under way. `wait`: until it is done (anyone who asks for a look right now goes by the last one).
+func take_aside(wait := false) -> bool:
+	if _aside_job.is_empty():
+		return false
+	if reader.aside_state("fog", wait) == 0:
+		return true
+	var job := _aside_job
+	_aside_job = {}
+	if job.get("ok", false) == true:
+		if _aside_pass:
+			_pass_take(job)
+		elif job["at_sig"] == _view_sig and job["at_rect"] == vis_rect:      # (else the view has moved on since, and was seen to then)
+			_view_take(job, job["rect"])
+	reader._drop_later([job])
+	return false
+
+
 func _native_pass() -> bool:
 	var job := _nat_job()
 	var lists: Array = []
@@ -101,8 +131,17 @@ func _native_pass() -> bool:
 		lists.append(sim.active)
 	job["lists"] = lists
 	job["cell_left"] = cell_left
-	if _nv.fog_pass(job) != true:
+	if aside:
+		_aside_job = job
+		_aside_pass = true
+		reader.read_aside("fog", _aside_run.bind(job, _nv_fog, true))
+		return true
+	if _nv_fog.fog_pass(job) != true:
 		return false
+	return _pass_take(job)
+
+
+func _pass_take(job: Dictionary) -> bool:
 	seen = job["seen"]
 	var fresh: PackedInt32Array = job["fresh"]
 	if fresh.is_empty():
@@ -129,8 +168,19 @@ func _native_view(rect: Rect2i) -> bool:
 			lists.append(sim.buildings_of(p.slot))
 	job.merge({"grid": sim._grid, "rect": rect, "reach": 16, "lists": lists, "sig": _view_sig, "same_rect": rect == vis_rect,
 		"vis": vis, "fog_bytes": fog_bytes, "vis_list": _vis_list, "dim": DIM, "fog_a": FOG_A})
-	if _nv.fog_view(job) != true:
+	if aside:
+		job["at_sig"] = _view_sig
+		job["at_rect"] = vis_rect
+		_aside_job = job
+		_aside_pass = false
+		reader.read_aside("fog", _aside_run.bind(job, _nv_fog, false))
+		return true
+	if _nv_fog.fog_view(job) != true:
 		return false
+	return _view_take(job, rect)
+
+
+func _view_take(job: Dictionary, rect: Rect2i) -> bool:
 	_view_sig = int(job["sig"])
 	if not job["same"]:
 		vis_rect = rect
@@ -146,6 +196,7 @@ func _init(s: Sim, my_slot: int, grass_tint: Callable) -> void:
 	sim = s
 	_nv = native_view()
 	_nv_aside = native_view()
+	_nv_fog = native_view()
 	slot = my_slot
 	_tint = grass_tint
 	var n := sim.N
@@ -387,6 +438,7 @@ func update(delta: float) -> void:
 	if _t < 0.25:
 		return
 	_t = 0.0
+	take_aside(true)
 	if _nv != null and _native_pass():
 		_slice_frame = Engine.get_process_frames()
 		return
@@ -586,6 +638,7 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 		_view_later = PackedInt32Array([x0, y0, x1, y1])
 		return
 	_view_later = PackedInt32Array()
+	take_aside(true)
 	if _nv != null and _native_view(Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)):
 		return
 	# everything of ours that could see into this part of the map

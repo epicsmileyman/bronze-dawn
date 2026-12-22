@@ -53,10 +53,12 @@ func _process_inner(delta: float) -> void:
 		_shown_starving = starving
 		res_labels.food.add_theme_color_override("font_color", Color8(240, 90, 70) if starving else UITheme.GOLD)
 	_food_t += delta
+	var _tq := Time.get_ticks_usec()
 	if _food_t > 0.5 and _job_now():
 		_food_t = 0.0
 		_update_food(sim, p)
 		_update_res_tips(sim, p)
+		game._perf("hud:food and tips", _tq)
 	# (texts are only handed to the labels when they change: setting one makes Godot lay it out again)
 	var pop_txt := "%d/%d" % [p["pop"], p["pop_cap"]]
 	if pop_label.text != pop_txt:
@@ -105,6 +107,7 @@ func _process_inner(delta: float) -> void:
 		_update_idle(sim)
 		_update_season(sim)
 	_check_disaster(sim, delta)
+	_tq = Time.get_ticks_usec()
 
 	# messages fade after 6 s
 	var now := Time.get_ticks_msec()
@@ -167,11 +170,14 @@ func _process_inner(delta: float) -> void:
 		if _menu_accum > 0.5:
 			_menu_accum = 0.0
 			_refresh_players()
+	game._perf("hud:messages and texts", _tq)
 	_accum += delta
 	# a big selection (a whole army) is a lot to look over: refresh it less often
 	if _accum > (0.15 if game.selected.size() <= 25 else 0.5) and _job_now():
 		_accum = 0
+		_tq = Time.get_ticks_usec()
 		_refresh_selection()
+		game._perf("hud:panel", _tq)
 
 
 ## Tooltips for the command buttons. Godot's own tooltip waits for the mouse to rest on one

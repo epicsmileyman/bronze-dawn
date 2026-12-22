@@ -357,7 +357,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_heavy_ran(job)` 616 - A job that had to be done now, asked or not (new ground come into view).
   - `can_read_aside()` 636
   - `read_aside(name, run)` 640
-  - `aside_state(name)` 645 - -1: not under way. 0: under way. 1: done (told once).
+  - `aside_state(name, wait)` 645 - -1: not under way. 0: under way. 1: done (told once).
   - `just_landed()` 658 - A step was taken over this frame: what only follows it on screen a frame later unnoticed (the still
 - **drawing** (line 662)
   - `soil_color(s, alpha)` 766 - Red (poor) through yellow (average) to green (rich).
@@ -436,7 +436,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_hp_bar(e)` 922
   - `to_screen(world)` 924
 
-## game/game_net.gd (1128 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (1137 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -462,38 +462,38 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `send(cmd)` 302
   - `_process(delta)` 306
   - `_waiting_jobs(delta)` 323
-  - `_process_inner(delta)` 357
-  - `_send_for_tick(t)` 456 - Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
-  - `_net_adapt(delta, steps)` 470 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
-  - `_tick_once(t)` 518 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
-  - `_slice_step(speed)` 529 - Does some (or all) of the step under way. True when it's finished.
-  - `_tick_begin(t)` 549 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
-- **the step on a second core** (line 603)
-  - `_set_multi_core(on)` 628 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
-  - `_step_loop(go, done, job)` 660 - The thread: makes each step it is handed, until handed none.
-  - `_drop_later(things)` 676
-  - `_bin_loop(go, lock, bin)` 688
-  - `_stop_step_thread()` 699
-  - `authority()` 721 - The real game, safe to read or change right now: waits for a step under way on the second core
-  - `_thread_begin(ticks)` 733 - Steps `ticks` (one or more, in order), on the second core: this frame hands it everyone's orders
-  - `_copy_read_elsewhere()` 766
-  - `_copy_guard_broken(what)` 798
-  - `_thread_step(s, ai_list, todo, out, helpers, marks)` 810 - What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
-  - `buildings_ver()` 871 - A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
-  - `_thread_finish()` 877 - The steps are done: the copy for drawing takes over the game as it stands after the last of them,
-  - `_tick_end()` 920 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_shown()` 933 - After a step (multi-core: after the last of those made together): what's drawn, the sounds and alerts.
-  - `_tick_sync(t, given_sum, given_hashes, given_checks)` 953 - After step t, however it was made, once for every step: the recording, the sync check, the rule checks.
-  - `fast_forward(to)` 983 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts, found)` 994 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note, shot, base, on_screen)` 1006 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `notes_dir()` 1038 - Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
-  - `open_bug_note()` 1047 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
-  - `save_bug_note(text, shot, on_screen)` 1058 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
-  - `_session_log()` 1078 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 1089 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 1104 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 1122
+  - `_process_inner(delta)` 366
+  - `_send_for_tick(t)` 465 - Our commands for tick t + delay. Each player keeps exactly one batch per tick, in order, with no
+  - `_net_adapt(delta, steps)` 479 - Online: schedule commands far enough ahead for the slowest link (ping), plus a little more while
+  - `_tick_once(t)` 527 - One simulation tick: everyone's commands for tick t (from the network and the AIs, or from the
+  - `_slice_step(speed)` 538 - Does some (or all) of the step under way. True when it's finished.
+  - `_tick_begin(t)` 558 - The start of a simulation tick: everyone's commands for tick t, then the step is begun.
+- **the step on a second core** (line 612)
+  - `_set_multi_core(on)` 637 - Multi-core on: `sim` becomes a copy for drawing and the real game goes to `back`. Off: back again.
+  - `_step_loop(go, done, job)` 669 - The thread: makes each step it is handed, until handed none.
+  - `_drop_later(things)` 685
+  - `_bin_loop(go, lock, bin)` 697
+  - `_stop_step_thread()` 708
+  - `authority()` 730 - The real game, safe to read or change right now: waits for a step under way on the second core
+  - `_thread_begin(ticks)` 742 - Steps `ticks` (one or more, in order), on the second core: this frame hands it everyone's orders
+  - `_copy_read_elsewhere()` 775
+  - `_copy_guard_broken(what)` 807
+  - `_thread_step(s, ai_list, todo, out, helpers, marks)` 819 - What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
+  - `buildings_ver()` 880 - A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
+  - `_thread_finish()` 886 - The steps are done: the copy for drawing takes over the game as it stands after the last of them,
+  - `_tick_end()` 929 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_shown()` 942 - After a step (multi-core: after the last of those made together): what's drawn, the sounds and alerts.
+  - `_tick_sync(t, given_sum, given_hashes, given_checks)` 962 - After step t, however it was made, once for every step: the recording, the sync check, the rule checks.
+  - `fast_forward(to)` 992 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts, found)` 1003 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note, shot, base, on_screen)` 1015 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `notes_dir()` 1047 - Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
+  - `open_bug_note()` 1056 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
+  - `save_bug_note(text, shot, on_screen)` 1067 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
+  - `_session_log()` 1087 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 1098 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 1113 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 1131
 
 ## game/game_view.gd (328 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
@@ -820,12 +820,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_upgrade_button(sim, parts)` 697
   - `_add_button(icon_path, tip, enabled, cb, parent)` 736
 
-## ui/hud.gd (248 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (254 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
   - `_job_now()` 32 - Whether one of the bigger jobs may be done in this update.
   - `_process_inner(delta)` 41
-  - `_make_hover_tip()` 189
-  - `_update_hover_tip(delta)` 202
+  - `_make_hover_tip()` 195
+  - `_update_hover_tip(delta)` 208
 
 ## sim/ai.gd (1186 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -917,6 +917,37 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_show_benchmark(report, path)` 893
   - `_back_to_menu()` 949
 
+## game/vision.gd (810 lines) - What this player has explored and can see right now, for the minimap and the full map.
+  - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
+  - `_nat_job()` 77 - How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
+  - `_aside_run(job, nat, whole)` 101
+  - `take_aside(wait)` 106 - True while one is under way. `wait`: until it is done (anyone who asks for a look right now goes by the last o
+  - `_native_pass()` 122
+  - `_pass_take(job)` 143
+  - `_native_view(rect)` 162
+  - `_view_take(job, rect)` 182
+  - `_init(s, my_slot, grass_tint)` 194
+  - `_px(x, y)` 236 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
+  - `_build_terrain()` 240
+  - `_refresh_base(full)` 263
+  - `_start_base()` 316
+  - `_run_base()` 324
+  - `sight_of(e)` 358
+  - `is_friend(owner)` 371 - Mine or an ally's (they share what they see).
+  - `has_work(delta)` 376 - Does update() have more than a clock to move on, `delta` from now?
+  - `update(delta)` 381
+  - `_start_pass(spread)` 467
+  - `_run_pass(budget)` 488 - Go on with the pass for about `budget` microseconds (-1: to the end).
+  - `is_explored(x, y)` 599
+  - `in_sight(x, y)` 606 - In sight right now (by the 4x4 cell)?
+  - `explored_fraction()` 614
+  - `update_view(x0, y0, x1, y1)` 623 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
+  - `flush_main()` 763
+  - `visible_tile(x, y)` 772 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
+  - `unit_shown(x, y)` 784 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
+  - `can_see(e)` 791 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
+  - `building_known(e)` 804 - Have I seen any of where this building stands (its corners or middle)?
+
 ## ui/settings_panel.gd (625 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 41
   - `_ready()` 45
@@ -965,33 +996,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_show_details(key)` 543
   - `_fmt(v)` 689
   - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
-
-## game/vision.gd (759 lines) - What this player has explored and can see right now, for the minimap and the full map.
-  - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
-  - `_nat_job()` 77 - How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
-  - `_native_pass()` 93
-  - `_native_view(rect)` 124
-  - `_init(s, my_slot, grass_tint)` 145
-  - `_px(x, y)` 187 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
-  - `_build_terrain()` 191
-  - `_refresh_base(full)` 214
-  - `_start_base()` 267
-  - `_run_base()` 275
-  - `sight_of(e)` 309
-  - `is_friend(owner)` 322 - Mine or an ally's (they share what they see).
-  - `has_work(delta)` 327 - Does update() have more than a clock to move on, `delta` from now?
-  - `update(delta)` 332
-  - `_start_pass(spread)` 417
-  - `_run_pass(budget)` 438 - Go on with the pass for about `budget` microseconds (-1: to the end).
-  - `is_explored(x, y)` 549
-  - `in_sight(x, y)` 556 - In sight right now (by the 4x4 cell)?
-  - `explored_fraction()` 564
-  - `update_view(x0, y0, x1, y1)` 573 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
-  - `flush_main()` 712
-  - `visible_tile(x, y)` 721 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
-  - `unit_shown(x, y)` 733 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
-  - `can_see(e)` 740 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
-  - `building_known(e)` 753 - Have I seen any of where this building stands (its corners or middle)?
 
 ## autoload/net.gd (743 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
@@ -1258,6 +1262,16 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_do_trade()` 200
   - `_do_send()` 205
 
+## bench/frame_log.gd (145 lines) - Where every single frame went, for finding what the slowest ones are made of (the benchmark and
+  - `start(game)` 28
+  - `stop()` 41
+  - `_waited()` 52 - The nanoseconds this thread has waited for a core so far (Linux; elsewhere 0).
+  - `_on_pre()` 62
+  - `_on_post()` 66
+  - `_on_frame()` 70
+  - `_pct(vals, p)` 94
+  - `report(worst)` 100 - The report: for each piece of a frame its average, 99% and worst; then the slowest frames by the
+
 ## ui/menu_bg.gd (181 lines) - Decorative backdrop for the menus: a little mud-brick town by a river,
   - `_ready()` 18
   - `_random_spot()` 49
@@ -1286,15 +1300,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 ## sim/sim_checks.gd (133 lines) - Rules about the game state that must ALWAYS hold. Breaking one means a bug, caught on the tick it
   - `run(s, deep, part, parts)` 20 - Returns the broken rules as "rule: #id type: detail" lines (empty = all good).
   - `_entities(s, out, part, parts)` 71 - Per unit / building rules.
-
-## bench/frame_log.gd (121 lines) - Where every single frame went, for finding what the slowest ones are made of (the benchmark and
-  - `start(game)` 25
-  - `stop()` 38
-  - `_on_pre()` 48
-  - `_on_post()` 52
-  - `_on_frame()` 56
-  - `_pct(vals, p)` 78
-  - `report(worst)` 84 - The report: for each piece of a frame its average, 99% and worst; then the slowest frames by the
 
 ## ui/bug_note.gd (163 lines) - The F1 bug note: a small window over the game with the picture taken when F1 was pressed (before
   - `_ready()` 24

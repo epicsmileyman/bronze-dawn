@@ -642,11 +642,11 @@ func read_aside(name: String, run: Callable) -> void:
 
 
 ## -1: not under way. 0: under way. 1: done (told once).
-func aside_state(name: String) -> int:
+func aside_state(name: String, wait := false) -> int:
 	var t: int = _readers.get(name, -1)
 	if t < 0:
 		return -1
-	if not WorkerThreadPool.is_task_completed(t):
+	if not wait and not WorkerThreadPool.is_task_completed(t):
 		return 0
 	WorkerThreadPool.wait_for_task_completion(t)
 	_readers.erase(name)
