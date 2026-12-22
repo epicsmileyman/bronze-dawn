@@ -62,7 +62,7 @@ func _census(sim: Sim) -> void:
 	var own_list: bool = game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10
 	if own_list:
 		ids = game._mine
-	if nat_census and sim._n_core != null and sim._n_core.has_method("census"):
+	if nat_census and sim._n_core is Object and sim._n_core.has_method("census"):
 		_cs = sim._n_core.census(sim, ids, mine)
 		if own_list:
 			_cs["idle"].sort()

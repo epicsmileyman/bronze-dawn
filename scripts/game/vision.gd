@@ -321,13 +321,13 @@ func _start_pass(spread: bool) -> void:
 	_marked = {}
 	_sight = {}
 	_bsight = {}
-	if spread and _nat() == null:
+	if spread and not _nat() is Object:
 		_pass_ids = sim.active.duplicate()     # (without multi_core the list changes in place as the game steps)
 		_pass_seen = PackedByteArray()
 		_pass_seen.resize(cells * cells)
 	else:
 		_pass_ids = sim.active
-		if _nat() == null:
+		if not _nat() is Object:
 			seen.fill(0)
 
 
@@ -335,7 +335,7 @@ func _start_pass(spread: bool) -> void:
 ## the same fog, whole in one go and so quick that it needn't be cut into slices. `nat_ok` false: the GDScript (tests).
 var nat_ok := true
 func _nat():
-	return sim._n_core if nat_ok and sim._n_core != null and sim._n_core.has_method("fog_pass") else null
+	return sim._n_core if nat_ok and sim._n_core is Object and sim._n_core.has_method("fog_pass") else null
 
 
 ## How far every kind of unit sees right now, and every finished kind of building (with half its size): for
@@ -385,7 +385,7 @@ func _run_pass_native(nat) -> void:
 ## Go on with the pass for about `budget` microseconds (-1: to the end).
 func _run_pass(budget: int) -> void:
 	var nat = _nat()
-	if nat != null and _pass_i == 0:
+	if nat is Object and _pass_i == 0:
 		_run_pass_native(nat)
 		return
 	var t0 := Time.get_ticks_usec()
@@ -539,7 +539,7 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 		return
 	_view_later = PackedInt32Array()
 	var nat = _nat()
-	if nat != null:
+	if nat is Object:
 		var about := _sight_tables()
 		var lists := []
 		for sl in friends:

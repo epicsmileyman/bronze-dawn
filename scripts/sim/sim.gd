@@ -636,7 +636,8 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 			if (p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and p["type"] != TYPE_OBJECT and not SNAP_SKIP.has(p["name"]):
 				_snap_names.append(p["name"])
 	var out := {}
-	var nat: bool = _nat_copy and _n_core != null and _n_core.has_method("copy_begin")
+	# (declared types and `is` only, here and below: see _copy_ents)
+	var nat: bool = _nat_copy and _n_core is Object and _n_core.has_method("copy_begin")
 	for n in _snap_names:
 		var v = get(n)
 		var ty := typeof(v)
@@ -644,7 +645,7 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 			out[n] = v
 		elif nat and n in SNAP_SHARED:
 			var c = _n_core.shared_copy(v, _last_vars.get(n))
-			out[n] = c if c != null else v.duplicate(true)
+			out[n] = v.duplicate(true) if typeof(c) == TYPE_NIL else c
 			_last_vars[n] = out[n]
 		else:
 			out[n] = v.duplicate(true)
@@ -671,12 +672,12 @@ func _snapshot_native(out: Dictionary, helpers: int, reuse: bool) -> bool:
 	var check := _snap_check > 0 and _snap_n % _snap_check == 0
 	var shown := _last_es.hash() if check else 0
 	var es = _n_core.copy_begin(ents, _last_es, _prev_es if reuse else {}, k)
-	if es == null:
+	if not es is Dictionary:
 		return false
 	if k == 1:
 		_n_core.copy_part(0, 1)
 	else:
-		var core = _n_core
+		var core: Object = _n_core      # (several cores run this line: a call and nothing else, no operators)
 		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int): core.copy_part(i, k), k, helpers + 1, true))
 	out.merge(_n_core.copy_end(active))
 	out["ents"] = es
