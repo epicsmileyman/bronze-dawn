@@ -32,8 +32,9 @@ func _ready() -> void:
 	for mode in ["normal", "mc"]:
 		for n in list:
 			queue.append({"name": n, "scene": list[n], "mode": mode})
-	# run.json beside the exe replaces the list: [{name, scene, mode, env: {}, args: [], jobs: n}, ...]
-	# (jobs: how many at once from that test on; it starts when no more than that are running)
+	# run.json beside the exe replaces the list: [{name, scene, mode, env: {}, args: [], jobs: n, limit: s}, ...]
+	# (jobs: how many at once from that test on; it starts when no more than that are running. limit: seconds it may
+	# take, 900 if not given: tests/suite/soak needs more than its SOAK_MINUTES)
 	if FileAccess.file_exists(dir.path_join("run.json")):
 		queue = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("run.json")))
 	total = queue.size()
@@ -52,7 +53,7 @@ func _process(_d: float) -> void:
 		_drain(r)
 		var sec: float = (Time.get_ticks_msec() - r["t0"]) / 1000.0
 		if OS.is_process_running(pid):
-			if sec > LIMIT:
+			if sec > float(r.get("limit", LIMIT)):
 				OS.kill(pid)          # (a copy this program started itself)
 				_finish(r, "TIMEOUT", sec)
 				running.erase(pid)
