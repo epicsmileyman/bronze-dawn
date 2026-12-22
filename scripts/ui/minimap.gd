@@ -364,16 +364,20 @@ static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 	var oy := f.position.y
 	var tile_px := f.size.x / nf
 	var np := friends.size()
+	# (declared types only: the small map's worker and the big one's may both be in here, see _copy_ents in sim.gd)
 	for id in act:
-		var e = ents.get(id)
-		if e == null:
+		var ev = ents.get(id)
+		if not (ev is Dictionary):
 			continue
+		var e: Dictionary = ev
+		var ek: String = e["k"]
 		var o: int = e["owner"]
 		if o < 0 or o >= np:
 			continue
-		if e["k"] == "b":
+		var friend: bool = friends[o]
+		if ek == "b":
 			var n: int = bsize.get(e["type"], 1)
-			if not all and not friends[o]:
+			if not all and not friend:
 				# (Vision.building_known: its middle or a corner explored)
 				# (no shared array literal looped over here: each corner checked by hand)
 				var k := n - 1
@@ -382,13 +386,13 @@ static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 				if not (_expl(explored, n_map, x0 + k / 2, y0 + k / 2) or _expl(explored, n_map, x0, y0) \
 						or _expl(explored, n_map, x0 + k, y0) or _expl(explored, n_map, x0, y0 + k) or _expl(explored, n_map, x0 + k, y0 + k)):
 					continue
-			var bx: float = e["tx"] + n / 2.0
-			var by: float = e["ty"] + n / 2.0
+			var bx := float(e["tx"]) + n / 2.0
+			var by := float(e["ty"]) + n / 2.0
 			blds.append([ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * n * 0.5 + 1.0, o])
-		elif e["k"] == "u":
-			var ux: float = e["x"] / m
-			var uy: float = e["y"] / m
-			if not all and not friends[o]:
+		elif ek == "u":
+			var ux := float(e["x"]) / m
+			var uy := float(e["y"]) / m
+			if not all and not friend:
 				var tx := int(ux)
 				var ty := int(uy)
 				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:

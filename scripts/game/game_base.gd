@@ -603,7 +603,7 @@ var heavy_n := {"jobs": 0, "forced": 0, "shared": 0}
 func may_run(job: String) -> bool:
 	var f := Engine.get_process_frames()
 	# (the frame after a step's is the still things' (gs:): what the step changed among them shows first)
-	if f == _land_frame or f == _heavy_frame or (f == _land_frame + 1 and _gs_first and job != "statics"):
+	if f == _land_frame or f == _heavy_frame or (f == _land_frame + 1 and _gs_first):
 		var now := Time.get_ticks_usec()
 		if now - int(_asked.get_or_add(job, now)) < WAIT_MAX_US:
 			return false

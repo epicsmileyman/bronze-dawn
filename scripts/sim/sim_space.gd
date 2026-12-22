@@ -3,7 +3,7 @@ extends "res://scripts/sim/sim_map.gd"
 
 
 func area_free(tx: int, ty: int, n: int) -> bool:
-	if _n_space != null: return _n_space.area_free(self, tx, ty, n)
+	if _n_space is RefCounted: return _n_space.area_free(self, tx, ty, n)
 	for y in range(ty, ty + n):
 		for x in range(tx, tx + n):
 			if not inb(x, y) or terrain[idx(x, y)] == 3 or occ[idx(x, y)] != 0:
@@ -239,10 +239,15 @@ func can_place(slot: int, type: String, tx: int, ty: int) -> bool:
 
 ## Research this building writes per minute (finished buildings only).
 func research_rate(b: Dictionary) -> float:
-	if b["k"] != "b" or not b["done"]:
+	var k: String = b["k"]      # (declared types only: see stat() in sim_base.gd)
+	if k != "b":
+		return 0.0
+	var done: bool = b["done"]
+	if not done:
 		return 0.0
 	var d: Dictionary = bdef(b)
-	return float(d.get("research_per_min", 0.0)) + float(d.get("research_per_worker", 0.0)) * b.get("garrison", []).size()
+	var inside: Array = b.get("garrison", [])
+	return float(d.get("research_per_min", 0.0)) + float(d.get("research_per_worker", 0.0)) * inside.size()
 
 
 ## Research a player writes per minute, all buildings together.
@@ -290,7 +295,11 @@ func wall_at_any(slot: int, tx: int, ty: int) -> bool:
 	if not inb(tx, ty):
 		return false
 	var w := ent(occ[idx(tx, ty)])
-	return not w.is_empty() and w["k"] == "b" and w["owner"] == slot and bdef(w).get("wall", false)
+	if w.is_empty():
+		return false
+	var k: String = w["k"]
+	var o: int = w["owner"]
+	return k == "b" and o == slot and bdef(w).get("wall", false)
 
 
 ## A plain wall piece (not a gate or tower) of this player's on this tile, or {}.
@@ -298,9 +307,13 @@ func wall_piece_at(slot: int, tx: int, ty: int) -> Dictionary:
 	if not inb(tx, ty):
 		return {}
 	var w := ent(occ[idx(tx, ty)])
-	if w.is_empty() or w["k"] != "b" or w["owner"] != slot or not bdef(w).get("line", false):
+	if w.is_empty():
 		return {}
-	return w
+	var k: String = w["k"]
+	var o: int = w["owner"]
+	if k == "b" and o == slot and bdef(w).get("line", false):
+		return w
+	return {}
 
 
 func enemy_mask(slot: int) -> int:

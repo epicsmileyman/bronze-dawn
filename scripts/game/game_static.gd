@@ -826,8 +826,11 @@ func _gs_prepare(big: Rect2) -> bool:
 	var step: bool = sim.tick != _gs_tick or _gs_sim != sim
 	_gs_owe_moved = _gs_owe_moved or turned
 	_gs_first = true
-	if not left and _gs_sim == sim and not _gs_cell.is_empty() and (just_landed() or (step and not may_run("statics"))):
-		return true               # (a step was taken over this frame: what it changed among the still things, next frame)
+	if just_landed() and not left and _gs_sim == sim and not _gs_cell.is_empty():
+		return true               # (a step was taken over this frame: what it changed among the still things, next frame,
+		                          # which is kept free for it: see may_run)
+	if step:
+		_heavy_ran("statics")
 	if left or step or _gs_owe_moved or _gs_redo:
 		_gs_tick = sim.tick
 		_gs_sim = sim

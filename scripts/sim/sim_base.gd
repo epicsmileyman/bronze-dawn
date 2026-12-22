@@ -335,7 +335,9 @@ func isqrt(v: int) -> int:
 
 
 func tile_of(e: Dictionary) -> Vector2i:
-	return Vector2i(e["x"] / M, e["y"] / M)
+	var x: int = e["x"]
+	var y: int = e["y"]
+	return Vector2i(x / M, y / M)
 
 
 func ent(id) -> Dictionary:
@@ -351,17 +353,26 @@ func bdef(e: Dictionary) -> Dictionary:
 
 
 func key_of(e: Dictionary) -> String:
-	return ("unit:" if e["k"] == "u" else "building:") + e["type"]
+	var k: String = e["k"]
+	var type: String = e["type"]
+	return ("unit:" if k == "u" else "building:") + type
 
 
+## (This and the other small questions below are asked of the game by the core that steps it and of the copy for
+## drawing by the core that draws, at the same time: every comparison and sum in them is between values with a
+## declared type, and must stay so. See _copy_ents in sim.gd for the crash it otherwise can be.)
 func stat(e: Dictionary, s: String, dflt := 0.0) -> float:
-	if e["owner"] < 0:
+	var o: int = e["owner"]
+	if o < 0:
 		return dflt
-	var k = e.get("key")
-	if k == null:
+	var kv = e.get("key")
+	var k: String = ""
+	if kv is String:
+		k = kv
+	else:
 		k = key_of(e)      # built once per entity (making the string every call was slow with thousands of units)
 		e["key"] = k
-	var c: Dictionary = players[e["owner"]]["cache"].get(k, {})
+	var c: Dictionary = players[o]["cache"].get(k, {})
 	return float(c.get(s, dflt))
 
 
@@ -374,40 +385,49 @@ func max_hp(e: Dictionary) -> int:
 
 
 func tags_of(e: Dictionary) -> Array:
-	if e["k"] == "u":
+	var k: String = e["k"]
+	if k == "u":
 		return udef(e).get("tags", [])
-	if e["k"] == "b":
+	if k == "b":
 		return ["building"]
 	return []
 
 
 func is_military(e: Dictionary) -> bool:
-	return e["k"] == "u" and not ("civilian" in tags_of(e))
+	var k: String = e["k"]
+	return k == "u" and not tags_of(e).has("civilian")
 
 
 func size_of(e: Dictionary) -> int:
-	if e["k"] == "b":
+	var k: String = e["k"]
+	if k == "b":
 		return int(bdef(e).get("size", 1))
-	if e["k"] == "r":
+	if k == "r":
 		return int(D["resources"].get(e["type"], {}).get("size", 1))     # mountains are 1-3 tiles
 	return 1
 
 
 func center_milli(e: Dictionary) -> Vector2i:
-	if e["k"] == "u":
+	var k: String = e["k"]
+	if k == "u":
 		return Vector2i(e["x"], e["y"])
 	if e.has("ax"):
 		return Vector2i(e["ax"], e["ay"])     # a wild animal out of its spot (charging a hunter)
 	var n := size_of(e)
-	return Vector2i(e["tx"] * M + n * M / 2, e["ty"] * M + n * M / 2)
+	var tx: int = e["tx"]
+	var ty: int = e["ty"]
+	return Vector2i(tx * M + n * M / 2, ty * M + n * M / 2)
 
 
 ## Distance in milli-tiles from unit e to the nearest point of target t.
 func dist_to(e: Dictionary, t: Dictionary) -> int:
-	if t["k"] == "u" or t.has("ax"):
+	var k: String = t["k"]
+	if k == "u" or t.has("ax"):
 		var c := center_milli(t)
-		var dx: int = c.x - e["x"]
-		var dy: int = c.y - e["y"]
+		var x: int = e["x"]
+		var y: int = e["y"]
+		var dx: int = c.x - x
+		var dy: int = c.y - y
 		return isqrt(dx * dx + dy * dy)
 	var n := size_of(t)
 	var ux: int = e["x"]
@@ -497,7 +517,8 @@ func _drift_prices() -> void:
 
 func can_afford(slot: int, cost: Dictionary) -> bool:
 	for r in cost:
-		if players[slot]["res"].get(r, 0) < int(cost[r]):
+		var have: int = players[slot]["res"].get(r, 0)
+		if have < int(cost[r]):
 			return false
 	return true
 
@@ -510,10 +531,11 @@ func pay(slot: int, cost: Dictionary, sign_value := 1) -> void:
 
 
 func has_reqs(slot: int, reqs) -> bool:
-	if reqs == null:
+	if not (reqs is Array):
 		return true
+	var techs: Dictionary = players[slot]["techs"]
 	for r in reqs:
-		if not players[slot]["techs"].has(r):
+		if not techs.has(r):
 			return false
 	return true
 
@@ -521,11 +543,14 @@ func has_reqs(slot: int, reqs) -> bool:
 ## Can this player still pick a civilization, and have they earned enough points?
 func can_choose_civ(slot: int) -> bool:
 	var p: Dictionary = players[slot]
-	return p["civ"] == str(D["game"].get("start_civ", "")) and p["tech_points"] >= civ_points_needed()
+	var civ: String = p["civ"]
+	var pts: int = p["tech_points"]
+	return civ == str(D["game"].get("start_civ", "")) and pts >= civ_points_needed()
 
 
 func is_wanderer(slot: int) -> bool:
-	return players[slot]["civ"] == str(D["game"].get("start_civ", ""))
+	var civ: String = players[slot]["civ"]
+	return civ == str(D["game"].get("start_civ", ""))
 
 
 func civ_points_needed() -> int:
@@ -540,7 +565,11 @@ func unit_for(slot: int, type: String) -> String:
 
 func tech_allowed(slot: int, tech: String) -> bool:
 	var td: Dictionary = D["techs"].get(tech, {})
-	return not td.has("civ") or td["civ"] == players[slot]["civ"]
+	if not td.has("civ"):
+		return true
+	var want: String = td["civ"]
+	var civ: String = players[slot]["civ"]
+	return want == civ
 
 
 func emit_event(slot: int, msg: String) -> void:

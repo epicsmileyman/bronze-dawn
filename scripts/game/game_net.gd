@@ -698,10 +698,14 @@ static func _bin_loop(go: Semaphore, lock: Mutex, bin: Array) -> void:
 	while true:
 		go.wait()
 		lock.lock()
-		var things = bin.pop_front()
+		var got = bin.pop_front()
 		lock.unlock()
-		if things == null or things.is_empty():
+		if not (got is Array):        # (declared types only, on every core but the first: see _copy_ents in sim.gd)
 			return
+		var things: Array = got
+		if things.is_empty():
+			return
+		got = null
 		things.clear()
 
 

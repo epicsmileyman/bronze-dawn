@@ -61,8 +61,9 @@ func workers_at(b: Dictionary) -> Array:
 
 
 func _rtype(t: Dictionary) -> String:
-	if _n_economy != null: return _n_economy.rtype(self, t)
-	if t["k"] == "r":
+	if _n_economy is RefCounted: return _n_economy.rtype(self, t)      # (declared types only: see stat() in sim_base.gd)
+	var k: String = t["k"]
+	if k == "r":
 		return t["rtype"]
 	return str(bdef(t).resource.get("type", "food"))
 
