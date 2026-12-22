@@ -51,7 +51,8 @@ func _ready() -> void:
 		check(g.vision._nv == null, "without the library the GDScript does it")
 		finish("view_native_qa")
 		return
-	g._set_multi_core(false)      # (the steps are made here: with multi-core on, the map and the bars read lists nobody would refresh)
+	if g.back != null:
+		g._set_multi_core(false)      # (the steps are made here: with multi-core on, the map and the bars read lists nobody would refresh)
 	s = g.sim
 	g.set_process(false)
 	var mid := Vector2i(s.N / 2, s.N / 2)
