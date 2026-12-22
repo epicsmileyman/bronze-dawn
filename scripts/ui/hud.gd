@@ -86,7 +86,21 @@ func _process_inner(delta: float) -> void:
 		pop_label.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if full else Color.WHITE)
 	# counting across the whole map (idle villagers, the cold): a few times a second is plenty
 	_census_t += delta
-	if _census_t > 0.3 and _job_now():
+	if _census_t > 0.3 and _one_job and not _cs.is_empty() and game.can_read_aside():
+		# (multi-core: counted on a helper core, the answer taken with one of the next updates)
+		match game.aside_state("census"):
+			-1:
+				_census(sim, true)
+			1:
+				var job := _cs_job
+				_cs_job = {}
+				_census_t = 0.0
+				if job.get("ok", false) == true:
+					_census_take(job)
+					_update_idle(sim, true)
+					_update_season(sim)
+				game._drop_later([job])
+	elif _census_t > 0.3 and _job_now():
 		_census_t = 0.0
 		_update_idle(sim)
 		_update_season(sim)

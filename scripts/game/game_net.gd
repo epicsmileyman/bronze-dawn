@@ -779,6 +779,9 @@ func _copy_read_elsewhere() -> bool:
 	g = get("_gu_lead_task")
 	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
 		return true
+	for name in _readers:
+		if not WorkerThreadPool.is_task_completed(_readers[name]):
+			return true
 	if hud != null:
 		for mm in [hud.minimap, hud.big_minimap]:
 			if mm != null and is_instance_valid(mm):

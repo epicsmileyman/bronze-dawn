@@ -55,8 +55,9 @@ func _process(delta: float) -> void:
 	var n: int = game.sim.active.size()
 	# view_threads (only with multi_core: see vision.gd): the going-through on a worker thread, taken
 	# a frame or a few later; the drawing then uses the last result taken
-	_threaded = game.back != null and game.vision != null and Settings.get_v("view_threads")
-	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
+	# (and always with multi_core when the library is there: it only reads, and the units' tables come from another core)
+	_threaded = game.back != null and game.vision != null and (Settings.get_v("view_threads") or _nat_can())
+	if _job >= 0 and not game.just_landed() and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
 		_take_job()
@@ -105,11 +106,31 @@ func _process(delta: float) -> void:
 ## triangles of the very rectangles _draw_inner would draw one by one: one order to the graphics card.
 ## (Not with gpu_minimap_fog, which has a picture of its own.) False: it can't.
 var _shapes: Array = []            # [points, colours, corners, the frame they are for]
+var _shape_in := {}                # what a helper core is making them from
+
+
+func _nat_can() -> bool:
+	return game.vision != null and game.vision._nv != null and not Settings.get_v("gpu_minimap_fog")
+
+
 func _nat_shapes() -> bool:
 	_shapes = []
-	var v: Vision = game.vision
-	if v._nv == null or Settings.get_v("gpu_minimap_fog"):
+	if not _nat_can():
 		return false
+	var job := _shape_job()
+	if game.vision._nv.map_shapes(job) != true:
+		return false
+	_shapes = [job["pts"], job["colors"], job["idx"], job["f"]]
+	_pre_ready = true
+	return true
+
+
+static func _shape_run(job: Dictionary, nat) -> void:
+	job["ok"] = nat.map_shapes(job)
+
+
+func _shape_job() -> Dictionary:
+	var v: Vision = game.vision
 	var sim: Sim = game.sim
 	var f := _frame()
 	var cols := PackedColorArray()
@@ -124,14 +145,9 @@ func _nat_shapes() -> bool:
 	var bdefs: Dictionary = sim.D["buildings"]
 	for ty in bdefs:
 		bsize[ty] = int(bdefs[ty].get("size", 1))
-	var job := {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9),
+	return {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9),
 		"cols": cols, "light": light, "edge": Color8(30, 20, 14), "friends": friends, "bsize": bsize, "n": sim.N,
 		"all": v.reveal_all, "keep": v.keep_units, "explored": v.explored, "seen": v.seen, "cells": v.cells}
-	if v._nv.map_shapes(job) != true:
-		return false
-	_shapes = [job["pts"], job["colors"], job["idx"], f]
-	_pre_ready = true
-	return true
 
 
 ## The units and buildings in sim.active[i0..i1) as the map shows them: one dot a spot for units
@@ -256,6 +272,10 @@ func _exit_tree() -> void:
 ## (main thread) Everything the worker reads, taken now: the drawing copy's ents/active (replaced, never
 ## changed, by Sim.adopt), copies of the fog arrays, and the sums of where things go on this control.
 func _start_job() -> void:
+	if _nat_can():
+		_shape_in = _shape_job()
+		_job = WorkerThreadPool.add_task(_shape_run.bind(_shape_in, game.vision._nv_aside), false, "minimap")
+		return
 	var sim: Sim = game.sim
 	var v: Vision = game.vision
 	var gpu: bool = Settings.get_v("gpu_minimap_fog")
@@ -281,6 +301,15 @@ func _start_job() -> void:
 
 ## (main thread) The worker's result becomes what is drawn.
 func _take_job() -> void:
+	if not _shape_in.is_empty():
+		var job := _shape_in
+		_shape_in = {}
+		if job.get("ok", false) == true:
+			_shapes = [job["pts"], job["colors"], job["idx"], job["f"]]
+			_pre_ready = true
+			queue_redraw()
+		game._drop_later([job])
+		return
 	var out := _job_out
 	_job_out = {}
 	if not out.has("dots"):
@@ -421,9 +450,10 @@ func _draw_inner() -> void:
 	# overlapping dots otherwise)
 	# With thousands of things the going-through is done ahead of the drawing, half one frame and half
 	# the next (_process), so no single frame carries all of it; otherwise it is done here.
-	if not _threaded and (not _pre_ready or (not _shapes.is_empty() and _shapes[3] != f)):
-		_nat_shapes()
-	if _threaded:
+	if _nat_can():
+		if _shapes.is_empty() or _shapes[3] != f or (not _threaded and not _pre_ready):
+			_nat_shapes()
+	else:
 		_shapes = []
 	if not _shapes.is_empty():
 		_pre_dots = {}

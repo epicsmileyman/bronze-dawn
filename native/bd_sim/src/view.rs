@@ -4,7 +4,7 @@
 //! bar over them (scripts/game/game_overlay.gd). As draw.rs: one call in with a table of everything needed,
 //! packed arrays out; the game is only READ. The GDScript stays as the reference and the fallback
 //! (tests/suite/view_native_qa compares the two).
-use crate::draw::{bools, Fx, Map, Names, Set};
+use crate::draw::{bools, st_of, within, Fx, Map, Names, Set, St, HALF_H, HALF_W};
 use crate::key;
 use crate::store::*;
 use godot::classes::RefCounted;
@@ -47,6 +47,11 @@ impl BdView {
     #[func]
     fn census(&self, job: VarDictionary) -> bool {
         census(&Ent(job)).is_some()
+    }
+    /// The units on screen, and which of them struck or worked since `last` (game_input.gd `_screen_sounds`).
+    #[func]
+    fn near(&self, job: VarDictionary) -> bool {
+        near(&Ent(job)).is_some()
     }
     /// `_overlay_lists` of game_overlay.gd.
     #[func]
@@ -380,6 +385,49 @@ fn map_shapes(job: &Ent) -> Option<()> {
     job.set(key!("pts"), &PackedVector2Array::from(s.pts.as_slice()).to_variant());
     job.set(key!("colors"), &PackedColorArray::from(s.cols.as_slice()).to_variant());
     job.set(key!("idx"), &PackedInt32Array::from(s.idx.as_slice()).to_variant());
+    Some(())
+}
+
+pub(crate) fn near(job: &Ent) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let grid = job.dict(key!("grid"))?.0;
+    let view = job.get(key!("view")).try_to::<Rect2>().ok()?;
+    let last = job.int_or(key!("last"), 0);
+    let (vcos, vsin) = (job.float_or(key!("vcos"), 1.0), job.float_or(key!("vsin"), 0.0));
+    let mid = job.float_or(key!("mid"), 0.0);
+    let m = M as f64;
+    let mut on: Vec<i64> = Vec::new();
+    let mut acts: Vec<i64> = Vec::new(); // id, 1 struck / 2 worked, ...
+    for gy in job.int_or(key!("gy0"), 0)..=job.int_or(key!("gy1"), -1) {
+        for gx in job.int_or(key!("gx0"), 0)..=job.int_or(key!("gx1"), -1) {
+            let ul = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            if ul.is_nil() {
+                continue;
+            }
+            for id in list(ul)? {
+                let Some(e) = ent_in(&ents, id) else { continue };
+                if !e.is_unit() {
+                    continue;
+                }
+                let (dx, dy) = (e.x() as f64 / m - mid, e.y() as f64 / m - mid);
+                let (tx, ty) = (mid + dx * vcos - dy * vsin, mid + dx * vsin + dy * vcos);
+                if !within(&view, ((tx - ty) * HALF_W) as f32, ((tx + ty) * HALF_H) as f32) {
+                    continue;
+                }
+                on.push(id);
+                if e.int_or(key!("act_tick"), 0) <= last {
+                    continue;
+                }
+                match st_of(&e) {
+                    St::Attack => acts.extend_from_slice(&[id, 1]),
+                    St::Gather | St::Build | St::Craft => acts.extend_from_slice(&[id, 2]),
+                    _ => {}
+                }
+            }
+        }
+    }
+    job.set(key!("on"), &PackedInt64Array::from(on.as_slice()).to_variant());
+    job.set(key!("acts"), &PackedInt64Array::from(acts.as_slice()).to_variant());
     Some(())
 }
 

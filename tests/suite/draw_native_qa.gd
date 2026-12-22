@@ -126,6 +126,7 @@ func _ahead(tag: String, area: Rect2, view: Rect2, keep: Array, ru: Dictionary) 
 	seed(5)
 	var own := [keep[0].duplicate(), keep[1].duplicate()]
 	var job: Dictionary = g._gu_job_of(area, view, {"ents": s.ents, "_grid": s._grid, "_bgrid": s._bgrid, "players": s.players, "moved": g.prev_pos})
+	job["near"] = g._near_job(s.ents, s._grid)
 	job.merge({"now_main": true, "lead": true, "selh": 0, "tick": s.tick, "reps": {}, "last": own[0], "hit": own[1]}, true)
 	check(nat.gu_lead(job) == true and job.has("bands"), tag + ": filled ahead")
 	check(_same(g._last_hp, keep[0]) and _same(g._hit_until, keep[1]) and _same(g._sface, keep[2]), tag + ": filling ahead leaves the view's own tables alone")

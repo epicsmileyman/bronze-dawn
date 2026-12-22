@@ -15,8 +15,8 @@ use std::hash::{BuildHasherDefault, Hasher};
 /// Goes up when gu_fill / gu_btab change shape (scripts/game/game_units.gd DRAW_ABI must match).
 const DRAW_ABI: i64 = 2;
 
-const HALF_W: f64 = 32.0;
-const HALF_H: f64 = 16.0;
+pub(crate) const HALF_W: f64 = 32.0;
+pub(crate) const HALF_H: f64 = 16.0;
 const UNIT_H: f64 = 32.0;
 const TARGET_DX: f64 = 6.4;
 const FLOATS: usize = 16; // per instance (GU_FLOATS)
@@ -60,6 +60,8 @@ impl BdDraw {
         let done = (|| {
             let b = gu_btab(&job.dict(key!("btab_of"))?)?;
             job.set(key!("btab"), &b.to_variant());
+            // (and who is on screen, for the sounds: their tables are at hand here)
+            crate::view::near(&job.dict(key!("near"))?)?;
             gu_fill(&job)
         })();
         done.is_some()
@@ -120,7 +122,7 @@ impl Names {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum St {
+pub(crate) enum St {
     Move,
     Gather,
     Return,
@@ -133,7 +135,7 @@ enum St {
     Other,
 }
 
-fn st_of(e: &Ent) -> St {
+pub(crate) fn st_of(e: &Ent) -> St {
     let v = e.get(key!("st")).stringify();
     let c = v.chars();
     let is = |s: &str| c.len() == s.len() && c.iter().copied().eq(s.chars());
@@ -170,7 +172,7 @@ fn place(v: &Variant) -> Option<(f64, f64)> {
 
 /// `Rect2.has_point`
 #[inline]
-fn within(r: &Rect2, x: f32, y: f32) -> bool {
+pub(crate) fn within(r: &Rect2, x: f32, y: f32) -> bool {
     !(x < r.position.x || y < r.position.y || x >= r.position.x + r.size.x || y >= r.position.y + r.size.y)
 }
 

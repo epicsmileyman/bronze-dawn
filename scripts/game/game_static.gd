@@ -825,7 +825,8 @@ func _gs_prepare(big: Rect2) -> bool:
 		_gs_area = big.grow(maxf(300.0, vp.x * 0.25))
 	var step: bool = sim.tick != _gs_tick or _gs_sim != sim
 	_gs_owe_moved = _gs_owe_moved or turned
-	if just_landed() and not left and _gs_sim == sim and not _gs_cell.is_empty():
+	_gs_first = true
+	if not left and _gs_sim == sim and not _gs_cell.is_empty() and (just_landed() or (step and not may_run("statics"))):
 		return true               # (a step was taken over this frame: what it changed among the still things, next frame)
 	if left or step or _gs_owe_moved or _gs_redo:
 		_gs_tick = sim.tick
@@ -840,6 +841,7 @@ var _gs_owe_moved := false        # the view turned since the last _gs_update
 
 
 func _gs_reset() -> void:
+	_gs_first = false
 	for row in _gs_rowmm:
 		_gs_pool.append(_gs_rowmm[row][0])
 	for sh in _gs_shmm:

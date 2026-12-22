@@ -54,6 +54,7 @@ var _tint: Callable
 # reference (tests/suite/view_native_qa) and the fallback (no library, or one of another version).
 const VIEW_ABI := 1
 var _nv = null                     # (untyped: the class doesn't exist where the library didn't load)
+var _nv_aside = null               # another one, for the helper cores (what only reads: the small map, the counting, the bars)
 var owned = null                   # (multi-core) owner -> ids of what is theirs, as of the last step taken over; null: not known
 var _sight_for := []
 var _usight := {}                  # unit type -> how far it sees right now
@@ -144,6 +145,7 @@ func _native_view(rect: Rect2i) -> bool:
 func _init(s: Sim, my_slot: int, grass_tint: Callable) -> void:
 	sim = s
 	_nv = native_view()
+	_nv_aside = native_view()
 	slot = my_slot
 	_tint = grass_tint
 	var n := sim.N

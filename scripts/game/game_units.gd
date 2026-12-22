@@ -1321,6 +1321,9 @@ var _gu_reps: Dictionary = {}                 # "owner:type" -> a unit of that k
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_EXIT_TREE:
 		_gu_lead_end()
+		for name in _readers:
+			WorkerThreadPool.wait_for_task_completion(_readers[name])
+		_readers.clear()
 	if what == NOTIFICATION_EXIT_TREE and _gu_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_gu_task)
 		_gu_task = -1
@@ -1447,6 +1450,7 @@ func _gu_lead(snap: Dictionary, busy: bool) -> bool:
 	var sel := {}
 	for sid in left:
 		sel[sid] = true
+	job["near"] = _near_job(snap["ents"], snap["_grid"])
 	job.merge({"now_main": true, "lead": true, "sel": sel, "selh": left.hash(), "tick": tick, "reps": {},
 		"last": _gu_lead_last, "hit": _gu_lead_hit}, true)
 	_gu_lead_job = job
@@ -1505,6 +1509,10 @@ func _gu_lead_take() -> void:
 	for h in job["hits"]:
 		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
 	_starving.assign(job["starving"])
+	_near = job["near"]
+	_near["tick"] = sim.tick
+	_near.erase("ents")
+	_near.erase("grid")
 	_gu_learn(job)                  # (kinds of units and of targets met for the first time: drawn the old way this once)
 	var _tp := Time.get_ticks_usec()
 	_gu_put(job)

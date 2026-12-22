@@ -245,6 +245,8 @@ func refresh() -> void:
 		pass                      # (a step was taken over this frame: next frame)
 	elif sim.roads.size() + sim.paved.size() * 100003 != _roads_n or (sim.tick - _tick >= Sim.TPS and sim.wear.hash() != _wear_h) \
 			or (sim != _sim and sim.tick < _tick):
+		if sim == _sim and not game.may_run("roads"):
+			return
 		_roads_n = sim.roads.size() + sim.paved.size() * 100003
 		_wear_h = sim.wear.hash()
 		_tick = sim.tick

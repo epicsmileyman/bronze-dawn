@@ -602,7 +602,8 @@ var heavy_n := {"jobs": 0, "forced": 0, "shared": 0}
 
 func may_run(job: String) -> bool:
 	var f := Engine.get_process_frames()
-	if f == _land_frame or f == _heavy_frame:
+	# (the frame after a step's is the still things' (gs:): what the step changed among them shows first)
+	if f == _land_frame or f == _heavy_frame or (f == _land_frame + 1 and _gs_first and job != "statics"):
 		var now := Time.get_ticks_usec()
 		if now - int(_asked.get_or_add(job, now)) < WAIT_MAX_US:
 			return false
@@ -619,6 +620,37 @@ func _heavy_ran(job: String) -> void:
 		heavy_n["shared"] += 1
 	_heavy_frame = f
 	_asked.erase(job)
+
+
+var _gs_first := false            # the still things are drawn from cached meshes (game_static.gd)
+
+
+## Multi-core: going through thousands of units' tables that another core has just written costs this core
+## several times what the sums do (each is fetched from the other core's cache), so what counts them only reads
+## them on a helper core, and this one takes the answer in a later frame. `run` must touch nothing but what is
+## bound to it. A reader still at work when the next copy for drawing is made is asked about there (game_net.gd
+## _copy_read_elsewhere).
+var _readers := {}                # name -> its task
+
+
+func can_read_aside() -> bool:
+	return back != null and vision != null and vision._nv != null
+
+
+func read_aside(name: String, run: Callable) -> void:
+	_readers[name] = WorkerThreadPool.add_task(run, false, name)
+
+
+## -1: not under way. 0: under way. 1: done (told once).
+func aside_state(name: String) -> int:
+	var t: int = _readers.get(name, -1)
+	if t < 0:
+		return -1
+	if not WorkerThreadPool.is_task_completed(t):
+		return 0
+	WorkerThreadPool.wait_for_task_completion(t)
+	_readers.erase(name)
+	return 1
 
 
 ## A step was taken over this frame: what only follows it on screen a frame later unnoticed (the still
