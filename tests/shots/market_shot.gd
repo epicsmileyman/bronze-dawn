@@ -2,14 +2,10 @@ extends "res://tests/kit.gd"
 ## Screenshots: market window, kiln panel, markets in the world. OUT=<folder>.
 
 func _ready() -> void:
-	Settings.set_v("game_speed", 2.0)
+	checks = false
 	await start({}, 2)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
-	Engine.time_scale = 6.0
-	while g.sim.tick < 9000:
-		await get_tree().create_timer(0.5).timeout
-	Engine.time_scale = 1.0
-	Settings.set_v("game_speed", 1.0)
+	run(9000)          # (by hand: drawn, these 15 minutes take longer than that here)
 	g.ais.pop_back()
 	var me: Dictionary = g.sim.players[g.my_slot]
 	print("me techs bartering ", me.techs.has("bartering"), " res ", me.res)
