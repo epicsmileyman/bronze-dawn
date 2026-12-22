@@ -158,27 +158,11 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				return
 			for id in placed:
 				ents[id]["job"] = placed[0]
-			for k in builders.size():
-				var u: Dictionary = builders[k]
-				var start := k * placed.size() / builders.size()
-				var mine := placed.slice(start) + placed.slice(0, start)
-				if c.get("q", false) and u["st"] == "build" and _is_site(u, ent(u["tgt"])):
-					u["bq"].append_array(mine)
-					continue
-				u["st"] = "build"
-				u["tgt"] = mine[0]
-				u["bq"] = mine.slice(1)
-				u["path"] = []
+			_share_sites(builders, placed, c.get("q", false))
 		"to_arms":
 			# call to arms: villagers drop what they're doing and fight the nearest enemies, then go
 			# back to work once it's clear. {ids} = these villagers, or {all: true} = every villager.
-			var who := us
-			if c.get("all", false):
-				who = []
-				for id in active:
-					var e: Dictionary = ents[id]
-					if e["k"] == "u" and e["owner"] == slot:
-						who.append(e)
+			var who := _all_units(slot) if c.get("all", false) else us
 			var called := 0
 			for u in who:
 				if not "civilian" in udef(u).get("tags", []) or int(udef(u).get("carry", 0)) <= 0 or u.get("slave", false):
@@ -194,13 +178,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				called += 1
 			emit_event(slot, "To arms! %d villager%s fighting." % [called, "" if called == 1 else "s"] if called > 0 else "No enemies close to your villagers.")
 		"back_to_work":
-			var who := us
-			if c.get("all", false):
-				who = []
-				for id in active:
-					var e: Dictionary = ents[id]
-					if e["k"] == "u" and e["owner"] == slot:
-						who.append(e)
+			var who := _all_units(slot) if c.get("all", false) else us
 			for u in who:
 				if not u.get("prev", {}).is_empty():
 					_back_to_work(u)
@@ -303,26 +281,9 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 				# everyone works on it from the bank outwards, piece by piece (the next piece can only be
 				# reached once the one before is done)
 				for u in builders:
-					if c.get("q", false) and u["st"] == "build" and _is_site(u, ent(u["tgt"])):
-						u["bq"].append_array(placed)
-						continue
-					u["st"] = "build"
-					u["tgt"] = placed[0]
-					u["bq"] = placed.slice(1)
-					u["path"] = []
+					_give_sites(u, placed, c.get("q", false))
 				return
-			# each builder starts at a different spot along the line and works round it
-			for k in builders.size():
-				var u: Dictionary = builders[k]
-				var start := k * placed.size() / builders.size()
-				var mine := placed.slice(start) + placed.slice(0, start)
-				if c.get("q", false) and u["st"] == "build" and _is_site(u, ent(u["tgt"])):
-					u["bq"].append_array(mine)
-					continue
-				u["st"] = "build"
-				u["tgt"] = mine[0]
-				u["bq"] = mine.slice(1)
-				u["path"] = []
+			_share_sites(builders, placed, c.get("q", false))
 		"upgrade":
 			# wooden walls, gates and towers -> brick (one or many at once)
 			var ids: Array = c.get("ids", [])
@@ -529,6 +490,29 @@ func _own_units(slot: int, ids) -> Array:
 		if not e.is_empty() and e["k"] == "u" and e["owner"] == slot and e["st"] != "drown":
 			out.append(e)
 	return out
+
+
+## Every unit of this player out on the map.
+func _all_units(slot: int) -> Array:
+	return active.map(func(id): return ents[id]).filter(func(e): return e["k"] == "u" and e["owner"] == slot)
+
+
+## A line of sites shared out: each builder starts at a different spot along it and works round it.
+func _share_sites(builders: Array, placed: Array, queue) -> void:
+	for k in builders.size():
+		var start := k * placed.size() / builders.size()
+		_give_sites(builders[k], placed.slice(start) + placed.slice(0, start), queue)
+
+
+## Sites for a builder to work on, in this order; `queue`: after those they already have.
+func _give_sites(u: Dictionary, sites: Array, queue) -> void:
+	if queue and u["st"] == "build" and _is_site(u, ent(u["tgt"])):
+		u["bq"].append_array(sites)
+		return
+	u["st"] = "build"
+	u["tgt"] = sites[0]
+	u["bq"] = sites.slice(1)
+	u["path"] = []
 
 
 func _formation(dest: Vector2i, n: int) -> Array:

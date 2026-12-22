@@ -703,6 +703,8 @@ static func new_stats() -> Dictionary:
 # ---- generated stubs (tools/sim_stubs.py) - real versions are further down the chain ----
 func ruins_of(slot: int) -> Array:   # -> sim_map.gd
 	return []
+func _set_solid(g: AStarGrid2D, pt: Vector2i, solid: bool) -> void:   # -> sim_space.gd
+	pass
 func area_free(tx: int, ty: int, n: int) -> bool:   # -> sim_space.gd
 	return false
 func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:   # -> sim_space.gd

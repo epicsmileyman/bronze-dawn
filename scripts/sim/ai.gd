@@ -168,7 +168,8 @@ func think(sim: Sim) -> Array:
 			if res.get(r, 0) < int(sim.build_cost(slot, "house")[r]) * 2 and want.has(r):
 				want[r] += 0.15
 	# no barracks yet and can't pay for one: get hands on what it still needs (clay, usually)
-	if villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).size() < (army_buildings if villagers.size() >= mini(10, max_villagers - 2) else 1):
+	var wants_barracks: bool = villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).size() < (army_buildings if villagers.size() >= mini(10, max_villagers - 2) else 1)
+	if wants_barracks:
 		var bc: Dictionary = sim.build_cost(slot, "barracks")
 		for r in bc:
 			if res.get(r, 0) < int(bc[r]) and want.has(r):
@@ -324,7 +325,7 @@ func think(sim: Sim) -> Array:
 			free_farms += 1
 	if villagers.size() >= 7 and farms < need_farms and free_farms == 0 and (farms < 2 or wild_food.is_empty() or food_short or farms * 2 < need_farms):
 		_build_farm(sim, cmds, villagers, tc, bld)
-	if villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).size() < (army_buildings if villagers.size() >= mini(10, max_villagers - 2) else 1):
+	if wants_barracks:
 		_build(sim, cmds, villagers, tc, "barracks", 5)
 	# (sooner when enemy archers have come: slingers are the answer to them)
 	if villagers.size() >= (8 if _saw_archers else 14) and bld.has("barracks") and not bld.has("archery_range"):

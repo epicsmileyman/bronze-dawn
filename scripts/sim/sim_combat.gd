@@ -452,21 +452,26 @@ func _do_garrison(e: Dictionary) -> void:
 		_move_near(e, t)
 		return
 	# in they go: off the map, into the tower's list
-	_slot_drop(e["id"])
-	ents.erase(e["id"])
-	order.erase(e["id"])
-	active.erase(e["id"])
-	_own_remove(e)
+	_leave_map(e)
 	var c := center_milli(t)
 	e["x"] = c.x
 	e["y"] = c.y
 	e["st"] = "inside"
-	quiet_gone[e["id"]] = true
 	e["path"] = []
 	e["cd"] = 0
 	if not t.has("garrison"):
 		t["garrison"] = []
 	t["garrison"].append(e)
+
+
+## A unit leaves the map without dying.
+func _leave_map(e: Dictionary) -> void:
+	_slot_drop(e["id"])
+	ents.erase(e["id"])
+	order.erase(e["id"])
+	active.erase(e["id"])
+	_own_remove(e)
+	quiet_gone[e["id"]] = true
 
 
 ## A Leader walking into the Village Center he founded: once at the door he's gone for good
@@ -480,12 +485,7 @@ func _do_retire(e: Dictionary) -> void:
 	if dist_to(e, t) > REACH:
 		_move_near(e, t)
 		return
-	_slot_drop(e["id"])
-	ents.erase(e["id"])
-	order.erase(e["id"])
-	active.erase(e["id"])
-	_own_remove(e)
-	quiet_gone[e["id"]] = true
+	_leave_map(e)
 	_update_pop()
 
 

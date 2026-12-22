@@ -922,7 +922,7 @@ func adopt(snap: Dictionary) -> Dictionary:
 		var pt := Vector2i(x, y)
 		astar.set_point_solid(pt, _tile_solid(x, y, occ[i]))
 		for side in side_grids:
-			side_grids[side].set_point_solid(pt, _solid_for(side, x, y, occ[i]))
+			side_grids[side].set_point_solid(pt, _tile_solid(x, y, occ[i], side))
 	# and what it had worked out from the old state is dropped
 	_pf_drop()
 	_near_cache.clear()
@@ -940,14 +940,5 @@ func make_front() -> Sim:
 	var f := Sim.new(D, [], SHELL, settings)
 	_solid_log = []
 	f.adopt(snapshot())
-	f.astar.region = astar.region
-	f.astar.cell_size = astar.cell_size
-	f.astar.diagonal_mode = astar.diagonal_mode
-	f.astar.default_compute_heuristic = astar.default_compute_heuristic
-	f.astar.default_estimate_heuristic = astar.default_estimate_heuristic
-	f.astar.update()
-	for y in N:
-		for x in N:
-			if astar.is_point_solid(Vector2i(x, y)):
-				f.astar.set_point_solid(Vector2i(x, y), true)
+	f.astar = _copy_grid(astar)
 	return f

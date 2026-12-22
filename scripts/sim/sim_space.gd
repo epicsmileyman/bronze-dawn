@@ -18,33 +18,26 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 			if _solid_log != null:
 				_solid_log.append(idx(x, y))
 			var pt := Vector2i(x, y)
-			# (a tile opening up can make a walled-in place reachable: the dead ends remembered near it
-			# are dropped, see set_path. A tile closing can't; a dead end whose nearest spot got built
-			# on is found out in set_path)
-			var solid := _tile_solid(x, y, id)
-			if not solid and astar.is_point_solid(pt):
-				_opened.append(pt)
-			if not _pf_slots.is_empty() and astar.is_point_solid(pt) != solid:
-				_pf_changed.append(pt)          # (routes worked out ahead on other cores: sim_move._pf_ahead)
-				_pf_log.append([astar, pt, solid])
-			if _n_movement != null and astar.is_point_solid(pt) != solid:
-				_n_movement.solid_set(astar, pt, solid)          # (its own copy of the solid tiles: native routes.rs)
-			astar.set_point_solid(pt, solid)
+			_set_solid(astar, pt, _tile_solid(x, y, id))
 			for side in side_grids:
-				var g: AStarGrid2D = side_grids[side]
-				solid = _solid_for(side, x, y, id)
-				if not solid and g.is_point_solid(pt):
-					_opened.append(pt)
-				if not _pf_slots.is_empty() and g.is_point_solid(pt) != solid:
-					_pf_changed.append(pt)
-					_pf_log.append([g, pt, solid])
-				if _n_movement != null and g.is_point_solid(pt) != solid:
-					_n_movement.solid_set(g, pt, solid)
-				g.set_point_solid(pt, solid)
+				_set_solid(side_grids[side], pt, _tile_solid(x, y, id, side))
 
 
-func _solid_for(side, x: int, y: int, id: int) -> bool:
-	return _tile_solid(x, y, id, side)
+## A tile of one route grid closes or opens, and everyone who keeps track of that is told.
+func _set_solid(g: AStarGrid2D, pt: Vector2i, solid: bool) -> void:
+	if g.is_point_solid(pt) == solid:
+		return
+	# (a tile opening up can make a walled-in place reachable: the dead ends remembered near it
+	# are dropped, see set_path. A tile closing can't; a dead end whose nearest spot got built
+	# on is found out in set_path)
+	if not solid:
+		_opened.append(pt)
+	if not _pf_slots.is_empty():
+		_pf_changed.append(pt)          # (routes worked out ahead on other cores: sim_move._pf_ahead)
+		_pf_log.append([g, pt, solid])
+	if _n_movement != null:
+		_n_movement.solid_set(g, pt, solid)          # (its own copy of the solid tiles: native routes.rs)
+	g.set_point_solid(pt, solid)
 
 
 ## Every piece of the bridge this piece belongs to (joined pieces of the same kind and owner) is done?
@@ -97,18 +90,34 @@ func _tile_solid(x: int, y: int, id: int, side = null) -> bool:
 	return terrain[idx(x, y)] == 3
 
 
-func _new_side_grid(side) -> void:
+## An open route grid with this one's size and rules. (Reads only, as _copy_grid: several cores may call it at once.)
+func _open_grid(grid: AStarGrid2D) -> AStarGrid2D:
 	var g := AStarGrid2D.new()
-	g["region"] = astar.region
-	g["cell_size"] = astar.cell_size
-	g["diagonal_mode"] = astar.diagonal_mode
-	g["default_compute_heuristic"] = astar.default_compute_heuristic
-	g["default_estimate_heuristic"] = astar.default_estimate_heuristic
+	g.region = grid.region
+	g.cell_size = grid.cell_size
+	g.diagonal_mode = grid.diagonal_mode
+	g.default_compute_heuristic = grid.default_compute_heuristic
+	g.default_estimate_heuristic = grid.default_estimate_heuristic
 	g.update()
+	return g
+
+
+## A route grid like this one, solid tiles and all.
+func _copy_grid(grid: AStarGrid2D) -> AStarGrid2D:
+	var g := _open_grid(grid)
+	for y in N:
+		for x in N:
+			if grid.is_point_solid(Vector2i(x, y)):
+				g.set_point_solid(Vector2i(x, y), true)
+	return g
+
+
+func _new_side_grid(side) -> void:
+	var g := _open_grid(astar)
 	for y in N:
 		for x in N:
 			if astar.is_point_solid(Vector2i(x, y)):
-				g.set_point_solid(Vector2i(x, y), _solid_for(side, x, y, occ[idx(x, y)]))
+				g.set_point_solid(Vector2i(x, y), _tile_solid(x, y, occ[idx(x, y)], side))
 	side_grids[side] = g
 
 
@@ -129,16 +138,7 @@ func walkable(t: Vector2i) -> bool:
 
 func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:
 	if _n_space != null: return _n_space.nearest_free(self, from, max_r, slot)
-	if slot >= 0:
-		if walkable_for(slot, from):
-			return from
-		for r in range(1, max_r + 1):
-			for dy in range(-r, r + 1):
-				for dx in range(-r, r + 1):
-					if maxi(absi(dx), absi(dy)) == r and walkable_for(slot, Vector2i(from.x + dx, from.y + dy)):
-						return Vector2i(from.x + dx, from.y + dy)
-		return from
-	if walkable(from):
+	if walkable_for(slot, from):
 		return from
 	for r in range(1, max_r + 1):
 		for dy in range(-r, r + 1):
@@ -146,7 +146,7 @@ func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var t := Vector2i(from.x + dx, from.y + dy)
-				if walkable(t):
+				if walkable_for(slot, t):
 					return t
 	return from
 

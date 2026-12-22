@@ -217,24 +217,9 @@ func _pf_work(wi: int) -> void:
 				continue
 			var own = grids.get(grid)
 			if own == null:
-				own = _pf_copy_grid(grid)
+				own = _copy_grid(grid)
 				grids[grid] = own
 			out[j] = [grid, start, goal, own.get_id_path(start, goal, true)]
-
-
-func _pf_copy_grid(grid: AStarGrid2D) -> AStarGrid2D:
-	var g := AStarGrid2D.new()
-	g["region"] = grid.region
-	g["cell_size"] = grid.cell_size
-	g["diagonal_mode"] = grid.diagonal_mode
-	g["default_compute_heuristic"] = grid.default_compute_heuristic
-	g["default_estimate_heuristic"] = grid.default_estimate_heuristic
-	g.update()
-	for y in N:
-		for x in N:
-			if grid.is_point_solid(Vector2i(x, y)):
-				g.set_point_solid(Vector2i(x, y), true)
-	return g
 
 
 ## The search set_path will make for unit e when its turn comes this step, as far as can be told now:
