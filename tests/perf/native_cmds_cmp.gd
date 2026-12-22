@@ -10,6 +10,7 @@ extends Node
 ## Prints "NATIVE_CMDS_CMP OK" and how many orders of each kind were given, or the first difference and
 ## the orders of that step (exit code 1).
 
+const Seasons := preload("res://tests/perf/native_seasons_cmp.gd")     # (its comparison)
 var rng := RandomNumberGenerator.new()
 
 
@@ -163,43 +164,6 @@ func _order(s: Sim, slot: int) -> Dictionary:
 	return {"t": "dance", "ids": "all of them"}
 
 
-func _diff(a: Sim, b: Sim) -> String:
-	if a.checksum() != b.checksum():
-		return "checksum %d / %d" % [a.checksum(), b.checksum()]
-	if a.rng_state != b.rng_state:
-		return "random numbers %d / %d" % [a.rng_state, b.rng_state]
-	if str(a.disaster) != str(b.disaster):
-		return "disaster\n  native: %s\n  script: %s" % [a.disaster, b.disaster]
-	if str(a.events) != str(b.events):
-		for i in maxi(a.events.size(), b.events.size()):
-			if i >= a.events.size() or i >= b.events.size() or str(a.events[i]) != str(b.events[i]):
-				return "message %d\n  native: %s\n  script: %s" % [i, a.events[i] if i < a.events.size() else "-", b.events[i] if i < b.events.size() else "-"]
-	if a.order != b.order or a.active != b.active:
-		return "the lists of what is in the game"
-	for id in a.order:
-		var ea: Dictionary = a.ents[id]
-		var eb: Dictionary = b.ents[id]
-		if str(ea) != str(eb):
-			for k in ea:
-				if not eb.has(k) or str(ea[k]) != str(eb[k]):
-					return "entity %d (%s %s) field %s: native %s, script %s" % [id, ea["k"], ea["type"], k, ea[k], eb.get(k, "<none>")]
-			return "entity %d (%s %s): fields or their order\n  native: %s\n  script: %s" % [id, ea["k"], ea["type"], ea.keys(), eb.keys()]
-	for i in a.players.size():
-		var pa: Dictionary = a.players[i]
-		var pb: Dictionary = b.players[i]
-		for k in pa:
-			if k != "cache" and (not pb.has(k) or str(pa[k]) != str(pb[k])):
-				return "player %d field %s: native %s, script %s" % [i, k, pa[k], pb.get(k, "<none>")]
-		if str(pa.keys()) != str(pb.keys()) or str(pa["cache"]) != str(pb["cache"]):
-			return "player %d: fields, their order, or the worked-out numbers" % i
-	for v in ["flood_mask", "dying", "scorch", "stains", "splash_fx", "loot_fx", "_bgrid", "_rgrid", "_owned_b", "_rver", "_bver", "disaster_n", "_cold_set"]:
-		if str(a.get(v)) != str(b.get(v)):
-			return "the game's %s" % v
-	return ""
-
-
-
-
 func _run() -> bool:
 	var want := OS.get_environment("NATIVE") if OS.get_environment("NATIVE") != "" else "spawn,seasons,commands"
 	rng.seed = int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 7
@@ -209,7 +173,7 @@ func _run() -> bool:
 	var per := int(OS.get_environment("PER")) if OS.get_environment("PER") != "" else 6
 	print("native_cmds_cmp: %d active; native side runs %s, the other %s; %d steps, %d orders a step" % [sa.active.size(), sa.nat_on, sb.nat_on, steps, per])
 	var given := {}
-	var why := _diff(sa, sb)
+	var why := Seasons.diff(sa, sb)
 	var i := 0
 	var last := []
 	while why == "" and i < steps:
@@ -225,7 +189,7 @@ func _run() -> bool:
 			last.append([slot, c.duplicate(true)])
 			sa.apply_cmd(-(slot + 1), c.duplicate(true))
 			sb.apply_cmd(-(slot + 1), c.duplicate(true))
-			why = _diff(sa, sb)
+			why = Seasons.diff(sa, sb)
 			if why != "":
 				why = "after order %s of player %d: %s" % [c, slot, why]
 				break
@@ -234,7 +198,7 @@ func _run() -> bool:
 		sa.step()
 		sb.step()
 		i += 1
-		why = _diff(sa, sb)
+		why = Seasons.diff(sa, sb)
 		sa.events.clear()
 		sb.events.clear()
 		# (the game goes on however the orders went: nobody is left with nothing)

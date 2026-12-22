@@ -1,15 +1,12 @@
 extends Node
-## r7_ai7_games (copy of r3_ai5_games, round 7): adds RUSHU (rush unit type, default spearman; "archer" for
-## an archer rush), RUSHN (how many, 4), army@10 per seat, civ and techs at the end, and RUSH lines also
-## give the rushers' losses. Below: the original description.
-## r3_ai5_games: headless computer-player games for the AI fixes of round 5 (stalls, early rush, finishing
-## off crippled players, team help, towers). One GAME line per game: winner and minute, and per seat the
-## villagers/army at the end, the most villagers ever stuck (gather, same node, nothing more in hand for
-## 60 s), the longest stretch with no soldier trained after the first one (minutes), and the army at minute 5.
+## Headless computer-player games, to look for stalls, early rushes, crippled players not finished off, team help.
+## One GAME line per game: winner and minute, and per seat the villagers/army at the end, the most villagers ever
+## stuck (gather, same node, nothing more in hand for 60 s), the longest stretch with no soldier trained after the
+## first one (minutes), the army at minutes 5 and 10, civilization and upgrades.
 ## env: NP (2), SEEDS ("1-6"), DIFFS (per seat, e.g. "normal,hard"; one value = every seat), CAP (minutes, 45),
 ##      TEAMS ("1,1,2,2"; empty = free-for-all), MAP (river), SIZE (medium), WALL (seconds, 3000),
-##      RUSH=1: four enemy spearmen (no owner's AI behind them: seat 0's) appear 14 tiles from seat 1's
-##      Village Center at 3.3 min and go for its villagers; prints RUSH (what they killed, if they died).
+##      RUSH=1: RUSHN (4) enemy RUSHU (spearman) of seat 0's, with no AI behind them, appear 14 tiles from seat 1's
+##      Village Center at 3.3 min and go for its villagers; prints RUSH (what they killed, what they lost).
 func _ready() -> void:
 	var n := int(_env("NP", "2"))
 	var cap := int(_env("CAP", "45"))

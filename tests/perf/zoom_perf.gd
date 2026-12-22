@@ -77,8 +77,6 @@ func _ready() -> void:
 				c.visible = false
 				print("   without layer ", c.name, ": ", base - int(await dc.call()))
 				c.visible = true
-		for nm in ["_draw_decor", "_draw_roads", "_draw_stains"]:
-			pass
 		Settings.values["scenery"] = false
 		print("   without scenery: ", base - int(await dc.call()))
 		Settings.values["scenery"] = true
