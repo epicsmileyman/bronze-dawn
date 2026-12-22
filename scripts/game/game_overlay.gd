@@ -85,11 +85,21 @@ func _overlay_lists() -> void:
 	var key := [sim.tick, sim.get_instance_id(), my_slot, sim.ents.size()]
 	if key == _ov_key:
 		return
+	if just_landed() and not _ov_key.is_empty() and _ov_key[1] == key[1] and _ov_key[2] == my_slot:
+		return                    # (the frame a step is taken over in has enough to do: next frame)
+	var _t0 := Time.get_ticks_usec()
 	_ov_key = key
 	_ov_bars = []
 	_ov_hurt = []
 	var recent := 15 * Sim.TPS
 	var ents: Dictionary = sim.ents
+	if vision != null and vision._nv != null:
+		var job := {"ents": ents, "tick": sim.tick, "recent": recent, "my_slot": my_slot, "owned": sim._owned_b, "players": sim.players}
+		if vision._nv.bar_lists(job) == true:
+			_ov_bars = job["bars"]
+			_ov_hurt = job["hurts"]
+			_perf("overlay:lists", _t0)
+			return
 	for p in sim.players:
 		for id in sim.buildings_of(p.slot):
 			var e: Dictionary = ents.get(id, {})
@@ -99,6 +109,7 @@ func _overlay_lists() -> void:
 				_ov_bars.append(id)
 			if e["done"] and (sim.tick - int(e.get("hurt", -100000)) < recent or e["hp"] < sim.max_hp(e)):
 				_ov_hurt.append(id)
+	_perf("overlay:lists", _t0)
 
 
 ## Placing a farm: show the soil under it and what that means for output.

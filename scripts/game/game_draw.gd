@@ -78,7 +78,6 @@ func _draw() -> void:
 		_static_layer.show_layer(cached)
 	if snow > 0.0 and not cached:
 		draw_rect(_view_rect().grow(300), Color(0.94, 0.97, 1.0, 0.34 * snow))
-	_draw_ground_details()
 	_draw_stains(_view_rect().grow(60))
 	if sim == null:
 		return

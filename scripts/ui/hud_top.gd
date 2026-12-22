@@ -44,6 +44,8 @@ func _res_text(r: String) -> String:
 ## each walking all 8,000 at the population cap, landing together as a 40-60 ms pause twice a second):
 ## how many of each kind, villagers and what they're gathering, soldiers, idle villagers, the cold.
 var _cs := {}
+var _cs_kinds := {}      # (for the library, native/bd_sim/src/view.rs) unit type -> 1 a villager + 2 a soldier
+var _cs_gives := {}      # building type -> the material worked there
 func _census(sim: Sim) -> void:
 	var mine: int = game.my_slot
 	var groups := {}
@@ -60,6 +62,21 @@ func _census(sim: Sim) -> void:
 	var own_list: bool = game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10
 	if own_list:
 		ids = game._mine
+	if game.vision != null and game.vision._nv != null:
+		if _cs_kinds.is_empty():
+			for ty in sim.D["units"]:
+				var one := {"k": "u", "type": ty}
+				_cs_kinds[ty] = (1 if int(sim.udef(one).get("carry", 0)) > 0 else 0) + (2 if sim.is_military(one) else 0)
+			for ty in sim.D["buildings"]:
+				_cs_gives[ty] = str(sim.D["buildings"][ty].get("resource", {}).get("type", "food"))
+		var job := {"ents": ents, "ids": ids, "mine": mine, "kinds": _cs_kinds, "gives": _cs_gives}
+		if game.vision._nv.census(job) == true:
+			_cs = {}
+			for k in ["groups", "on", "idle", "vills", "soldiers", "cold"]:
+				_cs[k] = job[k]
+			if own_list:
+				_cs.idle.sort()
+			return
 	for id in ids:
 		var e = ents.get(id)
 		if e == null or e["owner"] != mine or e["k"] != "u":

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 /// Goes up when gu_fill / gu_btab change shape (scripts/game/game_units.gd DRAW_ABI must match).
-const DRAW_ABI: i64 = 1;
+const DRAW_ABI: i64 = 2;
 
 const HALF_W: f64 = 32.0;
 const HALF_H: f64 = 16.0;
@@ -52,6 +52,19 @@ impl BdDraw {
         gu_fill(&Ent(job)).is_some()
     }
 
+    /// The same ahead of its time, on another core: the units of a step that is made but not shown yet
+    /// (game_units.gd `_gu_lead`). job["btab"] is worked out here too; `last` and `hit` are the job's own.
+    #[func]
+    fn gu_lead(&self, job: VarDictionary) -> bool {
+        let job = Ent(job);
+        let done = (|| {
+            let b = gu_btab(&job.dict(key!("btab_of"))?)?;
+            job.set(key!("btab"), &b.to_variant());
+            gu_fill(&job)
+        })();
+        done.is_some()
+    }
+
     /// `_gu_btab`: null if it can't (then the GDScript does it).
     #[func]
     fn gu_btab(&self, job: VarDictionary) -> Variant {
@@ -61,7 +74,7 @@ impl BdDraw {
 
 /// A quick hash for ids and short names (nobody hostile chooses them).
 #[derive(Default)]
-struct Fx(u64);
+pub(crate) struct Fx(u64);
 impl Hasher for Fx {
     fn finish(&self) -> u64 {
         self.0 ^ (self.0 >> 29)
@@ -84,17 +97,17 @@ impl Hasher for Fx {
         self.write_u64(v as u64);
     }
 }
-type Map<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
-type Set<K> = HashSet<K, BuildHasherDefault<Fx>>;
+pub(crate) type Map<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
+pub(crate) type Set<K> = HashSet<K, BuildHasherDefault<Fx>>;
 
 /// Type names as small numbers, for the length of one call.
 #[derive(Default)]
-struct Names {
+pub(crate) struct Names {
     ids: Map<Vec<char>, u32>,
     names: Vec<String>,
 }
 impl Names {
-    fn of(&mut self, v: &Variant) -> u32 {
+    pub(crate) fn of(&mut self, v: &Variant) -> u32 {
         let s = v.stringify();
         if let Some(i) = self.ids.get(s.chars()) {
             return *i;
@@ -161,7 +174,7 @@ fn within(r: &Rect2, x: f32, y: f32) -> bool {
     !(x < r.position.x || y < r.position.y || x >= r.position.x + r.size.x || y >= r.position.y + r.size.y)
 }
 
-fn bools(v: Variant) -> Option<Vec<bool>> {
+pub(crate) fn bools(v: Variant) -> Option<Vec<bool>> {
     Some(v.try_to::<VarArray>().ok()?.iter_shared().map(|b| b.booleanize()).collect())
 }
 
@@ -259,6 +272,9 @@ fn gu_fill(job: &Ent) -> Option<()> {
     // (on the main thread, as _gu_build: the view's own tables are written to, and a kind or target that
     // isn't in the tables stops it, to be called again; else as the worker, _gu_work)
     let main = job.flag(key!("now_main"));
+    // (main, but on another core, ahead of time: what the view's own tables are to be told is handed back, and
+    // units of a kind not in the tables yet are drawn the old way this once)
+    let lead = job.flag(key!("lead"));
     let ents = job.dict(key!("ents"))?.0;
     let grid = job.dict(key!("grid"))?.0;
     let prev = job.dict(key!("prev"))?;
@@ -607,7 +623,7 @@ fn gu_fill(job: &Ent) -> Option<()> {
     let missing = !missing_k.is_empty() || !missing_a.is_empty();
     out(key!("missing_k"), missing_k.to_variant());
     out(key!("missing_a"), missing_a.to_variant());
-    if main && missing {
+    if main && missing && !lead {
         return Some(()); // (nothing changed: called again once the tables know them)
     }
     // sorted (band, depth, id) and cut into bands, back to front
@@ -637,6 +653,21 @@ fn gu_fill(job: &Ent) -> Option<()> {
     let hs: VarArray = hits.iter().map(|(i, p)| varray![*i, *p].to_variant()).collect();
     out(key!("hits"), hs.to_variant());
     out(key!("n_plain"), n_plain.to_variant());
+    if lead {
+        let pairs = |v: &[(i64, i64)]| PackedInt64Array::from(v.iter().flat_map(|(a, b)| [*a, *b]).collect::<Vec<_>>().as_slice()).to_variant();
+        out(key!("d_face"), pairs(&faced));
+        out(key!("d_hp"), pairs(&hps));
+        out(key!("d_flash"), pairs(&flash));
+        // (those drawn the old way note their own hits; here only so that one of them hurt meanwhile doesn't
+        // flash again the day it is drawn from the meshes)
+        for id in &special {
+            let Some(e) = ent_in(&ents, *id) else { continue };
+            let hp = e.int(key!("hp"));
+            if last.int_or(&id.to_variant(), hp + 1) != hp {
+                hps.push((*id, hp));
+            }
+        }
+    }
     // the view's own tables: which way units faced, their hp and hit flashes
     for (id, until) in flash {
         if until > 0 {

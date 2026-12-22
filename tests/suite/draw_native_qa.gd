@@ -78,6 +78,7 @@ func _compare(tag: String) -> void:
 	var ru := _build(true, area, view, keep)
 	for key in gd:
 		check(_same(gd[key], ru[key]), "%s, main thread: %s differs" % [tag, key])
+	_ahead(tag, area, view, keep, ru)
 	for b in gd["bands"]:
 		n_units += (b[2] as PackedFloat32Array).size() / 16
 	for key in ["shadow", "bars", "dust", "special", "sparks", "sface"]:
@@ -110,6 +111,39 @@ func _compare(tag: String) -> void:
 	g._hit_until = {}
 	g._sface = {}
 	g._gu_reps = {}
+
+
+## The same moment as a step not taken over yet: filled ahead, as another core does it (game_units.gd _gu_lead), it
+## must come to what filling it here and now came to, in the meshes and in the view's tables.
+func _ahead(tag: String, area: Rect2, view: Rect2, keep: Array, ru: Dictionary) -> void:
+	if g.sim.stepping:
+		return            # (a snapshot is never of the middle of a step)
+	var s: Sim = g.sim
+	g._last_hp = keep[0].duplicate()
+	g._hit_until = keep[1].duplicate()
+	g._sface = keep[2].duplicate()
+	g._sparks.clear()
+	seed(5)
+	var own := [keep[0].duplicate(), keep[1].duplicate()]
+	var job: Dictionary = g._gu_job_of(area, view, {"ents": s.ents, "_grid": s._grid, "_bgrid": s._bgrid, "players": s.players, "moved": g.prev_pos})
+	job.merge({"now_main": true, "lead": true, "selh": 0, "tick": s.tick, "reps": {}, "last": own[0], "hit": own[1]}, true)
+	check(nat.gu_lead(job) == true and job.has("bands"), tag + ": filled ahead")
+	check(_same(g._last_hp, keep[0]) and _same(g._hit_until, keep[1]) and _same(g._sface, keep[2]), tag + ": filling ahead leaves the view's own tables alone")
+	job["ok"] = true
+	g._gu_lead_job = job
+	g._gu_lead_take()
+	var bands := []
+	for b in g._gu_bands:
+		bands.append([b[0], b[1], (b[2][0][0] as MultiMesh).buffer])
+	var got := {"bands": bands, "special": g._gu_special, "sparks": g._sparks.map(func(sp): return [sp[0], sp[3]]),
+		"shadow": g._gu_shadow_mm.buffer if g._gu_shadow_n > 0 else null, "bars": g._gu_bar_mm.buffer if g._gu_bar_n > 0 else null,
+		"dust": g._gu_dust_mm.buffer if g._gu_dust_n > 0 else null, "sface": g._sface, "last_hp": g._last_hp, "hit": g._hit_until.keys()}
+	for key in got:
+		check(_same(got[key], ru[key]), "%s, ahead: %s differs" % [tag, key])
+	for id in g._last_hp:
+		if own[0].get(id) != g._last_hp[id] and not id in g._gu_special:
+			check(false, "%s, ahead: its own hp of %d is another" % [tag, id])
+			break
 
 
 func _btab(native: bool, job: Dictionary) -> Dictionary:

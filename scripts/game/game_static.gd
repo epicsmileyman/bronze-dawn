@@ -824,11 +824,19 @@ func _gs_prepare(big: Rect2) -> bool:
 		var vp := get_viewport_rect().size / cam.zoom
 		_gs_area = big.grow(maxf(300.0, vp.x * 0.25))
 	var step: bool = sim.tick != _gs_tick or _gs_sim != sim
-	if left or turned or step or _gs_redo:
+	_gs_owe_moved = _gs_owe_moved or turned
+	if just_landed() and not left and _gs_sim == sim and not _gs_cell.is_empty():
+		return true               # (a step was taken over this frame: what it changed among the still things, next frame)
+	if left or step or _gs_owe_moved or _gs_redo:
 		_gs_tick = sim.tick
 		_gs_sim = sim
-		_gs_update(left or turned, left or step)
+		var moved := left or _gs_owe_moved
+		_gs_owe_moved = false
+		_gs_update(moved, left or step)
 	return true
+
+
+var _gs_owe_moved := false        # the view turned since the last _gs_update
 
 
 func _gs_reset() -> void:

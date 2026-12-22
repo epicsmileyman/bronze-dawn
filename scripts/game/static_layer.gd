@@ -226,7 +226,7 @@ func _refresh(snow_amt: float) -> bool:
 		_key = key
 		_tick = sim.tick
 		_rebuild_all()
-	elif sim.tick != _tick:
+	elif sim.tick != _tick and not game.just_landed():      # (not in the frame a step is taken over in: the next)
 		var _th := Time.get_ticks_usec()
 		_tick = sim.tick
 		var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()

@@ -11,16 +11,37 @@ func _process(delta: float) -> void:
 	# the top bar and panel are text: 15 updates a second look instant and cost a quarter of
 	# updating every frame (they count things across the whole map)
 	_hud_acc += delta
-	if _hud_acc < 1.0 / 15.0:
+	if _hud_acc < 1.0 / 15.0 or not game.may_run("hud"):
 		return
 	var _t0 := Time.get_ticks_usec()
+	# (its four bigger jobs, one a frame: the ones left over come with the next update, a moment later)
+	_one_job = true
+	_job_done = false
 	_process_inner(_hud_acc)
-	_hud_acc = 0.0
+	_one_job = false
+	_hud_acc = 0.05 if _job_left else 0.0
+	_hud_said = _hud_acc
 	game._perf("hud", _t0)
+
+
+var _one_job := false       # (the game's own frames; a test calling _process_inner gets everything at once)
+var _job_done := false
+var _job_left := false
+var _hud_said := 0.0        # (time already counted in the last update, brought forward to have the next one sooner)
+## Whether one of the bigger jobs may be done in this update.
+func _job_now() -> bool:
+	if _one_job and _job_done:
+		_job_left = true
+		return false
+	_job_done = true
+	return true
 
 
 var _civ_tip_key := []
 func _process_inner(delta: float) -> void:
+	delta = maxf(0.0, delta - _hud_said)
+	_hud_said = 0.0
+	_job_left = false
 	var sim: Sim = game.sim
 	var p: Dictionary = sim.players[game.my_slot]
 	for r in res_labels:
@@ -32,7 +53,7 @@ func _process_inner(delta: float) -> void:
 		_shown_starving = starving
 		res_labels.food.add_theme_color_override("font_color", Color8(240, 90, 70) if starving else UITheme.GOLD)
 	_food_t += delta
-	if _food_t > 0.5:
+	if _food_t > 0.5 and _job_now():
 		_food_t = 0.0
 		_update_food(sim, p)
 		_update_res_tips(sim, p)
@@ -65,7 +86,7 @@ func _process_inner(delta: float) -> void:
 		pop_label.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if full else Color.WHITE)
 	# counting across the whole map (idle villagers, the cold): a few times a second is plenty
 	_census_t += delta
-	if _census_t > 0.3:
+	if _census_t > 0.3 and _job_now():
 		_census_t = 0.0
 		_update_idle(sim)
 		_update_season(sim)
@@ -110,7 +131,7 @@ func _process_inner(delta: float) -> void:
 		ct = "Paused (%s to continue)" % Settings.key_name("toggle_pause")
 	center_label.text = ct if not score_panel.visible else ""
 	# an open scoreboard during the match: fresh numbers once a second
-	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000:
+	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000 and _job_now():
 		_score_ms = Time.get_ticks_msec()
 		show_scoreboard()
 	if sim.winner != -2 and not _score_shown:
@@ -134,7 +155,7 @@ func _process_inner(delta: float) -> void:
 			_refresh_players()
 	_accum += delta
 	# a big selection (a whole army) is a lot to look over: refresh it less often
-	if _accum > (0.15 if game.selected.size() <= 25 else 0.5):
+	if _accum > (0.15 if game.selected.size() <= 25 else 0.5) and _job_now():
 		_accum = 0
 		_refresh_selection()
 

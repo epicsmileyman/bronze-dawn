@@ -463,6 +463,8 @@ func _after_tick() -> void:
 		# multi-core: the core that steps has already listed my things and who was hurt or went idle
 		# since the last step (the same as comparing with what each had after the last step, below)
 		_mine = owned.get(my_slot, [])
+		if vision != null:
+			vision.owned = owned
 		_mine_at = sim.tick
 		if sim.tick / 10 != last / 10:
 			_builder_types.clear()

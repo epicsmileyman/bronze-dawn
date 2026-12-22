@@ -50,9 +50,100 @@ var _view_sig := 0        # what update_view last worked from (to skip it when n
 
 var _tint: Callable
 
+# The looks round in Rust (native/bd_sim/src/view.rs): the whole loop in one call. The GDScript below stays as the
+# reference (tests/suite/view_native_qa) and the fallback (no library, or one of another version).
+const VIEW_ABI := 1
+var _nv = null                     # (untyped: the class doesn't exist where the library didn't load)
+var owned = null                   # (multi-core) owner -> ids of what is theirs, as of the last step taken over; null: not known
+var _sight_for := []
+var _usight := {}                  # unit type -> how far it sees right now
+var _bsight2 := {}                 # finished building type -> Vector2i(how far it sees, its size)
+
+
+## The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
+static func native_view():
+	var want := Sim.nat_want if Sim.nat_want != "" else OS.get_environment("BD_NATIVE")
+	want = want.trim_suffix("!")
+	if want == "off" or want == "0" or (want != "" and want != "all" and want != "1" and not "draw" in want.split(",", false)):
+		return null
+	if not ClassDB.class_exists(&"BdView"):
+		return null
+	var v = ClassDB.instantiate(&"BdView")
+	return v if v != null and int(v.abi()) == VIEW_ABI else null
+
+
+## How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
+func _nat_job() -> Dictionary:
+	var now := [sim.disaster.get("active", false), str(sim.disaster.get("id", ""))]
+	if now != _sight_for:
+		_sight_for = now
+		_usight = {}
+		_bsight2 = {}
+		for t in sim.D["units"]:
+			_usight[t] = sight_of({"k": "u", "type": t})
+		for t in sim.D["buildings"]:
+			_bsight2[t] = Vector2i(sight_of({"k": "b", "type": t, "done": true}), int(sim.D["buildings"][t].get("size", 1)))
+	var fr: Array = []
+	for p in sim.players:
+		fr.append(is_friend(p.slot))
+	return {"ents": sim.ents, "N": sim.N, "cells": cells, "friends": fr, "usight": _usight, "bsight": _bsight2, "explored": explored}
+
+
+func _native_pass() -> bool:
+	var job := _nat_job()
+	var lists: Array = []
+	if owned != null:
+		for p in sim.players:
+			if job["friends"][p.slot]:
+				lists.append(owned.get(p.slot, []))
+	else:
+		lists.append(sim.active)
+	job["lists"] = lists
+	job["cell_left"] = cell_left
+	if _nv.fog_pass(job) != true:
+		return false
+	seen = job["seen"]
+	var fresh: PackedInt32Array = job["fresh"]
+	if fresh.is_empty():
+		return true
+	explored = job["explored"]
+	cell_left = job["cell_left"]
+	var n := sim.N
+	for j in fresh:
+		if vis[j] == 0:
+			fog_bytes[j * 2 + 1] = DIM
+			_main_dirty = true
+		var p := _px(j % n, j / n)
+		fog_img.set_pixel(p.x, p.y, Color(0, 0, 0, 0))
+		fog_img.set_pixel(p.x + 1, p.y, Color(0, 0, 0, 0))
+	fog_tex.update(fog_img)
+	return true
+
+
+func _native_view(rect: Rect2i) -> bool:
+	var job := _nat_job()
+	var lists: Array = []
+	for p in sim.players:
+		if job["friends"][p.slot]:
+			lists.append(sim.buildings_of(p.slot))
+	job.merge({"grid": sim._grid, "rect": rect, "reach": 16, "lists": lists, "sig": _view_sig, "same_rect": rect == vis_rect,
+		"vis": vis, "fog_bytes": fog_bytes, "vis_list": _vis_list, "dim": DIM, "fog_a": FOG_A})
+	if _nv.fog_view(job) != true:
+		return false
+	_view_sig = int(job["sig"])
+	if not job["same"]:
+		vis_rect = rect
+		vis = job["vis"]
+		fog_bytes = job["fog_bytes"]
+		_vis_list = job["vis_list"]
+		_main_dirty = true
+	flush_main()
+	return true
+
 
 func _init(s: Sim, my_slot: int, grass_tint: Callable) -> void:
 	sim = s
+	_nv = native_view()
 	slot = my_slot
 	_tint = grass_tint
 	var n := sim.N
@@ -230,6 +321,12 @@ func is_friend(owner: int) -> bool:
 	return owner == slot or (owner >= 0 and not sim.is_enemy(slot, owner))
 
 
+## Does update() have more than a clock to move on, `delta` from now?
+func has_work(delta: float) -> bool:
+	return _t + delta >= 0.25 or _base_t + delta > 3.0 or _pass_i >= 0 or _base_i >= 0 or not _view_later.is_empty()
+
+
+var one_job := false        # (the game's own frame: the map picture and the look round never in one call)
 func update(delta: float) -> void:
 	_t += delta
 	_base_t += delta
@@ -263,6 +360,8 @@ func update(delta: float) -> void:
 			_refresh_base(false)
 		else:
 			_base_age += 1
+		if one_job:
+			return             # (the look round is due as before: next time)
 	if not _view_later.is_empty():
 		# (fog_spread) the look at the screen put off from the last frame, done now instead of a slice
 		var a := _view_later
@@ -286,6 +385,9 @@ func update(delta: float) -> void:
 	if _t < 0.25:
 		return
 	_t = 0.0
+	if _nv != null and _native_pass():
+		_slice_frame = Engine.get_process_frames()
+		return
 	_start_pass(bool(Settings.get_v("fog_spread")))
 	_slice_frame = Engine.get_process_frames()
 	_run_pass(-1 if not _spread else SLICE_US)
@@ -482,6 +584,8 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 		_view_later = PackedInt32Array([x0, y0, x1, y1])
 		return
 	_view_later = PackedInt32Array()
+	if _nv != null and _native_view(Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)):
+		return
 	# everything of ours that could see into this part of the map
 	var srcs := {}
 	var reach := 16

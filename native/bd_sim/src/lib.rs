@@ -20,6 +20,7 @@ pub mod step;
 pub mod slots;
 /// The view's loops (scripts/game/game_units.gd): not a system of the simulation.
 pub mod draw;
+pub mod view;
 
 // The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs). An empty file = nothing ported yet.
 pub mod buildings;
