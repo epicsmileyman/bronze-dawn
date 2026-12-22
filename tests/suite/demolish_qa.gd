@@ -2,7 +2,7 @@ extends "res://tests/kit.gd"
 ## Demolishing your own buildings: half of what they cost comes back (finished or still going up, an
 ## upgraded one counts its upgrade, a gate's two halves pay out once), queued training is refunded in
 ## full, nothing for buildings you started with, and never someone else's. Plus the panel's button
-## (two clicks). OUT=<prefix> saves screenshots of the button and the message.
+## (two clicks). OUT=<folder> saves pictures of the button and the message.
 
 var peer := 0
 
@@ -10,15 +10,13 @@ var peer := 0
 func _ready() -> void:
 	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start({}, 1)
-	for p in s.peer_slot:
-		if s.peer_slot[p] == me:
-			peer = p
+	peer = Net.my_id()
 	var st := start_tile()
 	var v := unit("villager", 1, 1)
 	give({"wood": 1000, "clay": 1000, "stone": 1000, "food": 1000, "bricks": 1000})
 
 	# a house: placed (paid), then pulled down before it's built
-	var spot := _free(2)
+	var spot := find_spot(s, me, "house", st)
 	var cost: Dictionary = s.build_cost(me, "house")
 	var r0: Dictionary = s.players[me].res.duplicate()
 	s.apply_cmd(peer, {"t": "build", "ids": [v.id], "b": "house", "x": spot.x, "y": spot.y})
@@ -34,7 +32,7 @@ func _ready() -> void:
 	check(s.occ[s.idx(spot.x, spot.y)] == 0, "its ground is free again")
 
 	# a finished barracks with two soldiers queued: half the building, the queue in full
-	spot = _free(3)
+	spot = find_spot(s, me, "barracks", st)
 	var bc: Dictionary = s.build_cost(me, "barracks")
 	s.apply_cmd(peer, {"t": "build", "ids": [v.id], "b": "barracks", "x": spot.x, "y": spot.y})
 	var bk := s.ent(s.occ[s.idx(spot.x, spot.y)])
@@ -58,10 +56,7 @@ func _ready() -> void:
 	var pts := []
 	for x in range(st.x - 3, st.x + 4):
 		pts.append([x, wy])
-	for p in pts:
-		for k in [s.occ[s.idx(p[0], p[1])]]:
-			if k != 0 and s.ents.has(k) and s.ents[k].k == "r":
-				s.kill(s.ents[k])
+	clear_land(st.x - 3, wy, st.x + 3, wy)
 	s.apply_cmd(peer, {"t": "wall", "ids": [v.id], "b": "palisade", "pts": pts})
 	var pieces := []
 	for p in pts:
@@ -91,14 +86,11 @@ func _ready() -> void:
 	var got_w := int(s.players[me].res.wood) - int(r2.wood)
 	var exp_w := (pieces.size() - 1) * (int(pc.wood) / 2) + int(want.get("wood", 0))
 	check(got_w == exp_w, "wood back for the wall: %d (want %d)" % [got_w, exp_w])
-	check(s.events.size() == 0 or "buildings demolished" in str(s.events[-1]), "one message for the whole wall (%s)" % [s.events.back() if s.events.size() else ""])
+	check(s.events.size() > 0 and "buildings demolished" in str(s.events.back()), "one message for the whole wall (%s)" % [s.events.back() if s.events.size() else ""])
 
 	# a gate: both halves pay out once, whichever half is demolished
 	spot = Vector2i(st.x, st.y - 9)
-	for dx in range(-1, 3):
-		var k: int = s.occ[s.idx(spot.x + dx, spot.y)]
-		if k != 0 and s.ents.has(k) and s.ents[k].k == "r":
-			s.kill(s.ents[k])
+	clear_land(spot.x - 1, spot.y, spot.x + 2, spot.y)
 	var gc: Dictionary = s.build_cost(me, "wood_gate")
 	s.apply_cmd(peer, {"t": "build", "ids": [v.id], "b": "wood_gate", "x": spot.x, "y": spot.y, "r": 0})
 	var g0 := s.ent(s.occ[s.idx(spot.x, spot.y)])
@@ -111,62 +103,33 @@ func _ready() -> void:
 		check(not s.ents.has(g0.id) and not s.ents.has(g1.id), "both gate halves are gone")
 		check(int(s.players[me].res.wood) - int(r3.wood) == int(gc.wood) / 2, "the gate paid out once: %d wood (cost %d)" % [int(s.players[me].res.wood) - int(r3.wood), gc.wood])
 
-	# the building you start with: nothing back; and you can't pull down someone else's
-	var tc_id := -1
-	for id in s.buildings_of(me):
-		if s.bdef(s.ents[id]).get("is_capital", false) or s.ents[id].type == "storehouse":
-			tc_id = id
-	if tc_id > 0:
-		check(s.demolish_refund(s.ents[tc_id]).is_empty(), "a starting building gives nothing back")
-	var other := building("house", true, 1) if s.players.size() > 1 else {}
-	if not other.is_empty():
-		s.apply_cmd(peer, {"t": "delete", "ids": [other.id]})
-		check(s.ents.has(other.id), "someone else's building can't be demolished")
+	# a building you were given (as those you start with): nothing back; and you can't pull down someone else's
+	check(s.demolish_refund(building("storehouse")).is_empty(), "a starting building gives nothing back")
+	var other := building("house", true, 1 - me)
+	s.apply_cmd(peer, {"t": "delete", "ids": [other.id]})
+	check(s.ents.has(other.id), "someone else's building can't be demolished")
 
 	# the panel: a Demolish button with the refund in its description; two clicks to pull it down
-	spot = _free(2)
+	spot = find_spot(s, me, "house", st)
 	s.apply_cmd(peer, {"t": "build", "ids": [v.id], "b": "house", "x": spot.x, "y": spot.y})
 	var h2 := s.ent(s.occ[s.idx(spot.x, spot.y)])
 	h2.done = true
 	h2.hp = s.max_hp(h2)
 	g.cam.position = g.iso(h2.tx + 1, h2.ty + 1)
 	await show_panel(g, [h2.id])
-	real(g)     # (multi-core: the real game is safe to touch again)
 	var btn: Button = g.hud.buttons.find_child("Demolish", true, false)
 	check(btn != null, "the house's panel has a Demolish button")
 	if btn != null:
-		await _shot("0_button")
-		real(g)     # (multi-core: the real game is safe to touch again)
+		await picture("0_button")
 		check("half" in str(btn.get_meta("tip", "")) and "15 wood" in str(btn.get_meta("tip", "")), "it says what comes back (%s)" % str(btn.get_meta("tip", "")).replace("\n", " | "))
 		btn.pressed.emit()
 		run(2)
 		check(s.ents.has(h2.id) and btn.text == "Sure?", "one click only asks 'Sure?'")
-		await _shot("1_sure")
-		real(g)     # (multi-core: the real game is safe to touch again)
+		await picture("1_sure")
 		btn.pressed.emit()
 		run(3)
 		check(not s.ents.has(h2.id), "the second click demolishes it")
 		for i in 6:
 			await frame(g)
-		await _shot("2_done")
-		real(g)     # (multi-core: the real game is safe to touch again)
+		await picture("2_done", 0)
 	finish("demolish_qa")
-
-
-func _free(n: int) -> Vector2i:
-	var st := start_tile()
-	for r in range(3, 30):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dy)) == r and s.area_free(st.x + dx - 1, st.y + dy - 1, n + 2) \
-						and s.can_place(me, "house" if n == 2 else "barracks", st.x + dx, st.y + dy):
-					return Vector2i(st.x + dx, st.y + dy)
-	return st
-
-
-func _shot(name: String) -> void:
-	if OS.get_environment("OUT") == "":
-		return
-	await frame(g)
-	await frame(g)
-	stage.get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

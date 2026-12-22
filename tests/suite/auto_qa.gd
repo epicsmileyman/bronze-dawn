@@ -1,7 +1,7 @@
 extends "res://tests/kit.gd"
 ## Auto-train (AUTO-1/2): village center villagers, barracks and archery range troops. Keeps training
 ## while it can, holds off when the houses are full or a material runs short, then carries on.
-## OUT=<prefix> saves a picture of the panel.
+## OUT=<folder> saves a picture of the panel.
 
 var peer := 0
 
@@ -9,9 +9,7 @@ var peer := 0
 func _ready() -> void:
 	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start()
-	for p in s.peer_slot:
-		if s.peer_slot[p] == me:
-			peer = p
+	peer = Net.my_id()
 	var tc: Dictionary = {}
 	for id in s.buildings_of(me):
 		if s.bdef(s.ents[id]).get("is_capital", false):
@@ -34,7 +32,6 @@ func _ready() -> void:
 	check(s.players[me].pop == s.players[me].pop_cap and s.players[me].pop > pop0, "villagers keep coming until the houses are full (%d/%d, from %d)" % [s.players[me].pop, s.players[me].pop_cap, pop0])
 	check(tc.queue.is_empty() and str(tc.get("auto_wait", "")) == "housing", "then it holds off, nothing paid for (%s, %d queued)" % [tc.get("auto_wait", ""), tc.queue.size()])
 	await _panel(tc, "auto_tc")
-	real(g)     # (multi-core: the real game is safe to touch again)
 	# a new house: it carries on by itself
 	building("house", true)
 	s._update_pop()
@@ -66,7 +63,6 @@ func _ready() -> void:
 	check(str(bk.get("auto_wait", "")) == short or str(bk.get("auto_wait", "")) == "housing", "short of %s: it waits (%s)" % [short, bk.get("auto_wait", "")])
 	check(s.players[me].res[short] >= 0, "and never goes into debt")
 	await _panel(bk, "auto_barracks")
-	real(g)     # (multi-core: the real game is safe to touch again)
 	finish("auto_qa")
 
 
@@ -87,5 +83,4 @@ func _panel(b: Dictionary, name: String) -> void:
 		if c is Button and c.has_meta("auto_train") and not c.is_queued_for_deletion():
 			ab = c
 	check(ab != null, "the %s panel has an Auto-train button" % s.bdef(b).get("name", b.type))
-	if OS.get_environment("OUT") != "":
-		stage.get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
+	await picture(name)

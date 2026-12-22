@@ -1,5 +1,5 @@
 extends "res://tests/kit.gd"
-## Stances (CMB-1) and fighting (CMB-2). PART=1|2. OUT=<prefix> saves pictures.
+## Stances (CMB-1) and fighting (CMB-2). PART=1|2. OUT=<folder> saves pictures.
 
 var peer := 0
 var foe := 1
@@ -8,10 +8,8 @@ var foe := 1
 func _ready() -> void:
 	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start({"map": OS.get_environment("MAP") if OS.get_environment("MAP") != "" else "plains", "size": "medium"}, 1)
-	for p in s.peer_slot:
-		if s.peer_slot[p] == me:
-			peer = p
-	foe = 1 if me == 0 else 0
+	peer = Net.my_id()
+	foe = 1 - me
 	g.ais.clear()          # (the computer player stays out of it: just these units)
 	building("town_center", true)          # (so nobody counts as beaten when their units here fall)
 	building("town_center", true, foe)
@@ -19,10 +17,8 @@ func _ready() -> void:
 	var part := OS.get_environment("PART")
 	if part == "" or part == "1":
 		await cmb1()
-		real(g)     # (multi-core: the real game is safe to touch again)
 	if part == "" or part == "2":
 		await cmb2()
-		real(g)     # (multi-core: the real game is safe to touch again)
 	finish("combat_qa")
 
 
@@ -42,11 +38,7 @@ func _field(n: int) -> Vector2i:
 					if s.terrain[s.idx(x, y)] == 3 or (s.occ[s.idx(x, y)] != 0 and s.ents.get(s.occ[s.idx(x, y)], {}).get("k", "") == "b"):
 						ok = false
 			if ok:
-				for y in range(c.y - n, c.y + n + 1):
-					for x in range(c.x - n, c.x + n + 1):
-						var o: int = s.occ[s.idx(x, y)]
-						if o != 0 and s.ents.has(o) and s.ents[o].k == "r":
-							s.kill(s.ents[o])
+				clear_land(c.x - n, c.y - n, c.x + n, c.y + n)
 				return c
 	return best
 
@@ -103,8 +95,7 @@ func cmb1() -> void:
 		if b is Button and str(b.get_meta("stance", "")) == "guard" and not b.is_queued_for_deletion():
 			btn = b
 	check(btn != null, "with Guard Area and Aggressive buttons")
-	if OS.get_environment("OUT") != "":
-		stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_stance.png")
+	await picture("stance")
 	for u in grp + [g1, a1, own]:
 		if s.ents.has(u.id):
 			s.kill(u)
@@ -131,12 +122,10 @@ func cmb2() -> void:
 	var shot_taken := false
 	while s.tick - t0 < Sim.TPS * 120 and mine.any(func(u): return s.ents.has(u.id)) and theirs.any(func(u): return s.ents.has(u.id)):
 		run(5)
-		if not shot_taken and s.tick - t0 > Sim.TPS * 4 and OS.get_environment("OUT") != "":
+		if not shot_taken and s.tick - t0 > Sim.TPS * 4:
 			shot_taken = true
 			g.cam.position = g.iso(c.x, c.y)
-			for i in 2:
-				await frame(g)
-			stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_10v10.png")
+			await picture("10v10")
 		for u in all_u:
 			if not s.ents.has(u.id):
 				continue
