@@ -46,10 +46,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 					if gt:
 						var gmid := Vector2(e["tx"] + mate.tx + 1, e["ty"] + mate.ty + 1) / 2.0
 						var gat := iso(gmid.x, gmid.y) - Vector2(gt.get_width() / 2.0, gt.get_height() - 2 * HALF_H)
-						if shadow_only:
-							_draw_cast_shadow(gt, gat, 2, cpath)
-						else:
-							_blend_draw(gt, gp[1][0], gp[2], gat, false, team_mod(e["owner"]))
+						_blend_draw(gt, gp[1][0], gp[2], gat, false, team_mod(e["owner"]))
 					return
 				# which way the gate runs on screen picks the picture; it sits over the middle of its two tiles
 				var axis := int(e.get("gaxis", 0))
@@ -380,39 +377,30 @@ func _span_dir(e: Dictionary) -> Array:
 ## doors open or shut.
 func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 	var gs: Dictionary = sim.bdef(e).gate_sprites
-	if _has_turns(str(gs.get("a_open", ""))):
-		# pictures from every angle: "a" is the gatehouse at the -x end of a piece running along x (-y
-		# for one along y), "b" the +x end; turned like the deck
-		var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
-		var stt := "closed" if e.get("locked", false) else "open"
-		for end in ["a", "b"]:
-			var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
-			if sim.inb(t.x, t.y):
-				var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
-				if not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]:
-					continue
-			var bp := blend_pair(str(gs.get(end + "_" + stt, "")), int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
+	# (pictures from every angle: "a" is the gatehouse at the -x end of a piece running along x (-y for one along
+	# y), "b" the +x end, turned like the deck. Single pictures: "b" is the end lower on screen)
+	var turns := _has_turns(str(gs.get("a_open", "")))
+	var step: Vector2i = (Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)) if turns else _span_dir(e)[0]
+	var st := "closed" if e.get("locked", false) else "open"
+	for end in ["a", "b"]:
+		var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
+		if sim.inb(t.x, t.y):
+			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
+			if not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]:
+				continue
+		var path := str(gs.get(end + "_" + st, ""))
+		if turns:
+			var bp := blend_pair(path, int(e.get("rot", 0)) * (VIEW_ANGLES / 4))
 			var gt: Texture2D = bp[0][0]
 			if gt:
 				# (the roof reaches past the tile: its picture is wider than the deck's)
 				_blend_draw(gt, bp[1][0], bp[2], sprite_pos(e["tx"], e["ty"], 1, gt), false, team_mod(e["owner"]))
-		return
-	var step: Vector2i = _span_dir(e)[0]          # (points to the "b" end: the one lower on screen)
-	var st := "closed" if e.get("locked", false) else "open"
-	for end in ["a", "b"]:
-		var t: Vector2i = Vector2i(e["tx"], e["ty"]) + (step if end == "b" else -step)
-		var more := false
-		if sim.inb(t.x, t.y):
-			var n: Dictionary = sim.ents.get(sim.occ[sim.idx(t.x, t.y)], {})
-			more = not n.is_empty() and n.k == "b" and n.type == e["type"] and n.owner == e["owner"]
-		if more:
-			continue
-		var gt := Mods.tex(str(gs.get(end + "_" + st, "")))
-		if gt:
-			_draw_tex(gt, sprite_pos(e["tx"], e["ty"], 1, gt), flip)
+		else:
+			var gt := Mods.tex(path)
+			if gt:
+				_draw_tex(gt, sprite_pos(e["tx"], e["ty"], 1, gt), flip)
 
 
-## A picture at a spot, mirrored (a building turned the other way) if asked.
 ## Plain resources (trees, rocks, bushes, mountains: one fixed picture, never moving) are drawn from this:
 ## id -> [sort key, middle on screen, its part of the sheet, where to draw it]; [] for the others (animals,
 ## fish, things lying flat), which go through _draw_static. Emptied when the view turns. Ids are never
@@ -485,6 +473,7 @@ func _rc_make(id: int) -> Array:
 	return out
 
 
+## A picture at a spot, mirrored (a building turned the other way) if asked.
 func _draw_tex(tex: Texture2D, at: Vector2, flip: bool, mod := Color.WHITE) -> void:
 	if _gs_bcap != null:
 		_gs_bcap.append([tex, at, flip, mod])     # ("gpu_statics": a plain building's picture kept for its row's mesh)
@@ -617,10 +606,9 @@ func _bake_shadow(tex: Texture2D, soft: bool, n := 1):
 # so the order against plain units is the old one. Kept per game bucket (8x8 tiles): once a game step each
 # bucket's signature is checked (_gs_sig: its resource and building lists, plus the stage / owner / being
 # seen of its buildings that can still change) and only changed buckets are filled again; only the rows
-# and shadow pictures they touch go back into their meshes. Everything is filled again when the view
-# turned, the shadow quality or detail level changed; buckets are added and dropped as the view moves.
-# Animals, fish and flat clay pits are kept in _gs_special and found each frame as before; building, wall
-# and gate pictures (flags, smoke, fire, garrison) stay on the old per-thing path in the sorted pass.
+# and shadow pictures they touch go back into their meshes. Everything is filled again when the shadow
+# quality or detail level changed; buckets are added and dropped as the view moves. Animals, fish, flat clay
+# pits and buildings that are not plain (_gs_plain) are kept in _gs_special and drawn one by one in the sorted pass.
 var _gs_tick := -1
 var _gs_sim = null
 var _gs_key: Array = []
@@ -716,8 +704,6 @@ func _gs_turn_pics(bpath: String, base_a: int):
 	return [[over, false, 1.0], [tex, false, 1.0 - t]]
 
 
-## Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
-## rec: [id, picture path, own turn, team colour, row, order in the row, ground point, footprint].
 ## Whether a picture's place in its sheet, in texels, is carried exactly by an instance's custom data
 ## (16-bit floats: whole numbers below 2048; see _gu_shader_code).
 func _gs_texels_ok(reg: Rect2) -> bool:
@@ -727,6 +713,31 @@ func _gs_texels_ok(reg: Rect2) -> bool:
 	return true
 
 
+## One picture of a building as a row's item, [order key, sheet, instance, top, bottom, left, right]; [] if it can't
+## go into a mesh. at: its top left on screen, off: the same from the building's ground point gp.
+func _gs_tex_item(key: int, t: Texture2D, mirrored: bool, mod: Color, alpha: float, gp: Vector2, off: Vector2, at: Vector2) -> Array:
+	var sheet: Texture2D
+	var reg: Rect2
+	var size: Vector2
+	if t is ScaledFrame:
+		sheet = t.sheet
+		reg = t.region
+		size = reg.size * 2.0
+	elif t is ImageTexture or t is CompressedTexture2D:
+		sheet = t
+		reg = Rect2(Vector2.ZERO, t.get_size())
+		size = reg.size
+	if sheet == null or not _gs_texels_ok(reg):
+		return []
+	var team := mod.r > 1.5
+	return [key, sheet, PackedFloat32Array([size.x, 0, gp.x, off.x, 0, size.y, gp.y, off.y,
+		mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a * alpha,
+		(reg.position.x + 1.0) * (-1.0 if team else 1.0), -(reg.position.y + 1.0),
+		(-1.0 if mirrored else 1.0) * reg.size.x, reg.size.y]), at.y, at.y + size.y, at.x, at.x + size.x]
+
+
+## A turn-sheet building's pictures (_gs_turn_pics) as a row's items, or null if one can't go into a mesh.
+## rec: [id, picture path, own turn, team colour, row, order in the row, ground point].
 func _gs_turn_items(rec: Array):
 	var pics = _gs_turn_pics(rec[1], rec[2])
 	if pics == null:
@@ -739,34 +750,12 @@ func _gs_turn_items(rec: Array):
 		return null
 	var nimg := lower.get_width() / (2.0 * HALF_W)
 	var off := -Vector2(lower.get_width() / 2.0, lower.get_height() - nimg * HALF_H)
-	var mod: Color = rec[3]
 	var items := []
 	for i in pics.size():
-		var t: Texture2D = pics[i][0]
-		var sheet: Texture2D
-		var reg: Rect2
-		var size: Vector2
-		if t is ScaledFrame:
-			sheet = t.sheet
-			reg = t.region
-			size = reg.size * 2.0
-		elif t is ImageTexture or t is CompressedTexture2D:
-			sheet = t
-			reg = Rect2(Vector2.ZERO, t.get_size())
-			size = reg.size
-		else:
+		var it := _gs_tex_item((int(rec[5]) << 40) | (int(rec[0]) << 4) | i, pics[i][0], pics[i][1], rec[3], pics[i][2], gp, off, gs + off)
+		if it.is_empty():
 			return null
-		if sheet == null:
-			return null
-		var team := mod.r > 1.5
-		var at := gs + off
-		var inst := PackedFloat32Array([size.x, 0, gp.x, off.x, 0, size.y, gp.y, off.y,
-			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a * float(pics[i][2]),
-			(reg.position.x + 1.0) * (-1.0 if team else 1.0), -(reg.position.y + 1.0),
-			(-1.0 if pics[i][1] else 1.0) * reg.size.x, reg.size.y])
-		if not _gs_texels_ok(reg):
-			return null
-		items.append([(int(rec[5]) << 40) | (int(rec[0]) << 4) | i, sheet, inst, at.y, at.y + size.y, at.x, at.x + size.x])
+		items.append(it)
 	return items
 
 
@@ -900,7 +889,7 @@ func _gs_turn_cell(ck: Vector2i) -> bool:
 	return true
 
 
-## Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
+## Called once a frame from _draw() (with gpu_units on): brings the bands up to date.
 func _gs_prepare(big: Rect2) -> bool:
 	var key := [_f_shadows >= 2 and not _lod, _cast_soft, sim.N, _fx, Settings.get_v("chimney_smoke"),
 		sim.season_def().get("cold", false)]
@@ -1163,12 +1152,13 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	var everywhere := Rect2(-1e9, -1e9, 2e9, 2e9)
 	var rows := {}                # row -> [instances, top y, bottom y]
 	var special: Array = []
+	var watch: Array = []         # (all its buildings: a finished one's hp, flag, garrison, fire count too)
 	_gs_cap = {}
 	_gs_missed = 0
 	var inst := PackedFloat32Array()
 	inst.resize(16)
 	inst[11] = 0.625              # (colour a = 5/8: a thing standing still, see the shader in game_units.gd)
-	for rg in sim._rgrid.values():
+	for rg in rgs:
 		var rl = rg.get(ck)
 		if not rl:
 			continue
@@ -1207,18 +1197,21 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 			if want_sh:
 				_gs_gp = gp
 				_gs_gs = gs
-				_draw_static(sim.ents[rid], everywhere, true)      # (its cast shadow: into _gs_cap)
+				_draw_static(ents[rid], everywhere, true)      # (its cast shadow: into _gs_cap)
 	# buildings: their shadows, and the pictures of the plain ones (the others take the old path in the
 	# sorted pass); ones in the fog are left out (as the per-frame pass does)
 	var brows := {}               # row -> [[order key, texture, instance], ...]
-	var bl = sim._bgrid.get(ck)
+	var bl = bgrid.get(ck)
 	_gs_trec = []
 	_gs_noquick = false
 	_gs_walls = false
 	if bl:
 		for bid in bl:
-			var e = sim.ents.get(bid)
-			if e == null or (fog and not vision.can_see(e)):
+			var e = ents.get(bid)
+			if e == null:
+				continue
+			watch.append(bid)
+			if fog and not vision.can_see(e):
 				continue
 			if view_angle == 0.0 and sim.bdef(e).get("flat", false):
 				_gs_noquick = true        # (cached on an unturned view only: see _gs_plain; on a turned one it is special)
@@ -1252,13 +1245,6 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 			_gs_shd[sh] = d
 		d[ck] = cap[sh]
 		_gs_dirty_sh[sh] = true
-	var watch: Array = []
-	var bl2 = bgrid.get(ck)
-	if bl2:
-		for bid in bl2:
-			var e = ents.get(bid)
-			if e != null:
-				watch.append(bid)     # (all of them: a finished one's hp, flag, garrison, fire too)
 	var sig := _gs_sig(ck, watch, rgs, bgrid, ents, fog)
 	if _gs_missed > 0:
 		sig = -1                      # (a shadow not made yet: this bucket again next frame)
@@ -1410,32 +1396,10 @@ func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
 	var items := []
 	for i in caps.size():
 		var c: Array = caps[i]
-		var t: Texture2D = c[0]
-		var sheet: Texture2D
-		var reg: Rect2
-		var size: Vector2
-		if t is ScaledFrame:
-			sheet = t.sheet
-			reg = t.region
-			size = reg.size * 2.0
-		elif t is ImageTexture or t is CompressedTexture2D:
-			sheet = t
-			reg = Rect2(Vector2.ZERO, t.get_size())
-			size = reg.size
-		else:
-			return false
-		if sheet == null:
-			return false
-		var at: Vector2 = c[1]
-		var mod: Color = c[3]
-		var team := mod.r > 1.5
-		var inst := PackedFloat32Array([size.x, 0, _gs_gp.x, at.x - _gs_gs.x, 0, size.y, _gs_gp.y, at.y - _gs_gs.y,
-			mod.r - 2.0 if team else mod.r, mod.g - 2.0 if team else mod.g, mod.b - 2.0 if team else mod.b, mod.a,
-			(reg.position.x + 1.0) * (-1.0 if team else 1.0), -(reg.position.y + 1.0),
-			(-1.0 if c[2] else 1.0) * reg.size.x, reg.size.y])
-		if not _gs_texels_ok(reg):
+		var it := _gs_tex_item((sub << 40) | (int(e["id"]) << 4) | i, c[0], c[2], c[3], 1.0, _gs_gp, c[1] - _gs_gs, c[1])
+		if it.is_empty():
 			return false          # (the old path draws it)
-		items.append([(sub << 40) | (int(e["id"]) << 4) | i, sheet, inst, at.y, at.y + size.y, at.x, at.x + size.x])
+		items.append(it)
 	var g = brows.get(row)
 	if g == null:
 		g = []
@@ -1449,7 +1413,7 @@ func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
 		var sprites: Array = d.get("sprites", [])
 		if not (d.has("connect_sprites") or e.has("soil") or d.get("flat", false) or d.get("bridge", false) or sprites.is_empty()):
 			rec = [e["id"], civ_art(e["owner"], str(sprites[mini(2, sprites.size() - 1)])), int(e.get("rot", 0)) * (VIEW_ANGLES / 4),
-				team_mod(e["owner"]), row, sub, _gs_gp, n]
+				team_mod(e["owner"]), row, sub, _gs_gp]
 			var mine = _gs_turn_items(rec)
 			if mine == null or mine.size() != items.size():
 				rec = null
