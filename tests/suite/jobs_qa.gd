@@ -1,5 +1,5 @@
 extends "res://tests/kit.gd"
-## Villager jobs: the kiln needs a worker (JOB-1); a farm's builder farms it (JOB-2).
+## Villager jobs: the kiln needs a worker (JOB-1); a farm's builder farms it (JOB-2). OUT=<folder> saves pictures.
 
 var peer := 0
 
@@ -7,12 +7,9 @@ var peer := 0
 func _ready() -> void:
 	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start()
-	for p in s.peer_slot:
-		if s.peer_slot[p] == me:
-			peer = p
+	peer = Net.my_id()
 	give({"wood": 600, "clay": 600, "food": 600, "metal": 600})
 	await job1()
-	real(g)     # (multi-core: the real game is safe to touch again)
 	job2()
 	finish("jobs_qa")
 
@@ -38,13 +35,11 @@ func job1() -> void:
 	g.cam.position = g.iso(k.tx + 1, k.ty + 1)
 	for i in 3:
 		await frame(g)
-	if OS.get_environment("OUT") != "":
-		stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_firing.png")
+	await picture("kiln_firing", 0)
 	point(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
 	await wait_for(g, func(): return g.hover_id == k.id)
 	check(g.hover_id == k.id, "the mouse is on the kiln")
-	if OS.get_environment("OUT") != "":
-		stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_badge.png")
+	await picture("kiln_badge", 0)
 	# while it works the villager is inside (not drawn, not clicked), and the kiln shows fire and smoke
 	check(g.in_kiln(v) and not g.in_kiln(v2), "the worker is inside the kiln; the other villager isn't")
 	check(s.tick - int(k.get("ctick", -100)) <= 1, "the kiln is firing")
@@ -82,13 +77,7 @@ func job1() -> void:
 func job2() -> void:
 	var st := start_tile()
 	var v := unit("villager", -2, 2)
-	var spot := Vector2i(-1, -1)
-	for r in range(4, 30):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				var t := st + Vector2i(dx, dy)
-				if spot.x < 0 and maxi(absi(dx), absi(dy)) == r and s.area_free(t.x - 1, t.y - 1, 5) and s.can_place(me, "farm", t.x, t.y):
-					spot = t
+	var spot := find_spot(s, me, "farm", st, 2, 4)
 	s.apply_cmd(peer, {"t": "build", "ids": [v.id], "b": "farm", "x": spot.x, "y": spot.y})
 	var f := s.ent(s.occ[s.idx(spot.x, spot.y)])
 	check(f.get("type", "") == "farm", "a farm placed")
@@ -101,13 +90,7 @@ func job2() -> void:
 	# two builders: one farms (one slot), the other doesn't wait about on it
 	var w1 := unit("villager", -3, 3)
 	var w2 := unit("villager", -4, 3)
-	var spot2 := Vector2i(-1, -1)
-	for r in range(4, 30):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				var t := st + Vector2i(dx, dy)
-				if spot2.x < 0 and maxi(absi(dx), absi(dy)) == r and s.area_free(t.x - 1, t.y - 1, 5) and s.can_place(me, "farm", t.x, t.y):
-					spot2 = t
+	var spot2 := find_spot(s, me, "farm", st, 2, 4)
 	s.apply_cmd(peer, {"t": "build", "ids": [w1.id, w2.id], "b": "farm", "x": spot2.x, "y": spot2.y})
 	var f2 := s.ent(s.occ[s.idx(spot2.x, spot2.y)])
 	t0 = s.tick
@@ -119,9 +102,7 @@ func job2() -> void:
 	# finished fields can be walked across (not round)
 	check(s.walkable(Vector2i(f.tx, f.ty)) and s.walkable(Vector2i(f.tx + 1, f.ty + 1)), "a finished farm can be walked on")
 	var wk := s.spawn_unit(me, "villager", f.tx - 2, f.ty)
-	for p in s.peer_slot:
-		if s.peer_slot[p] == me:
-			s.apply_cmd(p, {"t": "move", "ids": [wk.id], "x": f.tx + 3, "y": f.ty})
+	s.apply_cmd(peer, {"t": "move", "ids": [wk.id], "x": f.tx + 3, "y": f.ty})
 	var through: bool = wk.path.any(func(t): return t.x >= f.tx and t.x < f.tx + 2 and t.y >= f.ty and t.y < f.ty + 2)
 	check(through and wk.path.size() <= 6, "a villager crosses it in a straight line (%d steps, through it: %s)" % [wk.path.size(), through])
 	var t1 := s.tick

@@ -2,7 +2,8 @@ extends "res://tests/kit.gd"
 ## Tier 2 troops: the metal upgrades at the Barracks / Archery Range turn every Spearman, Axeman,
 ## Archer and Slinger into its Elite version (existing ones too), and the building trains Elites after.
 func _ready() -> void:
-	await start({"seed": 77}, 0)
+	await start({"seed": 77}, 1)
+	g.ais.clear()
 	Mods.data.game.regen.percent_per_minute = 0    # healing would blur the "stays just as hurt" checks
 	var D: Dictionary = Mods.data
 	for u in ["spearman", "axeman", "archer", "slinger"]:
@@ -31,7 +32,8 @@ func _ready() -> void:
 	var sp1 := unit("spearman", 4, 4)
 	var sp2 := unit("spearman", 5, 4)
 	var ax := unit("axeman", 6, 4)
-	var foe := unit("spearman", 9, 9, 1 if s.players.size() > 1 else me)
+	var home: Vector2i = s.start_tiles[1 - me]
+	var foe := s.spawn_unit(1 - me, "spearman", home.x + 2, home.y + 2)      # (far from mine: nobody fights)
 	sp2.hp = 30                          # half health
 	var sp_max: int = s.max_hp(sp1)
 	var base_atk := s.stat(sp1, "attack")
@@ -63,8 +65,7 @@ func _ready() -> void:
 	check(sp2.hp == 30 * s.max_hp(sp2) / sp_max, "a hurt one stays just as hurt: %d/%d" % [sp2.hp, s.max_hp(sp2)])
 	check(s.stat(sp1, "attack") > base_atk, "Elite attack is higher (%d > %d)" % [s.stat(sp1, "attack"), base_atk])
 	check(ax.type == "axeman", "Axemen are a separate upgrade")
-	if s.players.size() > 1:
-		check(foe.type == "spearman", "the other player's Spearmen didn't change")
+	check(foe.type == "spearman", "the other player's Spearmen didn't change")
 	var trained := []
 	for id in s.active:
 		var e: Dictionary = s.ents[id]

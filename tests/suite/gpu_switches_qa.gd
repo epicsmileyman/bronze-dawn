@@ -1,5 +1,4 @@
-extends Node
-const Kit = preload("res://tests/kit.gd")     # (a pointer of the test's own: the real mouse brings up names and descriptions)
+extends "res://tests/kit.gd"
 ## The experimental drawing switches must not change the picture. A small game with buildings, a wall,
 ## trees and walking units is held still and the screen is compared with each switch off and on (and all
 ## on together): a pixel "differs" when a colour channel is more than CH apart (of 255), and a pair fails
@@ -25,20 +24,8 @@ const LIMIT := 0.006          # share of the pixels allowed to be unlike every r
 const LIMIT_RUN := 0.006      # ... with the clock running (animals and villagers go about: 0.04-0.17% with nothing switched)
 const LIMIT_SNOW := 0.01      # ... with snow falling (every flake is somewhere else a moment later: 0.22-0.25% with nothing switched)
 
-var passes := 0
-var fails := 0
-var g
-var out := ""
 var _n := 0
 var _refs_scene := {}         # what was on the screen when the references were taken
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails += 1
-		print("FAIL: ", what)
 
 
 ## n frames that were really drawn. A minimised window draws nothing (every picture is the last one, no mesh is
@@ -89,13 +76,12 @@ func _shot(on_keys: Array, tag: String, run_clock: bool = false) -> Image:
 		on_it.position = Vector2(500, 300)
 		g.hud.add_child(on_it)
 		await _frames(3)
-	var img: Image = Kit.stage.get_texture().get_image()
+	var img: Image = stage.get_texture().get_image()
 	if brk == "draw" and (on_keys == ["gpu_units"] or on_keys == ["fog_spread"]):
 		g.cam.position.x -= 3.0
 	img.convert(Image.FORMAT_RGB8)
 	_n += 1
-	if out != "":
-		img.save_png(out + "%02d_%s.png" % [_n, tag])
+	save_shot(img, "%02d_%s" % [_n, tag])
 	return img
 
 
@@ -184,28 +170,17 @@ func _freeze() -> void:
 
 
 func _ready() -> void:
-	out = OS.get_environment("OUT")
-	if out != "":
-		DirAccess.make_dir_recursive_absolute(out)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	for k in SWITCHES + ["multi_core", "view_threads"]:
 		Settings.set_v(k, false)           # (whatever BD_SET forced: this test does its own switching)
 	Settings.set_v("minimap_rate", 2)
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	Kit.make_stage(get_tree()).add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.set_setting("seed", 7)
-	Net.start_game()
+	own_pointer = true                     # (the real mouse brings up names and descriptions)
+	await start({"seed": 7}, 1)
 	await get_tree().create_timer(1.5).timeout
-	g = main.game
 	g.hud.msg_frame.modulate.a = 0.0           # (messages come and go: not in the pictures)
 	g._over_world = false                      # (nor what the pointer is on)
 	g._wildlife.off = true                     # (nor the ducks and butterflies: they go about on their own clock)
-	var s: Sim = g.sim
-	var me: int = g.my_slot
 	var st: Vector2i = s.start_tiles[me]
 	var c: Vector2i = st + Vector2i(7, 3)
 	# buildings (one damaged, one half built), a wall, a road, walking soldiers, villagers with loads
@@ -369,5 +344,4 @@ func _ready() -> void:
 	_switch([])
 	Engine.time_scale = 1.0
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	print("===== gpu_switches_qa: %d passed, %d failed =====" % [passes, fails])
-	get_tree().quit(1 if fails else 0)
+	finish("gpu_switches_qa")

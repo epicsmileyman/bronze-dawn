@@ -7,7 +7,6 @@ extends Node
 ## C) does a computer player defend its base when raided, and does its Village Center only shoot while
 ##    villagers shelter inside?
 
-const MIL := ["spearman", "axeman", "archer", "slinger", "champion", "leader"]
 var problems: Array = []
 
 
@@ -156,7 +155,7 @@ func part_a() -> void:
 
 
 # ================================================================ B
-func battle(a_type: String, b_type: String, n_a := 6, n_b := 6, a_attacks := true) -> Dictionary:
+func battle(a_type: String, b_type: String, n_a := 6, n_b := 6, both := false) -> Dictionary:
 	var s := new_sim()
 	arena(s)
 	var A := []
@@ -165,14 +164,11 @@ func battle(a_type: String, b_type: String, n_a := 6, n_b := 6, a_attacks := tru
 		A.append(s.spawn_unit(0, a_type, 8 + i % 3, 18 + i / 3))
 	for i in n_b:
 		B.append(s.spawn_unit(1, b_type, 20 + i % 3, 18 + i / 3))
-	# side A is ordered to attack the nearest enemy; side B is idle and must react by itself
-	if a_attacks:
-		s.apply_cmd(1, {"t": "attack", "ids": A.map(func(u): return u.id), "tgt": B[0].id})
-	else:
-		s.apply_cmd(1, {"t": "attack", "ids": A.map(func(u): return u.id), "tgt": B[0].id})
+	# side A is ordered to attack the nearest enemy; side B is idle and must react by itself, or charges too
+	s.apply_cmd(1, {"t": "attack", "ids": A.map(func(u): return u.id), "tgt": B[0].id})
+	if both:
 		s.apply_cmd(-1, {"t": "attack", "ids": B.map(func(u): return u.id), "tgt": A[mini(2, A.size() - 1)].id})
 	var idle_near := 0
-	var orders := 0
 	var quiet := 0
 	var t := 0
 	while t < 1800:
@@ -197,11 +193,10 @@ func battle(a_type: String, b_type: String, n_a := 6, n_b := 6, a_attacks := tru
 		quiet = quiet + 1 if (alive_a + alive_b).all(func(u): return u.st == "idle") else 0
 		if quiet >= 50:
 			quiet = 0
-			orders += 1
 			s.apply_cmd(1, {"t": "attack", "ids": alive_a.map(func(u): return u.id), "tgt": alive_b[0].id})
 	var sa := A.filter(func(u): return s.ents.has(u.id))
 	var sb := B.filter(func(u): return s.ents.has(u.id))
-	return {"t": t, "a": sa.size(), "b": sb.size(), "idle": idle_near, "orders": orders}
+	return {"t": t, "a": sa.size(), "b": sb.size(), "idle": idle_near}
 
 
 func part_b() -> void:
@@ -210,42 +205,39 @@ func part_b() -> void:
 	var header := "%-10s" % ""
 	for b in types:
 		header += "%-16s" % b
-	print(header)
-	for a in types:
-		var line := "%-10s" % a
-		for b in types:
-			var r := battle(a, b)
-			var res := "draw" if r.a == 0 and r.b == 0 else ("WIN %d left" % r.a if r.b == 0 else ("lose %d" % r.b if r.a == 0 else "timeout"))
-			line += "%-16s" % ("%s %ds" % [res, r.t / Sim.TPS])
-			if r.idle > 20:
-				problems.append("%s attacking %s: units stood idle next to enemies (%d checks)" % [a, b, r.idle])
-			if r.a > 0 and r.b > 0:         # (three minutes, and sent on whenever it went quiet)
-				problems.append("%s vs %s: fight never finished" % [a, b])
-		print(line)
-	print("\n----- fair fights: both sides charge (balance) -----")
-	print(header)
-	for a in types:
-		var line2 := "%-10s" % a
-		for b in types:
-			var r := battle(a, b, 6, 6, false)
-			var res := "draw" if r.a == 0 and r.b == 0 else ("WIN %d left" % r.a if r.b == 0 else ("lose %d" % r.b if r.a == 0 else "timeout"))
-			line2 += "%-16s" % ("%s %ds" % [res, r.t / Sim.TPS])
-			if r.idle > 20:
-				problems.append("%s vs %s (both charging): idle units next to enemies (%d)" % [a, b, r.idle])
-			if r.a > 0 and r.b > 0:
-				problems.append("%s vs %s (both charging): fight never finished" % [a, b])
-		print(line2)
+	for both in [false, true]:
+		if both:
+			print("\n----- fair fights: both sides charge (balance) -----")
+		print(header)
+		for a in types:
+			var line := "%-10s" % a
+			for b in types:
+				var how := "%s vs %s (both charging)" % [a, b] if both else "%s attacking %s" % [a, b]
+				var r := battle(a, b, 6, 6, both)
+				var res := "draw" if r.a == 0 and r.b == 0 else ("WIN %d left" % r.a if r.b == 0 else ("lose %d" % r.b if r.a == 0 else "timeout"))
+				line += "%-16s" % ("%s %ds" % [res, r.t / Sim.TPS])
+				if r.idle > 20:
+					problems.append("%s: units stood idle next to enemies (%d checks)" % [how, r.idle])
+				if r.a > 0 and r.b > 0:         # (three minutes, and sent on whenever it went quiet)
+					problems.append("%s: fight never finished" % how)
+			print(line)
 	# champion vs a squad, leader vs a squad
 	for hero in ["champion", "leader"]:
 		for squad in [3, 6]:
 			var r := battle(hero, "spearman", 1, squad)
 			print("%s alone vs %d spearmen: %s after %ds" % [hero, squad, "hero wins" if r.b == 0 else "spearmen win", r.t / Sim.TPS])
-	# defenders that are attacked by ranged units from outside their sight must still react
-	var r2 := battle("archer", "spearman", 6, 6)
-	print("archers attack idle spearmen -> idle-near-enemy checks: %d" % r2.idle)
 
 
 # ================================================================ C
+func _think(s: Sim, ai: SimpleAI) -> void:
+	if (s.tick + 1 + ai.slot) % ai.every == 5 % ai.every:
+		for c in ai.think(s):
+			s.apply_cmd(-1, c)
+	if (s.tick + 1 + ai.slot) % 10 == 7:
+		for c in ai.defend(s):
+			s.apply_cmd(-1, c)
+
+
 func part_c() -> void:
 	print("\n===== C) raiding a computer player =====")
 	for diff in ["easy", "normal", "hard"]:
@@ -253,12 +245,7 @@ func part_c() -> void:
 		var ai := SimpleAI.new(1, -1, diff)
 		# let the AI build up for 7 minutes while the raider does nothing
 		for t in 4200:
-			if (s.tick + 1 + ai.slot) % ai.every == 5 % ai.every:
-				for c in ai.think(s):
-					s.apply_cmd(-1, c)
-			if (s.tick + 1 + ai.slot) % 10 == 7:
-				for c in ai.defend(s):
-					s.apply_cmd(-1, c)
+			_think(s, ai)
 			s.step()
 		var tc := {}
 		var ai_army := 0
@@ -284,12 +271,7 @@ func part_c() -> void:
 		var hp0: int = tc.hp
 		var t := 0
 		while t < 1200:
-			if (s.tick + 1 + ai.slot) % ai.every == 5 % ai.every:
-				for c in ai.think(s):
-					s.apply_cmd(-1, c)
-			if (s.tick + 1 + ai.slot) % 10 == 7:
-				for c in ai.defend(s):
-					s.apply_cmd(-1, c)
+			_think(s, ai)
 			var shots_before := s.shots.size()
 			var inside: int = tc.get("garrison", []).size()
 			s.step()

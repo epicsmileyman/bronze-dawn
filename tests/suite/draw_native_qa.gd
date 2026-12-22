@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/kit.gd"
 ## The filling of the units' meshes in Rust (native/bd_sim/src/draw.rs) must give exactly what the GDScript
 ## gives: the same game moment is filled by both, on the main thread's way (_gu_build) and the worker's
 ## (_gu_work), at several view angles, zooms and as different players (civs, fog), in the middle of a battle
@@ -8,21 +8,9 @@ extends Node
 const ANGLES := [0.0, 0.3, PI / 2.0, 2.2, PI, 4.0, 5.9]
 const ZOOMS := [2.0, 1.0, 0.6]
 
-var passes := 0
-var fails := 0
-var g
 var nat
 var n_units := 0
 var n_kinds := {}              # what the compared fills had in them
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails += 1
-		if fails < 30:
-			print("FAIL: ", what)
 
 
 func _frames(n: int) -> void:
@@ -46,6 +34,11 @@ func _build(native: bool, area: Rect2, view: Rect2, keep: Array) -> Dictionary:
 	var runs: int = g._gu_native_runs
 	g._gu_build(area, view)
 	check((g._gu_native_runs == runs + 1) == native, "the right one ran (native %s)" % native)
+	return _tables()
+
+
+## What the view's tables and the meshes hold now.
+func _tables() -> Dictionary:
 	var bands := []
 	for b in g._gu_bands:
 		bands.append([b[0], b[1], (b[2][0][0] as MultiMesh).buffer])
@@ -94,11 +87,8 @@ func _compare(tag: String) -> void:
 		var job: Dictionary = g._gu_job_of(area, view)
 		job["now"] = 100000
 		job["btab"] = _btab(native, job)
-		if jobs.size() == 0 and tag.ends_with("*"):
+		if tag.ends_with("*"):
 			job["kinds"] = {}             # (nothing known yet: everything goes in the lists of what's missing)
-			job["acts"] = {}
-		elif tag.ends_with("*"):
-			job["kinds"] = {}
 			job["acts"] = {}
 		if native:
 			check(nat.gu_fill(job) == true, tag + ": the native filling ran")
@@ -118,7 +108,6 @@ func _compare(tag: String) -> void:
 func _ahead(tag: String, area: Rect2, view: Rect2, keep: Array, ru: Dictionary) -> void:
 	if g.sim.stepping:
 		return            # (a snapshot is never of the middle of a step)
-	var s: Sim = g.sim
 	g._last_hp = keep[0].duplicate()
 	g._hit_until = keep[1].duplicate()
 	g._sface = keep[2].duplicate()
@@ -133,12 +122,7 @@ func _ahead(tag: String, area: Rect2, view: Rect2, keep: Array, ru: Dictionary) 
 	job["ok"] = true
 	g._gu_lead_job = job
 	g._gu_lead_take()
-	var bands := []
-	for b in g._gu_bands:
-		bands.append([b[0], b[1], (b[2][0][0] as MultiMesh).buffer])
-	var got := {"bands": bands, "special": g._gu_special, "sparks": g._sparks.map(func(sp): return [sp[0], sp[3]]),
-		"shadow": g._gu_shadow_mm.buffer if g._gu_shadow_n > 0 else null, "bars": g._gu_bar_mm.buffer if g._gu_bar_n > 0 else null,
-		"dust": g._gu_dust_mm.buffer if g._gu_dust_n > 0 else null, "sface": g._sface, "last_hp": g._last_hp, "hit": g._hit_until.keys()}
+	var got := _tables()
 	for key in got:
 		check(_same(got[key], ru[key]), "%s, ahead: %s differs" % [tag, key])
 	for id in g._last_hp:
@@ -168,27 +152,18 @@ func _ready() -> void:
 	Settings.set_v("multi_core", false)
 	Settings.set_v("view_threads", false)
 	Settings.set_v("fx_quality", 3)
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await _frames(3)
-	Net.single_player("Matt")
-	for i in 3:
-		Net.add_ai()
-	Net.set_setting("seed", 11)
-	Net.start_game()
+	await start({"seed": 11}, 3)
 	await get_tree().create_timer(1.5).timeout
-	g = main.game
 	if not ClassDB.class_exists("BdDraw"):
 		check(g._n_draw == null, "without the library the GDScript draws")
-		print("draw_native_qa: no native library, nothing to compare: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
-		get_tree().quit(1 if fails > 0 else 0)
+		print("(no native library, nothing to compare)")
+		finish("draw_native_qa")
 		return
 	nat = ClassDB.instantiate("BdDraw")
 	check(nat.abi() == g.DRAW_ABI, "the library's drawing part is this version's")
 	check(nat.consts() == [g.HALF_W, g.HALF_H, g.UNIT_H, g.TARGET_DX, g.GU_FLOATS, preload("res://scripts/game/vision.gd").CELL, Sim.M], "the constants are the same: %s" % str(nat.consts()))
 	if OS.get_environment("BD_NATIVE") in ["", "all"]:
 		check(g._n_draw != null, "the native part is on by default")
-	var s: Sim = g.sim
 	# a camp of every kind of unit for each player, side by side round the middle: a battle, villagers at
 	# work, buildings to stand behind
 	var mid := Vector2i(s.N / 2, s.N / 2)
@@ -286,6 +261,5 @@ func _ready() -> void:
 		var share: float = 28.0 * 100.0 / gd[0].size()
 		print("picture at angle %.1f: %.3f%% differ (%.3f%% between pictures of the GDScript)" % [a, bad * share, noise * share])
 		check(bad * share <= noise * share + 0.05, "the picture at angle %.1f is the same" % a)
-	print("draw_native_qa: %d passed, %d failed" % [passes, fails])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit(1 if fails > 0 else 0)
+	finish("draw_native_qa")

@@ -7,7 +7,6 @@ extends "res://tests/kit.gd"
 const DIRS := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
 const EDGE := 7.0                 # (px on screen: straighter above or below than this has no side)
 var c := Vector2i(-1, -1)         # the middle of an empty stretch
-var out := ""
 
 
 func _side(from: Vector2, to: Vector2) -> float:
@@ -69,8 +68,8 @@ func _face_at(all: Array, at: Vector2) -> int:
 
 
 func _snap(name: String) -> void:
-	if out != "":
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, name])
+	if OS.get_environment("OUT") != "":
+		save_shot(get_viewport().get_texture().get_image(), name)
 
 
 func _pin(t: Dictionary) -> void:
@@ -90,7 +89,6 @@ func _clear(list: Array) -> void:
 
 func _ready() -> void:
 	checks = false                # (it puts things on the map by hand)
-	out = OS.get_environment("OUT")
 	preload("res://scripts/game/land_look.gd").plain = true      # (where a shadow doesn't stand out as much as an animal)
 	await start({"seed": 77, "map": "plains", "size": "small"}, 1)
 	g.ais.clear()

@@ -2,8 +2,6 @@ extends "res://tests/kit.gd"
 ## Alerts (UI-1): the houses full, a material run out (named), each once per time it happens.
 
 var peer := 0
-
-
 var heard: Array = []       # every message so far (the list on screen drops them after 6 s, or when there are more than 6)
 
 
@@ -26,9 +24,7 @@ func _process(_d: float) -> void:
 func _ready() -> void:
 	process_priority = -100          # (before the HUD, which drops the old ones)
 	await start()
-	for p in s.peer_slot:
-		if s.peer_slot[p] == me:
-			peer = p
+	peer = Net.my_id()
 	g.messages.clear()
 	heard.clear()
 	# a failed action names the material

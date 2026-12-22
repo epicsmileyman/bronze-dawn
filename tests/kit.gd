@@ -31,13 +31,11 @@ func check(cond: bool, what: String) -> void:
 
 
 ## Starts a single-player match. settings: any lobby settings (seed, map, size, ...).
-## Environment MC=1 (tools/check.sh mc ...): the multi_core option is left as the settings / BD_SET say,
-## so the test runs with the real game stepped on its own thread. Without it: always off, as before.
+## The option multi_core is off, for this run only, unless MC=1 (tools/check.sh mc ...): then it stays as the
+## settings / BD_SET say, the real game is stepped on its own thread and `s` is that one (see real() below).
 func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	OS.set_environment("BD_TEST", "1")
 	var mc_run := OS.get_environment("MC") == "1"
-	# (kit tests step the game by hand on this core. Without MC=1 the option itself is off, for this run
-	# only. With it `s` is the REAL game (see real() below), never the copy for drawing.)
 	if not mc_run:
 		Settings.values["multi_core"] = false
 	Settings.player_name = "Matt"
@@ -179,15 +177,6 @@ static func step(game: Node, n: int = 1) -> int:
 	return r.tick - from
 
 
-## Waits (frames go by, the game runs itself) until n more steps were made AND are on screen.
-static func wait_steps(game: Node, n: int = 1, max_secs: float = 30.0) -> void:
-	var to: int = game.authority().tick + n
-	var until := Time.get_ticks_msec() + int(max_secs * 1000.0)
-	while (game.authority().tick < to or game.sim.tick < to) and Time.get_ticks_msec() < until:
-		await game.get_tree().process_frame
-	game.authority()
-
-
 ## Multi-core: waits until what the test just wrote into the real game is in the copy for drawing
 ## (one step later). Off: returns at once. Gives up after 3 s (a paused game makes no steps).
 static func shown(game: Node) -> void:
@@ -258,6 +247,15 @@ static func save_shot(img: Image, name: String) -> void:
 	img.save_png(out.path_join(name + ".png"))
 
 
+## The same of the whole screen, `frames` frames from now.
+func picture(name: String, frames := 3) -> void:
+	if OS.get_environment("OUT") == "":
+		return
+	for i in frames:
+		await frame(g)
+	save_shot((stage if own_pointer else get_tree().root).get_texture().get_image(), name)
+
+
 static func _after_wait(game: Node, to: int) -> void:
 	if game == null or not is_instance_valid(game):
 		return
@@ -326,6 +324,15 @@ func building(type: String, done: bool = true, slot: int = -1) -> Dictionary:
 	return {}
 
 
+## Takes the trees, rocks and animals off these tiles.
+func clear_land(x0: int, y0: int, x1: int, y1: int) -> void:
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var e: Dictionary = s.ents.get(s.occ[s.idx(x, y)], {})
+			if not e.is_empty() and e.k == "r":
+				s.kill(e)
+
+
 func give(res: Dictionary) -> void:
 	s = real(g)
 	for r in res:
@@ -335,3 +342,38 @@ func give(res: Dictionary) -> void:
 func finish(name: String) -> void:
 	print("===== %s: %d passed, %d failed =====" % [name, passes, fails])
 	get_tree().quit(1 if fails else 0)
+
+
+# ---------------------------------------------------------------------------------------------
+# For tests that step a Sim of their own, without start().
+
+## A new Sim: player 0 (peer 1) and a computer player's side (peer -1) that nobody thinks for.
+static func two_sides(seed_v: int, settings := {}) -> Sim:
+	return Sim.new(Mods.data, [{"peer": 1, "name": "a", "civ": "wanderers"}, {"peer": -1, "name": "b", "civ": "wanderers"}], seed_v, settings)
+
+
+static func sim_steps(sim: Sim, n: int) -> void:
+	for i in n:
+		sim.step()
+
+
+static func units_of(sim: Sim, slot: int, type: String) -> Array:
+	var out := []
+	for id in sim.order:
+		var e: Dictionary = sim.ents[id]
+		if e.k == "u" and e.owner == slot and e.type == type:
+			out.append(e)
+	return out
+
+
+## The first spot, in rings round `near`, where this player can place the building with `pad` free tiles all
+## round it ((-1, -1): none).
+static func find_spot(sim: Sim, slot: int, type: String, near: Vector2i, pad := 1, first_ring := 3) -> Vector2i:
+	var n := int(sim.D.buildings[type].get("size", 1))
+	for r in range(first_ring, 40):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := near + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) == r and sim.can_place(slot, type, t.x, t.y) and sim.area_free(t.x - pad, t.y - pad, n + 2 * pad):
+					return t
+	return Vector2i(-1, -1)

@@ -1,19 +1,7 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Building art: every building picture (base and each civilization, every construction stage) has its
 ## other angles (in <name>_turn.png, a sheet of half-size pictures, VIEW_ANGLES a turn, used as the view or the building
 ## turns) of exactly the same size, and the game finds them.
-var passes := 0
-var fails := 0
-
-
-func check(c: bool, what: String) -> void:
-	if c:
-		passes += 1
-	else:
-		fails += 1
-		print("FAIL: ", what)
-
-
 func _ready() -> void:
 	var dirs := ["res://mods/core/sprites/buildings"]
 	for c in DirAccess.get_directories_at("res://mods/core/sprites/civs"):
@@ -41,14 +29,13 @@ func _ready() -> void:
 			check(not ResourceLoader.exists(base.get_basename() + "_turned.png"), "%s: no leftover turned picture" % base)
 			n += 1
 	check(n >= 150, "checked %d building pictures" % n)
-	var g = preload("res://scripts/game/game.gd").new()
+	g = preload("res://scripts/game/game.gd").new()
 	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 3) == ["res://mods/core/sprites/buildings/tc_2_turn.png#3", false], "the game finds a building's other angles")
 	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", g.VIEW_ANGLES + 5) == ["res://mods/core/sprites/buildings/tc_2_turn.png#5", false], "...counting round past a full turn")
 	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", g.VIEW_ANGLES / 4) == ["res://mods/core/sprites/buildings/farm_2.png", true], "...and mirrors art that has no other sides on odd quarter turns")
 	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 9) == ["res://mods/core/sprites/buildings/farm_2.png", false], "...and not near angle 0")
 	g.free()
-	print("===== ART QA: %d passed, %d failed =====" % [passes, fails])
-	get_tree().quit(1 if fails else 0)
+	finish("art_qa")
 
 
 ## The pictures in a folder. (An exported game holds no .png, only what it was imported to: there the folder
