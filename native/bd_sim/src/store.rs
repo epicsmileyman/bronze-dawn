@@ -637,6 +637,17 @@ pub(crate) fn route_peek_at(p: *const u8, pi: i64) -> Option<(i64, Option<(i64, 
     }
 }
 
+/// `ents.get(id)` in a table of entities held by itself (the drawing's jobs have no Sim): None when it is gone.
+#[inline]
+pub fn ent_in(ents: &VarDictionary, id: i64) -> Option<Ent> {
+    if let Some(f) = raw::fns() {
+        let k = raw::int_key(id);
+        // SAFETY: see mod raw
+        return unsafe { raw::lookup_dict(f, ents, k.as_ptr() as godot::sys::GDExtensionConstTypePtr) }.map(Ent);
+    }
+    Ent::from_variant(&ents.get_or_nil(&id.to_variant()))
+}
+
 /// `a[i]` of an Array of ints, without a Variant being made (`active[i]`).
 #[inline]
 pub fn int_at(a: &VarArray, i: usize) -> i64 {

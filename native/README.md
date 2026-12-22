@@ -17,6 +17,7 @@ the library must stay in step with one that is not).
       src/combat.rs           sim_combat.gd    -> class BdCombat     (r2_gpu)
       src/buildings.rs        sim_buildings.gd -> class BdBuildings  (r2_gpu)
       src/spawn.rs seasons.rs commands.rs      -> BdSpawn, BdSeasons, BdCommands (r2_engine)
+      src/draw.rs             NOT the sim: the view's loops (game_units.gd) -> class BdDraw (see "Drawing" below)
     native/bd_sim.gdextension where Godot finds the library: native/bin/libbd_sim.so, native/bin/bd_sim.dll
     native/bin/               the built libraries (not in git: tools/native_build.sh makes them)
     native/spec/<system>.md   what each port must reproduce (written by its owner)
@@ -181,6 +182,21 @@ them possible while the game keeps working at every commit.
 * Iterate what the GDScript iterates, in its order (`active`, `buildings_of(slot)`, `dict.keys()`), and break
   ties the same way (`<` vs `<=`).
 * Side lists other code reads (`_pf_want`, `_moved`, `shots`, events) get the same appends in the same order.
+
+## Drawing (src/draw.rs, class BdDraw)
+
+The filling of the units' meshes (game_units.gd `_gu_build` on the main thread, `_gu_work` on a worker with
+view_threads, and `_gu_btab`) is a loop over every unit round the view, once a game step. In Rust it is ONE call:
+the table of `_gu_job_of` in, packed arrays out. It only reads the game; what it writes are the view's own tables
+(facings, hp seen, flashes), at the very end. A kind of unit or target not in the tables yet: on the main thread
+nothing is changed, the names come back, and it is called again. The view loads it itself (`_nat_draw_load`, in
+`_n_draw`; its own `DRAW_ABI`); BD_NATIVE names it `draw` (`off`, or a list without it: the GDScript).
+
+    FILL=20 CAP=1 ... res://tests/perf/render_stress.tscn     both on the same moment: 8.4-13.8 ms -> 1.9-2.8 ms
+                                                              (8,048 units; 2,448: 3.2-5.3 -> 1.0-1.5; this box)
+    tools/check.sh draw_native_qa                             both compared bit for bit, and on screen
+
+Change `_gu_build` or `_gu_work` and draw.rs has to change with them: draw_native_qa fails until it does.
 
 ## Proving it
 
