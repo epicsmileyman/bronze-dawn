@@ -41,16 +41,12 @@ var lan_code := ""         # works on the same Wi-Fi / network
 var vpn_code := ""         # works over Tailscale / ZeroTier style virtual LANs
 var upnp_state := ""       # "", "working", "ok", or an error message
 var _upnp: UPNP
-var _upnp_thread: Thread
 var _upnp_threads := {}    # attempt -> its port-opening thread (a quick leave and re-host can overlap two)
 var _attempt := 0          # bumped by every host/join/leave: late answers from an older attempt are ignored
 var _port_mapped := false
 
 
 func _ready() -> void:
-	if multiplayer.peer_connected.is_connected(_on_peer_connected):
-		return
-	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(func(): status.emit("Could not connect."); leave())
@@ -62,7 +58,6 @@ func _ready() -> void:
 			connection_lost.emit("The host left the game."))
 
 
-## Players are ordered: humans by join order (host first), then computers.
 ## Order of slots in a match: teammates sit next to each other (so they start side by side),
 ## then everyone on their own; within that, the lobby order.
 static func play_order(a: int, b: int) -> bool:
@@ -75,6 +70,7 @@ static func play_order(a: int, b: int) -> bool:
 	return slot_order(a, b)
 
 
+## The lobby order: humans by join order (host first), then computers.
 static func slot_order(a: int, b: int) -> bool:
 	if (a < 0) != (b < 0):
 		return a > 0
@@ -226,10 +222,6 @@ func _on_connected() -> void:
 	hello.rpc_id(1, my_name, Mods.content_hash, VERSION)
 
 
-func _on_peer_connected(_id: int) -> void:
-	pass
-
-
 func _on_peer_disconnected(id: int) -> void:
 	if players.has(id):
 		var n: String = players[id].name
@@ -252,7 +244,7 @@ func hello(name: String, mod_hash: String, ver: String) -> void:
 		# (the wording carries both versions: the joining game reads them back out, and older games,
 		# which don't know to, still show it as it is)
 		reason = "Your game version doesn't match the host's (host v%s, you v%s). Please update the game." % [VERSION, ver]
-		if _newer(ver, VERSION):
+		if Updater.newer(ver, VERSION):
 			version_mismatch.emit(VERSION, ver, true, name)
 		else:
 			status.emit("%s couldn't join: their game is out of date (v%s, you have v%s)." % [name, ver, VERSION])
@@ -269,8 +261,7 @@ func hello(name: String, mod_hash: String, ver: String) -> void:
 				(multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(sid))
 		return
 	players[sid] = {"name": name, "civ": _default_civ(), "color": _free_color()}
-	sync_lobby.rpc(players, settings)
-	lobby_changed.emit()
+	_broadcast()
 
 
 @rpc("authority", "reliable")
@@ -280,7 +271,7 @@ func rejected(reason: String) -> void:
 	var m := re.search(reason)
 	if m != null:
 		var host_v := m.get_string(1)
-		var old := _newer(host_v, VERSION)
+		var old := Updater.newer(host_v, VERSION)
 		version_mismatch.emit(VERSION, host_v, old, "the host")
 		if old:
 			reason = "Your game version doesn't match the host's (you have v%s, the host has v%s). Please update the game." % [VERSION, host_v]
@@ -288,18 +279,6 @@ func rejected(reason: String) -> void:
 			reason = "The host's game is out of date (v%s, you have v%s). Ask them to update." % [host_v, VERSION]
 	status.emit(reason)
 	leave()
-
-
-## Is version a newer than b? (1.10 is newer than 1.9)
-static func _newer(a: String, b: String) -> bool:
-	var pa := a.trim_prefix("v").split(".")
-	var pb := b.trim_prefix("v").split(".")
-	for i in maxi(pa.size(), pb.size()):
-		var x := int(pa[i]) if i < pa.size() else 0
-		var y := int(pb[i]) if i < pb.size() else 0
-		if x != y:
-			return x > y
-	return false
 
 
 @rpc("authority", "reliable")
@@ -313,9 +292,7 @@ func sync_lobby(p: Dictionary, gs: Dictionary) -> void:
 func set_civ(civ: String) -> void:
 	if is_host():
 		players[1].civ = civ
-		if online:
-			sync_lobby.rpc(players, settings)
-		lobby_changed.emit()
+		_broadcast()
 	else:
 		req_civ.rpc_id(1, civ)
 
@@ -325,8 +302,7 @@ func req_civ(civ: String) -> void:
 	var sid := multiplayer.get_remote_sender_id()
 	if is_host() and players.has(sid) and Mods.data.civs.has(civ):
 		players[sid].civ = civ
-		sync_lobby.rpc(players, settings)
-		lobby_changed.emit()
+		_broadcast()
 
 
 func add_ai() -> void:
@@ -338,21 +314,11 @@ func add_ai() -> void:
 	var civs: Array = Mods.data.civs.keys()
 	players[-n] = {"name": "Computer %d" % n, "civ": civs[n % civs.size()] if civs.size() else "", "ai": true, "difficulty": "normal",
 		"color": _free_color()}
-	if online:
-		sync_lobby.rpc(players, settings)
-	lobby_changed.emit()
+	_broadcast()
 
 
-func remove_ai(id: int = 0) -> void:
-	if not is_host():
-		return
-	if id == 0:
-		var ids: Array = players.keys()
-		ids.sort()
-		if ids.size() == 0 or ids[0] >= 0:
-			return
-		id = ids[0]
-	if id < 0 and players.has(id):
+func remove_ai(id: int) -> void:
+	if is_host() and id < 0 and players.has(id):
 		players.erase(id)
 		_broadcast()
 
@@ -631,7 +597,6 @@ func _start_upnp() -> void:
 	codes_changed.emit()
 	var th := Thread.new()
 	_upnp_threads[_attempt] = th
-	_upnp_thread = th
 	th.start(_upnp_work.bind(_attempt))
 
 
@@ -663,8 +628,6 @@ func _upnp_done(r: Dictionary, attempt: int) -> void:
 	if th:
 		th.wait_to_finish()
 		_upnp_threads.erase(attempt)
-	if th == _upnp_thread:
-		_upnp_thread = null
 	# from a lobby that's since been left (or a newer one): close what it opened and say nothing
 	if not online or attempt != _attempt:
 		if r.has("upnp") and not _port_mapped:     # (the same port: don't close a newer lobby's)

@@ -109,7 +109,6 @@ func _read_json(path: String):
 
 
 ## Turns every "something.png" string into a full path inside its mod folder.
-## The original relative string is kept under "_rel" keys for hashing.
 func _resolve_paths(v, base: String):
 	match typeof(v):
 		TYPE_DICTIONARY:

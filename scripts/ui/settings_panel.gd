@@ -1,13 +1,14 @@
 class_name SettingsPanel
 extends PanelContainer
-## The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
+## The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates, Benchmark.
 ## Used on the main menu and from the in-game menu. Changes wait until Apply (Settings.pending); leaving
 ## with changes not applied asks whether to apply or discard them.
 
 signal closed
 
-const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates", "Benchmark"]
 signal benchmark_requested(which: String, full: bool)
+
+const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates", "Benchmark"]
 const TAB_KEYS := {
 	"Graphics": ["window_mode", "resolution", "vsync", "multi_core", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
@@ -82,8 +83,7 @@ func _ready() -> void:
 	reset.tooltip_text = "Puts this tab back to how the game came (press Apply to keep it)."
 	reset.pressed.connect(func():
 		Settings.stage_reset(TAB_KEYS.get(current, []))
-		_build_pages()
-		show_tab(current))
+		_rebuild())
 	bottom.add_child(reset)
 	_reset_btn = reset
 	_pending_label = _muted("")
@@ -125,8 +125,7 @@ func _ready() -> void:
 	# options can also change elsewhere (name box, pause key), so rebuild whenever the window opens
 	visibility_changed.connect(func():
 		if visible:
-			_build_pages()
-			show_tab(current))
+			_rebuild())
 
 
 ## Back / Esc. With changes not applied yet, asks first.
@@ -144,8 +143,7 @@ func close() -> void:
 func apply_changes() -> void:
 	var count := Settings.pending_count()
 	Settings.apply_pending()
-	_build_pages()
-	show_tab(current)
+	_rebuild()
 	if count > 0:
 		Sfx.play("ui_select")
 		_pending_label.text = "Applied."
@@ -153,8 +151,7 @@ func apply_changes() -> void:
 
 func discard_changes() -> void:
 	Settings.discard_pending()
-	_build_pages()
-	show_tab(current)
+	_rebuild()
 
 
 func _show_leave(on: bool) -> void:
@@ -184,6 +181,12 @@ func show_tab(name: String) -> void:
 		# the open tab is lit, the others are dimmed
 		b.self_modulate = Color.WHITE if n == name else Color(0.62, 0.55, 0.48)
 		b.add_theme_color_override("font_color", Color8(30, 16, 8) if n == name else Color8(70, 52, 36))
+
+
+## Every page made again, showing what the options are now.
+func _rebuild() -> void:
+	_build_pages()
+	show_tab(current)
 
 
 func _build_pages() -> void:
@@ -221,9 +224,7 @@ func _page_graphics(g: GridContainer) -> void:
 	q.tooltip_text = "Sets the options below in one go. Changing one of them yourself makes it Custom."
 	q.item_selected.connect(func(i):
 		Settings.stage_quality(i)
-		(func():
-			_build_pages()
-			show_tab(current)).call_deferred())
+		_rebuild.call_deferred())
 	g.add_child(q)
 	_option(g, "Shadows", "shadow_quality", ["Off", "Low", "Medium", "High"],
 		"Off: none (fastest).  Low: soft shadows under people and animals.  Medium: buildings and trees cast shadows too.  High: soft, blurred shadows.")
@@ -364,21 +365,20 @@ func _page_benchmark(g: GridContainer) -> void:
 		return
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	var pick := OptionButton.new()
-	pick.add_item("All four levels")
+	bench_pick = OptionButton.new()
+	bench_pick.add_item("All four levels")
 	for lv in Benchmark.LEVELS:
-		pick.add_item("%s only: %d units" % [lv.name, int(lv.players) * (int(lv.villagers) + int(lv.soldiers))])
-	row.add_child(pick)
-	var kind := OptionButton.new()
-	kind.add_item("Quick")
-	kind.add_item("Full (extra scenes, 2-3 minutes more)")
-	kind.tooltip_text = "Full adds: the camera moving across the map, the full map open, every graphics setting tried in turn,\na battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background)."
-	row.add_child(kind)
-	bench_kind = kind
-	var go := Button.new()
-	go.text = "Run benchmark"
-	go.pressed.connect(func(): benchmark_requested.emit("all" if pick.selected <= 0 else str(Benchmark.LEVELS[pick.selected - 1].id), kind.selected == 1))
-	row.add_child(go)
+		bench_pick.add_item("%s only: %d units" % [lv.name, int(lv.players) * (int(lv.villagers) + int(lv.soldiers))])
+	row.add_child(bench_pick)
+	bench_kind = OptionButton.new()
+	bench_kind.add_item("Quick")
+	bench_kind.add_item("Full (extra scenes, 2-3 minutes more)")
+	bench_kind.tooltip_text = "Full adds: the camera moving across the map, the full map open, every graphics setting tried in turn,\na battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background)."
+	row.add_child(bench_kind)
+	bench_go = Button.new()
+	bench_go.text = "Run benchmark"
+	bench_go.pressed.connect(func(): benchmark_requested.emit("all" if bench_pick.selected <= 0 else str(Benchmark.LEVELS[bench_pick.selected - 1].id), bench_kind.selected == 1))
+	row.add_child(bench_go)
 	var folder := Button.new()
 	folder.text = "Open reports folder"
 	folder.pressed.connect(func():
@@ -386,8 +386,6 @@ func _page_benchmark(g: GridContainer) -> void:
 		OS.shell_open(ProjectSettings.globalize_path("user://benchmarks")))
 	row.add_child(folder)
 	g.add_child(row)
-	bench_go = go
-	bench_pick = pick
 
 
 func _page_updates(g: GridContainer) -> void:
@@ -525,14 +523,7 @@ func _check(g: GridContainer, text: String, key: String, tip := "") -> void:
 
 
 func _option(g: GridContainer, text: String, key: String, labels: Array, tip := "") -> void:
-	_label(g, text, tip)
-	var o := OptionButton.new()
-	for l in labels:
-		o.add_item(l)
-	o.select(clampi(int(Settings.peek(key)), 0, labels.size() - 1))
-	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	o.item_selected.connect(func(i): Settings.stage(key, i))
-	g.add_child(o)
+	_choice(g, text, key, range(labels.size()), labels, tip)
 
 
 ## Like _option, but stores the value itself (e.g. 1.5) instead of the index.
