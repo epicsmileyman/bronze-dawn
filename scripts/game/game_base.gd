@@ -1,10 +1,7 @@
 extends Node2D
-## The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## The match on this computer, part 1 of 9: every variable and constant, the shaders, setup, and static helpers.
 ## One class split over files (each extends the one before; scripts/game/game.gd is the end): any function
 ## can call any other. tools/sim_stubs.py adds stubs to game_base.gd for ones defined further down.
-
-
-## One match: runs the lockstep loop, draws the world and handles mouse/keys.
 
 
 signal quit_requested
@@ -21,7 +18,6 @@ var _my_want := 0            # the delay this computer's link needs (shared with
 var _share_t := 0.0
 var show_waiting := false    # the "Waiting for other players" banner (only for real waits, never a flicker)
 var _banner_hold := 0.0
-var _fixed_delay := OS.get_environment("NET_FIXED_DELAY") != ""     # (testing: the old fixed 0.2 s delay)
 const HALF_W := 32.0
 const HALF_H := 16.0
 const UNIT_H := 32.0   # rough on-screen height of a unit sprite, for clicking and health bars
@@ -32,7 +28,6 @@ var expected: Array = []     # peers whose commands we wait for
 var buffer: Dictionary = {}  # tick -> {peer: cmds}
 var pending: Array = []
 var acc := 0.0
-# a heavy step of the game is worked through over a few frames (see Sim.step_units, _slice_step):
 ## Multi-core (Settings): the game steps on a second processor core while this one draws. Then `sim`
 ## is a copy for drawing, taken over after every step, and `back` is the real game (see sim.gd, "a copy
 ## for drawing"). Nothing here may read or change `back` while a step is under way: authority() waits.
@@ -41,6 +36,7 @@ const WarmUp := preload("res://scripts/game/warm_up.gd")
 var warming := false             # the first frames, behind a cover: everything drawn once (warm_up.gd)
 var multi_core_ok := true        # (the tests turn it off: they step the game by hand)
 var thread_us := [0, 0, 0, 0, 0]    # the second core's work, summed: orders and computer players, the step, checksums, the snapshot; steps
+# a heavy step of the game is worked through over a few frames (see Sim.step_units, _slice_step):
 var slice_steps := true          # (the tests turn it off: they run the game by hand, step by step)
 var _step_cost := 0.0            # how long a whole step has been taking lately, in usec
 var _step_spent := 0             # ...and this one so far
@@ -60,13 +56,13 @@ var prev_pos: Dictionary = {}
 var ais: Array = []
 var rec: Replay = null          # this match being recorded (live games)
 var replay: Dictionary = {}     # playing back a recorded match (watch only), else empty
-var replay_mismatch := -1
+var replay_mismatch := -1      # first tick whose checksum differs from the recording
 var desync_dir := ""           # the desync report folder, once one is saved
 var _hash_hist: Dictionary = {}  # checksum tick -> sim.entity_hashes() (last few, for desync reports)
 var _hashes_sent: Dictionary = {}  # peers we've sent our fingerprints to
 var _hashes_owed: Dictionary = {}  # peers to send fingerprints to at the next fingerprint tick
 var _rule_seen: Dictionary = {}    # SimChecks rules already written to the log this match
-var debug_view := false        # F10: id + state over every unit and building (for bug screenshots)       # first tick whose checksum differs from the recording
+var debug_view := false        # F10: id + state over every unit and building (for bug screenshots)
 var selected: Array = []     # entity ids
 var vision: Vision          # what this player has explored / sees (the maps' fog)
 var placing := ""            # building type being placed
@@ -76,9 +72,9 @@ var _rot_t := -10.0         # when it was last turned (the ghost swings round fo
 var _view_t := 1.0           # time since the in-sight fog over the screen was last worked out
 var _view_last := Rect2i()
 var wall_anchor := Vector2i(-1, -1)   # walls: where the first click went (x < 0: not clicked yet)
-var _dbl := false
+var _dbl := false            # the current left click is a double-click
 var cold_tint := Color(0.72, 0.86, 1.25)   # villagers shivering in the winter cold
-var shift_down := false      # Shift held (from key events, so it also works when the window isn't focused)            # the current left click is a double-click
+var shift_down := false      # Shift held (from key events, so it also works when the window isn't focused)
 var dragging := false
 var drag_start := Vector2.ZERO
 var click_marks: Array = []  # [world_pos, time]
@@ -115,7 +111,7 @@ var _va := 0                 # nearest picture angle (0 to VIEW_ANGLES - 1): whi
 const VIEW_ANGLES := 256     # building pictures per full turn (<name>_turn.png; 1.4 degrees apart). A multiple of 32
 const SHADOW_ANGLES := 8     # cast shadows per full turn (each is baked once, and stays while the view turns past)
 const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a sharp dot-pattern mix: see TEAM_SHADER)
-var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
+var blend_angles := BLEND_ANGLES   # (spin_shot switches it off: BLEND=0)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
 var _pan_drag := false       # middle mouse held: dragging the map around
 var _alerting := {}           # shortage / housing alerts showing now (UI-1)
@@ -135,7 +131,6 @@ var terrain_layer: TileMapLayer
 var ground            # the natural ground (scripts/game/ground.gd)
 var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural ground draws water while the view is turned
 
-## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
 ## Buildings are drawn in their owner's colour on the graphics card: their pictures are drawn as they
 ## are, with the team colour passed in the draw colour (raised by 2.0, which marks it: no other draw
 ## colour goes above 1), and this shader paints the magenta pixels that colour, keeping their shade.
@@ -210,6 +205,7 @@ func _blend_draw(tex: Texture2D, over: Texture2D, t: float, at: Vector2, flip: b
 	_draw_tex(b, at, flip, m2)
 
 
+## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
 func setup(seed_value: int, playback: Dictionary = {}) -> void:
 	if material == null:
 		var sh := Shader.new()
@@ -323,8 +319,7 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 ## The ground never changes during a match, so it goes into a TileMapLayer once:
 ## Godot then draws only the visible part, in big batches on the graphics card.
 ## All the tile pictures (ground and shoreline) are packed into ONE sheet first: with a texture per
-## picture, neighbouring tiles rarely shared one, so nearly every tile was its own draw call, and zooming
-## out (several times the tiles in view) cost several times the draw calls.
+## picture, neighbouring tiles rarely share one, so nearly every tile is its own draw call.
 func _build_terrain_layer() -> void:
 	var ts := TileSet.new()
 	ts.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
@@ -390,7 +385,7 @@ func _build_terrain_layer() -> void:
 ## Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
 ## place in the sheet], ...] in the order given. Each picture gets a border of its own edge pixels, so
 ## smoothing (the Pixel look option) reads the same at the edges as it did from a picture of its own.
-## A picture that isn't tile-sized (a mod's) keeps a texture to itself, as before.
+## A picture that isn't tile-sized (a mod's) keeps a texture to itself.
 func _pack_tiles(ts: TileSet, pics: Array) -> Dictionary:
 	var out := {}
 	var tw := ts.tile_size.x
@@ -511,10 +506,8 @@ static func diff_hashes(mine: PackedInt64Array, theirs: PackedInt64Array, s: Sim
 
 ## The season on the ground: snow drifts in winter, fallen leaves in autumn, flowers in spring,
 ## dry grass in summer. Picked per tile from a fixed pattern, so they stay put; they fade in as the season comes.
+## Baked into chunks of the map once a season: Godot only draws the chunks on screen.
 var _detail_tex := {}
-
-## The seasonal specks (snow, leaves, flowers, dry grass) baked into chunks of the map, made once a
-## season: Godot only draws the chunks on screen, and nothing here loops over tiles each frame.
 var _detail_layer: Node2D
 
 
@@ -578,10 +571,6 @@ static func line_tiles(a: Vector2i, b: Vector2i, max_len := 150) -> Array:
 	return out
 
 
-## A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
-## and an arm toward each neighbouring wall, each a picture from every angle (<kind>_<stage>_post.png,
-## _arm.png and their _turn.png; the arm picture runs toward +x). Arms behind the post first.
-## False if the art has no parts (older mods): then the 16 joined pieces are used.
 const _WALL_DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 
 ## A placed wall piece's joins, remembered: they only change when a building goes up or comes down
@@ -718,7 +707,6 @@ var _shadow: Texture2D
 ## Scenery (tools/art/gen_decor.py): picked once per tile from the terrain, the soil and the neighbours,
 ## the same on every computer (from the map seed) though it's only for looks.
 var _decor_tex: Texture2D
-var _decor_rects: Dictionary = {}     # name -> [Rect2 per frame]
 var _decor_names: Array = []
 var _decor_flower: Array = []         # per kind (same order as _decor_names): a flower?
 var _decor_small: Array = []          # per kind: [small?, small when dry?]

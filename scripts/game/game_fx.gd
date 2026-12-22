@@ -135,8 +135,8 @@ func _draw_weather_inner(ci: CanvasItem) -> void:
 	if Settings.get_v("gpu_weather"):
 		if _gpu_weather(ci):
 			return
-	elif _gw_item.is_valid():
-		RenderingServer.canvas_item_set_visible(_gw_item, false)
+	else:
+		_gw_hide()
 	if sim.disaster.get("active", false) and sim.disaster.id == "blizzard":
 		_draw_blizzard(ci)
 		return
@@ -167,8 +167,7 @@ func _draw_weather_inner(ci: CanvasItem) -> void:
 # ---------------------------------------------------------------- weather on the graphics card
 ## (setting gpu_weather) Winter snow and the blizzard as one fixed mesh under the overlay: every flake
 ## or streak is a quad whose place the shader works out from the time, with the same sums as
-## _draw_weather / _draw_blizzard. The script only sets a few numbers a frame. Returns true when it
-## drew (or rightly drew nothing); false to fall back to the old path (autumn leaves).
+## _draw_weather_inner / _draw_blizzard. The script only sets a few numbers a frame.
 var _gw_item := RID()
 var _gw_parent := RID()
 var _gw_mat: ShaderMaterial
@@ -302,6 +301,12 @@ func _gw_material() -> ShaderMaterial:
 	return _gw_mat
 
 
+func _gw_hide() -> void:
+	if _gw_item.is_valid():
+		RenderingServer.canvas_item_set_visible(_gw_item, false)
+
+
+## True when it drew (or rightly drew nothing); false: _draw_weather_inner has to (autumn leaves).
 func _gpu_weather(ci: CanvasItem) -> bool:
 	var blizzard: bool = sim.disaster.get("active", false) and sim.disaster.id == "blizzard"
 	var on: bool = Settings.get_v("weather") and _fx != 0
@@ -312,12 +317,10 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 	elif on and sim.season() == "winter":
 		key = "s%d" % int(300 * _fxm)
 	elif on and sim.season() == "autumn":
-		if _gw_item.is_valid():
-			RenderingServer.canvas_item_set_visible(_gw_item, false)
-		return false        # (the autumn leaves: 45 of them, left to the old path)
+		_gw_hide()
+		return false        # (the autumn leaves: 45 of them, left to _draw_weather_inner)
 	if key == "":
-		if _gw_item.is_valid():
-			RenderingServer.canvas_item_set_visible(_gw_item, false)
+		_gw_hide()
 		return true
 	var prid := ci.get_canvas_item()
 	if not _gw_item.is_valid() or _gw_parent != prid:
@@ -326,7 +329,7 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 		_gw_item = RenderingServer.canvas_item_create()
 		_gw_parent = prid
 		RenderingServer.canvas_item_set_parent(_gw_item, prid)
-		# under the rest of the overlay, as the old path drew the weather first
+		# under the rest of the overlay, as _draw_overlay draws the weather first
 		RenderingServer.canvas_item_set_draw_behind_parent(_gw_item, true)
 		RenderingServer.canvas_item_set_custom_rect(_gw_item, true, Rect2(-100000, -100000, 200000, 200000))
 		RenderingServer.canvas_item_set_material(_gw_item, _gw_material().get_rid())
@@ -348,7 +351,7 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 	var m := _gw_mat
 	m.set_shader_parameter("vp", vp)
 	m.set_shader_parameter("mode", 1.0 if blizzard else 0.0)
-	# (the time-dependent terms of _draw_weather / _draw_blizzard, each wrapped here to the size it is
+	# (the time-dependent terms of _draw_weather_inner / _draw_blizzard, each wrapped here to the size it is
 	# taken modulo of; (a + b) mod m == ((a mod m) + (b mod m)) mod m, so the places are the same)
 	if blizzard:
 		var gust := 0.5 + 0.5 * sin(t * 0.6) * sin(t * 0.23 + 1.0)
@@ -504,11 +507,12 @@ func _build_decor() -> void:
 	if _decor_tex == null or f == null:
 		return
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
+	var rects := {}                # name -> [Rect2 per frame]
 	for k in data:
 		var arr := []
 		for r in data[k]:
 			arr.append(Rect2(r[0], r[1], r[2], r[3]))
-		_decor_rects[k] = arr
+		rects[k] = arr
 	_decor_names = data.keys()
 	# per kind, worked out once (the draw loop runs for every tile in view every frame): is it a flower,
 	# is it small (left out when zoomed far out), its pictures, and its pictures when dry
@@ -520,14 +524,14 @@ func _build_decor() -> void:
 	for nm0 in _decor_names:
 		var nm: String = nm0
 		_decor_flower.append(nm.begins_with("flowers"))
-		var high: float = _decor_rects[nm][0].size.y
+		var high: float = rects[nm][0].size.y
 		_decor_tall.append(2 if high > 48.0 else (1 if high > 26.0 else 0))
 		var cut := nm.rfind("_")
 		var dn := nm.left(cut) + "_dry" + nm.substr(cut)      # (its picture for autumn and winter, if it has one)
-		if not _decor_rects.has(dn):
+		if not rects.has(dn):
 			dn = nm
-		_decor_frames.append(_decor_rects[nm])
-		_decor_dry.append(_decor_rects[dn])
+		_decor_frames.append(rects[nm])
+		_decor_dry.append(rects[dn])
 		_decor_small.append([_is_small(nm), _is_small(dn)])
 	var idx_of := {}
 	for i in _decor_names.size():
@@ -1075,8 +1079,7 @@ func _draw_blizzard(ci: CanvasItem) -> void:
 		return       # effects turned down: just the gloom
 	# driving snow: streaks slanting with the wind, each with a darker edge so it shows against the snow
 	var n := int((650 if int(Settings.get_v("detail_level")) != 0 else 280) * _fxm)
-	# (all the streaks go to the graphics card as two orders, the dark edges and the white, not one
-	# order a line: that was thousands of them a frame)
+	# (all the streaks go to the graphics card as two orders, the dark edges and the white, not one a line)
 	var dark := PackedVector2Array()
 	var white := PackedVector2Array()
 	var whites := PackedColorArray()

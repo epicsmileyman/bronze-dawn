@@ -125,8 +125,7 @@ func _ground_detail() -> Array:
 
 ## Keeps the baked seasonal layer up to date (called from _process, never while drawing). The view's angle is not
 ## baked in: a shader places the tiles, as in static_layer.gd, so a turn costs only the few numbers of
-## _place_details (it used to draw every speck in view afresh in each frame of a turn, and to bake the whole map
-## again at the end of it).
+## _place_details.
 func _update_details() -> void:
 	var gd := _ground_detail() if Settings.get_v("ground_details") and zoom_level >= _ground_min_zoom else []
 	if gd.is_empty() or float(gd[1]) <= 0.0:
@@ -206,8 +205,7 @@ func _bake_details() -> void:
 func _bake_chunk(at: Vector2i, texs: Array, dens: int, grass_only: bool) -> void:
 	var n := sim.N
 	var chunk := DetailChunk.new()
-	# (the four pictures each in a run of their own: the graphics card takes a run of one picture
-	# as one order, and tile after tile of mixed pictures was thousands of orders a frame)
+	# (the four pictures each in a run of their own: the graphics card takes a run of one picture as one order)
 	var by_tex := [[], [], [], []]
 	for ty in range(at.y, mini(n, at.y + DETAIL_CHUNK)):
 		var row: int = ty * n
@@ -232,16 +230,24 @@ func _bake_chunk(at: Vector2i, texs: Array, dens: int, grass_only: bool) -> void
 	_detail_chunks.append(chunk)
 
 
-## The tile range covering a rectangle of the world (clamped to the map).
+## The tile range covering a rectangle of the world, clamped to the map: [x0, x1, y0, y1].
 func visible_tiles(r: Rect2) -> Array:
+	var b := _tile_box(r)
+	return [clampi(b.position.x - 1, 0, sim.N - 1), clampi(b.end.x + 1, 0, sim.N - 1),
+		clampi(b.position.y - 1, 0, sim.N - 1), clampi(b.end.y + 1, 0, sim.N - 1)]
+
+
+## The tiles around a rectangle of the world (a diamond on the map), not clamped to the map.
+func _tile_box(r: Rect2) -> Rect2i:
 	var c0: Vector2 = world_to_tile(r.position)
-	var c1: Vector2 = world_to_tile(r.position + Vector2(r.size.x, 0))
+	var c1: Vector2 = world_to_tile(Vector2(r.end.x, r.position.y))
 	var c2: Vector2 = world_to_tile(r.end)
-	var c3: Vector2 = world_to_tile(r.position + Vector2(0, r.size.y))
-	return [clampi(floori(minf(minf(c0.x, c1.x), minf(c2.x, c3.x))) - 1, 0, sim.N - 1),
-		clampi(ceili(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x))) + 1, 0, sim.N - 1),
-		clampi(floori(minf(minf(c0.y, c1.y), minf(c2.y, c3.y))) - 1, 0, sim.N - 1),
-		clampi(ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))) + 1, 0, sim.N - 1)]
+	var c3: Vector2 = world_to_tile(Vector2(r.position.x, r.end.y))
+	var x0 := floori(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)))
+	var x1 := ceili(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)))
+	var y0 := floori(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)))
+	var y1 := ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)))
+	return Rect2i(x0, y0, x1 - x0, y1 - y0)
 
 
 ## 1 in winter, 0 otherwise, fading over the last 30 s before and first 30 s after.
@@ -492,7 +498,7 @@ func _net_adapt(delta: float, steps: int) -> void:
 	else:
 		_banner_hold = maxf(0.0, _banner_hold - delta)
 	show_waiting = _stall_t > 0.5 or _banner_hold > 0.0
-	if not Net.online or _fixed_delay:
+	if not Net.online:
 		return
 	_adapt_t += delta
 	if _adapt_t < 0.5:
@@ -556,11 +562,9 @@ func _slice_step(speed: float) -> bool:
 
 ## The start of a simulation tick: everyone's commands for tick t, then the step is begun.
 func _tick_begin(t: int) -> void:
-	# where everyone on the move stands now (what's drawn eases from here to where the step takes them;
-	# those standing still or at work need no easing, and with thousands of units they're most of them)
-	# where everyone on the move stands before the step (what's drawn eases on from there): those in
-	# or near the view only, found through the game's 8x8-tile buckets. (Going through every unit on
-	# the map for this, after every step, was several ms a step at the population cap.)
+	# where everyone on the move stands before the step (what's drawn eases on from there; those standing
+	# still or at work need no easing): those in or near the view only, found through the game's 8x8-tile
+	# buckets. (Going through every unit on the map takes several ms a step at the population cap.)
 	var _t0 := Time.get_ticks_usec()
 	_at_begin = {}
 	var ents: Dictionary = sim.ents
@@ -603,9 +607,8 @@ func _tick_begin(t: int) -> void:
 		for pc in replay.cmds.get(t, []):
 			sim.apply_cmd(int(pc[0]), pc[1])
 	var _tb := Time.get_ticks_usec()
-	var _edge0 := Time.get_ticks_usec()
 	sim.step_begin()
-	_step_edge = Time.get_ticks_usec() - _edge0
+	_step_edge = Time.get_ticks_usec() - _tb
 	_perf("tick:begin", _tb)
 
 
@@ -783,18 +786,13 @@ func _copy_read_elsewhere() -> bool:
 	# (the workers' task numbers are read by name, game_units.gd and minimap.gd coming later than this
 	# file: a name not found would silently let tables be filled in while still read, so it is an error,
 	# and then no table is filled in again at all)
-	if not "_gu_task" in self:
-		_copy_guard_broken("_gu_task (game_units.gd)")
-		return true
-	var g: int = get("_gu_task")
-	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
-		return true
-	if not "_gu_lead_task" in self:
-		_copy_guard_broken("_gu_lead_task (game_units.gd)")
-		return true
-	g = get("_gu_lead_task")
-	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
-		return true
+	for task in ["_gu_task", "_gu_lead_task"]:
+		if not task in self:
+			_copy_guard_broken(task + " (game_units.gd)")
+			return true
+		var g: int = get(task)
+		if g >= 0 and not WorkerThreadPool.is_task_completed(g):
+			return true
 	for name in _readers:
 		if not WorkerThreadPool.is_task_completed(_readers[name]):
 			return true
@@ -935,9 +933,8 @@ func _thread_finish() -> int:
 ## The end of a simulation tick, once every unit has had its turn.
 func _tick_end() -> void:
 	var _te := Time.get_ticks_usec()
-	var _edge1 := Time.get_ticks_usec()
 	sim.step_finish()
-	_step_edge += Time.get_ticks_usec() - _edge1
+	_step_edge += Time.get_ticks_usec() - _te
 	_step_edges = float(_step_edge) if _step_edges <= 0.0 else lerpf(_step_edges, float(_step_edge), 0.25)
 	_perf("tick:finish", _te)
 	_disp_span = 1.0
@@ -985,8 +982,8 @@ func _tick_sync(t: int, given_sum, given_hashes, given_checks) -> void:
 			for k in their_sums:
 				if k[1] == t and their_sums[k] != cs:
 					_on_desync(k[0], t, cs, their_sums[k])
-			# (theirs from more than 10 minutes back: this look through them all took 1.6 ms, every 5 s, by the end of a
-			# 90-minute game of eight)
+			# (theirs from more than 10 minutes back: the look through them above costs 1.6 ms by the end of a
+			# 90-minute game of eight if they are all kept)
 			if their_sums.size() > 200:
 				for k in their_sums.keys():
 					if k[1] < t - 6000:
@@ -1026,10 +1023,11 @@ func _run_checks(deep: bool, part := 0, parts := 1, found = null) -> void:
 ## `shot`: the picture to save instead of the screen as it is now; `base`: the folder the new folder
 ## goes in; `on_screen`: bug_info() from an earlier moment (F1 notes: when F1 was pressed).
 func save_bug_report(prefix := "", open_folder := true, note := "", shot: Image = null, base := "user://bug_reports", on_screen := "") -> String:
-	var dir := base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"))
+	var stem := base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"))
+	var dir := stem
 	var n := 2
 	while DirAccess.dir_exists_absolute(dir):     # (two in the same second)
-		dir = base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_") + "_%d" % n)
+		dir = stem + "_%d" % n
 		n += 1
 	DirAccess.make_dir_recursive_absolute(dir)
 	if rec:
