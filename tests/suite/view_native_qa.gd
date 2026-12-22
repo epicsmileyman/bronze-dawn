@@ -28,7 +28,6 @@ func _same_vision(a: Vision, b: Vision, tag: String) -> void:
 func _shapes_of(mm) -> Array:
 	var dots := {}
 	var blds: Array = []
-	mm._gpu = false
 	mm._gather(0, s.active.size(), dots, blds)
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()

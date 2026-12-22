@@ -1,6 +1,6 @@
 extends Node
 ## view_threads (minimap dots gathered on a worker thread) off and on, with multi_core on, at the same game
-## moment (Engine.time_scale = 0; the minimap is made to refresh by hand), with gpu_minimap_fog off and on.
+## moment (Engine.time_scale = 0; the minimap is made to refresh by hand).
 ## Saves the corner minimap as PNG pairs to $OUT (default /tmp/vshot_threads/) to be compared by eye.
 
 var out := "/tmp/vshot_threads/"
@@ -45,25 +45,20 @@ func _ready() -> void:
 	Engine.time_scale = 0.0
 	await _frames(3)
 	var mm: Control = g.hud.minimap
-	for gpu in [false, true]:
-		Settings.set_v("gpu_minimap_fog", gpu)
-		for on in [false, true]:
-			Settings.set_v("view_threads", on)
-			# (what the last picture used is wiped: the next one must come from a new going-through)
-			mm._pre_dots = {}
-			mm._pre_blds = []
-			mm._px = PackedInt32Array()
-			mm._px.resize(mm._px_w * mm._px_h)
-			await _frames(8)
-			mm.queue_redraw()
-			await _frames(2)
-			var img: Image = get_viewport().get_texture().get_image()
-			var r := Rect2i(Vector2i(mm.global_position), Vector2i(mm.size))
-			var part := img.get_region(r)
-			part.resize(r.size.x * 3, r.size.y * 3, Image.INTERPOLATE_NEAREST)
-			part.save_png(out + "minimap_gpu%d_%s.png" % [int(gpu), "on" if on else "off"])
-			print("shot gpu=", gpu, " threads=", on)
+	for on in [false, true]:
+		Settings.set_v("view_threads", on)
+		# (what the last picture used is wiped: the next one must come from a new going-through)
+		mm._pre_dots = {}
+		mm._pre_blds = []
+		await _frames(8)
+		mm.queue_redraw()
+		await _frames(2)
+		var img: Image = get_viewport().get_texture().get_image()
+		var r := Rect2i(Vector2i(mm.global_position), Vector2i(mm.size))
+		var part := img.get_region(r)
+		part.resize(r.size.x * 3, r.size.y * 3, Image.INTERPOLATE_NEAREST)
+		part.save_png(out + "minimap_%s.png" % ("on" if on else "off"))
+		print("shot threads=", on)
 	Settings.set_v("view_threads", false)
-	Settings.set_v("gpu_minimap_fog", false)
 	Engine.time_scale = 1.0
 	get_tree().quit()

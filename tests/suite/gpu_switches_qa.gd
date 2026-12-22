@@ -6,7 +6,7 @@ extends "res://tests/kit.gd"
 ## clock, so two pictures with nothing switched differ a little too: that is measured first (the "same"
 ## lines) and the limits sit well above it.
 ##   part 1  held still, units mid-walk: gpu_units, gpu_units+gpu_statics, gpu_static, all
-##   part 2  the clock running, everyone standing: fog_spread, gpu_minimap_fog (both only work with the clock)
+##   part 2  the clock running, everyone standing: fog_spread (only works with the clock), all
 ##   part 3  winter, held still: gpu_static (snow tint), gpu_weather (falling snow), all
 ## Messages are kept off the screen. Something else may still come or go between two pictures (a panel, a notice): so
 ## when a picture differs, one with nothing switched is taken straight after it. If that one differs too, it is the
@@ -17,7 +17,7 @@ extends "res://tests/kit.gd"
 ## a panel comes up in the middle of part 2 and stays: must pass)
 ## OUT=<folder> saves every picture as a PNG. Does not use multi_core.
 
-const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather", "fog_spread"]
+const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_weather", "fog_spread"]
 const REFS := 4              # pictures with nothing switched that each switched picture is held against
 const CH := 48                # a channel this much apart: a different pixel
 const LIMIT := 0.006          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
@@ -64,7 +64,7 @@ func _shot(on_keys: Array, tag: String, run_clock: bool = false) -> Image:
 	if brk == "draw" and (on_keys == ["gpu_units"] or on_keys == ["fog_spread"]):
 		g.cam.position.x += 3.0
 		await _frames(3)
-	if brk == "panel" and on_keys == ["gpu_minimap_fog"] and get_node_or_null("Broken") == null:
+	if brk == "panel" and run_clock and on_keys == SWITCHES and get_node_or_null("Broken") == null:
 		var pan := ColorRect.new()
 		pan.name = "Broken"
 		pan.size = Vector2(300, 200)
@@ -275,7 +275,7 @@ func _ready() -> void:
 	check(ord.size() == 2 and int(ord[0][0]) == 2 and seq == [4, 50, -50, 7, 9], "gpu_units: band order %s" % str(seq))
 	await _compare(["gpu_units", "gpu_statics"], "gpu_statics", refs, "gpu_units + gpu_statics", LIMIT)
 	await _compare(["gpu_static"], "gpu_static", refs, "gpu_static", LIMIT)
-	await _compare(["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather"], "all", refs, "all drawing switches (still)", LIMIT)
+	await _compare(["gpu_units", "gpu_statics", "gpu_static", "gpu_weather"], "all", refs, "all drawing switches (still)", LIMIT)
 	await _compare([], "still_same", refs, "nothing switched (still)", LIMIT)
 
 	# ---- a cached bucket's signature follows a building's owner; the units' table of buildings by row
@@ -323,8 +323,7 @@ func _ready() -> void:
 			break
 	refs = await _refs("run", true)
 	await _compare(["fog_spread"], "fog_spread", refs, "fog_spread", LIMIT_RUN, true)
-	await _compare(["gpu_minimap_fog"], "gpu_minimap_fog", refs, "gpu_minimap_fog", LIMIT_RUN, true)
-	await _compare(SWITCHES, "run_all", refs, "all six switches (clock running)", LIMIT_RUN, true)
+	await _compare(SWITCHES, "run_all", refs, "all switches (clock running)", LIMIT_RUN, true)
 	await _compare([], "run_same", refs, "nothing switched (clock running)", LIMIT_RUN, true)
 
 	# ---- part 3: winter, held still
@@ -338,7 +337,7 @@ func _ready() -> void:
 	refs = await _refs("winter")
 	await _compare(["gpu_static"], "winter_gpu_static", refs, "gpu_static (winter)", LIMIT_SNOW)
 	await _compare(["gpu_weather"], "winter_gpu_weather", refs, "gpu_weather (winter)", LIMIT_SNOW)
-	await _compare(SWITCHES, "winter_all", refs, "all six switches (winter)", LIMIT_SNOW)
+	await _compare(SWITCHES, "winter_all", refs, "all switches (winter)", LIMIT_SNOW)
 	await _compare([], "winter_same", refs, "nothing switched (winter)", LIMIT_SNOW)
 
 	_switch([])

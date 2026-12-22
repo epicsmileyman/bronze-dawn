@@ -97,9 +97,6 @@ func _process(delta: float) -> void:
 			var _t0 := Time.get_ticks_usec()
 			_pre_dots = {}
 			_pre_blds = []
-			_gpu = Settings.get_v("gpu_minimap_fog")
-			if _gpu:
-				_px_begin()
 			_gather(0, n / 2, _pre_dots, _pre_blds)
 			_pre_phase = 1
 			if not big:
@@ -109,14 +106,13 @@ func _process(delta: float) -> void:
 
 
 ## The buildings and dots of the whole map worked out in one go by the library (native/bd_sim/src/view.rs), as the
-## triangles of the very rectangles _draw_inner would draw one by one: one order to the graphics card.
-## (Not with gpu_minimap_fog, which has a picture of its own.) False: it can't.
+## triangles of the very rectangles _draw_inner would draw one by one: one order to the graphics card. False: it can't.
 var _shapes: Array = []            # [points, colours, corners, the frame they are for]
 var _shape_in := {}                # what a helper core is making them from
 
 
 func _nat_can() -> bool:
-	return game.vision != null and game.vision._nv != null and not Settings.get_v("gpu_minimap_fog")
+	return game.vision != null and game.vision._nv != null
 
 
 func _nat_shapes() -> bool:
@@ -164,39 +160,10 @@ var _pre_dots := {}
 var _pre_blds: Array = []
 var _pre_ready := false
 var _pre_phase := 0
-## gpu_minimap_fog: the dots go into a pixel grid (one pixel a dot, a packed RGBA colour), drawn as one texture
-var _gpu := false
-var _px := PackedInt32Array()
-var _px_w := 0
-var _px_h := 0
-var _px_img: Image
-var _px_tex: ImageTexture
-var _px_cols := PackedInt32Array()
-func _px_begin() -> void:
-	var f := _frame()
-	var unit_px := _unit_px(f)
-	var w := int(size.x / unit_px) + 2
-	var h := int(size.y / unit_px) + 2
-	if w != _px_w or h != _px_h:
-		_px_w = w
-		_px_h = h
-		_px = PackedInt32Array()
-		_px.resize(w * h)
-		_px_img = null
-		_px_tex = null
-	else:
-		_px.fill(0)
-	_px_cols = PackedInt32Array()
-	for o in game.sim.players.size():
-		var c: Color = Mods.team_color(o).lightened(0.2)
-		_px_cols.append(c.r8 | (c.g8 << 8) | (c.b8 << 16) | (255 << 24))
 
 
 func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 	var sim: Sim = game.sim
-	var gpu := _gpu
-	var pw := _px_w
-	var ph := _px_h
 	var v: Vision = game.vision
 	var f := _frame()
 	var unit_px := _unit_px(f)
@@ -251,13 +218,6 @@ func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 					continue
 			var kx := int((ox + (ux - uy) * sx) / unit_px)
 			var ky := int((oy + (ux + uy) * sy) / unit_px)
-			if gpu:
-				# (the same spot as the old path's dot, first owner kept: one pixel of the grid)
-				if kx >= 0 and ky >= 0 and kx < pw and ky < ph:
-					var pi := ky * pw + kx
-					if _px[pi] == 0:
-						_px[pi] = _px_cols[o]
-				continue
 			var key := kx * 8192 + ky
 			if not dots.has(key):
 				dots[key] = o
@@ -284,23 +244,18 @@ func _start_job() -> void:
 		return
 	var sim: Sim = game.sim
 	var v: Vision = game.vision
-	var gpu: bool = Settings.get_v("gpu_minimap_fog")
 	var f := _frame()
 	var unit_px := _unit_px(f)
-	var cols := PackedInt32Array()
 	var friends: Array = []
 	for o in sim.players.size():
-		var c: Color = Mods.team_color(o).lightened(0.2)
-		cols.append(c.r8 | (c.g8 << 8) | (c.b8 << 16) | (255 << 24))
 		friends.append(v.is_friend(o))
 	var bsize := {}
 	var bdefs: Dictionary = sim.D["buildings"]
 	for ty in bdefs:
 		bsize[ty] = int(bdefs[ty].get("size", 1))
-	var job := {"ents": sim.ents, "active": sim.active, "gpu": gpu, "f": f, "unit_px": unit_px, "cols": cols,
+	var job := {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": unit_px,
 		"friends": friends, "bsize": bsize, "n": sim.N, "m": float(Sim.M), "all": v.reveal_all, "keep": v.keep_units,
-		"explored": v.explored.duplicate(), "seen": v.seen.duplicate(), "cells": v.cells,
-		"pw": int(size.x / unit_px) + 2, "ph": int(size.y / unit_px) + 2}
+		"explored": v.explored.duplicate(), "seen": v.seen.duplicate(), "cells": v.cells}
 	_job_out = {}
 	_job = WorkerThreadPool.add_task(_gather_job.bind(job, _job_out), false, "minimap")
 
@@ -322,14 +277,6 @@ func _take_job() -> void:
 		return
 	_pre_dots = out["dots"]
 	_pre_blds = out["blds"]
-	_gpu = out["gpu"]
-	if _gpu:
-		if out["pw"] != _px_w or out["ph"] != _px_h:
-			_px_w = out["pw"]
-			_px_h = out["ph"]
-			_px_img = null
-			_px_tex = null
-		_px = out["px"]
 	_pre_ready = true
 	queue_redraw()
 
@@ -342,10 +289,8 @@ static func _expl(explored: PackedByteArray, n: int, x: int, y: int) -> bool:
 static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 	var ents: Dictionary = job["ents"]
 	var act: Array = job["active"]
-	var gpu: bool = job["gpu"]
 	var f: Rect2 = job["f"]
 	var unit_px: float = job["unit_px"]
-	var cols: PackedInt32Array = job["cols"]
 	var friends: Array = job["friends"]
 	var bsize: Dictionary = job["bsize"]
 	var n_map: int = job["n"]
@@ -355,12 +300,7 @@ static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 	var explored: PackedByteArray = job["explored"]
 	var seen: PackedByteArray = job["seen"]
 	var cells: int = job["cells"]
-	var pw: int = job["pw"]
-	var ph: int = job["ph"]
 	var cell: int = Vision.CELL
-	var px := PackedInt32Array()
-	if gpu:
-		px.resize(pw * ph)
 	var dots := {}
 	var blds: Array = []
 	var nf := float(n_map)
@@ -410,21 +350,11 @@ static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 					continue
 			var kx := int((ox + (ux - uy) * sx) / unit_px)
 			var ky := int((oy + (ux + uy) * sy) / unit_px)
-			if gpu:
-				if kx >= 0 and ky >= 0 and kx < pw and ky < ph:
-					var pi := ky * pw + kx
-					if px[pi] == 0:
-						px[pi] = cols[o]
-				continue
 			var key := kx * 8192 + ky
 			if not dots.has(key):
 				dots[key] = o
 	out["dots"] = dots
 	out["blds"] = blds
-	out["gpu"] = gpu
-	out["px"] = px
-	out["pw"] = pw
-	out["ph"] = ph
 
 
 func _draw() -> void:
@@ -468,15 +398,11 @@ func _draw_inner() -> void:
 	if not _shapes.is_empty():
 		_pre_dots = {}
 		_pre_blds = []
-		_gpu = false
 		if not (_shapes[2] as PackedInt32Array).is_empty():
 			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _shapes[2], _shapes[0], _shapes[1])
 	elif not _pre_ready and not _threaded:
 		_pre_dots = {}
 		_pre_blds = []
-		_gpu = Settings.get_v("gpu_minimap_fog")
-		if _gpu:
-			_px_begin()
 		_gather(0, sim.active.size(), _pre_dots, _pre_blds)
 	if not _threaded:
 		_pre_ready = false
@@ -493,16 +419,6 @@ func _draw_inner() -> void:
 	for b in _pre_blds:
 		var s: float = b[2]
 		draw_rect(Rect2(b[0] - s, b[1] - s / 2.0, s * 2, s), cols[b[3]])
-	if _gpu:
-		# all the dots in one picture (one draw call), its pixels unit_px across
-		var bytes := _px.to_byte_array()
-		if _px_img == null:
-			_px_img = Image.create_from_data(_px_w, _px_h, false, Image.FORMAT_RGBA8, bytes)
-			_px_tex = ImageTexture.create_from_image(_px_img)
-		else:
-			_px_img.set_data(_px_w, _px_h, false, Image.FORMAT_RGBA8, bytes)
-			_px_tex.update(_px_img)
-		draw_texture_rect(_px_tex, Rect2(Vector2.ZERO, Vector2(_px_w, _px_h) * unit_px), false)
 	var dot := Vector2(unit_px, unit_px)
 	for key in _pre_dots:
 		draw_rect(Rect2(Vector2((key / 8192) * unit_px, (key % 8192) * unit_px), dot), light[_pre_dots[key]])

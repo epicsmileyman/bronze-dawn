@@ -68,7 +68,6 @@ const DEFAULTS := {
 	"gpu_static": false,       # roads, scenery and snow tint drawn once into cached layers (redrawn only when they change)
 	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish
 	"ground_style": 0,         # 0 natural (blended, drawn by a shader), 1 classic diamond tiles
-	"gpu_minimap_fog": false,  # minimap unit dots written into one small texture (one draw) instead of a rect each
 	"smooth_fog": true,        # soft edges on the fog of war instead of stepped diamonds
 	"season_colors": true,     # tint the world for the season (warm summer, blue winter...)
 	"contrast": 1.0,
