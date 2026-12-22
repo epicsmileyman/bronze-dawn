@@ -2,7 +2,7 @@
 //! What it must reproduce: native/spec/combat.md. Ported: _find_enemy_in, _close_enemy_unit, _deal_damage
 //! (+ _enslave), _do_attack (+ _next_target, _back_to_post, _step_back, _wall_in_way, _back_to_work).
 //! Left in GDScript (rare: once per unit going in or out): garrisons, retiring, eject, _die_inside.
-use crate::core::{self, isqrt, round_int};
+use crate::core::{self, isqrt, round_int, v2};
 use crate::slots::{thing, F};
 use crate::store::*;
 use crate::{key, sn};
@@ -74,11 +74,6 @@ impl BdCombat {
 
 // ------------------------------------------------------------------ small helpers (sim.gd / sim_base.gd reads)
 
-#[inline]
-fn v2(x: i64, y: i64) -> Variant {
-    Vector2i::new(x as i32, y as i32).to_variant()
-}
-
 /// `path.is_empty() or pi >= path.size()`
 #[inline]
 fn path_done(e: &Ent) -> bool {
@@ -103,12 +98,12 @@ pub fn is_enemy(cx: &Ctx, a: i64, b: i64) -> bool {
 }
 
 /// `enemy_mask(slot)` (sim_space.gd), read from its cache `_emask` (filled by the GDScript the first time).
-pub fn enemy_mask(cx: &mut Ctx, slot: i64) -> i64 {
+fn enemy_mask(cx: &Ctx, slot: i64) -> i64 {
     let m = cx.get_dict(sn!("_emask")).get_or_nil(&slot.to_variant());
     if !m.is_nil() {
         return m.to::<i64>();
     }
-    cx.call(sn!("enemy_mask"), &[slot.to_variant()]).to::<i64>()
+    cx.sim.clone().call(sn!("enemy_mask"), &[slot.to_variant()]).to::<i64>()
 }
 
 /// `tags_of(e)`
@@ -151,18 +146,7 @@ pub fn find_enemy(cx: &Ctx, e: &Ent, radius: i64, units_first: bool, spread: boo
     let reach = ((radius + 2 * M) as f64 / cs as f64).ceil() as i64;
     let gcx = ex / cs;
     let gcy = ey / cs;
-    let em = if owner >= 0 {
-        // (enemy_mask is filled lazily by the GDScript: same Ctx type, but this function only reads)
-        let m = cx.get_dict(sn!("_emask")).get_or_nil(&owner.to_variant());
-        if m.is_nil() {
-            let mut s = cx.sim.clone();
-            s.call(sn!("enemy_mask"), &[owner.to_variant()]).to::<i64>()
-        } else {
-            m.to::<i64>()
-        }
-    } else {
-        0
-    };
+    let em = if owner >= 0 { enemy_mask(cx, owner) } else { 0 };
     if em == 0 {
         return None;
     }
@@ -379,8 +363,8 @@ fn enslave(cx: &mut Ctx, t: &mut Ent, slot: i64) {
     for k in [key!("job"), key!("bjob"), key!("awol"), key!("kiting"), key!("gpt"), key!("stance"), key!("sk_t")] {
         t.erase(k);
     }
-    cx.call(sn!("emit_event"), &[slot.to_variant(), GString::from("Your slaver captured a villager.").to_variant()]);
-    cx.call(sn!("emit_event"), &[was.to_variant(), GString::from("A slaver carried off one of your villagers!").to_variant()]);
+    core::emit(cx, slot, "Your slaver captured a villager.");
+    core::emit(cx, was, "A slaver carried off one of your villagers!");
 }
 
 /// `_deal_damage(a, t)`

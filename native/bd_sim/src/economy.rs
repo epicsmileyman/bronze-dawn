@@ -1,10 +1,10 @@
 //! scripts/sim/sim_economy.gd in Rust. Class: BdEconomy (GDScript: `_n_economy`, null when not loaded or
-//! switched off). What it must reproduce: native/spec/economy.md. Owner: r2_gather.
+//! switched off). What it must reproduce: native/spec/economy.md.
 //!
 //! Every function here is the GDScript function of the same name (without the leading `_`), line for
 //! line: the same checks in the same order, the same writes in the same order (new keys land at the end
 //! of a Dictionary, as in GDScript). Other systems' functions are reached through the Sim (`cx.call`).
-use crate::core::{self, bdef, center_milli, dist_to, isqrt, rdef, round_int, stat};
+use crate::core::{self, bdef, center_milli, dist_pt, dist_to, isqrt, new_list, rdef, round_int, stat, v2};
 use crate::store::*;
 use crate::{key, sn};
 use godot::prelude::*;
@@ -90,8 +90,7 @@ impl BdEconomy {
         settle_beast(&mut Ctx::new(sim), &mut Ent(t));
     }
     #[func]
-    fn job_t(&self, sim: Gd<RefCounted>, e: VarDictionary, fallback: Variant) -> Variant {
-        let _ = sim;
+    fn job_t(&self, _sim: Gd<RefCounted>, e: VarDictionary, fallback: Variant) -> Variant {
         job_t(&Ent(e), &fallback)
     }
     #[func]
@@ -112,11 +111,10 @@ impl BdEconomy {
     }
     #[func]
     fn dist_pt(&self, sim: Gd<RefCounted>, from: Vector2i, t: VarDictionary) -> i64 {
-        dist_pt(&Ctx::new(sim), from.x as i64, from.y as i64, &Ent(t))
+        dist_pt(&Ctx::new(sim), (from.x as i64, from.y as i64), &Ent(t))
     }
     #[func]
-    fn is_site(&self, sim: Gd<RefCounted>, e: VarDictionary, t: VarDictionary) -> bool {
-        let _ = sim;
+    fn is_site(&self, _sim: Gd<RefCounted>, e: VarDictionary, t: VarDictionary) -> bool {
         is_site(&Ent(e), opt(t).as_ref())
     }
     #[func]
@@ -130,33 +128,6 @@ impl BdEconomy {
 }
 
 // ---------------------------------------------------------------- small helpers
-
-/// `e.get(k, [])` as any Array, typed or not (routes are Array[Vector2i]). Shared with the game.
-#[inline]
-fn aa(e: &Ent, k: &Variant) -> AnyArray {
-    let v = e.get(k);
-    if v.is_nil() {
-        VarArray::new().upcast_any_array()
-    } else {
-        v.to::<AnyArray>()
-    }
-}
-
-#[inline]
-fn new_arr() -> Variant {
-    VarArray::new().to_variant()
-}
-
-#[inline]
-fn v2(x: i64, y: i64) -> Variant {
-    Vector2i::new(x as i32, y as i32).to_variant()
-}
-
-/// `ent(id)` for an id in a Variant (`ent(e["tgt"])`).
-#[inline]
-fn ent_of(cx: &Ctx, id: &Variant) -> Option<Ent> {
-    cx.ent_v(id)
-}
 
 /// `if _pf_on: _pf_want.append(e)`
 #[inline]
@@ -248,7 +219,7 @@ pub fn claim(cx: &Ctx, b: &Ent, e: &Ent) {
     let mut cl = claims(cx);
     let bid = b.get(key!("id"));
     if !cl.contains_key(&bid) {
-        cl.set(&bid, &new_arr());
+        cl.set(&bid, &new_list());
     }
     let mut lst = cl.get_or_nil(&bid).to::<VarArray>();
     let eid = e.get(key!("id"));
@@ -306,7 +277,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
     }
     // (read once: this runs for every gatherer every tick)
     let timer = e.int(key!("timer"));
-    let path = aa(e, key!("path"));
+    let path = e.any_arr(key!("path"));
     let mut going_on = false;
     if timer == 0 {
         let pi = e.int(key!("pi"));
@@ -337,7 +308,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
             }
         }
     }
-    let t = ent_of(cx, &e.get(key!("tgt")));
+    let t = cx.ent_v(&e.get(key!("tgt")));
     if !is_gatherable(cx, e, t.as_ref()) {
         let jt = job_t(e, key!("food"));
         if !retarget(cx, e, &jt) {
@@ -346,7 +317,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
             } else {
                 e.set(key!("st"), key!("idle"));
             }
-            e.set(key!("path"), &new_arr());
+            e.set(key!("path"), &new_list());
         }
         pf_want(cx, e);
         return;
@@ -366,13 +337,13 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
     let carry_n = e.int(key!("carry_n"));
     if (carry_n > 0 && e.get(key!("carry_t")) != rt) || carry_n >= cap {
         e.set(key!("st"), key!("return"));
-        e.set(key!("path"), &new_arr());
+        e.set(key!("path"), &new_list());
         pf_want(cx, e);
         return;
     }
     // a live animal is hunted from a distance first, then butchered up close
     let hunting = t.is_resource() && t.flag(key!("alive"));
-    let working = e.int(key!("timer")) > 0 && aa(e, key!("path")).is_empty() && !hunting;
+    let working = e.int(key!("timer")) > 0 && e.any_arr(key!("path")).is_empty() && !hunting;
     if !working && dist_to(cx, e, &t) > (if hunting { HUNT_RANGE } else { REACH }) {
         let tg = e.get(key!("tgt"));
         if e.int_or(key!("gw"), 0) != tg.to::<i64>() {
@@ -380,7 +351,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
             e.set_int(key!("gw_n"), 0);
         }
         let pi = e.int(key!("pi"));
-        if pi >= aa(e, key!("path")).len() as i64 || pi == 0 {
+        if pi >= e.any_arr(key!("path")).len() as i64 || pi == 0 {
             let n = e.int_or(key!("gw_n"), 0) + 1;
             e.set_int(key!("gw_n"), n);
             if n >= GATHER_GIVE_UP * TPS {
@@ -392,7 +363,7 @@ pub fn do_gather(cx: &mut Ctx, e: &mut Ent) {
         return;
     }
     e.set_int(key!("gw_n"), 0);
-    e.set(key!("path"), &new_arr());
+    e.set(key!("path"), &new_list());
     e.set_int(key!("act_tick"), tick);
     let (tcx, tcy) = center_milli(cx, &t);
     e.set_int(key!("wx"), tcx);
@@ -451,16 +422,10 @@ pub fn carry_cap(cx: &Ctx, e: &Ent, t: &Ent, rtype: &Variant) -> i64 {
     let w = cx.game().dict_or_empty(key!("carry_weights"));
     let cap10 = round_int(stat(cx, e, key!("carry"), 20.0) * 10.0);
     let mut piece = round_int(w.float_or(rtype, 1.0) * 10.0);
-    if t.is_resource() && cx_resources_flag(cx, t, key!("huntable")) {
+    if is_huntable(cx, t) {
         piece += round_int(w.float_or(key!("hide"), 0.0) * 10.0);
     }
     1i64.max(cap10 / 1i64.max(piece))
-}
-
-/// `D["resources"].get(t["type"], {}).get(k, false)` as a condition
-#[inline]
-fn cx_resources_flag(cx: &Ctx, t: &Ent, k: &Variant) -> bool {
-    rdef(cx, t).flag(k)
 }
 
 /// `_wound_beast(t, hunter)`
@@ -491,6 +456,14 @@ pub fn wound_beast(cx: &mut Ctx, t: &mut Ent, hunter: &Ent) {
     settle_beast(cx, t);
 }
 
+/// A beast is back at its own spot: at rest again.
+fn home_again(b: &Ent, beasts: &mut VarArray) {
+    for k in [key!("ax"), key!("ay"), key!("angry"), key!("calm_at")] {
+        b.erase(k);
+    }
+    beasts.erase(&b.get(key!("id")));
+}
+
 /// `_update_beasts()`
 pub fn update_beasts(cx: &mut Ctx) {
     let tick = cx.tick();
@@ -499,21 +472,14 @@ pub fn update_beasts(cx: &mut Ctx) {
     let ids = beasts.duplicate_shallow();
     for id in ids.iter_shared() {
         let b = cx.ent_v(&id);
-        let mut b = match b {
+        let b = match b {
             Some(b) if b.flag(key!("alive")) && b.has(key!("ax")) => b,
             _ => {
                 beasts.erase(&id);
                 continue;
             }
         };
-        let ag = Ent(
-            cx.data()
-                .get_or_nil(key!("resources"))
-                .to::<VarDictionary>()
-                .get_or_nil(&b.get(key!("type")))
-                .to::<VarDictionary>(),
-        )
-        .dict_or_empty(key!("aggressive"));
+        let ag = rdef(cx, &b).dict_or_empty(key!("aggressive"));
         let hx = b.int(key!("tx")) * M + M / 2;
         let hy = b.int(key!("ty")) * M + M / 2;
         let foe = cx.ent(b.int_or(key!("angry"), 0));
@@ -523,7 +489,7 @@ pub fn update_beasts(cx: &mut Ctx) {
                 f.is_unit()
                     && f.int(key!("hp")) > 0
                     && tick < b.int_or(key!("calm_at"), 0)
-                    && dist_pt(cx, hx, hy, f) <= leash
+                    && dist_pt(cx, (hx, hy), f) <= leash
             }
             None => false,
         };
@@ -560,22 +526,14 @@ pub fn update_beasts(cx: &mut Ctx) {
                 b.set_int(key!("face"), if dx - dy > 0 { 1 } else { -1 });
             }
             if !chasing && d - s <= 2 {
-                b.erase(key!("ax"));
-                b.erase(key!("ay"));
-                b.erase(key!("angry"));
-                b.erase(key!("calm_at"));
-                beasts.erase(&id);
+                home_again(&b, &mut beasts);
             }
         } else if !chasing {
-            b.erase(key!("ax"));
-            b.erase(key!("ay"));
-            b.erase(key!("angry"));
-            b.erase(key!("calm_at"));
-            beasts.erase(&id);
+            home_again(&b, &mut beasts);
         } else if tick >= b.int_or(key!("gore_at"), 0) {
             b.set_int(key!("gore_at"), tick + (ag.float_or(key!("rate"), 1.5) * TPS as f64) as i64);
             b.set_int(key!("gored"), tick);
-            let mut f = foe.unwrap();
+            let f = foe.unwrap();
             f.add_int(key!("hp"), -ag.int_or(key!("damage"), 3));
             f.set_int(key!("hurt"), tick);
             if f.int(key!("hp")) <= 0 {
@@ -657,7 +615,7 @@ pub fn gathered_one(cx: &mut Ctx, e: &mut Ent, t: &mut Ent) {
     if cn >= e.int_or(key!("cap"), 10) {
         e.set_int(key!("cont"), 0);
         e.set(key!("st"), key!("return"));
-        e.set(key!("path"), &new_arr());
+        e.set(key!("path"), &new_list());
         pf_want(cx, e);
     } else {
         e.set(key!("cont"), &t.get(key!("id")));
@@ -692,7 +650,7 @@ fn nearest(cx: &mut Ctx, fx: i64, fy: i64, rtype: &Variant, e: &Ent, skips: bool
 
 fn take(cx: &Ctx, e: &mut Ent, t: &Ent) {
     e.set(key!("tgt"), &t.get(key!("id")));
-    e.set(key!("path"), &new_arr());
+    e.set(key!("path"), &new_list());
     claim(cx, t, e);
 }
 
@@ -701,7 +659,7 @@ pub fn retarget(cx: &mut Ctx, e: &mut Ent, rtype: &Variant) -> bool {
     // a farmer goes back to their own field whenever there's room on it
     let fid = e.int_or(key!("field"), 0);
     let field = cx.ent(fid);
-    let skips = !aa(e, key!("gskip")).is_empty();
+    let skips = !e.any_arr(key!("gskip")).is_empty();
     if let Some(f) = &field {
         if rtype_eq(cx, f, rtype) && is_gatherable(cx, e, Some(f)) && !(skips && skipped(cx, e, f)) {
             take(cx, e, f);
@@ -717,7 +675,7 @@ pub fn retarget(cx: &mut Ctx, e: &mut Ent, rtype: &Variant) -> bool {
             )
             .to::<VarDictionary>();
         if let Some(nd) = opt(nd) {
-            if dist_pt(cx, ex, ey, &nd) <= RETARGET_RADIUS * M && !(skips && skipped(cx, e, &nd)) {
+            if dist_pt(cx, (ex, ey), &nd) <= RETARGET_RADIUS * M && !(skips && skipped(cx, e, &nd)) {
                 take(cx, e, &nd);
                 return true;
             }
@@ -732,7 +690,7 @@ pub fn retarget(cx: &mut Ctx, e: &mut Ent, rtype: &Variant) -> bool {
     for (fx, fy) in origins {
         best = nearest(cx, fx, fy, rtype, e, skips);
         let mut best_d = match &best {
-            Some(b) => dist_pt(cx, fx, fy, b),
+            Some(b) => dist_pt(cx, (fx, fy), b),
             None => RETARGET_RADIUS * M,
         };
         let fields = cx.call(sn!("fields_of"), &[e.get(key!("owner"))]).to::<AnyArray>();
@@ -741,7 +699,7 @@ pub fn retarget(cx: &mut Ctx, e: &mut Ent, rtype: &Variant) -> bool {
             if !rtype_eq(cx, &t, rtype) {
                 continue;
             }
-            let d = dist_pt(cx, fx, fy, &t);
+            let d = dist_pt(cx, (fx, fy), &t);
             if d < best_d && is_gatherable(cx, e, Some(&t)) && !(skips && skipped(cx, e, &t)) {
                 best_d = d;
                 best = Some(t);
@@ -769,7 +727,7 @@ fn rtype_eq(cx: &Ctx, t: &Ent, rt: &Variant) -> bool {
 pub fn give_up_target(cx: &mut Ctx, e: &mut Ent, t: &Ent, rtype: &Variant) {
     let tick = cx.tick();
     let mut keep = VarArray::new();
-    let old = aa(e, key!("gskip"));
+    let old = e.any_arr(key!("gskip"));
     let n = old.len() as i64;
     let mut i = 0i64;
     while i < n - 1 {
@@ -800,7 +758,7 @@ pub fn give_up_target(cx: &mut Ctx, e: &mut Ent, t: &Ent, rtype: &Variant) {
         } else {
             e.set(key!("st"), key!("idle"));
         }
-        e.set(key!("path"), &new_arr());
+        e.set(key!("path"), &new_list());
     }
 }
 
@@ -821,7 +779,7 @@ pub fn skipped(cx: &Ctx, e: &Ent, t: &Ent) -> bool {
     if burning_has(cx, &tid) {
         return true; // (a tree on fire)
     }
-    let fa = aa(e, key!("fire_at"));
+    let fa = e.any_arr(key!("fire_at"));
     if fa.len() == 3
         && variant_int(&fa.at(2)) > tick
         && t.is_resource()
@@ -830,7 +788,7 @@ pub fn skipped(cx: &Ctx, e: &Ent, t: &Ent) -> bool {
     {
         return true;
     }
-    let sk = aa(e, key!("gskip"));
+    let sk = e.any_arr(key!("gskip"));
     let n = sk.len() as i64;
     let id = variant_int(&tid);
     let mut i = 0i64;
@@ -843,12 +801,6 @@ pub fn skipped(cx: &Ctx, e: &Ent, t: &Ent) -> bool {
     false
 }
 
-/// `_dist_pt(from, t)`
-pub fn dist_pt(cx: &Ctx, fx: i64, fy: i64, t: &Ent) -> i64 {
-    let (x, y) = center_milli(cx, t);
-    isqrt((x - fx) * (x - fx) + (y - fy) * (y - fy))
-}
-
 // ---------------------------------------------------------------- carrying home
 
 /// `_do_return(e)`
@@ -857,12 +809,12 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
     let carry_n = e.int(key!("carry_n"));
     // carrying it home along a planned route: just walk
     let pi = e.int(key!("pi"));
-    if carry_n > 0 && pi < aa(e, key!("path")).len() as i64 && pi > 0 && cx.ents().contains_key(&e.int_or(key!("drop"), 0).to_variant()) {
+    if carry_n > 0 && pi < e.any_arr(key!("path")).len() as i64 && pi > 0 && cx.ents().contains_key(&e.int_or(key!("drop"), 0).to_variant()) {
         crate::step::sys_step_move(cx, e);
         return;
     }
     if carry_n <= 0 {
-        let t = ent_of(cx, &e.get(key!("tgt")));
+        let t = cx.ent_v(&e.get(key!("tgt")));
         if is_gatherable(cx, e, t.as_ref()) {
             e.set(key!("st"), key!("gather"));
         } else {
@@ -878,7 +830,7 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
     let repick = match &drop {
         None => true,
         Some(d) => {
-            !d.flag(key!("done")) || (tick + id) % 20 == 0 || !aa(&bdef(cx, d), key!("dropoff")).contains(&carry_t)
+            !d.flag(key!("done")) || (tick + id) % 20 == 0 || !bdef(cx, d).any_arr(key!("dropoff")).contains(&carry_t)
         }
     };
     if repick {
@@ -904,10 +856,10 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
     }
     let Some(drop) = drop else {
         // keep the load and wait for a drop-off to be finished
-        e.set(key!("path"), &new_arr());
+        e.set(key!("path"), &new_list());
         if !e.flag(key!("waiting")) {
             e.set_bool(key!("waiting"), true);
-            let mut p = cx.player(e.owner());
+            let p = cx.player(e.owner());
             if tick - p.int_or(key!("warned_drop"), -1000) > 30 * TPS {
                 p.set_int(key!("warned_drop"), tick);
                 let msg = format!("Villagers have nowhere to drop off {}. Build a Village Center!", carry_t.stringify());
@@ -940,8 +892,8 @@ pub fn do_return(cx: &mut Ctx, e: &mut Ent) {
     }
     e.set_int(key!("carry_n"), 0);
     e.set_int(key!("hides"), 0);
-    e.set(key!("path"), &new_arr());
-    let t = ent_of(cx, &e.get(key!("tgt")));
+    e.set(key!("path"), &new_list());
+    let t = cx.ent_v(&e.get(key!("tgt")));
     if is_gatherable(cx, e, t.as_ref()) || retarget(cx, e, &carry_t) {
         e.set(key!("st"), key!("gather"));
         pf_want(cx, e);
@@ -973,13 +925,13 @@ pub fn is_site(e: &Ent, t: Option<&Ent>) -> bool {
 
 /// `_next_site(e)`
 pub fn next_site(cx: &Ctx, e: &mut Ent) -> bool {
-    let mut q = aa(e, key!("bq"));
+    let mut q = e.any_arr(key!("bq"));
     while !q.is_empty() {
         let v = q.pop_front().unwrap();
         let nxt = cx.ent(variant_int(&v));
         if is_site(e, nxt.as_ref()) {
             e.set(key!("tgt"), &nxt.unwrap().get(key!("id")));
-            e.set(key!("path"), &new_arr());
+            e.set(key!("path"), &new_list());
             return true;
         }
     }
@@ -1015,7 +967,7 @@ pub fn next_in_job(cx: &mut Ctx, e: &mut Ent) -> bool {
         }
         Some(b) => {
             e.set(key!("tgt"), &b.get(key!("id")));
-            e.set(key!("path"), &new_arr());
+            e.set(key!("path"), &new_list());
             true
         }
     }
@@ -1024,14 +976,14 @@ pub fn next_in_job(cx: &mut Ctx, e: &mut Ent) -> bool {
 /// `_do_build(e)`
 pub fn do_build(cx: &mut Ctx, e: &mut Ent) {
     let tick = cx.tick();
-    let t = ent_of(cx, &e.get(key!("tgt")));
+    let t = cx.ent_v(&e.get(key!("tgt")));
     if !is_site(e, t.as_ref()) && (next_site(cx, e) || next_in_job(cx, e)) {
         return;
     }
     if is_site(e, t.as_ref()) {
         e.set_int(key!("bjob"), t.as_ref().unwrap().int_or(key!("job"), 0));
     }
-    let mut t = match t {
+    let t = match t {
         Some(t) if t.is_building() && t.get(key!("owner")) == e.get(key!("owner")) => t,
         _ => {
             e.set(key!("st"), key!("idle"));
@@ -1050,14 +1002,14 @@ pub fn do_build(cx: &mut Ctx, e: &mut Ent) {
         } else {
             e.set(key!("st"), key!("idle"));
         }
-        e.set(key!("path"), &new_arr());
+        e.set(key!("path"), &new_list());
         return;
     }
     if dist_to(cx, e, &t) > REACH {
         crate::step::sys_move_near(cx, e, &t);
         return;
     }
-    e.set(key!("path"), &new_arr());
+    e.set(key!("path"), &new_list());
     e.set_int(key!("act_tick"), tick);
     let tid = t.int(key!("id"));
     if e.int_or(key!("bsite"), 0) != tid || tick >= e.int_or(key!("brefresh"), 0) {
@@ -1078,7 +1030,7 @@ pub fn do_build(cx: &mut Ctx, e: &mut Ent) {
     t.set_int(key!("hp"), hp);
     // a two-piece gate goes up as one
     if t.has(key!("pair")) {
-        if let Some(mut mate) = cx.ent(t.int_or(key!("pair"), 0)) {
+        if let Some(mate) = cx.ent(t.int_or(key!("pair"), 0)) {
             if !mate.flag(key!("done")) {
                 mate.set(key!("prog"), &t.get(key!("prog")));
                 mate.set(key!("hp"), &t.get(key!("hp")));
@@ -1093,8 +1045,8 @@ pub fn do_build(cx: &mut Ctx, e: &mut Ent) {
 /// `_do_craft(e)`
 pub fn do_craft(cx: &mut Ctx, e: &mut Ent) {
     let tick = cx.tick();
-    let t = ent_of(cx, &e.get(key!("tgt")));
-    let mut t = match t {
+    let t = cx.ent_v(&e.get(key!("tgt")));
+    let t = match t {
         Some(t)
             if t.is_building()
                 && t.get(key!("owner")) == e.get(key!("owner"))
@@ -1116,7 +1068,7 @@ pub fn do_craft(cx: &mut Ctx, e: &mut Ent) {
         crate::step::sys_move_near(cx, e, &t);
         return;
     }
-    e.set(key!("path"), &new_arr());
+    e.set(key!("path"), &new_list());
     let crafts = bdef(cx, &t).dict(key!("crafts")).unwrap();
     let what_v = crafts.0.keys_array().at(0);
     let what = what_v.stringify().to_variant();
@@ -1141,7 +1093,7 @@ pub fn do_craft(cx: &mut Ctx, e: &mut Ent) {
     if cp >= round_int(cd.float_or(key!("time"), 6.0) * TPS as f64) {
         let amount = cd.int_or(key!("amount"), 10);
         let p = cx.player(e.owner());
-        let mut res = p.dict(key!("res")).expect("player res");
+        let res = p.dict(key!("res")).expect("player res");
         let have = res.int_or(&what, 0);
         res.set_int(&what, have + amount);
         cx.call(sn!("stat_res"), &[owner, key!("made").clone(), what, amount.to_variant()]);

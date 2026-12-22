@@ -1,11 +1,7 @@
 //! scripts/sim/sim_buildings.gd in Rust. Class: BdBuildings (GDScript: `_n_buildings`, null when not loaded or switched off).
 //! What it must reproduce: native/spec/buildings.md. Ported: _update_building (+ _bflag) and _work_queue.
-//! NOT SWITCHED ON YET (sim_buildings.gd has no `_n_buildings` line): proven identical (step_ref 22/22 with
-//! the switch in, PATH_THREADS 4), but called once per building per step from GDScript it was SLOWER than the
-//! GDScript (battle: 2.2 us a building against 1.7): most buildings only check a few fields and return, and the
-//! GDScript -> Rust call plus the Sim reads cost more than that. It pays once step_units calls
-//! `update_building` directly from Rust (phase 2): then add the switch lines back to _update_building and
-//! _work_queue (`if _n_buildings != null: return _n_buildings.update_building(self, b)` / `.work_queue(self, b)`).
+//! NOT SWITCHED ON (sim_buildings.gd has no `_n_buildings` line): the same game, but called once per building per
+//! step from GDScript it was slower (2.2 us against 1.7). It would pay called straight from step.rs.
 //! Left in GDScript (rare, command-time or once per item): _auto_train, _learn, _apply_unit_upgrade,
 //! _retype_unit, upgrade_to, _spawn_spot, demolish and refunds, _add_paid (reached through `cx.call`).
 use crate::combat;
@@ -37,17 +33,6 @@ impl BdBuildings {
     }
 }
 
-/// `b.get(k, [])` as an array of any element type (garrisons, queues).
-#[inline]
-fn any_arr(e: &Ent, k: &Variant) -> AnyArray {
-    let v = e.get(k);
-    if v.is_nil() {
-        VarArray::new().upcast_any_array()
-    } else {
-        v.to::<AnyArray>()
-    }
-}
-
 /// `_bflag(type)`: what a kind of building does each step (cached in the Sim's `_bflags`, as the GDScript does).
 fn bflag(cx: &Ctx, ty: &Variant) -> i64 {
     let mut cache = cx.get_dict(sn!("_bflags"));
@@ -55,8 +40,7 @@ fn bflag(cx: &Ctx, ty: &Variant) -> i64 {
     if !f.is_nil() {
         return f.to::<i64>();
     }
-    let blds = Ent(cx.data().get_or_nil(key!("buildings")).to::<VarDictionary>());
-    let d = blds.dict(ty).unwrap_or_else(|| Ent(VarDictionary::new()));
+    let d = cx.buildings().dict_or_empty(ty);
     let f = (if d.float_or(key!("attack"), 0.0) > 0.0 { 1 } else { 0 })
         | (if d.has(key!("research_per_min")) || d.has(key!("research_per_worker")) { 2 } else { 0 })
         | (if d.has(key!("generates")) { 4 } else { 0 });
@@ -75,7 +59,7 @@ fn pstat(cx: &Ctx, slot: i64, k: &str, s: &Variant, dflt: f64) -> f64 {
 
 /// players[slot]["res"][r] += n (a new material goes at the end, as in GDScript)
 fn add_res(cx: &Ctx, slot: i64, r: &Variant, n: i64) {
-    let mut res = cx.player(slot).dict_or_empty(key!("res"));
+    let res = cx.player(slot).dict_or_empty(key!("res"));
     let was = res.int_or(r, 0);
     res.set_int(r, was + n);
 }
@@ -89,7 +73,7 @@ pub fn update_building(cx: &mut Ctx, b: &mut Ent) {
     let id = b.id();
     // those inside heal too (once a second)
     if (tick + id) % TPS == 0 {
-        let g = any_arr(b, key!("garrison"));
+        let g = b.any_arr(key!("garrison"));
         if !g.is_empty() {
             for u in g.iter_shared() {
                 cx.call(sn!("_heal"), &[u.clone()]);
@@ -103,7 +87,7 @@ pub fn update_building(cx: &mut Ctx, b: &mut Ent) {
     }
     let flags = bflag(cx, &b.get(key!("type")));
     if flags == 0 {
-        if !any_arr(b, key!("queue")).is_empty() {
+        if !b.any_arr(key!("queue")).is_empty() {
             work_queue(cx, b);
         }
         return;
@@ -145,7 +129,7 @@ pub fn update_building(cx: &mut Ctx, b: &mut Ent) {
     let bd = core::bdef(cx, b);
     let mut atk = if flags & 1 != 0 { core::stat(cx, b, key!("attack"), 0.0) } else { 0.0 };
     let needs_g = bd.flag(key!("attack_needs_garrison"));
-    if atk > 0.0 && needs_g && any_arr(b, key!("garrison")).is_empty() {
+    if atk > 0.0 && needs_g && b.any_arr(key!("garrison")).is_empty() {
         atk = 0.0;
     }
     let half = core::size_of(cx, b) * M / 2;
@@ -157,7 +141,7 @@ pub fn update_building(cx: &mut Ctx, b: &mut Ent) {
             let cd = 1i64.max(round_int(core::stat(cx, b, key!("attack_cooldown"), 2.0) * TPS as f64));
             b.set_int(key!("cd"), cd);
             if needs_g {
-                let extra = any_arr(b, key!("garrison")).len() / 2;
+                let extra = b.any_arr(key!("garrison")).len() / 2;
                 for _ in 0..extra {
                     let gone = match &foe {
                         None => true,
@@ -181,7 +165,7 @@ pub fn update_building(cx: &mut Ctx, b: &mut Ent) {
     if atk > 0.0 {
         let tag = bd.get(key!("garrison_tag"));
         let villagers = !tag.is_nil() && tag.stringify() == GString::from("villager");
-        let g = any_arr(b, key!("garrison"));
+        let g = b.any_arr(key!("garrison"));
         if !villagers && !g.is_empty() {
             let mut foes: Vec<(i64, Option<Ent>)> = Vec::new();
             for uv in g.iter_shared() {
@@ -218,7 +202,7 @@ pub fn update_building(cx: &mut Ctx, b: &mut Ent) {
             }
         }
     }
-    if !any_arr(b, key!("queue")).is_empty() {
+    if !b.any_arr(key!("queue")).is_empty() {
         work_queue(cx, b);
     }
 }
@@ -254,7 +238,7 @@ pub fn work_queue(cx: &mut Ctx, b: &mut Ent) {
         }
         let spot = cx.call(sn!("_spawn_spot"), &[b.var()]).to::<Vector2i>();
         let uv = cx.call(sn!("spawn_unit"), &[slot.to_variant(), qid, (spot.x as i64).to_variant(), (spot.y as i64).to_variant()]);
-        let mut u = Ent(uv.to::<VarDictionary>());
+        let u = Ent(uv.to::<VarDictionary>());
         let what = if core::is_military(cx, &u) { "troops_trained" } else { "villagers_trained" };
         cx.call(sn!("stat_add"), &[slot.to_variant(), GString::from(what).to_variant()]);
         p.add_int(key!("pop"), upop);

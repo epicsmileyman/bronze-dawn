@@ -1,7 +1,7 @@
 //! sim_base.gd's small helpers, exactly as the GDScript works them out. Every system module uses these
 //! directly (`core::dist_to(&cx, &e, &t)`): they are the one part of another file a module may call
-//! without going through `cx.call`. Owner: r2_rust (the base). Also the BdCore class: what the
-//! GDScript core (sim.gd / sim_base.gd) hands over to Rust.
+//! without going through `cx.call`. Also the BdCore class: what the GDScript
+//! core (sim.gd / sim_base.gd) hands over to Rust.
 use crate::store::*;
 use crate::{key, sn};
 use godot::prelude::*;
@@ -139,6 +139,41 @@ pub fn dist_to(cx: &Ctx, e: &Ent, t: &Ent) -> i64 {
     isqrt(ex * ex + ey * ey)
 }
 
+/// `_dist_pt(from, t)` (sim_economy.gd): from a point to t's centre.
+#[inline]
+pub fn dist_pt(cx: &Ctx, from: (i64, i64), t: &Ent) -> i64 {
+    let (x, y) = center_milli(cx, t);
+    isqrt((x - from.0) * (x - from.0) + (y - from.1) * (y - from.1))
+}
+
+/// A tile or cell as Godot holds it.
+#[inline]
+pub fn v2(x: i64, y: i64) -> Variant {
+    Vector2i::new(x as i32, y as i32).to_variant()
+}
+
+/// `[]`
+#[inline]
+pub fn new_list() -> Variant {
+    VarArray::new().to_variant()
+}
+
+/// `str(v)`
+pub fn text(v: &Variant) -> String {
+    v.stringify().to_string()
+}
+
+/// `d.get(k, dflt)` as text.
+pub fn text_or(d: &Ent, k: &Variant, dflt: &Variant) -> String {
+    let v = d.get(k);
+    text(if v.is_nil() { dflt } else { &v })
+}
+
+/// `emit_event(slot, msg)`
+pub fn emit(cx: &mut Ctx, slot: i64, msg: &str) {
+    cx.call(sn!("emit_event"), &[slot.to_variant(), GString::from(msg).to_variant()]);
+}
+
 /// `rand(n)`: THE game's random numbers. Reads and writes sim.rng_state, so GDScript and Rust draws
 /// interleave exactly as before.
 pub fn rand(cx: &mut Ctx, n: i64) -> i64 {
@@ -180,11 +215,6 @@ impl BdCore {
     #[func]
     fn slot_drop(&self, id: i64) {
         self.slots.drop_id(id);
-    }
-    /// Every place forgotten: after a wholesale change to `ents` between two steps.
-    #[func]
-    fn slot_reset(&self) {
-        self.slots.reset();
     }
     /// Still in use? (false: never switched on, or a guard switched them off)
     #[func]
@@ -235,22 +265,6 @@ impl BdCore {
     }
 
     #[func]
-    fn is_military(&self, sim: Gd<RefCounted>, e: VarDictionary) -> bool {
-        is_military(&Ctx::new(sim), &Ent(e))
-    }
-
-    #[func]
-    fn center_milli(&self, sim: Gd<RefCounted>, e: VarDictionary) -> Vector2i {
-        let (x, y) = center_milli(&Ctx::new(sim), &Ent(e));
-        Vector2i::new(x as i32, y as i32)
-    }
-
-    #[func]
-    fn rand(&self, sim: Gd<RefCounted>, n: i64) -> i64 {
-        rand(&mut Ctx::new(sim), n)
-    }
-
-    #[func]
     fn checksum(&self, sim: Gd<RefCounted>) -> i64 {
         checksum(&Ctx::new(sim))
     }
@@ -258,7 +272,6 @@ impl BdCore {
     fn checksum_by_name(&self, sim: Gd<RefCounted>) -> i64 {
         checksum_by_name(&Ctx::new(sim))
     }
-
 
     /// sim.gd `step_units`' loop (src/step.rs): from ids[from]; returns where it stopped.
     #[func]
@@ -272,13 +285,6 @@ impl BdCore {
         let mut d = VarDictionary::new();
         for (i, nm) in crate::step::STAT_NAMES.iter().enumerate() {
             let n = crate::step::STATS[i].load(std::sync::atomic::Ordering::Relaxed) as i64;
-            d.set(&GString::from(*nm).to_variant(), &n.to_variant());
-        }
-        for (i, nm) in ["t move", "t gather", "t return", "t idle", "t attack", "t build", "t garrison", "t retire", "t cannibal", "t feast", "t craft", "t drown", "t other", "t buildings"].iter().enumerate() {
-            let n = crate::step::TNS[i].load(std::sync::atomic::Ordering::Relaxed) as i64;
-            if n == 0 {
-                continue; // (step.rs TIMING off)
-            }
             d.set(&GString::from(*nm).to_variant(), &n.to_variant());
         }
         d

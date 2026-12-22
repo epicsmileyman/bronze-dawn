@@ -4,8 +4,10 @@
 //! Not switched over in the GDScript (one-line getters, quicker left there than a call across; the Rust
 //! versions here are for other Rust code): season, season_def, season_left, cold_mul, flooded,
 //! is_desperate, _is_villager, disaster_def, force_disaster (tests).
+use crate::core::{self, emit, new_list, text, text_or, v2};
+use crate::spawn;
 use crate::store::*;
-use crate::{core, key, sn};
+use crate::{key, sn};
 use godot::prelude::*;
 
 const UPKEEP_SECONDS: f64 = 6.0;
@@ -28,7 +30,7 @@ pub fn update_cold(cx: &mut Ctx) {
         if cx.get(sn!("_cold_set")).booleanize() {
             cx.set(sn!("_cold_set"), &false.to_variant());
             for idv in active.iter_shared() {
-                let mut e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+                let e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
                 if e.is_unit() && e.has(key!("cold")) {
                     e.set_bool(key!("cold"), false);
                 }
@@ -56,7 +58,7 @@ pub fn update_cold(cx: &mut Ctx) {
             }
             let slot = p.int(key!("slot"));
             let bit: i32 = (1i64 << slot) as i32;
-            for bid in crate::spawn::buildings_of(cx, slot).iter_shared() {
+            for bid in spawn::buildings_of(cx, slot).iter_shared() {
                 let b = Ent(ents.get_or_nil(&bid).to::<VarDictionary>());
                 let bd = core::bdef(cx, &b);
                 if !b.flag(key!("done")) || !bd.flag(key!("warm")) {
@@ -79,9 +81,8 @@ pub fn update_cold(cx: &mut Ctx) {
         warm = cx.get(sn!("_warm")).to::<PackedInt32Array>();
     }
     let w = warm.as_slice();
-    let data_units = cx.data().get_or_nil(key!("units")).to::<VarDictionary>();
     for idv in active.iter_shared() {
-        let mut e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+        let e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
         if !e.is_unit() {
             continue;
         }
@@ -91,8 +92,7 @@ pub fn update_cold(cx: &mut Ctx) {
         }
         let civ_v = e.get(key!("civ"));
         let civ = if civ_v.is_nil() {
-            let ud = Ent(data_units.get_or_nil(&e.get(key!("type"))).to::<VarDictionary>());
-            let c = ud.arr(key!("tags")).contains(key!("civilian"));
+            let c = core::udef(cx, &e).arr(key!("tags")).contains(key!("civilian"));
             e.set_bool(key!("civ"), c);
             c
         } else {
@@ -106,10 +106,6 @@ pub fn update_cold(cx: &mut Ctx) {
         let cold = ((w[(ty * n + tx) as usize] as i64) & (1i64 << owner)) == 0;
         e.set_bool(key!("cold"), cold);
     }
-}
-
-fn emit(cx: &mut Ctx, slot: i64, msg: &str) {
-    cx.call(sn!("emit_event"), &[slot.to_variant(), GString::from(msg).to_variant()]);
 }
 
 /// `_eat()`: everyone eats: each player pays for what their units ate since last time (whole hundredths
@@ -171,7 +167,7 @@ pub fn eat(cx: &mut Ctx) {
         let acc = p.int(key!("upkeep_acc")) + core::round_int(rate * 100.0 * UPKEEP_SECONDS / 60.0);
         let due = acc / 100;
         p.set_int(key!("upkeep_acc"), acc - due * 100);
-        let mut res = p.dict(key!("res")).expect("player res");
+        let res = p.dict(key!("res")).expect("player res");
         let have = res.int_or(key!("food"), 0);
         // out of food (even in a cycle where the bill rounds down to nothing) = starving
         let starving = have < due || (have <= 0 && rate > 0.0);
@@ -205,16 +201,6 @@ pub fn eat(cx: &mut Ctx) {
         }
         burn_firewood(cx, &mut p);
     }
-}
-
-use crate::spawn;
-
-fn new_list() -> Variant {
-    VarArray::new().to_variant()
-}
-
-fn text(v: &Variant) -> String {
-    v.stringify().to_string()
 }
 
 fn hunger(cx: &Ctx) -> Ent {
@@ -289,7 +275,7 @@ pub fn roll_disaster(cx: &mut Ctx) {
     let dur = (dd.int_or(key!("duration"), 60) * TPS).min(st * 7 / 10);
     let mut start = tick + st * (15 + core::rand(cx, 40)) / 100;
     start = core::clampi(start, tick + 1, (tick + 1).max(tick + st - dur - TPS));
-    let mut d = Ent(VarDictionary::new());
+    let d = Ent(VarDictionary::new());
     d.set(key!("id"), &GString::from(&text(&dd.get(key!("id")))).to_variant());
     d.set(key!("season"), &sn);
     d.set_int(key!("start"), start);
@@ -338,7 +324,7 @@ fn recompute_all(cx: &mut Ctx, msg: &str) {
 /// `_start_disaster()`
 pub fn start_disaster(cx: &mut Ctx) {
     let dd = disaster_def(cx);
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     d.set_bool(key!("active"), true);
     let n = cx.get_int(sn!("disaster_n")) + 1;
     cx.set(sn!("disaster_n"), &n.to_variant());
@@ -357,8 +343,8 @@ pub fn start_disaster(cx: &mut Ctx) {
         d.set_int(key!("x"), mid);
         d.set_int(key!("y"), mid);
     }
-    let name = { let v = dd.get(key!("name")); if v.is_nil() { String::new() } else { text(&v) } };
-    let txt = { let v = dd.get(key!("text")); if v.is_nil() { String::new() } else { text(&v) } };
+    let name = text_or(&dd, key!("name"), key!(""));
+    let txt = text_or(&dd, key!("text"), key!(""));
     let first = txt.split('\n').next().unwrap_or("").to_string();
     recompute_all(cx, &format!("{name}! {first}"));
     update_cold(cx);
@@ -368,13 +354,13 @@ pub fn start_disaster(cx: &mut Ctx) {
 pub fn end_disaster(cx: &mut Ctx) {
     let dd = disaster_def(cx);
     let d = disaster(cx);
-    let name = { let v = dd.get(key!("name")); if v.is_nil() { String::new() } else { text(&v) } };
+    let name = text_or(&dd, key!("name"), key!(""));
     let mut msg = format!("The {} is over.", name.to_lowercase());
     if d.is(key!("id"), key!("flood")) {
         let silt = dd.int_or(key!("silt"), 0);
         let ents = cx.ents().clone();
         for fid in d.arr(key!("fields")).iter_shared() {
-            if let Some(mut f) = Ent::from_variant(&ents.get_or_nil(&fid)) {
+            if let Some(f) = Ent::from_variant(&ents.get_or_nil(&fid)) {
                 if f.has(key!("soil")) {
                     let v = (f.int_or(key!("soil"), 0) + silt).min(100);
                     f.set_int(key!("soil"), v);
@@ -441,7 +427,7 @@ pub fn start_flood(cx: &mut Ctx, dd: &Ent) {
             }
         }
     }
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     if any >= 0 {
         d.set_int(key!("x"), (any % n as i64) * M + M / 2);
         d.set_int(key!("y"), (any / n as i64) * M + M / 2);
@@ -452,7 +438,7 @@ pub fn start_flood(cx: &mut Ctx, dd: &Ent) {
     let ents = cx.ents().clone();
     let ni = n as i64;
     for idv in cx.get_arr(sn!("active")).iter_shared() {
-        let mut b = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+        let b = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
         if !b.is_building() || b.owner() < 0 {
             continue;
         }
@@ -493,7 +479,7 @@ pub fn trees_near(cx: &Ctx, tx: i64, ty: i64, r: i64) -> Vec<Variant> {
     let ents = cx.ents();
     for gy in (ty - r).div_euclid(CELL)..=(ty + r).div_euclid(CELL) {
         for gx in (tx - r).div_euclid(CELL)..=(tx + r).div_euclid(CELL) {
-            let lv = cells.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            let lv = cells.get_or_nil(&v2(gx, gy));
             if lv.is_nil() {
                 continue;
             }
@@ -596,7 +582,7 @@ pub fn start_fire(cx: &mut Ctx) -> bool {
     if best_n < 0 {
         return false; // (no wood far enough from every town this time: no fire)
     }
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     let mut burning = VarDictionary::new();
     burning.set(&ids[best].to_variant(), &cx.tick().to_variant());
     d.set(key!("burning"), &burning.to_variant());
@@ -609,7 +595,7 @@ pub fn start_fire(cx: &mut Ctx) -> bool {
 /// `_fire_tick()`: once a second: trees burn down, scorch what is beside them, and the fire spreads.
 pub fn fire_tick(cx: &mut Ctx) {
     let dd = disaster_def(cx);
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     let tick = cx.tick();
     let burn = dd.int_or(key!("burn_seconds"), 14) * TPS;
     let mut burning = d.dict(key!("burning")).expect("burning").0;
@@ -646,11 +632,11 @@ pub fn fire_tick(cx: &mut Ctx) {
         let (kx, ky) = (ttx / CELL, tty / CELL);
         for gy in ky - 1..ky + 2 {
             for gx in kx - 1..kx + 2 {
-                let cell = Vector2i::new(gx as i32, gy as i32).to_variant();
+                let cell = v2(gx, gy);
                 let lv = bgrid.get_or_nil(&cell);
                 if !lv.is_nil() {
                     for bid in lv.to::<VarArray>().iter_shared() {
-                        let Some(mut b) = Ent::from_variant(&ents.get_or_nil(&bid)) else { continue };
+                        let Some(b) = Ent::from_variant(&ents.get_or_nil(&bid)) else { continue };
                         if b.owner() < 0 || dying.contains_key(&bid) {
                             continue;
                         }
@@ -666,7 +652,7 @@ pub fn fire_tick(cx: &mut Ctx) {
                 let lv = grid.get_or_nil(&cell);
                 if !lv.is_nil() {
                     for uid in lv.to::<VarArray>().iter_shared() {
-                        let Some(mut u) = Ent::from_variant(&ents.get_or_nil(&uid)) else { continue };
+                        let Some(u) = Ent::from_variant(&ents.get_or_nil(&uid)) else { continue };
                         if dying.contains_key(&uid) {
                             continue;
                         }
@@ -703,7 +689,7 @@ pub fn start_locusts(cx: &mut Ctx) {
     let side = core::rand(cx, 4);
     let along = core::rand(cx, n) * M;
     let edge = [(along, 0), (n * M - 1, along), (along, n * M - 1), (0, along)][side as usize];
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     d.set_int(key!("x"), edge.0);
     d.set_int(key!("y"), edge.1);
     d.set_int(key!("hover"), 0);
@@ -713,7 +699,7 @@ pub fn start_locusts(cx: &mut Ctx) {
 
 /// `_locust_target()`: where the swarm goes next.
 pub fn locust_target(cx: &mut Ctx) {
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     let ents = cx.ents().clone();
     let mut visited = d.arr(key!("visited"));
     let mut fields: Vec<(i64, i64)> = Vec::new(); // (id, owner)
@@ -740,7 +726,7 @@ pub fn locust_target(cx: &mut Ctx) {
     }
     // spread over the players: on to the fields of the player it has visited least (not the one it just
     // left, while anyone else has fields), the nearest such
-    let mut per = d.dict_or_empty(key!("per"));
+    let per = d.dict_or_empty(key!("per"));
     let last = d.int_or(key!("last"), -1);
     let mut owners: Vec<i64> = Vec::new();
     for f in &fields {
@@ -796,7 +782,7 @@ pub fn locust_target(cx: &mut Ctx) {
 /// `_locust_tick()`: the swarm flies on, hovers over a field, and eats what is under it.
 pub fn locust_tick(cx: &mut Ctx) {
     let dd = disaster_def(cx);
-    let mut d = disaster(cx);
+    let d = disaster(cx);
     let tick = cx.tick();
     let (x, y) = (d.int_or(key!("x"), 0), d.int_or(key!("y"), 0));
     let (tx, ty) = (d.int_or(key!("tx"), 0), d.int_or(key!("ty"), 0));
@@ -833,11 +819,11 @@ pub fn locust_tick(cx: &mut Ctx) {
     let bush_eat = dd.int_or(key!("bush_eat"), 2);
     for gy in (cy0 - r).div_euclid(CELL)..=(cy0 + r).div_euclid(CELL) {
         for gx in (cx0 - r).div_euclid(CELL)..=(cx0 + r).div_euclid(CELL) {
-            let cell = Vector2i::new(gx as i32, gy as i32).to_variant();
+            let cell = v2(gx, gy);
             let lv = bgrid.get_or_nil(&cell);
             if !lv.is_nil() {
                 for bid in lv.to::<VarArray>().iter_shared() {
-                    if let Some(mut b) = Ent::from_variant(&ents.get_or_nil(&bid)) {
+                    if let Some(b) = Ent::from_variant(&ents.get_or_nil(&bid)) {
                         if core::bdef(cx, &b).has(key!("resource")) && (b.int(key!("tx")) - cx0).abs() <= r && (b.int(key!("ty")) - cy0).abs() <= r {
                             b.set_int(key!("dz"), tick + 2 * TPS);
                         }
@@ -852,7 +838,7 @@ pub fn locust_tick(cx: &mut Ctx) {
                 continue;
             }
             for rid in lv.to::<VarArray>().duplicate_shallow().iter_shared() {
-                let Some(mut f) = Ent::from_variant(&ents.get_or_nil(&rid)) else { continue };
+                let Some(f) = Ent::from_variant(&ents.get_or_nil(&rid)) else { continue };
                 let rd = core::rdef(cx, &f);
                 if rd.flag(key!("huntable")) || rd.flag(key!("water")) || (f.int(key!("tx")) - cx0).abs() > r || (f.int(key!("ty")) - cy0).abs() > r {
                     continue;
@@ -912,7 +898,7 @@ pub fn starve(cx: &mut Ctx, p: &mut Ent, short: f64) {
     let hg = hunger(cx);
     let dmg = hg.int_or(key!("damage"), 2);
     let slot = p.int(key!("slot"));
-    let mut ents = cx.ents().clone();
+    let ents = cx.ents().clone();
     let mut mine: Vec<Ent> = Vec::new();
     for idv in cx.get_arr(sn!("active")).iter_shared() {
         let Some(e) = Ent::from_variant(&ents.get_or_nil(&idv)) else { continue };
@@ -957,7 +943,6 @@ pub fn starve(cx: &mut Ctx, p: &mut Ent, short: f64) {
             dead += 1;
         }
     }
-    let _ = &mut ents;
     if dead == 0 {
         return;
     }
@@ -970,7 +955,7 @@ pub fn starve(cx: &mut Ctx, p: &mut Ent, short: f64) {
     let tick = cx.tick();
     if tick - p.int_or(key!("starve_since"), tick) >= hg.int_or(key!("desperate_after"), 90) * TPS {
         let food = dead * hg.int_or(key!("flesh_food"), 20);
-        let mut res = p.dict(key!("res")).expect("res");
+        let res = p.dict(key!("res")).expect("res");
         let have = res.int_or(key!("food"), 0);
         res.set_int(key!("food"), have + food);
         despair(cx, p, &hg);
@@ -983,7 +968,7 @@ fn pstat(cx: &Ctx, slot: i64, k: &Variant, s: &Variant, dflt: f64) -> f64 {
 }
 
 const FREE_VILLAGER_SECONDS: i64 = 60;
-const FREE_VILLAGER_MAX: i64 = 3;
+pub const FREE_VILLAGER_MAX: i64 = 3;
 
 /// `_free_villager(p)`: a founded player with no villagers and no way to make one gets a free one every
 /// so often. False when the player is finished.
@@ -1043,7 +1028,7 @@ pub fn free_villager(cx: &mut Ctx, p: &mut Ent) -> bool {
             }
         }
         let spot = cx.call(sn!("_spawn_spot"), &[b.var()]).to::<Vector2i>();
-        let mut nu = spawn::spawn_unit(cx, slot, &what, spot.x as i64, spot.y as i64);
+        let nu = spawn::spawn_unit(cx, slot, &what, spot.x as i64, spot.y as i64);
         nu.set_bool(key!("freev"), true);
         let ukey = GString::from(&format!("unit:{}", text(&what))).to_variant();
         let add = pstat(cx, slot, &ukey, key!("pop"), 1.0) as i64;
@@ -1081,7 +1066,7 @@ pub fn maybe_hunt(cx: &mut Ctx, p: &mut Ent) {
             hunter = Some(e);
         }
     }
-    let Some(mut hunter) = hunter else { return };
+    let Some(hunter) = hunter else { return };
     // the prey: the nearest other villager
     let hid = hunter.id();
     let mut prey: Option<Ent> = None;
@@ -1126,12 +1111,11 @@ pub fn do_cannibal(cx: &mut Ctx, e: &mut Ent) {
             return;
         }
     };
-    let mut t = t;
     if core::dist_to(cx, e, &t) > REACH {
         let path = e.get(key!("path")).to::<AnyArray>(); // (a typed list once a route is set)
         if path.is_empty() || e.int(key!("pi")) >= path.len() as i64 || (tick + e.id()) % 8 == 0 {
             let tt = core::tile_of(&t);
-            cx.call(sn!("set_path"), &[e.var(), Vector2i::new(tt.0 as i32, tt.1 as i32).to_variant()]);
+            cx.call(sn!("set_path"), &[e.var(), v2(tt.0, tt.1)]);
         }
         crate::step::sys_step_move(cx, e);
         return;
@@ -1189,7 +1173,7 @@ pub fn do_feast(cx: &mut Ctx, e: &mut Ent) {
     let owner = e.owner();
     let mut p = cx.player(owner).clone();
     let food = hg.int_or(key!("feast_food"), 25);
-    let mut res = p.dict(key!("res")).expect("res");
+    let res = p.dict(key!("res")).expect("res");
     let have = res.int_or(key!("food"), 0);
     res.set_int(key!("food"), have + food);
     let hp = core::max_hp(cx, e).min(e.int(key!("hp")) + 10);
@@ -1236,7 +1220,7 @@ pub fn burn_firewood(cx: &mut Ctx, p: &mut Ent) {
     let acc = p.int_or(key!("fire_acc"), 0) + core::round_int(rate * 100.0 * UPKEEP_SECONDS / 60.0);
     let due = acc / 100;
     p.set_int(key!("fire_acc"), acc - due * 100);
-    let mut res = p.dict(key!("res")).expect("res");
+    let res = p.dict(key!("res")).expect("res");
     let have = res.int_or(key!("wood"), 0);
     let out = rate > 0.0 && (have < due || have <= 0);
     res.set_int(key!("wood"), have - have.min(due));
@@ -1253,7 +1237,7 @@ pub fn freeze_slaves(cx: &mut Ctx) {
     let ents = cx.ents().clone();
     let mut dying = cx.get_dict(sn!("dying"));
     for idv in cx.get_arr(sn!("active")).iter_shared() {
-        let mut e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+        let e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
         if !e.is_unit() || !e.flag(key!("slave")) || dying.contains_key(&idv) {
             continue;
         }

@@ -4,7 +4,8 @@
 //! bar over them (scripts/game/game_overlay.gd). As draw.rs: one call in with a table of everything needed,
 //! packed arrays out; the game is only READ. The GDScript stays as the reference and the fallback
 //! (tests/suite/view_native_qa compares the two).
-use crate::draw::{bools, st_of, within, Fx, Map, Names, Set, St, HALF_H, HALF_W};
+use crate::core::v2;
+use crate::draw::{bools, bytes, st_of, within, Fx, Map, Names, Set, St, HALF_H, HALF_W, VCELL};
 use crate::key;
 use crate::store::*;
 use godot::classes::RefCounted;
@@ -13,7 +14,6 @@ use std::hash::Hasher;
 
 /// Goes up when a call here changes shape (scripts/game/vision.gd VIEW_ABI must match).
 const VIEW_ABI: i64 = 1;
-const VCELL: i64 = 4; // vision.gd's CELL
 
 #[derive(GodotClass)]
 #[class(base=RefCounted, init)]
@@ -58,10 +58,6 @@ impl BdView {
     fn bar_lists(&self, job: VarDictionary) -> bool {
         bar_lists(&Ent(job)).is_some()
     }
-}
-
-fn bytes(job: &Ent, k: &Variant) -> Option<PackedByteArray> {
-    job.get(k).try_to::<PackedByteArray>().ok()
 }
 
 fn list(v: Variant) -> Option<Vec<i64>> {
@@ -188,7 +184,7 @@ fn fog_view(job: &Ent) -> Option<()> {
     let friend = |o: i64| o >= 0 && friends.get(o as usize).copied().unwrap_or(false);
     for gy in (y0 - reach) / CELL - 1..(y1 + reach) / CELL + 2 {
         for gx in (x0 - reach) / CELL - 1..(x1 + reach) / CELL + 2 {
-            let ul = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            let ul = grid.get_or_nil(&v2(gx, gy));
             if ul.is_nil() {
                 continue;
             }
@@ -400,7 +396,7 @@ pub(crate) fn near(job: &Ent) -> Option<()> {
     let mut acts: Vec<i64> = Vec::new(); // id, 1 struck / 2 worked, ...
     for gy in job.int_or(key!("gy0"), 0)..=job.int_or(key!("gy1"), -1) {
         for gx in job.int_or(key!("gx0"), 0)..=job.int_or(key!("gx1"), -1) {
-            let ul = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            let ul = grid.get_or_nil(&v2(gx, gy));
             if ul.is_nil() {
                 continue;
             }

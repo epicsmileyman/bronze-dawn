@@ -3,10 +3,8 @@
 //! Ported: step_move (+ _tread, _road_user, _paver), _move_near, approach_tile, _set_path_in, _shared_route,
 //! _unstick, _detour, _decay_roads. Kept in GDScript: the routes worked out ahead (_pf_*: engine-bound,
 //! reached through `_pf_find`), the profiler wrapper `set_path`.
-//! Switched on in sim_move.gd: _set_path_in, approach_tile, _unstick, _detour, _decay_roads. step_move and
-//! _move_near are ported and proven identical (step_ref 22/22 with them on) but NOT switched on: through
-//! Dictionaries they ran 5-25% slower than the GDScript (tests/perf/nat_micro). Phase 2/3 (no GDScript call
-//! per unit, entities in Rust) is where they pay: call `step_move` / `move_near` directly from Rust then.
+//! step_move and _move_near are for Rust callers only (step.rs): called unit by unit from GDScript they were
+//! 5-25% slower than the GDScript.
 use crate::space::{grid_for, nearest_free, solid, walkable_for};
 use crate::store::*;
 use crate::{core, key, sn};
@@ -15,7 +13,7 @@ use godot::prelude::*;
 const DEAD_NEAR: i32 = 24;
 const DEAD_KEEP: i64 = 100;
 const SLAVE_SPEED: i64 = 80;
-const STUCK_SECONDS: i64 = 15;
+pub const STUCK_SECONDS: i64 = 15;
 const SHARE_MIN: i64 = 30;
 const SHARE_NEAR: i64 = 6;
 const SHARE_JOIN: i64 = 10;
@@ -33,16 +31,8 @@ pub struct BdMove {
 #[godot_api]
 impl BdMove {
     #[func]
-    fn step_move(&self, sim: Gd<RefCounted>, e: VarDictionary) -> bool {
-        step_move(&mut Ctx::new(sim), &mut Ent(e))
-    }
-    #[func]
     fn set_path_in(&self, sim: Gd<RefCounted>, e: VarDictionary, goal: Vector2i) -> bool {
         set_path_in(&mut Ctx::new(sim), &mut Ent(e), goal)
-    }
-    #[func]
-    fn move_near(&self, sim: Gd<RefCounted>, e: VarDictionary, t: VarDictionary) {
-        move_near(&mut Ctx::new(sim), &mut Ent(e), &mut Ent(t));
     }
     #[func]
     fn approach_tile(&self, sim: Gd<RefCounted>, e: VarDictionary, t: VarDictionary) -> Vector2i {

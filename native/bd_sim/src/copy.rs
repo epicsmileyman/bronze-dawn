@@ -155,7 +155,7 @@ unsafe fn dict_len(at: P) -> i64 {
     out
 }
 
-/// 0: not a list or table (or not empty).
+/// An empty list or table?
 #[inline]
 unsafe fn is_empty(f: &Fns, p: P) -> bool {
     match raw::ty(p) {

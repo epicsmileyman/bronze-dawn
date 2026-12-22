@@ -6,6 +6,7 @@
 //!
 //! Numbers: GDScript's floats are f64 and a Vector2's x and y f32, so the order of the steps and every
 //! rounding to f32 (`p`, the areas) are as in the GDScript.
+use crate::core::v2;
 use crate::key;
 use crate::store::*;
 use godot::prelude::*;
@@ -20,7 +21,7 @@ pub(crate) const HALF_H: f64 = 16.0;
 const UNIT_H: f64 = 32.0;
 const TARGET_DX: f64 = 6.4;
 const FLOATS: usize = 16; // per instance (GU_FLOATS)
-const VCELL: i64 = 4; // vision.gd's CELL
+pub(crate) const VCELL: i64 = 4; // vision.gd's CELL
 const K_BAND: u32 = 51;
 const K_DEPTH: u32 = 42;
 const K_ID: u32 = 17;
@@ -180,6 +181,10 @@ pub(crate) fn bools(v: Variant) -> Option<Vec<bool>> {
     Some(v.try_to::<VarArray>().ok()?.iter_shared().map(|b| b.booleanize()).collect())
 }
 
+pub(crate) fn bytes(job: &Ent, k: &Variant) -> Option<PackedByteArray> {
+    job.get(k).try_to::<PackedByteArray>().ok()
+}
+
 /// What the units of one kind and owner share: an entry of `_gu_wkind`.
 struct Kind {
     ok: bool, // drawn from the atlas at all
@@ -300,12 +305,11 @@ fn gu_fill(job: &Ent) -> Option<()> {
     let want_dust = job.flag(key!("want_dust"));
     let fog = job.flag(key!("fog"));
     let keep_units = job.flag(key!("keep_units"));
-    let bytes = |k: &Variant| job.get(k).try_to::<PackedByteArray>().ok();
-    let vis = bytes(key!("vis"))?;
+    let vis = bytes(job, key!("vis"))?;
     let vis = vis.as_slice();
-    let seen_t = bytes(key!("seen"))?;
+    let seen_t = bytes(job, key!("seen"))?;
     let seen_t = seen_t.as_slice();
-    let explored = bytes(key!("explored"))?;
+    let explored = bytes(job, key!("explored"))?;
     let explored = explored.as_slice();
     let vr = job.get(key!("vis_rect")).try_to::<Rect2i>().ok()?;
     let cells = job.int_or(key!("cells"), 0);
@@ -352,7 +356,7 @@ fn gu_fill(job: &Ent) -> Option<()> {
 
     for gy in gy0..=gy1 {
         for gx in gx0..=gx1 {
-            let ul = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            let ul = grid.get_or_nil(&v2(gx, gy));
             if ul.is_nil() {
                 continue;
             }
@@ -736,7 +740,7 @@ fn gu_btab(job: &Ent) -> Option<VarDictionary> {
     let mut dc: Map<u32, (i64, bool)> = Map::default(); // type -> (size, a bridge)
     for gy in job.int_or(key!("gy0"), 0)..=job.int_or(key!("gy1"), -1) {
         for gx in job.int_or(key!("gx0"), 0)..=job.int_or(key!("gx1"), -1) {
-            let bl = bgrid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            let bl = bgrid.get_or_nil(&v2(gx, gy));
             if bl.is_nil() {
                 continue;
             }
