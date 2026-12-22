@@ -553,20 +553,16 @@ func _build_decor() -> void:
 	pb.seed = (sim.map_seed & 0xffff) + 101
 	var pick := func(prefix: String, h: int, count: int) -> int:
 		return int(idx_of.get("%s_%d" % [prefix, h % count], -1))
+	var near: PackedByteArray = ground.near_water
+	var terrain: PackedByteArray = sim.terrain
 	for y in n:
 		for x in n:
 			var i := y * n + x
-			var tr: int = sim.terrain[i]
+			var tr: int = terrain[i]
 			var h := ((x * 73856093) ^ (y * 19349663) ^ (sim.map_seed * 83492791)) & 0x7fffffff
 			var roll := h % 1000
 			var h2 := h / 1000
-			var shore := false
-			if tr != 3:
-				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-					var xx: int = x + d.x
-					var yy: int = y + d.y
-					if xx >= 0 and yy >= 0 and xx < n and yy < n and sim.terrain[yy * n + xx] == 3:
-						shore = true
+			var shore: bool = near[i] == 204      # (water right beside it)
 			var d := -1
 			if tr == 3:
 				var by_land := false

@@ -314,7 +314,7 @@ def dune(n):
     """A small ridge of blown sand: a lit back, a crest, a shaded slip face."""
     w, h = 44, 13
     img = canvas(w, h)
-    lit, top, shade, deep = (232, 188, 132), (240, 202, 150), (204, 156, 106), (192, 144, 96)
+    lit, top, shade, deep = (232, 189, 134), (238, 200, 147), (210, 164, 113), (200, 152, 104)
     for x in range(1, w - 1):
         u = (x + 0.5) / w
         rise = math.sin(u * math.pi) ** 0.8
