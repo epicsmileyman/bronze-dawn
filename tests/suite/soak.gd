@@ -700,8 +700,10 @@ func _judge_menus() -> void:
 	if menus.size() < 5:
 		return
 	for r in menus:
-		# (a picture kept is not a leak: it is counted by itself, below)
-		r.own = r.obj - r.pics
+		# (a picture kept is not a leak: it is counted by itself, below; nor are the files they were cut from (res: the
+		# engine keeps each file once, so there are no more of them than files). Measured in 7 matches, pictures
+		# 239 -> 450: what is left goes 3336, 3321, 3295, 3278, 3271, 3252, 3253)
+		r.own = r.obj - r.pics - r.res
 	var m: Array = menus.slice(menus.size() - 3)
 	for lim in [["mem", 6.0], ["other", 25.0], ["own", 150.0], ["nodes", 5.0], ["orphans", 1.0], ["buf", 5.0], ["threads", 1.0], ["handles", 3.0]]:
 		if m[1][lim[0]] - m[0][lim[0]] > lim[1] and m[2][lim[0]] - m[1][lim[0]] > lim[1]:
@@ -738,7 +740,7 @@ func _self_check() -> void:
 		for i in 6:
 			var v: Array = c[1].call(i)
 			var r := {"obj": v[0], "pics": v[1], "new_looks": c[2]}
-			for k in ["mem", "other", "nodes", "orphans", "buf", "threads", "handles"]:
+			for k in ["mem", "other", "nodes", "orphans", "buf", "threads", "handles", "res"]:
 				r[k] = 100.0
 			menus.append(r)
 		wrong += _self_say(c[0], c[3], _judge_menus)
