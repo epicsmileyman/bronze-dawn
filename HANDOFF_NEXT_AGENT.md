@@ -149,6 +149,5 @@ r3_mc (multi-core priority/default, benchmark native line).
   graphics device (VkResult -4) about 35 s in, twice; try fewer at once.
 - **Models from every angle:** props have named anchors (`gen_art.prop`), roofs and tents whole, fish_layer.gd, fields in two
   parts (`_flat`/`_up`), units face their target in a turned view (facing_qa). `*_turn.png` are git-ignored: regenerate.
-- Known: brick merlons vanish exactly end-on; bridge plank lines fade at angle 16; scenery in front of bridges is cut;
-  tower archers can face wrong near 90/270 degrees; tests/suite/combat prints "PROBLEMS FOUND: 14" yet passes (its
-  expectations predate the current rules: rewrite it and make it fail).
+- Tests that point with the mouse: use the stage in tests/kit.gd (own_pointer / make_stage, point(), click()), never
+  warp_mouse: there is one real mouse. Still warping: gather_qa, ui_qa, bugfix_qa, jobs_qa, construction_qa.
