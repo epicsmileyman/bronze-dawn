@@ -643,6 +643,7 @@ var _gs_nspecial := 0
 var _gs_dirty_sh: Dictionary = {}
 var _gs_nbuilt := 0                           # buckets filled again (GS_STATS)
 var _gs_stats := OS.get_environment("GS_STATS") != ""
+const GS_PUT_OFF_S := 0.02                   # making again what a step changed waits this long at most (s)
 const GS_BUDGET_US := 1200                    # most time a frame spends filling buckets (the rest wait)
 var _gs_count := OS.get_environment("GS_COUNT") != ""
 # The view turning: every instance is placed relative to a point on the ground (the middle of its thing's
@@ -1061,8 +1062,9 @@ func _gs_update(moved: bool, check: bool) -> void:
 	# (looking what a step changed and making it again are a millisecond or two each: where frames are short, the
 	# making waits for the next frame that has nothing else to do. Not while the view moves: then every frame counts)
 	if not moved and not turning and not warming and not changed and not todo.is_empty() and _frame_base < 0.03 \
-			and _gs_put_off < 4 and (check or not may_run("still things")):
-		_gs_put_off += 1          # (a few frames at most, however fast the steps come)
+			and _gs_put_off < 4 and (_gs_put_off + 1) * _frame_base < GS_PUT_OFF_S and (check or not may_run("still things")):
+		_gs_put_off += 1          # (a few SHORT frames at most, however fast the steps come: four of 25 ms, and a new
+		                          # house or a felled tree showed 0.15 s late at 40 frames a second)
 		_gs_redo = true
 		return
 	_gs_put_off = 0
