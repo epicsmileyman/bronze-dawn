@@ -262,12 +262,10 @@ func setup(g) -> void:
 	for k in ["ripple", "crack", "tuft"]:
 		mat.set_shader_parameter(k, Look.ground(mt, k))
 	material = mat
-	_game = g
 	update_view()
 	update_worn(true)
 
 
-var _game
 const Look := preload("res://scripts/game/land_look.gd")
 var near_water := PackedByteArray()     # per tile: 255 in the water, less with every tile away from it, 0 from 5 tiles on
 var near_peak := PackedByteArray()      # per tile: the same round the mountains
@@ -331,10 +329,10 @@ func set_turning(on: bool) -> void:
 
 ## The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
 func update_view() -> void:
-	var n: int = _game.sim.N
-	polygon = PackedVector2Array([_game.iso(0, 0), _game.iso(n, 0), _game.iso(n, n), _game.iso(0, n)])
-	(material as ShaderMaterial).set_shader_parameter("view_rot", Vector2(cos(_game.view_angle), sin(_game.view_angle)))
-	(material as ShaderMaterial).set_shader_parameter("draw_water", _game.view_angle != 0.0)
+	var n: int = game.sim.N
+	polygon = PackedVector2Array([game.iso(0, 0), game.iso(n, 0), game.iso(n, n), game.iso(0, n)])
+	(material as ShaderMaterial).set_shader_parameter("view_rot", Vector2(cos(game.view_angle), sin(game.view_angle)))
+	(material as ShaderMaterial).set_shader_parameter("draw_water", game.view_angle != 0.0)
 
 
 ## Bare, packed earth around buildings: a tile round each (two round a Village Center); fields and walls
