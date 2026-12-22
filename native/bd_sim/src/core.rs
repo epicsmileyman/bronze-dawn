@@ -152,6 +152,7 @@ pub fn rand(cx: &mut Ctx, n: i64) -> i64 {
 #[class(base=RefCounted, init)]
 pub struct BdCore {
     pub slots: std::sync::Arc<crate::slots::Slots>,
+    copy: crate::copy::Copy,
     base: Base<RefCounted>,
 }
 
@@ -196,6 +197,33 @@ impl BdCore {
         GString::from(&self.slots.check(Ctx::new(sim).ents()))
     }
 
+    // ---- the copy for drawing (src/copy.rs; sim.gd snapshot())
+    /// The table to fill, or null: not here (sim.gd copies by itself).
+    #[func]
+    fn copy_begin(&self, ents: VarDictionary, last: VarDictionary, prev: VarDictionary, parts: i64) -> Variant {
+        match self.copy.begin(&ents, &last, &prev) {
+            Some(d) => {
+                self.copy.parts(parts.max(1) as usize);
+                d.to_variant()
+            }
+            None => Variant::nil(),
+        }
+    }
+    /// Part i of k; several cores may each do one at the same time.
+    #[func]
+    fn copy_part(&self, i: i64, k: i64) {
+        self.copy.part(i.max(0) as usize, k.max(1) as usize);
+    }
+    #[func]
+    fn copy_end(&self, active: VarArray) -> VarDictionary {
+        self.copy.end(&active)
+    }
+    /// `v` copied through and through, what is unchanged since `last` shared with it. Null: not here.
+    #[func]
+    fn shared_copy(&self, v: Variant, last: Variant) -> Variant {
+        crate::copy::shared_copy(&v, &last).unwrap_or_default()
+    }
+
     #[func]
     fn dist_to(&self, sim: Gd<RefCounted>, e: VarDictionary, t: VarDictionary) -> i64 {
         dist_to(&Ctx::new(sim), &Ent(e), &Ent(t))
@@ -225,6 +253,24 @@ impl BdCore {
     #[func]
     fn checksum(&self, sim: Gd<RefCounted>) -> i64 {
         checksum(&Ctx::new(sim))
+    }
+    #[func]
+    fn checksum_by_name(&self, sim: Gd<RefCounted>) -> i64 {
+        checksum_by_name(&Ctx::new(sim))
+    }
+
+    // ---- the screen's own loops over the game (src/view.rs)
+    #[func]
+    fn census(&self, sim: Gd<RefCounted>, ids: VarArray, mine: i64) -> VarDictionary {
+        crate::view::census(&Ctx::new(sim), &ids, mine)
+    }
+    #[func]
+    fn fog_pass(&self, sim: Gd<RefCounted>, about: VarDictionary) -> VarArray {
+        crate::view::fog_pass(&Ctx::new(sim), &Ent(about))
+    }
+    #[func]
+    fn fog_view(&self, sim: Gd<RefCounted>, about: VarDictionary) -> VarArray {
+        crate::view::fog_view(&Ctx::new(sim), &Ent(about))
     }
 
     /// sim.gd `step_units`' loop (src/step.rs): from ids[from]; returns where it stopped.
@@ -320,6 +366,14 @@ pub fn entity_hashes(cx: &Ctx) -> Vec<i64> {
 
 /// sim.gd `checksum()`: the number the PCs of a multiplayer game compare.
 pub fn checksum(cx: &Ctx) -> i64 {
+    match crate::copy::checksum_things(cx.ents(), &cx.get_arr(sn!("order")), cx.tick()) {
+        Some(h) => checksum_rest(cx, h),
+        None => checksum_by_name(cx),
+    }
+}
+
+/// The same, every field looked up by its name (tests compare the two).
+pub fn checksum_by_name(cx: &Ctx) -> i64 {
     const MASK: i64 = 0x7fffffff;
     let mut h = cx.tick();
     for id in ints(&cx.get_arr(sn!("order"))) {
@@ -340,6 +394,11 @@ pub fn checksum(cx: &Ctx) -> i64 {
             + if e.flag(key!("cold")) { 3 } else { 0 })
             & MASK;
     }
+    checksum_rest(cx, h)
+}
+
+fn checksum_rest(cx: &Ctx, mut h: i64) -> i64 {
+    const MASK: i64 = 0x7fffffff;
     for slot in 0..cx.players().len() {
         let p = cx.player(slot as i64);
         let res = p.dict(key!("res")).expect("player res");

@@ -43,7 +43,9 @@ func _res_text(r: String) -> String:
 ## Everything the top bar counts across your people, in ONE pass over the game's units (there were five,
 ## each walking all 8,000 at the population cap, landing together as a 40-60 ms pause twice a second):
 ## how many of each kind, villagers and what they're gathering, soldiers, idle villagers, the cold.
+## (In Rust when the library is there: native/bd_sim/src/view.rs. `nat_census` false: the GDScript, for tests.)
 var _cs := {}
+var nat_census := true
 func _census(sim: Sim) -> void:
 	var mine: int = game.my_slot
 	var groups := {}
@@ -60,6 +62,11 @@ func _census(sim: Sim) -> void:
 	var own_list: bool = game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10
 	if own_list:
 		ids = game._mine
+	if nat_census and sim._n_core is Object and sim._n_core.has_method("census"):
+		_cs = sim._n_core.census(sim, ids, mine)
+		if own_list:
+			_cs["idle"].sort()
+		return
 	for id in ids:
 		var e = ents.get(id)
 		if e == null or e["owner"] != mine or e["k"] != "u":

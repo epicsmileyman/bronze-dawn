@@ -321,17 +321,73 @@ func _start_pass(spread: bool) -> void:
 	_marked = {}
 	_sight = {}
 	_bsight = {}
-	if spread:
+	if spread and not _nat() is Object:
 		_pass_ids = sim.active.duplicate()     # (without multi_core the list changes in place as the game steps)
 		_pass_seen = PackedByteArray()
 		_pass_seen.resize(cells * cells)
 	else:
 		_pass_ids = sim.active
-		seen.fill(0)
+		if not _nat() is Object:
+			seen.fill(0)
+
+
+## The two loops over everyone (_run_pass, update_view) in Rust when the library is there (native/bd_sim/src/view.rs):
+## the same fog, whole in one go and so quick that it needn't be cut into slices. `nat_ok` false: the GDScript (tests).
+var nat_ok := true
+func _nat():
+	return sim._n_core if nat_ok and sim._n_core is Object and sim._n_core.has_method("fog_pass") else null
+
+
+## How far every kind of unit sees right now, and every finished kind of building (with half its size): for
+## the native loops. Only a blizzard changes it.
+var _sights := {}
+func _sight_tables() -> Dictionary:
+	var key: String = str(sim.disaster.get("id", "")) if sim.disaster.get("active", false) else ""
+	if not _sights.has(key):
+		var su := {}
+		var sb := {}
+		for t in sim.D["units"]:
+			su[t] = sight_of({"k": "u", "type": t})
+		for t in sim.D["buildings"]:
+			var b := {"k": "b", "type": t, "done": true}
+			sb[t] = Vector2i(sight_of(b), sim.size_of(b) / 2)
+		_sights[key] = [su, sb]
+	var both: Array = _sights[key]
+	return {"sight": both[0], "bsight": both[1]}
+
+
+func _run_pass_native(nat) -> void:
+	var about := _sight_tables()
+	about.merge({"friends": _friends, "ids": _pass_ids, "cells": cells, "cell_left": cell_left, "explored": explored})
+	var r: Array = nat.fog_pass(sim, about)
+	seen = r[0]
+	var n := sim.N
+	for j in r[1]:
+		explored[j] = 1
+		if vis[j] == 0:
+			fog_bytes[j * 2 + 1] = DIM
+			_main_dirty = true
+		var x: int = j % n
+		var y: int = j / n
+		cell_left[(y / CELL) * cells + x / CELL] -= 1
+		var p := _px(x, y)
+		fog_img.set_pixel(p.x, p.y, Color(0, 0, 0, 0))
+		fog_img.set_pixel(p.x + 1, p.y, Color(0, 0, 0, 0))
+		_fog_dirty = true
+	_pass_i = -1
+	_pass_ids = []
+	_pass_seen = PackedByteArray()
+	if _fog_dirty:
+		_fog_dirty = false
+		fog_tex.update(fog_img)
 
 
 ## Go on with the pass for about `budget` microseconds (-1: to the end).
 func _run_pass(budget: int) -> void:
+	var nat = _nat()
+	if nat is Object and _pass_i == 0:
+		_run_pass_native(nat)
+		return
 	var t0 := Time.get_ticks_usec()
 	var n := sim.N
 	# (the tables as they are now, not as they were when the pass began: with multi_core, holding on to
@@ -482,6 +538,24 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 		_view_later = PackedInt32Array([x0, y0, x1, y1])
 		return
 	_view_later = PackedInt32Array()
+	var nat = _nat()
+	if nat is Object:
+		var about := _sight_tables()
+		var lists := []
+		for sl in friends:
+			lists.append(sim.buildings_of(sl))
+		about.merge({"friends": friends, "buildings": lists, "x0": x0, "y0": y0, "x1": x1, "y1": y1, "sig": _view_sig,
+			"vis": vis, "fog_bytes": fog_bytes, "explored": explored, "list": _vis_list, "dim": DIM, "dark": FOG_A})
+		var r: Array = nat.fog_view(sim, about)
+		if r.size() > 1:
+			_view_sig = r[0]
+			vis = r[1]
+			fog_bytes = r[2]
+			_vis_list = r[3]
+			vis_rect = Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+			_main_dirty = true
+		flush_main()
+		return
 	# everything of ours that could see into this part of the map
 	var srcs := {}
 	var reach := 16
