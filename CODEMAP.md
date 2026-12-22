@@ -832,7 +832,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_spare(sim, cost, type)` 1164 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 1180
 
-## bench/benchmark.gd (938 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+## bench/benchmark.gd (939 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 70 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
   - `level_of(id)` 82
   - `_ready()` 89
@@ -851,21 +851,21 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fighting()` 414
   - `_sweep(g, st, title)` 424 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
   - `_run_multiplayer(lv)` 450 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
-  - `_sync_checks(g)` 495 - How many times this copy and the other have compared their games so far.
-  - `_stop_client(pid)` 503
-  - `fill(s, level_id)` 511 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
-  - `_free_spot(s, near, n)` 541
-  - `_measure(g, level_name, view)` 556 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
-  - `second_core_during(marks, t0, t1)` 713 - What the step thread was doing over [t0, t1] (usec): "stepping", "copying" (the copy for drawing) or
-  - `_save_shot(level_name, view_name)` 737 - The game's files and saved data on disk, and the room left there.
-  - `_storage_line()` 747
-  - `_dir_size(dir, deep)` 762 - [bytes, files] under a folder (its subfolders too when `deep`).
-  - `_system_summary(w)` 783 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
-  - `_top_parts(parts, n)` 820
-  - `_compare_with_last()` 831
-  - `_profile_sim(g, what)` 865 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
-  - `_unpause(g)` 906 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
-  - `_time_jobs(g)` 918 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
+  - `_sync_checks(g)` 496 - How many times this copy and the other have compared their games so far.
+  - `_stop_client(pid)` 504
+  - `fill(s, level_id)` 512 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
+  - `_free_spot(s, near, n)` 542
+  - `_measure(g, level_name, view)` 557 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
+  - `second_core_during(marks, t0, t1)` 714 - What the step thread was doing over [t0, t1] (usec): "stepping", "copying" (the copy for drawing) or
+  - `_save_shot(level_name, view_name)` 738 - The game's files and saved data on disk, and the room left there.
+  - `_storage_line()` 748
+  - `_dir_size(dir, deep)` 763 - [bytes, files] under a folder (its subfolders too when `deep`).
+  - `_system_summary(w)` 784 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
+  - `_top_parts(parts, n)` 821
+  - `_compare_with_last()` 832
+  - `_profile_sim(g, what)` 866 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
+  - `_unpause(g)` 907 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
+  - `_time_jobs(g)` 919 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
 ## main.gd (955 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
@@ -945,7 +945,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fmt(v)` 689
   - `_research_building(t)` 694 - Your finished building that can research this tech and has the shortest queue.
 
-## autoload/net.gd (742 lines) - Lobby + lockstep message passing.
+## autoload/net.gd (743 lines) - Lobby + lockstep message passing.
   - `_ready()` 50
   - `play_order(a, b)` 68 - Players are ordered: humans by join order (host first), then computers.
   - `slot_order(a, b)` 78
@@ -955,58 +955,58 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `my_id()` 124
   - `is_host()` 128
   - `single_player(name)` 132
-  - `host(name)` 145
-  - `join(code_or_ip, name)` 167
-  - `leave()` 200
-  - `_default_civ()` 219
-  - `_on_connected()` 224
-  - `_on_peer_connected(_id)` 228
-  - `_on_peer_disconnected(id)` 232
-  - `hello(name, mod_hash, ver)` 245
-  - `rejected(reason)` 276
-  - `_newer(a, b)` 293 - Is version a newer than b? (1.10 is newer than 1.9)
-  - `sync_lobby(p, gs)` 305
-  - `set_civ(civ)` 312
-  - `req_civ(civ)` 323
-  - `add_ai()` 331
-  - `remove_ai(id)` 345
-  - `color_index(peer)` 361 - The palette colour this player picked (an index into team_colors).
-  - `color_of(peer)` 365
-  - `color_taken(i, except_peer)` 369
-  - `_free_color()` 376
-  - `set_color(peer, i)` 384 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
-  - `req_color(i)` 394
-  - `team_of(peer)` 405
-  - `set_team(peer, t)` 410 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
-  - `req_team(t)` 422
-  - `teams_problem()` 430 - A game needs at least two sides. Returns why it can't start, or "" if it can.
-  - `set_ai_difficulty(id, diff)` 440
-  - `_default_settings()` 446
-  - `set_setting(key, value)` 451
-  - `reroll_map()` 458
-  - `_broadcast()` 462
-  - `start_game()` 468
-  - `begin(p, gs)` 482
-  - `send_cmds(tick, cmds)` 490
-  - `share_delay(ticks)` 507
-  - `recv_delay(ticks)` 513
-  - `_flush_lagged()` 524
-  - `recv_cmds(tick, cmds)` 533
-  - `send_checksum(tick, value)` 537
-  - `recv_checksum(tick, value)` 543
-  - `send_hashes(peer, tick, hashes)` 549 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
-  - `recv_hashes(tick, hashes)` 555
-  - `encode_code(ip, port)` 560
-  - `decode_code(code)` 583
-  - `_make_local_codes()` 606
-  - `_start_upnp()` 628
-  - `_upnp_work(attempt)` 637
-  - `_upnp_done(r, attempt)` 660
-  - `_is_private(ip)` 687
-  - `_close_port()` 701
-  - `_exit_tree()` 708
-  - `_split_host_port(text)` 717 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
-  - `set_tunnel_address(text)` 731 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
+  - `host(name)` 146
+  - `join(code_or_ip, name)` 168
+  - `leave()` 201
+  - `_default_civ()` 220
+  - `_on_connected()` 225
+  - `_on_peer_connected(_id)` 229
+  - `_on_peer_disconnected(id)` 233
+  - `hello(name, mod_hash, ver)` 246
+  - `rejected(reason)` 277
+  - `_newer(a, b)` 294 - Is version a newer than b? (1.10 is newer than 1.9)
+  - `sync_lobby(p, gs)` 306
+  - `set_civ(civ)` 313
+  - `req_civ(civ)` 324
+  - `add_ai()` 332
+  - `remove_ai(id)` 346
+  - `color_index(peer)` 362 - The palette colour this player picked (an index into team_colors).
+  - `color_of(peer)` 366
+  - `color_taken(i, except_peer)` 370
+  - `_free_color()` 377
+  - `set_color(peer, i)` 385 - Pick a colour: for yourself, or (host only) for a computer player. Each colour can only be used once.
+  - `req_color(i)` 395
+  - `team_of(peer)` 406
+  - `set_team(peer, t)` 411 - Pick a team (0 = no team): for yourself, or (host only) for a computer player.
+  - `req_team(t)` 423
+  - `teams_problem()` 431 - A game needs at least two sides. Returns why it can't start, or "" if it can.
+  - `set_ai_difficulty(id, diff)` 441
+  - `_default_settings()` 447
+  - `set_setting(key, value)` 452
+  - `reroll_map()` 459
+  - `_broadcast()` 463
+  - `start_game()` 469
+  - `begin(p, gs)` 483
+  - `send_cmds(tick, cmds)` 491
+  - `share_delay(ticks)` 508
+  - `recv_delay(ticks)` 514
+  - `_flush_lagged()` 525
+  - `recv_cmds(tick, cmds)` 534
+  - `send_checksum(tick, value)` 538
+  - `recv_checksum(tick, value)` 544
+  - `send_hashes(peer, tick, hashes)` 550 - Out of sync with `peer`: send them our per-entity fingerprints for that tick so both can see which
+  - `recv_hashes(tick, hashes)` 556
+  - `encode_code(ip, port)` 561
+  - `decode_code(code)` 584
+  - `_make_local_codes()` 607
+  - `_start_upnp()` 629
+  - `_upnp_work(attempt)` 638
+  - `_upnp_done(r, attempt)` 661
+  - `_is_private(ip)` 688
+  - `_close_port()` 702
+  - `_exit_tree()` 709
+  - `_split_host_port(text)` 718 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
+  - `set_tunnel_address(text)` 732 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
 ## game/vision.gd (653 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `_init(s, my_slot, grass_tint)` 54

@@ -88,6 +88,7 @@ func _ready() -> void:
 	# H selects the leader before a village exists
 	await key(KEY_H)
 	check(g.selected.size() == 1 and g.sim.ents[g.selected[0]].type == "leader", "H selects your leader")
+	await get_tree().create_timer(0.4).timeout      # (real time, as below)
 	await frames(10)
 	check(g.hud.buttons.get_child_count() == 1, "leader shows exactly one build button (Village Center)")
 	# place the village through the real placement path

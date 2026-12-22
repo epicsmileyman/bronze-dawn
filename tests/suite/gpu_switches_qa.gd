@@ -32,8 +32,18 @@ func check(cond: bool, what: String) -> void:
 		print("FAIL: ", what)
 
 
+## n frames that were really drawn. A minimised window draws nothing (every picture is the last one, no mesh is
+## filled): something else on the PC may minimise it, so it is put back, and said.
 func _frames(n: int) -> void:
+	var t0 := Engine.get_frames_drawn()
 	for i in n:
+		await get_tree().process_frame
+	var tries := 0
+	while Engine.get_frames_drawn() - t0 < n and tries < 300:
+		if tries % 100 == 0:
+			print("  (the window was not drawing, mode %d: put back)" % DisplayServer.window_get_mode())
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		tries += 1
 		await get_tree().process_frame
 
 
@@ -194,7 +204,7 @@ func _ready() -> void:
 	Settings.changed.emit()
 	var plain := 0
 	for i in 60:           # (the meshes are filled in one of the next frames, whichever that is on this PC)
-		await get_tree().process_frame
+		await _frames(1)
 		plain = 0
 		for b in g._gu_bands:
 			for mt in b[2]:
