@@ -57,7 +57,7 @@ pub fn census(cx: &Ctx, ids: &VarArray, mine: i64) -> VarDictionary {
             } else if e.is(key!("st"), key!("gather")) || e.is(key!("st"), key!("return")) {
                 let rt = match cx.ent(e.int_or(key!("tgt"), 0)) {
                     Some(t) if t.is_resource() => t.get(key!("rtype")),
-                    Some(t) => GString::from(&crate::economy::rtype(cx, &t).stringify()).to_variant(),
+                    Some(t) => crate::economy::rtype(cx, &t).stringify().to_variant(),
                     None => e.get(key!("carry_t")).stringify().to_variant(),
                 };
                 *on.at(&rt, || 0) += 1;
