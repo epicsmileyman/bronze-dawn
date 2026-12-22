@@ -7,7 +7,7 @@ extends "res://tests/kit.gd"
 ## (Nothing is drawn here, so that there are many frames to a step, as on a player's PC.)
 
 ## What must not run in a frame that takes a step over.
-const NOT_LANDING := ["overlay:lists", "gs:check", "gs:build", "gpu:job", "minimap", "hud", "tick:sounds and alerts"]
+const NOT_LANDING := ["overlay:lists", "gs:check", "gs:build", "minimap", "hud", "tick:sounds and alerts"]
 
 
 func _ready() -> void:

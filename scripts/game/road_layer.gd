@@ -243,7 +243,8 @@ func refresh() -> void:
 		_at = -1
 		_va = INF
 	if _at >= 0 and sim == _sim:
-		_work(sim, SLICE_US)
+		if not game.just_landed():      # (not in the frame a step is taken over in)
+			_work(sim, SLICE_US)
 	elif game.just_landed() and _sim == sim:
 		pass                      # (a step was taken over this frame: next frame)
 	elif sim.roads.size() + sim.paved.size() * 100003 != _roads_n or (sim.tick - _tick >= Sim.TPS and sim.wear.hash() != _wear_h) \
