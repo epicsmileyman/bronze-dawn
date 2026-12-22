@@ -29,6 +29,18 @@ func _drawn() -> void:
 	s = real(g)
 
 
+## New animals are among what is drawn a few frames after the step that brought them, not at once: a handful at 500
+## frames a second (how soon: still_qa). Until they are, and that picture is there.
+func _new_still(list: Array) -> void:
+	Engine.time_scale = 0.0
+	var until := Time.get_ticks_msec() + 3000
+	while not g._gs_cell.is_empty() and list.any(func(b): return not b.id in g._gs_special) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	check(Time.get_ticks_msec() < until, "new animals are drawn at all")
+	Engine.time_scale = 1.0
+	await _drawn()
+
+
 ## Every unit drawn last: [its feet, the way it faces].
 func _faces() -> Array:
 	var r := []
@@ -174,10 +186,7 @@ func _animals(deg: int) -> void:
 			list.append(b)
 	run(1)
 	await _drawn()
-	if g.back != null:
-		await shown(g)            # (put into the real game: on screen with the copy after next...)
-		for i in 4:
-			await _drawn()        # (...and the still things are drawn afresh a frame after that)
+	await _new_still(list)
 	var img: Image = get_viewport().get_texture().get_image()
 	_snap("animals_%03d" % deg)
 	var k: float = img.get_width() / get_viewport().get_visible_rect().size.x
@@ -227,6 +236,8 @@ func _boars(deg: int) -> void:
 		var was := list.map(func(b): return Vector2(b.ax, b.ay) / float(Sim.M))
 		run(1)
 		await _drawn()
+		if n == 0:
+			await _new_still(list)       # (one not drawn yet has not been seen to run anywhere)
 		for i in 8:
 			var b: Dictionary = list[i]
 			var sx := _side(was[i], Vector2(b.ax, b.ay) / float(Sim.M)) if b.has("ax") else 0.0
