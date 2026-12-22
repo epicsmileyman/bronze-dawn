@@ -11,8 +11,10 @@ extends Node
 ##   POP=0             0: 300, 500, 150 in turn; else the population limit
 ##   TWIN=same         the second game the orders are replayed in, every 10 game minutes: same (routes on one core),
 ##                     slots (the native slots the other way round), gd (all in GDScript: slow), off
-##   BREAK=desync/leak/error/rule   does the test see it? (one unit hurt in the replayed game; a table and nodes
-##                     that grow all match long; a script error; a unit with too much health)
+##   SELF=1            no match: the verdicts themselves are tried on made-up numbers, leaks and false alarms (2 s)
+##   BREAK=desync/leak/menu/error/rule   does the test see it? (one unit hurt in the replayed game; a table and nodes
+##                     that grow all match long; a script error; a unit with too much health; menu: 200
+##                     objects kept from every match)
 ##   plus the game's own: BD_NATIVE_SLOTS, BD_SET=multi_core=true ...
 ##
 ## Every game minute one line: see _line(). At the end "soak: PASS" or "soak: FAIL" and why. FAILs on: script
@@ -33,6 +35,9 @@ const LAND := ["road_layer._tiles", "minimap._pre_blds", "minimap._pre_dots", "s
 ## The pictures kept once shown: they fill up as new buildings, players' colours and angles come into view, and end when
 ## all the art has been (every sheet in the game is 680 MB on the graphics card). More than this many MB is no picture cache.
 const ART_MB := 900.0
+## Tables made anew each time from what is on the map: entries for each unit and building at most (minimap._shapes:
+## a building is two rectangles of 4 corners, 4 colours and 6 numbers, a unit one). More than that is not the map.
+const PER_THING := {"minimap._shapes": 28}
 const PICTURES := ["game._vtex", "game._view_cache", "game._pool_cache", "mods._tex_cache", "mods._team_cache", "mods._team_slot_cache", "game._u_kind", "game._gu_wkind"]
 
 
@@ -69,6 +74,8 @@ var secs := 1200.0
 var own_us := 0                   # this test's own work since the last frame (not the game's)
 var menus: Array = []             # a sample at the menu after each match
 var civs := {}
+var looks := {}                   # every civilization in every player's colour seen so far
+var new_looks := false            # did the last match bring one?
 var minutes_total := 0
 var checks_ok := 0
 
@@ -89,6 +96,9 @@ func _left() -> float:
 
 
 func _ready() -> void:
+	if _env("SELF", "") == "1":
+		_self_check()
+		return
 	OS.add_logger(ear)
 	secs = float(_env("SOAK_MINUTES", "20")) * 60.0
 	Settings.benchmarking = true           # (no frame cap, no real mouse or keys)
@@ -156,6 +166,7 @@ func _match(k: int) -> void:
 	rows = []
 	first_tables = {}
 	_twin_make()
+	new_looks = false
 	k = nth - 1
 	print("soak: match %d: seed %d, %d players, %s, %s min at most, native [%s], multi_core %s" % [k + 1, seed_v, n, str(st), mins,
 		", ".join(g.authority().nat_on), Settings.get_v("multi_core")])
@@ -263,6 +274,9 @@ func _match(k: int) -> void:
 	await _twin_check()
 	for p in g.authority().players:
 		civs[p.civ] = int(civs.get(p.civ, 0)) + 1
+		var look := "%s %d" % [p.civ, p.slot]
+		new_looks = new_looks or not looks.has(look)
+		looks[look] = true
 	_judge(k)
 	twin = null
 	g = null
@@ -450,6 +464,7 @@ func _sample(row: Dictionary, a: Sim) -> void:
 	row.alive = a.players.filter(func(p): return p.alive).size()
 	_memory(row)
 	row.tables = _tables(a)
+	row.land = a.N * a.N
 
 
 func _memory(row: Dictionary) -> void:
@@ -620,6 +635,8 @@ func _judge(k: int) -> void:
 			hi = maxi(hi, int(r.tables.get(t, 0)))
 		for r in b:
 			lo = mini(lo, int(r.tables.get(t, 0)))
+		if lo > hi * 1.25 * ents_up + 64 and _bound(t, b):
+			continue
 		if lo > hi * 1.25 * ents_up + 64 and lo <= int(b[-1].ents):
 			small.append("%s %d -> %d" % [t, hi, lo])
 		elif lo > hi * 1.25 * ents_up + 64:
@@ -647,26 +664,98 @@ func _judge(k: int) -> void:
 		_fail("match %d: %s" % [k + 1, w])
 
 
+## A table that can't fill the memory, however much more it holds than at first: one number for every tile of the land
+## (sim._warm, made in the first winter: exactly as many entries as tiles in every minute since), or one made anew
+## from what is on the map (PER_THING), as long as it holds no more than that.
+func _bound(t: String, part: Array) -> bool:
+	if PER_THING.has(t):
+		return part.all(func(r): return int(r.tables.get(t, 0)) <= int(PER_THING[t]) * (int(r.units) + int(r.blds)) + 200)
+	return part.all(func(r): return int(r.tables.get(t, 0)) == int(r.land))
+
+
+## The pictures kept from match to match (scripts/autoload/mods.gd): each is an object the engine counts.
+func _pictures() -> int:
+	return Mods._tex_cache.size() + Mods._team_cache.size()
+
+
 func _menu_sample() -> void:
+	if _env("BREAK", "") == "menu":
+		for i in 200:
+			_leaked.append(RefCounted.new())
 	main._back_to_menu()
 	for i in 20:
 		await get_tree().process_frame
 	await get_tree().create_timer(1.0).timeout
 	var r := {}
 	_memory(r)
+	r.pics = _pictures()
+	r.new_looks = new_looks
 	menus.append(r)
-	print("soak: back at the menu: mem %.1f sys %.0f obj %d nodes %d orphan %d res %d tex %.1f buf %.1f thr %d hnd %d" % [r.mem, r.rss, r.obj, r.nodes, r.orphans, r.res, r.tex, r.buf, r.threads, r.handles])
+	print("soak: back at the menu: pictures kept %d, mem %.1f sys %.0f obj %d nodes %d orphan %d res %d tex %.1f buf %.1f thr %d hnd %d" % [r.pics, r.mem, r.rss, r.obj, r.nodes, r.orphans, r.res, r.tex, r.buf, r.threads, r.handles])
 	_errors()
+
+
+## What each match leaves behind: the first few fill the picture caches, after that the menu should cost what it did.
+func _judge_menus() -> void:
+	if menus.size() < 5:
+		return
+	for r in menus:
+		# (a picture kept is not a leak: it is counted by itself, below)
+		r.own = r.obj - r.pics
+	var m: Array = menus.slice(menus.size() - 3)
+	for lim in [["mem", 6.0], ["other", 25.0], ["own", 150.0], ["nodes", 5.0], ["orphans", 1.0], ["buf", 5.0], ["threads", 1.0], ["handles", 3.0]]:
+		if m[1][lim[0]] - m[0][lim[0]] > lim[1] and m[2][lim[0]] - m[1][lim[0]] > lim[1]:
+			_fail("every match leaves %s behind: %.0f, %.0f, %.0f at the menu" % ["objects (not pictures)" if lim[0] == "own" else lim[0], m[0][lim[0]], m[1][lim[0]], m[2][lim[0]]])
+	# (new pictures come with a civilization in a colour not seen before; once they all have been, there are no more)
+	if not m[1].new_looks and not m[2].new_looks and m[1].pics - m[0].pics > 150 and m[2].pics - m[1].pics > 150:
+		_fail("every match leaves pictures behind, though every civilization and colour was seen before: %d, %d, %d" % [m[0].pics, m[1].pics, m[2].pics])
+
+
+## SELF=1: the verdicts on made-up numbers: what grows by itself must be let through, a leak must be caught.
+func _self_check() -> void:
+	var wrong := 0
+	var land := 20736
+	# [what, the table, its size in minute m, must it fail?]
+	for c in [["a table of one number a tile, made in the first winter", "sim._warm", func(m): return 0 if m < 25 else land, false],
+			["the same table, growing on", "sim._warm", func(m): return 0 if m < 25 else land + m, true],
+			["the small map's shapes, more of the map seen", "minimap._shapes", func(m): return 3000 + m * 200, false],
+			["the small map's shapes, never emptied", "minimap._shapes", func(m): return 3000 + m * 2000, true],
+			["a table that grows all match long", "game._fish_types", func(m): return m * 400, true],
+			["a table that stays as it is", "game._cast", func(_m): return 9000, false]]:
+		rows = []
+		for m in range(1, 61):
+			var r := {"m": m, "units": 600, "blds": 200, "ents": 3000, "land": land, "step": 5.0, "rest": 5.0, "tex": 100.0, "tables": {c[1]: c[2].call(m)}}
+			for k in ["mem", "other", "obj", "nodes", "orphans", "buf", "threads", "handles"]:
+				r[k] = 100.0
+			rows.append(r)
+		wrong += _self_say(c[0], c[3], func(): _judge(0))
+	# [what, objects and pictures at the menu after each match, new civilizations or colours in them, must it fail?]
+	for c in [["pictures kept for new civilizations", func(i): return [4000 + i * 700, 500 + i * 690], true, false],
+			["objects kept from every match, beside new pictures", func(i): return [4000 + i * 900, 500 + i * 690], true, true],
+			["pictures kept with nothing new to show", func(i): return [4000 + i * 700, 500 + i * 690], false, true],
+			["the menu as it was", func(_i): return [4000, 500], false, false]]:
+		menus = []
+		for i in 6:
+			var v: Array = c[1].call(i)
+			var r := {"obj": v[0], "pics": v[1], "new_looks": c[2]}
+			for k in ["mem", "other", "nodes", "orphans", "buf", "threads", "handles"]:
+				r[k] = 100.0
+			menus.append(r)
+		wrong += _self_say(c[0], c[3], _judge_menus)
+	print("soak self check: %s" % ("all right" if wrong == 0 else "%d failed" % wrong))
+	get_tree().quit(1 if wrong else 0)
+
+
+func _self_say(what: String, want: bool, judge: Callable) -> int:
+	bad = []
+	judge.call()
+	print("  %s: %s, %s" % [what, "caught" if not bad.is_empty() else "let through", "as it should" if bad.is_empty() != want else "WRONG"])
+	return 0 if bad.is_empty() != want else 1
 
 
 func _verdict(n: int) -> void:
 	_errors()
-	# what each match leaves behind: the first few fill the picture caches, after that the menu should cost what it did
-	if menus.size() >= 5:
-		var m: Array = menus.slice(menus.size() - 3)
-		for lim in [["mem", 6.0], ["other", 25.0], ["obj", 150.0], ["nodes", 5.0], ["orphans", 1.0], ["buf", 5.0], ["threads", 1.0], ["handles", 3.0]]:
-			if m[1][lim[0]] - m[0][lim[0]] > lim[1] and m[2][lim[0]] - m[1][lim[0]] > lim[1]:
-				_fail("every match leaves %s behind: %.0f, %.0f, %.0f at the menu" % [lim[0], m[0][lim[0]], m[1][lim[0]], m[2][lim[0]]])
+	_judge_menus()
 	print("soak: %d matches, %d game minutes in %.1f real minutes, %d replays the same, civilizations seen: %s" % [n, minutes_total,
 		(Time.get_ticks_msec() - t_start) / 60000.0, checks_ok, str(civs)])
 	for w in bad:

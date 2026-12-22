@@ -145,13 +145,15 @@ r3_mc (multi-core priority/default, benchmark native line).
   tools/native_build.sh refuses the old pattern. Linux never showed it: run the tests on Windows before a release.
 - **Tests on Windows:** `tools/testkit/build.sh <tree> <name>` packs game + tests into one exe that runs them all, several at
   once, each with its own settings folder. Known there: camera_qa (real mouse), art_qa (lists files an export doesn't have),
-  updater_qa (needs the fake server), benchmark_qa's multiplayer lines. With 7 Vulkan games at once, AMD's
+  benchmark_qa's multiplayer lines. With 7 Vulkan games at once, AMD's
   driver refused 4 of 36 a window as they started (VkResult -4, then a crash); 0 of 24 with 1 or 3, 0 of 36 on OpenGL. So the
   kit runs 3 at once; a player running one game is not affected.
 - **Models from every angle:** props have named anchors (`gen_art.prop`), roofs and tents whole, fish_layer.gd, fields in two
   parts (`_flat`/`_up`), units face their target in a turned view (facing_qa). `*_turn.png` are git-ignored: regenerate.
 - Tests that point with the mouse: use the stage in tests/kit.gd (own_pointer / make_stage, point(), click()), never
-  warp_mouse: there is one real mouse. Still warping: gather_qa, ui_qa, bugfix_qa, jobs_qa, construction_qa.
+  warp_mouse: there is one real mouse. No test in tests/suite moves the real one any more.
+  `wait_for(g, cond, secs)` and `show_panel(g, ids)` wait in real time, never a number of frames (500 a second there);
+  `save_shot` writes a picture only with OUT=<folder>.
 
 ## v1.43 (built, not pushed or released on GitHub)
 - Checked on the owner's PC (Ryzen 7 5700X3D, RX 7900 XTX): 202 of 213 test runs passed, no crash; the 11 failures were test faults
@@ -183,12 +185,14 @@ r3_mc (multi-core priority/default, benchmark native line).
 - **Slots (`BD_NATIVE_SLOTS=1`) are still OFF by default.** Six 20-minute soaks and all tests passed with them on, a step
   is 25-33% cheaper, but with multi-core on fps doesn't change, and an `erase` in future code without `_slot_drop` could
   read freed memory (the audit covers 128 rows a step). Matt allowed turning them on if they pass: a later decision.
-- **The 10-37 s frame in the test program: found (2026-12-22), after v1.44; to be confirmed on the PC (branch day/t_freeze_diag).** updater.gd `cleanup()` ran 3 s after the start
+- **The 10-37 s frame in the test program: found (2026-12-22), after v1.44; confirmed on the PC.** updater.gd `cleanup()` ran 3 s after the start
   and went through every folder below the .exe, 6 deep, for *.old files: on Matt's PC that is Downloads\BronzeDawn-TestKit with
   the logs of thousands of tests. The kit's own window did it too, and meanwhile read nobody's output: a debug build's
   print() on Windows waits until its pipe is read (FlushFileBuffers), so the tests stood still as well. In the shipped
   v1.44 the same walk goes through a player's folder if the .exe lies in Downloads, and DELETES any *.old file there.
   Now only the game's own files are looked at (OWN_FILES, OWN_FOLDER: keep them in step with tools/build_release.sh).
-- Test kit on the PC: tools/testkit (START-HELPER.bat, run.json, go_tests.txt / go_bench.txt). updater_qa needs a Python
-  server and can't run there; soak.gd's "goes on growing" for `_warm` and `minimap._shapes` are fixed-size or unit-bound
-  tables, and "leaves obj behind" is pictures kept per civilisation: false alarms worth fixing in the test.
+- Test kit on the PC: tools/testkit (START-HELPER.bat, run.json, go_tests.txt / go_bench.txt). updater_qa has its own
+  stand-in server (tests/fake_releases.gd), no Python; soak.gd: SELF=1 tries its verdicts on made-up numbers, BREAK=menu a
+  leak from match to match.
+- **HUD jobs** (hud.gd `_job_now`): one bigger job an update, the longest waiting first. In a fixed order the selection
+  panel and the open scoreboard never got their turn under ~10 fps (housing_qa and scoreboard_qa check it).

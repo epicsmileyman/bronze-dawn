@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Lobby "Fog of war": with "Explored areas stay visible", an enemy base and its troops stay in view
 ## after your scout leaves; with "Enemies only seen in sight", the troops vanish (the base stays).
 var fails := 0
@@ -65,7 +66,7 @@ func run(mode: String, main: Node, shot: String) -> void:
 		ok(shown == 0, "sight: their troops are hidden once nothing of mine sees them (%d shown)" % shown)
 	g.cam.position = g.iso(et.x + 2, et.y + 2)
 	await get_tree().create_timer(0.6).timeout
-	get_viewport().get_texture().get_image().save_png(shot)
+	Kit.save_shot(get_viewport().get_texture().get_image(), shot)
 
 
 func _ready() -> void:
@@ -80,7 +81,7 @@ func _ready() -> void:
 	Net.set_setting("size", "small")
 	Net.set_setting("seed", 4242)
 	ok(str(Net.settings.get("fog")) == "explored", "explored areas stay visible by default")
-	await run("explored", main, "/tmp/fog_explored.png")
-	await run("sight", main, "/tmp/fog_sight.png")
+	await run("explored", main, "fog_explored")
+	await run("sight", main, "fog_sight")
 	print("FOG QA ", "PASS" if fails == 0 else "FAIL")
 	get_tree().quit()

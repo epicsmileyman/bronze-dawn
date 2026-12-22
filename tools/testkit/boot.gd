@@ -3,6 +3,7 @@ extends Control
 ## of this program with a settings folder of its own, and writes results.txt beside the exe.
 ## With BD_KIT_TEST set (the copies): opens that test's scene.
 const LIMIT := 900.0
+const QUIET := 30.0        # a test that said SCRIPT ERROR and then nothing for so many seconds has stopped: it can only fail
 var dir := OS.get_executable_path().get_base_dir()
 var queue: Array = []
 var running := {}          # pid -> {name, t0, data, mode}
@@ -57,6 +58,10 @@ func _process(_d: float) -> void:
 				OS.kill(pid)          # (a copy this program started itself)
 				_finish(r, "TIMEOUT", sec)
 				running.erase(pid)
+			elif r["broke"] and Time.get_ticks_msec() - int(r["said"]) > QUIET * 1000.0:
+				OS.kill(pid)          # (a function that breaks off after an await never gets to quit())
+				_finish(r, "stopped after a script error", sec)
+				running.erase(pid)
 			continue
 		var rc := OS.get_process_exit_code(pid)
 		_finish(r, "" if rc == 0 else "exit %d" % rc, sec)
@@ -103,6 +108,8 @@ func _start(r: Dictionary) -> void:
 	var pid: int = pipe.get("pid", -1)
 	r["pipe"] = pipe
 	r["err"] = ""
+	r["broke"] = false
+	r["said"] = Time.get_ticks_msec()
 	for k in r.get("env", {}):
 		OS.unset_environment(k)
 	OS.set_environment("APPDATA", old)
@@ -121,8 +128,11 @@ func _drain(r: Dictionary) -> void:
 			var b := p.get_buffer(4096) if p != null else PackedByteArray()
 			if b.is_empty():
 				break
+			r["said"] = Time.get_ticks_msec()
 			if k == "stderr":
 				r["err"] += b.get_string_from_utf8()
+				if not r["broke"] and ("SCRIPT ERROR" in r["err"] or "Parse Error" in r["err"]):
+					r["broke"] = true
 
 
 func _finish(r: Dictionary, why: String, sec: float) -> void:

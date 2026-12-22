@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## UI QA (needs a display):  xvfb-run godot --path . res://tests/suite/ui_qa.tscn
 var fails: Array = []
 var passes := 0
@@ -16,12 +17,12 @@ func key(k: Key) -> void:
 	var e := InputEventKey.new()
 	e.keycode = k
 	e.pressed = true
-	Input.parse_input_event(e)
+	Kit.stage.push_input(e, true)
 	await get_tree().process_frame
 	var r := InputEventKey.new()
 	r.keycode = k
 	r.pressed = false
-	Input.parse_input_event(r)
+	Kit.stage.push_input(r, true)
 	await get_tree().process_frame
 
 
@@ -44,7 +45,7 @@ func _ready() -> void:
 	Settings.always_show_health = false
 
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
+	Kit.make_stage(get_tree()).add_child.call_deferred(main)     # (the test's own pointer: the real mouse may be moving about)
 	await frames(3)
 	check(main.menu != null and main.home_box.visible, "home screen shows")
 	check(main.name_edit.text == "QA Tester", "saved name fills the name box")
@@ -83,13 +84,12 @@ func _ready() -> void:
 	check(g != null and g.sim != null, "game starts")
 	check(g.sim.map_type == "desert" and g.sim.N == Sim.MAP_SIZES.medium, "game uses the lobby map settings")
 	check(g.ais.size() == 1 and g.ais[0].difficulty == "hard", "computer difficulty carried into the game")
-	await frames(30)
+	await Kit.wait_for(g, func(): return g.sim.tick > 0)
 	check(g.sim.tick > 0, "simulation advances")
 	# H selects the leader before a village exists
 	await key(KEY_H)
 	check(g.selected.size() == 1 and g.sim.ents[g.selected[0]].type == "leader", "H selects your leader")
-	await get_tree().create_timer(0.4).timeout      # (real time, as below)
-	await frames(10)
+	await Kit.show_panel(g, g.selected)
 	check(g.hud.buttons.get_child_count() == 1, "leader shows exactly one build button (Village Center)")
 	# place the village through the real placement path
 	g.start_placing("town_center")
@@ -101,11 +101,11 @@ func _ready() -> void:
 				spot = Vector2i(st.x + dx, st.y - r)
 	g.cam.position = g.iso(spot.x + 0.5, spot.y + 0.5)
 	await frames(2)
-	get_viewport().warp_mouse(get_viewport().get_visible_rect().size / 2)
+	Kit.point(Kit.stage.get_visible_rect().size / 2)
 	await frames(2)
 	var pt: Vector2i = g._placement_tile()
 	g._place_building(false)
-	await frames(30)
+	await Kit.wait_for(g, func(): return g.sim.ents.values().any(func(e): return e.get("type", "") == "town_center" and e.owner == g.my_slot))
 	var vc := {}
 	for id in g.sim.order:
 		if g.sim.ents[id].type == "town_center" and g.sim.ents[id].owner == g.my_slot:
@@ -117,17 +117,16 @@ func _ready() -> void:
 	g.cam.position = g.iso(st.x, st.y)
 	await frames(3)
 	g.drag_start = g.cam.position - Vector2(900, 600)
-	get_viewport().warp_mouse(get_viewport().get_visible_rect().size - Vector2(5, 5))
+	Kit.point(Kit.stage.get_visible_rect().size - Vector2(5, 5))
 	await frames(2)
 	g._finish_select(false)
 	var vsel: Array = g.selected.filter(func(id): return g.sim.ents[id].type == "villager")
 	check(vsel.size() >= 5, "drag box selects your villagers (%d)" % vsel.size())
-	await get_tree().create_timer(0.4).timeout      # (real time: 10 frames are over in no time on a fast PC)
-	await frames(10)
+	await Kit.show_panel(g, g.selected)
 	check(g.hud.buttons.get_child_count() >= 8, "villagers show the building buttons (%d)" % g.hud.buttons.get_child_count())
 	# right-click on the construction site makes them help build
 	g.send({"t": "work", "ids": vsel, "tgt": vc.id})
-	await frames(20)
+	await Kit.wait_for(g, func(): return vsel.any(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build"))
 	var builders: Array = vsel.filter(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build")
 	check(builders.size() > 0, "villagers help build")
 	# upgrades window
@@ -150,7 +149,7 @@ func _ready() -> void:
 	g.hud.menu_panel.visible = false
 	# messages and overlay
 	g.messages.append(["QA message", Time.get_ticks_msec()])
-	await frames(12)
+	await Kit.wait_for(g, func(): return g.hud.msg_frame.visible)
 	check(g.hud.msg_frame.visible, "message box appears for events")
 	# leave to the main menu
 	g.quit_requested.emit()

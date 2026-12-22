@@ -1,7 +1,7 @@
 extends Node
 const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Troops attacking a building: melee troops walk right up to it, ranged troops shoot from range.
-## Then the same on screen, screenshots to /home/claude/art/siege_<SHOT>.png (SHOT env var, default "after").
+## Then the same on screen, screenshots to $OUT/siege_<SHOT>.png (SHOT env var, default "after").
 
 var fails := 0
 
@@ -113,8 +113,7 @@ func _ready() -> void:
 	var tag := OS.get_environment("SHOT")
 	if tag == "":
 		tag = "after"
-	DirAccess.make_dir_recursive_absolute("/home/claude/art")
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/siege_%s.png" % tag)
+	Kit.save_shot(get_viewport().get_texture().get_image(), "siege_%s" % tag)
 	print("siege_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit(1 if fails else 0)

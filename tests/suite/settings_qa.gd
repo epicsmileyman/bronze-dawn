@@ -18,7 +18,7 @@ func ok(cond: bool, what: String) -> void:
 func _snap(name: String) -> void:
 	for i in 8:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/" + name + ".png")
+	Kit.save_shot(get_viewport().get_texture().get_image(), name)
 
 
 ## Multi-core's default (on with 6+ processor threads, native sim or not; view_threads off since 1.40) and what becomes of the values

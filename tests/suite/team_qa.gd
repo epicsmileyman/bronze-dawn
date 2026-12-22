@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Teams: allies don't fight, teams win together, lobby team picker.
 ## xvfb-run godot --path . res://tests/suite/team_qa.tscn
 
@@ -95,7 +96,7 @@ func _ready() -> void:
 	order.sort_custom(Net.play_order)
 	ok(order[0] == 1 and order[1] == ids[3], "teammates get neighbouring start spots (%s)" % [order])
 	await get_tree().create_timer(0.5).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/lobby_teams.png")
+	Kit.save_shot(get_viewport().get_texture().get_image(), "lobby_teams")
 	for id in ids:
 		Net.set_team(id, 3)
 	ok(Net.teams_problem() != "", "everyone on one team can't start")
@@ -112,6 +113,6 @@ func _ready() -> void:
 	ok(g != null and g.sim.players[0].team == 3 and not g.sim.is_enemy(0, 1), "teams carried into the match")
 	g.hud.toggle_menu()
 	await get_tree().create_timer(0.6).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/menu_teams.png")
+	Kit.save_shot(get_viewport().get_texture().get_image(), "menu_teams")
 	print("===== TEAM QA: %d passed, %d failed =====" % [passes, fails])
 	get_tree().quit()

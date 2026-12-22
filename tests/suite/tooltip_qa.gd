@@ -103,7 +103,7 @@ func _ready() -> void:
 	ok(gone_at < 0, "it stays up for 6 more seconds while the villager trains (gone at %.1fs)" % gone_at)
 	ok(tc.qprog != q0 or tc.queue.size() < 3, "(the panel underneath really was changing)")
 	hover(Vector2(640, 300))
-	await Kit.pause(g, 0.6)
+	await Kit.wait_for(g, func(): return not tooltip_up(), 2.0)
 	ok(not tooltip_up(), "moving the mouse away closes it")
 	await Kit.pause(g, 0.5)
 	# the top bar: the People count (its description is rewritten several times a second)
@@ -123,7 +123,7 @@ func _ready() -> void:
 				gone = 2.5 + i * 0.2
 		ok(gone < 0, "top bar: it stays up while the mouse stays (gone at %.1fs)" % gone)
 		hover(Vector2(640, 300))
-		await Kit.pause(g, 0.6)
+		await Kit.wait_for(g, func(): return not tooltip_up(), 2.0)
 		ok(not tooltip_up(), "top bar: moving away closes it")
 	print("tooltip_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))

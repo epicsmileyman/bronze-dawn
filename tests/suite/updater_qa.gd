@@ -1,10 +1,11 @@
 extends Node
-## The in-game updater, end to end against a stand-in for GitHub (tools/fake_release_server.py):
+## The in-game updater, end to end against a stand-in for GitHub (tests/fake_releases.gd):
 ## check -> download (with progress) -> unpack and swap the files in -> clean up the .old files.
 ## Works on a pretend game folder, not the real one. OUT=<prefix> also saves screenshots of the
 ## Settings > Updates tab along the way (<prefix>_0_menu.png ... _4_done.png).
 
-const PORT := 18765
+const PORT := 18765          # (or the next free one)
+const FakeReleases := preload("res://tests/fake_releases.gd")
 var passes := 0
 var fails := 0
 var shots := ""
@@ -45,11 +46,13 @@ func _ready() -> void:
 		zp.close_file()
 	zp.close()
 	_write(rel.path_join("notes.txt"), "not a zip".to_utf8_buffer())
-	var pid := OS.create_process("python3", [ProjectSettings.globalize_path("res://tools/fake_release_server.py"),
-		str(PORT), rel, "v9.9", "3000"])
-	await get_tree().create_timer(1.0).timeout
-
-	OS.set_environment("BD_UPDATE_API", "http://127.0.0.1:%d" % PORT)
+	var server := FakeReleases.new()
+	if not server.start(PORT, rel, "v9.9", 3000):
+		ok(false, "the stand-in for GitHub found a free port")
+		print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
+		get_tree().quit(1)
+		return
+	OS.set_environment("BD_UPDATE_API", "http://127.0.0.1:%d" % server.port)
 	OS.set_environment("BD_UPDATE_DIR", inst)
 	OS.set_environment("BD_UPDATE_NO_RESTART", "1")
 	OS.set_environment("BD_TEST", "1")
@@ -119,7 +122,8 @@ func _ready() -> void:
 	var fr := []
 	var took_inst := false
 	Updater.install()
-	while Updater.state == Updater.INSTALLING:
+	t0 = Time.get_ticks_msec()
+	while Updater.state == Updater.INSTALLING and Time.get_ticks_msec() - t0 < 60000:
 		await get_tree().process_frame
 		fr.append(Updater.inst_frac)
 		if not took_inst and Updater.inst_frac > 0.3:
@@ -162,7 +166,7 @@ func _ready() -> void:
 	ok(not FileAccess.file_exists(inst.path_join("README.md.old")), "... with no .old left over")
 
 	Settings.set_v("update_repo", old_repo)
-	OS.kill(pid)
+	server.stop()
 	_rm(base)
 	print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

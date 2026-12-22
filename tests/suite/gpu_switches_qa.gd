@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # (a pointer of the test's own: the real mouse brings up names and descriptions)
 ## The experimental drawing switches must not change the picture. A small game with buildings, a wall,
 ## trees and walking units is held still and the screen is compared with each switch off and on (and all
 ## on together): a pixel "differs" when a colour channel is more than CH apart (of 255), and a pair fails
@@ -8,6 +9,13 @@ extends Node
 ##   part 1  held still, units mid-walk: gpu_units, gpu_units+gpu_statics, gpu_static, all
 ##   part 2  the clock running, everyone standing: fog_spread, gpu_minimap_fog (both only work with the clock)
 ##   part 3  winter, held still: gpu_static (snow tint), gpu_weather (falling snow), all
+## Messages are kept off the screen. Something else may still come or go between two pictures (a panel, a notice): so
+## when a picture differs, one with nothing switched is taken straight after it. If that one differs too, it is the
+## scene that changed and not the switch: new references and the picture again, three times at most, but only when
+## something is known to have come or gone (_scene(): panels, view, season). If the plain one doesn't differ, or nothing
+## came or went (a switch that leaves something behind when it is off again), it is the failure this test is for.
+## BREAK=draw / panel: does the test see it? (gpu_units and fog_spread draw everything 3 pixels aside: must fail;
+## a panel comes up in the middle of part 2 and stays: must pass)
 ## OUT=<folder> saves every picture as a PNG. Does not use multi_core.
 
 const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather", "fog_spread"]
@@ -22,6 +30,7 @@ var fails := 0
 var g
 var out := ""
 var _n := 0
+var _refs_scene := {}         # what was on the screen when the references were taken
 
 
 func check(cond: bool, what: String) -> void:
@@ -64,7 +73,25 @@ func _shot(on_keys: Array, tag: String, run_clock: bool = false) -> Image:
 		g.queue_redraw()
 		g.hud.minimap.queue_redraw()
 		await _frames(6)
-	var img: Image = get_viewport().get_texture().get_image()
+	var brk := OS.get_environment("BREAK")
+	if brk == "draw" and (on_keys == ["gpu_units"] or on_keys == ["fog_spread"]):
+		g.cam.position.x += 3.0
+		await _frames(3)
+	if brk == "panel" and on_keys == ["gpu_minimap_fog"] and get_node_or_null("Broken") == null:
+		var pan := ColorRect.new()
+		pan.name = "Broken"
+		pan.size = Vector2(300, 200)
+		pan.color = Color.MAGENTA
+		add_child(pan)               # (this one only marks that it was done)
+		pan.visible = false
+		var on_it := pan.duplicate()
+		on_it.visible = true
+		on_it.position = Vector2(500, 300)
+		g.hud.add_child(on_it)
+		await _frames(3)
+	var img: Image = Kit.stage.get_texture().get_image()
+	if brk == "draw" and (on_keys == ["gpu_units"] or on_keys == ["fog_spread"]):
+		g.cam.position.x -= 3.0
 	img.convert(Image.FORMAT_RGB8)
 	_n += 1
 	if out != "":
@@ -101,8 +128,36 @@ func _differ(a: Image, refs: Array) -> float:
 	return float(bad) / float(maxi(1, seen))
 
 
-func _compare(img: Image, refs: Array, what: String, limit: float) -> void:
-	var f := _differ(img, refs)
+## What is on the screen besides the world: every panel of the interface with its place, the view, the season.
+func _scene() -> Dictionary:
+	var d := {"view %s %s" % [g.cam.position, g.cam.zoom]: true, "season " + str(g.sim.season()): true}
+	for c in g.hud.find_children("*", "Control", true, false):
+		if c.is_visible_in_tree() and (c is Panel or c is PanelContainer or c is ColorRect or c is TextureRect) \
+				and not g.hud.buttons.is_ancestor_of(c) and c.size.x * c.size.y > 4000.0 and c != g.hud.msg_frame:
+			d["%s %s" % [c.get_class(), Rect2i(c.get_global_rect())]] = true
+	return d
+
+
+## What came and what went, in words ("" = nothing).
+func _changed(a: Dictionary, b: Dictionary) -> String:
+	return ", ".join(b.keys().filter(func(k): return not a.has(k)).map(func(k): return "+ " + k) \
+		+ a.keys().filter(func(k): return not b.has(k)).map(func(k): return "- " + k))
+
+
+## The picture with these switches on against refs (replaced by new ones if the scene itself has changed: see the top).
+func _compare(on_keys: Array, tag: String, refs: Array, what: String, limit: float, run_clock: bool = false) -> void:
+	var f := _differ(await _shot(on_keys, tag, run_clock), refs)
+	for again in 3:
+		if f <= limit:
+			break
+		var control := _differ(await _shot([], tag + "_control", run_clock), refs)
+		print("  (%s: %.4f%% differ; with nothing switched straight after: %.4f%%)" % [what, f * 100.0, control * 100.0])
+		var what_changed := _changed(_refs_scene, _scene())
+		print("  (came or went since the references: %s)" % (what_changed if what_changed != "" else "nothing"))
+		if what_changed == "" or (control <= limit and not on_keys.is_empty()):
+			break                    # (the switch it is)
+		refs.assign(await _refs(tag + "_again%d" % again, run_clock))
+		f = _differ(await _shot(on_keys, tag + "_again%d" % again, run_clock), refs)
 	print("%-40s %.4f%% of the pixels differ (limit %.2f%%)" % [what, f * 100.0, limit * 100.0])
 	check(f <= limit, "%s: %.3f%% of the pixels differ, more than %.2f%%" % [what, f * 100.0, limit * 100.0])
 
@@ -112,6 +167,7 @@ func _refs(tag: String, run_clock: bool = false) -> Array:
 	var r := []
 	for i in REFS:
 		r.append(await _shot([], "%s_ref%d" % [tag, i], run_clock))
+	_refs_scene = _scene()
 	return r
 
 
@@ -137,7 +193,7 @@ func _ready() -> void:
 		Settings.set_v(k, false)           # (whatever BD_SET forced: this test does its own switching)
 	Settings.set_v("minimap_rate", 2)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
+	Kit.make_stage(get_tree()).add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
 	Net.add_ai()
@@ -145,6 +201,8 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.5).timeout
 	g = main.game
+	g.hud.msg_frame.modulate.a = 0.0           # (messages come and go: not in the pictures)
+	g._over_world = false                      # (nor what the pointer is on)
 	var s: Sim = g.sim
 	var me: int = g.my_slot
 	var st: Vector2i = s.start_tiles[me]
@@ -199,7 +257,7 @@ func _ready() -> void:
 	# ---- part 1: held still, units mid-walk
 	await _freeze()
 	var refs: Array = await _refs("still")
-	_compare(await _shot(["gpu_units"], "gpu_units"), refs, "gpu_units", LIMIT)
+	await _compare(["gpu_units"], "gpu_units", refs, "gpu_units", LIMIT)
 	Settings.values["gpu_units"] = true
 	Settings.changed.emit()
 	var plain := 0
@@ -239,10 +297,10 @@ func _ready() -> void:
 		for i in range(0, pb.size(), g.GU_FLOATS):
 			seq.append(int(pb[i]))
 	check(ord.size() == 2 and int(ord[0][0]) == 2 and seq == [4, 50, -50, 7, 9], "gpu_units: band order %s" % str(seq))
-	_compare(await _shot(["gpu_units", "gpu_statics"], "gpu_statics"), refs, "gpu_units + gpu_statics", LIMIT)
-	_compare(await _shot(["gpu_static"], "gpu_static"), refs, "gpu_static", LIMIT)
-	_compare(await _shot(["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather"], "all"), refs, "all drawing switches (still)", LIMIT)
-	_compare(await _shot([], "still_same"), refs, "nothing switched (still)", LIMIT)
+	await _compare(["gpu_units", "gpu_statics"], "gpu_statics", refs, "gpu_units + gpu_statics", LIMIT)
+	await _compare(["gpu_static"], "gpu_static", refs, "gpu_static", LIMIT)
+	await _compare(["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather"], "all", refs, "all drawing switches (still)", LIMIT)
+	await _compare([], "still_same", refs, "nothing switched (still)", LIMIT)
 
 	# ---- a cached bucket's signature follows a building's owner; the units' table of buildings by row
 	_switch(["gpu_units", "gpu_statics"])
@@ -288,10 +346,10 @@ func _ready() -> void:
 		if moving == 0:
 			break
 	refs = await _refs("run", true)
-	_compare(await _shot(["fog_spread"], "fog_spread", true), refs, "fog_spread", LIMIT_RUN)
-	_compare(await _shot(["gpu_minimap_fog"], "gpu_minimap_fog", true), refs, "gpu_minimap_fog", LIMIT_RUN)
-	_compare(await _shot(SWITCHES, "run_all", true), refs, "all six switches (clock running)", LIMIT_RUN)
-	_compare(await _shot([], "run_same", true), refs, "nothing switched (clock running)", LIMIT_RUN)
+	await _compare(["fog_spread"], "fog_spread", refs, "fog_spread", LIMIT_RUN, true)
+	await _compare(["gpu_minimap_fog"], "gpu_minimap_fog", refs, "gpu_minimap_fog", LIMIT_RUN, true)
+	await _compare(SWITCHES, "run_all", refs, "all six switches (clock running)", LIMIT_RUN, true)
+	await _compare([], "run_same", refs, "nothing switched (clock running)", LIMIT_RUN, true)
 
 	# ---- part 3: winter, held still
 	_switch([])
@@ -302,10 +360,10 @@ func _ready() -> void:
 	await _frames(30)
 	await _freeze()
 	refs = await _refs("winter")
-	_compare(await _shot(["gpu_static"], "winter_gpu_static"), refs, "gpu_static (winter)", LIMIT_SNOW)
-	_compare(await _shot(["gpu_weather"], "winter_gpu_weather"), refs, "gpu_weather (winter)", LIMIT_SNOW)
-	_compare(await _shot(SWITCHES, "winter_all"), refs, "all six switches (winter)", LIMIT_SNOW)
-	_compare(await _shot([], "winter_same"), refs, "nothing switched (winter)", LIMIT_SNOW)
+	await _compare(["gpu_static"], "winter_gpu_static", refs, "gpu_static (winter)", LIMIT_SNOW)
+	await _compare(["gpu_weather"], "winter_gpu_weather", refs, "gpu_weather (winter)", LIMIT_SNOW)
+	await _compare(SWITCHES, "winter_all", refs, "all six switches (winter)", LIMIT_SNOW)
+	await _compare([], "winter_same", refs, "nothing switched (winter)", LIMIT_SNOW)
 
 	_switch([])
 	Engine.time_scale = 1.0
