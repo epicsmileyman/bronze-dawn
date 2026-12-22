@@ -397,7 +397,7 @@ func _process_inner(delta: float) -> void:
 		if _job_asked:
 			_gu_lead_end()          # (authority() was called since: whoever did goes by the game as it now is, on screen too)
 			steps += _thread_finish()
-		elif _gu_lead(_job_out["snap"], _frame_base > (0.008 if acc > dt * 1.5 else 0.03)):
+		elif _gu_lead(_job_out["snap"], _frame_base > (0.02 if acc > dt * 1.5 else 0.03)):
 			steps += _thread_finish()
 	# multi-core: turned on or off between two steps. (After taking over and before handing over: with
 	# a step due every frame there is otherwise always one under way. While it is wanted off and steps

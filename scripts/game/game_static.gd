@@ -840,6 +840,7 @@ func _gs_prepare(big: Rect2) -> bool:
 	return true
 
 
+var _gs_put_off := 0              # frames running the making of what a step changed has waited
 var _gs_owe_moved := false        # the view turned since the last _gs_update
 
 
@@ -954,6 +955,14 @@ func _gs_update(moved: bool, check: bool) -> void:
 					later.append(ck)
 	todo.append_array(later)
 	_perf("gs:check", _tc)
+	# (looking what a step changed and making it again are a millisecond or two each: where frames are short, the
+	# making waits for the next frame that has nothing else to do. Not while the view moves: then every frame counts)
+	if not moved and not turning and not warming and not changed and not todo.is_empty() and _frame_base < 0.03 \
+			and _gs_put_off < 4 and (check or not may_run("still things")):
+		_gs_put_off += 1          # (a few frames at most, however fast the steps come)
+		_gs_redo = true
+		return
+	_gs_put_off = 0
 	if stale:
 		_gs_redo = true               # (looked at again every frame: filled in full once the turn is over)
 	if todo.is_empty():
