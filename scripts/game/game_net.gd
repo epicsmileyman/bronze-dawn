@@ -607,6 +607,9 @@ func _set_multi_core(on: bool) -> void:
 		sim = back
 		sim._solid_log = null
 		sim._last_es = {}
+		sim._prev_es = {}
+		sim._last_vars = {}
+		sim._spare = {}
 		back = null
 		_drop_later(_trash)
 		_trash = []

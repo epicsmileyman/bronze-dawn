@@ -83,6 +83,37 @@ func _ready() -> void:
 	print("snap_prof: a snapshot over the same %d steps, taking turns: new tables %.2f ms (longest %.2f), tables filled in again %.2f ms (longest %.2f); checksums %s" % [steps_n,
 		both[0][0] / 1000.0 / maxi(1, both[0][1]), both[0][2] / 1000.0, both[1][0] / 1000.0 / maxi(1, both[1][1]), both[1][2] / 1000.0,
 		"SAME" if s.checksum() == f.checksum() else "DIFFERENT"])
+	# the GDScript's copy (tables filled in again) and the native one, taking turns over the same game, each with
+	# a copy for drawing of its own kind
+	if s._n_core != null and s._n_core.has_method("copy_begin"):
+		var su := [[0, 1 << 60], [0, 1 << 60], [0, 1 << 60]]
+		var st := [{}, {}, {}]
+		for i in steps_n * 3:
+			var r := i % 3
+			s.step()
+			s._nat_copy = r > 0
+			var h := 1 if r == 2 else 0
+			for w in ["_last_es", "_prev_es", "_spare", "_last_vars"]:
+				s.set(w, st[r].get(w, {}))
+			s.snapshot(h, true)                  # (so that the timed copy is one step on, as in the game)
+			s.step()
+			var t := Time.get_ticks_usec()
+			var snap := s.snapshot(h, true)
+			var us := Time.get_ticks_usec() - t
+			t = Time.get_ticks_usec()
+			f.adopt(snap)
+			if i >= 6:
+				su[r][0] += us
+				su[r][1] = mini(su[r][1], us)
+			for w in ["_last_es", "_prev_es", "_spare", "_last_vars"]:
+				st[r][w] = s.get(w)
+		var c := maxf(1.0, steps_n - 2)
+		print("snap_prof: a snapshot, taking turns: GDScript %.2f ms (best %.2f), native %.2f ms (best %.2f), native with a helping core %.2f ms (best %.2f)" % [
+			su[0][0] / 1000.0 / c, su[0][1] / 1000.0, su[1][0] / 1000.0 / c, su[1][1] / 1000.0, su[2][0] / 1000.0 / c, su[2][1] / 1000.0])
+		s._nat_copy = true
+		s._last_es = {}
+		s._prev_es = {}
+		s._last_vars = {}
 	for h in [0, 1, 3, 5]:
 		var best := 1 << 60
 		for i in 3:

@@ -18,6 +18,8 @@ pub mod store;
 pub mod core;
 pub mod step;
 pub mod slots;
+/// The copy for drawing (multi-core).
+pub mod copy;
 /// The view's loops (scripts/game/game_units.gd): not a system of the simulation.
 pub mod draw;
 

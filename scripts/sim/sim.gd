@@ -598,7 +598,7 @@ const SNAP_NONE: Array = []     # the empty list every copied unit with nothing 
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_prev_es", "_last_vars", "_nat_copy", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
 
 
 ## With `reuse`, a unit that changed since the last snapshot is not given a new table each time: it has
@@ -609,6 +609,16 @@ const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling",
 var _spare := {}          # unit id -> its table that is not in the last snapshot
 var _snap_reuse := false
 var _snap_n := 0
+## In Rust (native/bd_sim/src/copy.rs) the same is done with whole tables: `_last_es` (on screen) and
+## `_prev_es` (the one it replaced) take turns, and each unit's table in the one is walked side by side with
+## the game's. The same rule: `reuse` false = somebody may still read `_prev_es`, so it is left alone.
+var _prev_es := {}
+var _nat_copy := OS.get_environment("BD_NATIVE_COPY") != "0"     # (BD_NATIVE_COPY=0: the GDScript below, to compare)
+## These are large and mostly the same from step to step: parts that haven't changed are not copied again but
+## shared with the last copy (native only; the screen never changes any of them).
+const SNAP_SHARED := ["players", "_rgrid", "_grid", "_bgrid", "_gmask", "_owned_a", "_owned_b", "active", "order", "claims",
+	"roads", "wear", "paved", "stains", "scorch", "attackers"]
+var _last_vars := {}      # name -> the last copy of it
 ## The self-check (the environment's SNAP_CHECK=N): every Nth snapshot is compared, field by field,
 ## with the game itself, which is what a copy made in full would hold.
 var _snap_check := -1     # -1: not asked yet; 0: off
@@ -625,10 +635,93 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 			if (p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and p["type"] != TYPE_OBJECT and not SNAP_SKIP.has(p["name"]):
 				_snap_names.append(p["name"])
 	var out := {}
+	var nat: bool = _nat_copy and _n_core != null and _n_core.has_method("copy_begin")
 	for n in _snap_names:
 		var v = get(n)
 		var ty := typeof(v)
-		out[n] = v.duplicate(true) if ty == TYPE_DICTIONARY or ty == TYPE_ARRAY else v
+		if ty != TYPE_DICTIONARY and ty != TYPE_ARRAY:
+			out[n] = v
+		elif nat and n in SNAP_SHARED:
+			var c = _n_core.shared_copy(v, _last_vars.get(n))
+			out[n] = c if c != null else v.duplicate(true)
+			_last_vars[n] = out[n]
+		else:
+			out[n] = v.duplicate(true)
+	if _snap_check < 0:
+		_snap_check = int(OS.get_environment("SNAP_CHECK"))
+	_snap_n += 1
+	if not (nat and _snapshot_native(out, helpers, reuse)):
+		_snapshot_script(out, helpers, reuse)
+	# (what happened, for the messages on screen: handed over, not kept)
+	out["events"] = events
+	events = []
+	out["_solid_log"] = _solid_log if _solid_log != null else []
+	if _solid_log != null:
+		_solid_log = []
+	return out
+
+
+## The units, buildings and resources and what is worked out from them (see _snapshot_script), in Rust.
+## False: this library or engine can't.
+func _snapshot_native(out: Dictionary, helpers: int, reuse: bool) -> bool:
+	var k := 1
+	if helpers > 0 and ents.size() >= snap_split_min:
+		k = mini((helpers + 1) * 4, maxi(1, ents.size() / 256))
+	var check := _snap_check > 0 and _snap_n % _snap_check == 0
+	var shown := _last_es.hash() if check else 0
+	var es = _n_core.copy_begin(ents, _last_es, _prev_es if reuse else {}, k)
+	if es == null:
+		return false
+	if k == 1:
+		_n_core.copy_part(0, 1)
+	else:
+		var core = _n_core
+		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int): core.copy_part(i, k), k, helpers + 1, true))
+	out.merge(_n_core.copy_end(active))
+	out["ents"] = es
+	if check:
+		if _last_es.hash() != shown:
+			snap_diffs += 1
+			print("SNAP_CHECK tick %d: the copy on screen was changed while the next was made" % tick)
+		_check_copy(es, true)          # (the native copy keeps the order of everything too)
+		_check_worked_out(out)
+		for n in SNAP_SHARED:
+			if out[n] != get(n) or str(out[n]) != str(get(n)):
+				snap_diffs += 1
+				print("SNAP_CHECK tick %d: %s differs" % [tick, n])
+	_prev_es = _last_es
+	_last_es = es
+	return true
+
+
+## The self-check of what comes with a copy: who moved, was hurt, went idle and whose is what, against the
+## same worked out here from the last copy.
+func _check_worked_out(out: Dictionary) -> void:
+	var want := {"moved": {}, "hurt": [], "idled": [], "owned": {}}
+	for id in ents:
+		var e: Dictionary = ents[id]
+		var was = _last_es.get(id)
+		if was == null or e["k"] == "r":
+			continue
+		if e["hp"] < was["hp"]:
+			want["hurt"].append(id)
+		if e["k"] == "u":
+			if e["st"] == "idle" and was["st"] in ["gather", "build", "return"]:
+				want["idled"].append(id)
+			if was["x"] != e["x"] or was["y"] != e["y"]:
+				want["moved"][id] = Vector2(was["x"], was["y"])
+	for id in active:
+		var o: int = ents[id]["owner"]
+		if not want["owned"].has(o):
+			want["owned"][o] = []
+		want["owned"][o].append(id)
+	for w in want:
+		if str(want[w]) != str(out[w]):
+			snap_diffs += 1
+			print("SNAP_CHECK tick %d: '%s' differs" % [tick, w])
+
+
+func _snapshot_script(out: Dictionary, helpers: int, reuse: bool) -> void:
 	# every unit, building and resource: a copy of its own (buildings through and through: they hold
 	# lists; a unit's or resource's lists are never changed in place, only replaced, so they can be shared)
 	var ids: Array = ents.keys()
@@ -637,7 +730,6 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 	var news := [[], [], []]   # [ids hurt since the last snapshot, ids that went idle from work since then, [id, table set aside, ...]]
 	if _last_es.is_empty():
 		_spare = {}
-	_snap_n += 1
 	_snap_reuse = reuse
 	if _snap_n % 64 == 0:
 		for id in _spare.keys():
@@ -671,8 +763,6 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 	var aside: Array = news[2]
 	for i in range(0, aside.size(), 2):
 		_spare[aside[i]] = aside[i + 1]
-	if _snap_check < 0:
-		_snap_check = int(OS.get_environment("SNAP_CHECK"))
 	if _snap_check > 0 and _snap_n % _snap_check == 0:
 		_check_copy(es)
 	# what the screen asks of the new state after every step, worked out here (on the core that steps)
@@ -692,13 +782,6 @@ func snapshot(helpers := 0, reuse := false) -> Dictionary:
 	out["ents"] = es
 	out["moved"] = moved
 	_last_es = es
-	# (what happened, for the messages on screen: handed over, not kept)
-	out["events"] = events
-	events = []
-	out["_solid_log"] = _solid_log if _solid_log != null else []
-	if _solid_log != null:
-		_solid_log = []
-	return out
 
 
 ## Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
@@ -756,16 +839,19 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Diction
 
 ## The self-check: `es`, the copy just made, against the game itself (a copy made in full is equal to
 ## the game, field by field, lists and all). Counts and prints what differs.
-func _check_copy(es: Dictionary) -> void:
+func _check_copy(es: Dictionary, ordered := false) -> void:
 	snap_checked += 1
 	var bad := 0
 	if es.size() != ents.size():
 		bad += 1
 		print("SNAP_CHECK tick %d: %d things copied, %d in the game" % [tick, es.size(), ents.size()])
+	if ordered and es.keys() != ents.keys():
+		bad += 1
+		print("SNAP_CHECK tick %d: the things copied are in another order" % tick)
 	for id in ents:
 		var e: Dictionary = ents[id]
 		var c = es.get(id)
-		if c == null or c != e or c.size() != e.size() or c != e.duplicate(true):
+		if c == null or c != e or c.size() != e.size() or c != e.duplicate(true) or is_same(c, e) or (ordered and c.keys() != e.keys()):
 			bad += 1
 			if bad < 6:
 				var which := []

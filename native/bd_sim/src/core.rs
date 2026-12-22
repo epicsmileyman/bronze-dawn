@@ -152,6 +152,7 @@ pub fn rand(cx: &mut Ctx, n: i64) -> i64 {
 #[class(base=RefCounted, init)]
 pub struct BdCore {
     pub slots: std::sync::Arc<crate::slots::Slots>,
+    copy: crate::copy::Copy,
     base: Base<RefCounted>,
 }
 
@@ -184,6 +185,33 @@ impl BdCore {
     #[func]
     fn slot_check(&self, sim: Gd<RefCounted>) -> GString {
         GString::from(&self.slots.check(Ctx::new(sim).ents()))
+    }
+
+    // ---- the copy for drawing (src/copy.rs; sim.gd snapshot())
+    /// The table to fill, or null: not here (sim.gd copies by itself).
+    #[func]
+    fn copy_begin(&self, ents: VarDictionary, last: VarDictionary, prev: VarDictionary, parts: i64) -> Variant {
+        match self.copy.begin(&ents, &last, &prev) {
+            Some(d) => {
+                self.copy.parts(parts.max(1) as usize);
+                d.to_variant()
+            }
+            None => Variant::nil(),
+        }
+    }
+    /// Part i of k; several cores may each do one at the same time.
+    #[func]
+    fn copy_part(&self, i: i64, k: i64) {
+        self.copy.part(i.max(0) as usize, k.max(1) as usize);
+    }
+    #[func]
+    fn copy_end(&self, active: VarArray) -> VarDictionary {
+        self.copy.end(&active)
+    }
+    /// `v` copied through and through, what is unchanged since `last` shared with it. Null: not here.
+    #[func]
+    fn shared_copy(&self, v: Variant, last: Variant) -> Variant {
+        crate::copy::shared_copy(&v, &last).unwrap_or_default()
     }
 
     #[func]
