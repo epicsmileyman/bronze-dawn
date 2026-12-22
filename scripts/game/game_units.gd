@@ -1489,7 +1489,9 @@ func _gu_build_native(area: Rect2, view: Rect2) -> bool:
 			var e = sim.ents.get(_gu_reps[key])
 			if e != null and e["k"] == "u":
 				_gu_wkind_of(e)
+	var _tj := Time.get_ticks_usec()
 	var job := _gu_job_of(area, view)
+	_perf("gpu:job", _tj)
 	job["now_main"] = true
 	# (the view's own tables, written to at the end)
 	job["last"] = _last_hp
@@ -1512,7 +1514,9 @@ func _gu_build_native(area: Rect2, view: Rect2) -> bool:
 	for h in job["hits"]:
 		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
 	_starving.assign(job["starving"])
+	var _tp := Time.get_ticks_usec()
 	_gu_put(job)
+	_perf("gpu:put", _tp)
 	if _gu_stats and sim.tick % Sim.TPS == 0:
 		print("gpu_units: tick %d plain %d special %d (native)" % [sim.tick, int(job["n_plain"]), _gu_special.size()])
 	return true
