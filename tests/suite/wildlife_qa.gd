@@ -180,6 +180,10 @@ func _rules() -> void:
 	g._apply_zoom()
 	_look_at(at.x, at.y)
 	_go(200)
+	# (the game stands still here, so what is put into it would never reach multi-core's copy on screen)
+	if g.back != null:
+		g._set_multi_core(false)
+		s = g.sim
 	# a unit comes near a duck, a frog...: off they go
 	for k in [W.DUCK, W.FROG]:
 		var one = null

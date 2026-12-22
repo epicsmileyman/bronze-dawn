@@ -204,6 +204,10 @@ func _animals(deg: int) -> void:
 					continue
 				var q := img.get_pixel(x, y)
 				var o := before.get_pixel(x, y)
+				# (the same ground, only darker: its shadow, which falls beside it)
+				var f := q.get_luminance() / maxf(0.01, o.get_luminance())
+				if f < 1.0 and absf(q.r - o.r * f) + absf(q.g - o.g * f) + absf(q.b - o.b * f) < 0.12:
+					continue
 				if absf(q.r - o.r) + absf(q.g - o.g) + absf(q.b - o.b) > 0.6:
 					got[clampi(int((x - p.x + w * 1.5) / w), 0, 2)] += 1
 		if got[1] < 8 or got[0] + got[2] > got[1]:
