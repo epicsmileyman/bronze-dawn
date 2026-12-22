@@ -513,7 +513,7 @@ func _draw_fishing_line(e: Dictionary, p: Vector2, fh: float) -> void:
 # sheet; the sorted pass in _draw() draws each band's meshes just before the first thing standing in
 # front of that band. Each instance carries where it stands now (transform) and how far back it stood
 # a step ago (px, in the transform's two spare floats): the node's shader eases it by gu_k, set once a frame. Everything else
-# (special units: see _gu_plain) stays on the old per-unit path, found and drawn each frame as before.
+# (special units: see _gu_work) stays on the old per-unit path, found and drawn each frame as before.
 const GU_FLOATS := 16                         # per instance: 2D transform (8), colour (4), custom (4)
 var _gu_tick := -1
 var _gu_sim = null
@@ -597,8 +597,7 @@ func _gu_shader_code() -> String:
 	#     texels, +-frame width (< 0: mirrored), frame height; colour r = frame * 2 + slave in 255ths,
 	#     g = job frames * 16 + phase in 255ths, b = ms left of its hit flash in 255ths); 6 a carried load,
 	#     from the atlas too (custom = picture's top left, +-size, height on the unit px; colour g = bobs);
-	#     7 a one-row picture: carried load, ground shadow (custom = picture, anchor x, pictures in the
-	#     sheet, anchor y; colour g = bobs); 5 a tree, rock, bush or cast shadow ("gpu_statics": custom = its
+	#     7 a ground shadow (custom y, w = its anchor); 5 a tree, rock, bush or cast shadow ("gpu_statics": custom = its
 	#     part of the sheet, spare floats = ground point); 4 a flat bar (colour rgb, custom = alpha, anchor
 	#     x, y in px, 1); 3 a dust puff (custom = which of the two, 0, facing, 1).
 	#   Units' spare floats: how far back it stood a step ago, px (eased away by gu_k).
@@ -656,10 +655,6 @@ func _gu_shader_code() -> String:
 		vcol = gu_dt < COLOR.b * 255.0 - 0.5 ? vec4(1.9, 1.5, 1.4, 1.0) : (slave ? vec4(0.74, 0.7, 0.66, 1.0) : vec4(1.0));
 	} else if (kind == 7) {
 		VERTEX += gu_moved(INSTANCE_CUSTOM.yw, MODEL_MATRIX[2].xy, MODEL_MATRIX);
-		if (COLOR.g > 0.5) {
-			VERTEX.y += gu_bob / MODEL_MATRIX[1].y;
-		}
-		UV = vec2((INSTANCE_CUSTOM.x + UV.x) / INSTANCE_CUSTOM.z, UV.y);
 		vcol = vec4(1.0);
 	} else if (kind == 6) {
 		// a carried load in the units' atlas: custom = its picture's top left in texels, +-its size (< 0: the
@@ -779,8 +774,7 @@ func _gu_prepare() -> bool:
 	if not (threaded and _gu_task >= 0) and (sim.tick != _gu_tick or _gu_sim != sim or not encl \
 			or selh != _gu_selh or _lod != _gu_lod \
 			or (view_angle != _gu_va_fill and not is_turning())):
-		# (turning: filled once a step as when the view is still, on the worker too (it used to fill again
-		# as soon as it was free: a millisecond of handing over a frame). The shader takes the batches the
+		# (turning: filled once a step as when the view is still. The shader takes the batches the
 		# rest of the way; which way a unit faces and its row are a step stale until then.)
 		_gu_selh = selh
 		_gu_lod = _lod
@@ -832,339 +826,6 @@ func _gu_turn_pt(sp: Vector2, a: float) -> Vector2:
 	var rx := tx * ca - ty * sa
 	var ry := tx * sa + ty * ca
 	return c + Vector2((rx - ry) * HALF_W, (rx + ry) * HALF_H)
-
-
-## Whether this unit can be drawn by the band meshes: nothing about it the shader doesn't do.
-func _gu_plain(e: Dictionary, kind: Array) -> bool:
-	if kind[0] == null:
-		return false
-	var st: String = e["st"]
-	if st == "drown" or st == "feast" or st == "cannibal" or st == "craft" or st == "retire":
-		return false
-	if e.get("cold", false) or e.get("awol", false):
-		return false
-	if e["hp"] < int(kind[9]) and _gu_sel.has(e["id"]):
-		return false              # (hurt and selected: its bar is left out; the old path knows)
-	if int(e.get("bloody_until", 0)) > sim.tick:
-		return false
-	var o: int = e["owner"]
-	if o >= 0 and _starving[o]:
-		return false
-	if st == "idle" and o == my_slot and kind[8] and not e.get("arms", false):
-		return false              # (the "?" over its head)
-	if st != "idle" and st != "move" and _f_anim and sim.tick - e["act_tick"] <= 3:
-		var act := _work_action(e)
-		if act == "fish" or (act != "" and not kind[5].has(act)):
-			return false          # (fishing: the rod and line; a job without its row: as the old path does)
-	return true
-
-
-func _gu_build(area: Rect2, view: Rect2) -> void:
-	_gu_lead_same = false
-	if _n_draw != null and _gu_build_native(area, view):
-		return
-	_gu_tick = sim.tick
-	_gu_ms = Time.get_ticks_msec()
-	var now := _gu_ms
-	var stepping: bool = sim.stepping
-	var fx2: bool = _fx >= 2
-	var want_dust: bool = _fx >= 3
-	var n_plain := 0
-	_gu_sim = sim
-	_gu_area = area
-	_gu_special.clear()
-	if sim.tick / Sim.TPS != _u_kind_at:
-		_u_kind_at = sim.tick / Sim.TPS
-		_u_kind.clear()
-	_starving.clear()
-	for pl in sim.players:
-		_starving.append(bool(pl.get("starving", false)))
-	var fog := vision != null and not vision.reveal_all
-	var friends: Array = []
-	if fog:
-		for pl in sim.players:
-			friends.append(vision.is_friend(pl.slot))
-	# the grid buckets under the area
-	var c0: Vector2 = world_to_tile(area.position)
-	var c1: Vector2 = world_to_tile(area.position + Vector2(area.size.x, 0))
-	var c2: Vector2 = world_to_tile(area.end)
-	var c3: Vector2 = world_to_tile(area.position + Vector2(0, area.size.y))
-	var cellf := float(Sim.CELL)
-	var gx0 := floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1
-	var gx1 := floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), 0, sim.N - 1) / cellf) + 1
-	var gy0 := floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1
-	var gy1 := floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1
-	var ents: Dictionary = sim.ents
-	var m := float(Sim.M)
-	var turned := _vsin != 0.0 or _vcos != 1.0
-	var mid := sim.N * 0.5
-	var tick: int = sim.tick
-	var seen := {}
-	var ubuf := PackedFloat32Array()            # the units (each with its load after it), as met...
-	var keys := PackedInt64Array()              # ...and their band and order (_gu_key)
-	var btab := _gu_btab(gx0, gx1, gy0, gy1)
-	var sizes := _tgt_sizes()
-	var shadow := PackedFloat32Array()
-	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
-	var bars := PackedFloat32Array()          # the dark backs...
-	var fills := PackedFloat32Array()         # ...then the fills over them (as _units_over draws them)
-	var anim: bool = _f_anim
-	var inst := PackedFloat32Array()
-	inst.resize(GU_FLOATS)
-	for gy in range(gy0, gy1 + 1):
-		for gx in range(gx0, gx1 + 1):
-			var ul = sim._grid.get(Vector2i(gx, gy))
-			if not ul:
-				continue
-			for id in ul:
-				if seen.has(id):
-					continue
-				seen[id] = true
-				var e = ents.get(id)
-				if e == null or e["k"] != "u":
-					continue
-				var kind := _unit_kind(e)
-				if not _gu_plain(e, kind) or keys.size() * 2 >= GU_K_MAXI:
-					_gu_special.append(id)
-					continue
-				var slot := _gu_slot(kind[0])
-				if slot.x < 0:
-					_gu_special.append(id)          # (its sheet isn't in the atlas: the old path)
-					continue
-				if fog and not (e["owner"] >= 0 and friends[e["owner"]]) and not vision.can_see(e):
-					continue
-				var ex: float = e["x"]
-				var ey: float = e["y"]
-				if stepping:
-					var ab = _at_begin.get(id)
-					if ab != null:
-						ex = ab.x
-						ey = ab.y
-				var tx := ex / m
-				var ty := ey / m
-				var px := tx
-				var py := ty
-				var pp = prev_pos.get(id)
-				if pp != null:
-					px = pp.x / m
-					py = pp.y / m
-				if turned:
-					var dx := tx - mid
-					var dy := ty - mid
-					tx = mid + dx * _vcos - dy * _vsin
-					ty = mid + dx * _vsin + dy * _vcos
-					dx = px - mid
-					dy = py - mid
-					px = mid + dx * _vcos - dy * _vsin
-					py = mid + dx * _vsin + dy * _vcos
-				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
-				if not area.has_point(p):
-					continue
-				var fc: int = e.get("face", 1)
-				if turned:
-					var tdx := 0.0                    # (at work or in a fight: to its target, see _target_dx)
-					if AT_TARGET.has(e["st"]) and e["path"].is_empty():
-						tdx = _target_dx(e, ents, sizes, _vcos, _vsin)
-					if absf(tdx) > TARGET_DX:
-						_sface[id] = 1 if tdx > 0 else -1
-					elif pp != null:
-						var mx: float = (ex - pp.x) / m
-						var my: float = (ey - pp.y) / m
-						var sdx := ((mx * _vcos - my * _vsin) - (mx * _vsin + my * _vcos)) * HALF_W
-						if absf(sdx) > 0.05:
-							_sface[id] = 1 if sdx > 0 else -1
-					fc = int(_sface.get(id, fc * _face_mul))
-				n_plain += 1
-				# hit since the last fill: its flash (and sparks), as _draw_unit does it
-				var rem := 0
-				if fx2:
-					var lh = _last_hp.get(id)
-					var hp: int = e["hp"]
-					if lh != hp:
-						if lh != null and hp < int(lh):
-							_hit_until[id] = now + 140
-							if view.has_point(p):
-								_spawn_sparks(p + Vector2(0, -float(kind[3]) * 0.45), 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
-						_last_hp[id] = hp
-					var hu = _hit_until.get(id)
-					if hu != null:
-						rem = int(hu) - now
-						if rem <= 0:
-							_hit_until.erase(id)
-							rem = 0
-				var ddx := (px - py) * HALF_W - p.x       # how far back it stood (eased away by the shader)
-				var ddy := (px + py) * HALF_H - p.y
-				# its frame, as _draw_unit picks it (without job rows: those units take the old path)
-				var st: String = e["st"]
-				var has_path: bool = not e["path"].is_empty()
-				var f := 0
-				if st == "move":
-					f = 1 + int((tick / 2 + id) % 2)
-				elif st != "idle":
-					var since: int = tick - e["act_tick"]
-					if st == "attack":
-						if since < 3:
-							f = 3
-						elif has_path:
-							f = 1 + int((tick / 2 + id) % 2)
-					elif st == "gather" or st == "build":
-						if since < 2:
-							f = 4 if (tick / 3 + id) % 2 == 0 else 0
-						elif has_path:
-							f = 1 + int((tick / 2 + id) % 2)
-					elif st == "return":
-						if has_path:
-							f = 1 + int((tick / 2 + id) % 2)
-				var frames: int = kind[1]
-				f = mini(f, frames - 1)
-				var fw: int = kind[2]
-				var fh: int = kind[3]
-				var row := 0
-				var code := 0             # a job row: its frame is picked by the shader from the clock
-				if anim and st != "idle" and st != "move" and tick - e["act_tick"] <= 3:
-					var act := _work_action(e)
-					if act != "":
-						row = int(kind[5][act])
-						var nf: int = kind[6]
-						f = 0
-						code = mini(nf, 15) * 16 + ((id * 3) % nf) % 16
-				inst[0] = fw
-				inst[3] = p.x - fw / 2.0
-				inst[5] = fh
-				inst[7] = p.y - fh + float(kind[4])
-				inst[2] = ddx                 # (how far back it stood, px: the transform's two spare floats, full 32-bit)
-				inst[8] = float(f * 2 + (1 if e.has("slave") else 0)) / 255.0
-				inst[6] = ddy
-				inst[9] = code / 255.0         # (a job row: frames * 16 + phase, a whole number of 255ths)
-				inst[10] = clampf(float(rem), 0.0, 255.0) / 255.0
-				inst[11] = 1.0                # (kind 8 of 8: a unit's frame; see the shader)
-				inst[12] = float(slot.x)      # (whole texels in the atlas: its row's top left, +-frame width (< 0: mirrored), height)
-				inst[13] = float(slot.y + row * fh)
-				inst[14] = (-1.0 if fc < 0 else 1.0) * fw
-				inst[15] = fh
-				var band := int(floor(tx + ty))
-				# (a building of the same row that stands in front of this unit and may overlap it: the unit
-				# goes with the row behind, drawn before that building, as the sorted pass would have it)
-				var brow = btab.get(band)
-				if brow != null:
-					var ukey: float = floor((tx + ty) * 256.0)
-					var uacross: float = tx - ty
-					for q in range(0, brow.size(), 4):
-						if (brow[q] > ukey or (brow[q] == ukey and brow[q + 1] > id)) and absf(brow[q + 2] - uacross) < brow[q + 3]:
-							band -= 1
-							break
-				var at := ubuf.size() / GU_FLOATS
-				ubuf.append_array(inst)
-				var carried := false
-				# carrying a load home: on the shoulder (as _draw_unit puts it), right after the unit
-				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not _lod:
-					var ci: int = CARRY_ORDER.find(e["carry_t"])
-					var cslot := _gu_slot(kind[7])
-					if ci >= 0 and cslot.x >= 0:
-						var ct: Texture2D = kind[7]
-						var cs := float(ct.get_height())
-						var sg := -1.0 if fc < 0 else 1.0
-						inst[0] = cs
-						inst[3] = p.x - cs / 2.0 - 4.0 * sg
-						inst[5] = cs
-						inst[7] = p.y - fh * 0.78
-						inst[2] = ddx
-						inst[8] = 0.0
-						inst[6] = ddy
-						inst[9] = 1.0 if (st == "move" or st == "return") else 0.0     # (bobs as it walks)
-						inst[10] = 0.0
-						inst[11] = 0.75               # (kind 6: a load from the atlas)
-						inst[12] = float(cslot.x) + ci * cs     # (its picture's top left, texels)
-						inst[13] = float(cslot.y)
-						inst[14] = cs * sg                      # (its size; < 0: facing left)
-						inst[15] = fh * 0.78                    # (how high on the unit, px)
-						ubuf.append_array(inst)
-						carried = true
-				keys.append(_gu_key(band, floor((tx + ty) * 256.0), id, carried, at))
-				# hurt: its health bar (a dark back, then the fill in its side's colour), drawn over all units
-				var mhp := float(kind[9])
-				if e["hp"] < int(kind[9]):
-					var o: int = e["owner"]
-					var col := Color(0.3, 0.9, 0.3) if o == my_slot else (Color(0.9, 0.3, 0.3) if o < 0 or sim.is_enemy(my_slot, o) \
-						else Color(0.35, 0.65, 0.95))
-					var bx := p.x - 8.0
-					var by := p.y - UNIT_H - 4.0
-					var bw := 15.0 * clampf(float(e["hp"]) / maxf(1.0, mhp), 0.0, 1.0)
-					inst[0] = 16.0
-					inst[3] = bx
-					inst[5] = 3.0
-					inst[7] = by
-					inst[2] = ddx
-					inst[8] = 0.0
-					inst[6] = ddy
-					inst[9] = 0.0
-					inst[10] = 0.0
-					inst[11] = 0.5                # (kind 4: a flat bar in the colour; custom = alpha, its anchor (the unit's feet) in px, 1)
-					inst[12] = 0.7
-					inst[13] = 8.0
-					inst[14] = UNIT_H + 4.0
-					inst[15] = 1.0
-					bars.append_array(inst)
-					bw = maxf(bw, 0.01)
-					inst[0] = bw
-					inst[3] = bx + 0.5
-					inst[5] = 2.0
-					inst[7] = by + 0.5
-					inst[2] = ddx
-					inst[8] = col.r
-					inst[6] = ddy
-					inst[9] = col.g
-					inst[10] = col.b
-					inst[11] = 0.5
-					inst[12] = 1.0
-					inst[13] = 7.5
-					inst[14] = UNIT_H + 3.5
-					inst[15] = 1.0
-					fills.append_array(inst)
-				# its ground shadow (24 x 10, under its feet)
-				inst[0] = 24.0
-				inst[3] = p.x - 12.0
-				inst[5] = 10.0
-				inst[7] = p.y - 5.0
-				inst[2] = ddx
-				inst[8] = 0.0
-				inst[6] = ddy
-				inst[9] = 0.0
-				inst[10] = 0.0
-				inst[11] = 0.875
-				inst[12] = 0.0
-				inst[13] = 0.5               # (anchor: its middle)
-				inst[14] = 1.0
-				inst[15] = 0.5
-				shadow.append_array(inst)
-				if want_dust and e["pi"] < e["path"].size() and (st == "move" or st == "attack" or st == "return" or st == "gather" or st == "build"):
-					# walking: two dust puffs behind its feet (kind 3: the shader grows, lifts and fades them by the clock)
-					inst[0] = 1.0
-					inst[3] = p.x
-					inst[5] = 1.0
-					inst[7] = p.y
-					inst[11] = 0.375
-					inst[12] = 0.0
-					inst[13] = 0.0
-					inst[14] = float(fc)
-					inst[15] = 1.0
-					dust.append_array(inst)
-					inst[12] = 1.0
-					dust.append_array(inst)
-	# into the meshes, back to front
-	_gu_put_bands(_gu_order(ubuf, keys))
-	if _gu_shadow_mm == null:
-		_gu_shadow_mm = _gu_new_mm()
-	_gu_fill(_gu_shadow_mm, shadow)
-	_gu_shadow_n = shadow.size() / GU_FLOATS
-	_gu_dust_take(dust)
-	if _gu_bar_mm == null:
-		_gu_bar_mm = _gu_new_mm()
-	bars.append_array(fills)
-	if _gu_stats and sim.tick % Sim.TPS == 0:
-		print("gpu_units: tick %d plain %d special %d" % [sim.tick, n_plain, _gu_special.size()])
-	_gu_fill(_gu_bar_mm, bars)
-	_gu_bar_n = bars.size() / GU_FLOATS
 
 
 func _gu_dust_take(dust: PackedFloat32Array) -> void:
@@ -1357,7 +1018,7 @@ func _gu_wkind_of(e: Dictionary) -> void:
 ## The units of a row are drawn as one mesh after everything further back; a unit that the sorted pass
 ## would draw BEFORE a building of its own row (further back by a fraction of a tile at a turned view, or
 ## at the same depth and older, as ties go by id) is moved to the row behind with this: see the band
-## choice in _gu_build / _gu_work. (Bridges are drawn under everyone: not in it.)
+## choice in _gu_work. (Bridges are drawn under everyone: not in it.)
 func _gu_btab(gx0: int, gx1: int, gy0: int, gy1: int) -> Dictionary:
 	var out := {}
 	var bgrid: Dictionary = sim._bgrid
@@ -1439,7 +1100,7 @@ func _gu_lead(snap: Dictionary, busy: bool) -> bool:
 	var _t := Time.get_ticks_usec()
 	var tick: int = snap["tick"]
 	if _gu_wkind_at != sim.tick / Sim.TPS:
-		# (once a second the kinds are looked up again, as _gu_build_native)
+		# (once a second the kinds are looked up again, as _gu_build)
 		_u_kind_at = sim.tick / Sim.TPS
 		_u_kind.clear()
 		_gu_wkind_at = _u_kind_at
@@ -1602,7 +1263,7 @@ func _gu_job_of(area: Rect2, view: Rect2, snap = null) -> Dictionary:
 
 
 # The filling in Rust (native/bd_sim/src/draw.rs): the whole loop in one call, the tables of _gu_job_of in and
-# packed arrays out. The GDScript below and in _gu_build stays as the fallback (no library, or one of
+# packed arrays out. The GDScript below (_gu_work) stays as the fallback (no library, or one of
 # another version) and as the reference: tests/suite/draw_native_qa compares the two.
 const DRAW_ABI := 2
 var _n_draw = null                            # (untyped: the class doesn't exist where the library didn't load)
@@ -1630,10 +1291,12 @@ static func _gu_run(job: Dictionary, nat) -> void:
 		_gu_work(job)
 
 
-## _gu_build in Rust. False: it can't (nothing was changed).
-func _gu_build_native(area: Rect2, view: Rect2) -> bool:
-	if _gu_task >= 0:
-		return false              # (view_threads was just switched off: its last job still uses the tables)
+## The bands filled here and now, on the main thread.
+func _gu_build(area: Rect2, view: Rect2) -> void:
+	_gu_lead_same = false
+	if _gu_task >= 0:             # (view_threads was just switched off: its last job still uses the tables)
+		WorkerThreadPool.wait_for_task_completion(_gu_task)
+		_gu_task = -1
 	if sim.tick / Sim.TPS != _u_kind_at:
 		_u_kind_at = sim.tick / Sim.TPS
 		_u_kind.clear()
@@ -1653,20 +1316,22 @@ func _gu_build_native(area: Rect2, view: Rect2) -> bool:
 	job["last"] = _last_hp
 	job["hit"] = _hit_until
 	job["sface"] = _sface
-	# (a kind of unit or of target met for the first time: looked up, and filled again)
+	# (a kind of unit or of target met for the first time: looked up, and filled again. The kinds come out in the
+	# first round and the targets in the second at the latest)
 	for i in 3:
-		if _n_draw.gu_fill(job) != true:
-			return false
+		if _n_draw != null and _n_draw.gu_fill(job) == true:
+			_gu_native_runs += 1 if job.has("bands") else 0
+		else:
+			_gu_work(job)
 		if job.has("bands"):
 			break
 		_gu_learn(job)
-	if not job.has("bands"):
-		return false
 	_gu_tick = sim.tick
 	_gu_ms = int(job["now"])
 	_gu_sim = sim
 	_gu_area = area
-	_gu_native_runs += 1
+	if not job.has("bands"):
+		return
 	for h in job["hits"]:
 		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
 	_starving.assign(job["starving"])
@@ -1674,12 +1339,13 @@ func _gu_build_native(area: Rect2, view: Rect2) -> bool:
 	_gu_put(job)
 	_perf("gpu:put", _tp)
 	if _gu_stats and sim.tick % Sim.TPS == 0:
-		print("gpu_units: tick %d plain %d special %d (native)" % [sim.tick, int(job["n_plain"]), _gu_special.size()])
-	return true
+		print("gpu_units: tick %d plain %d special %d%s" % [sim.tick, int(job["n_plain"]), _gu_special.size(), " (native)" if _n_draw != null else ""])
 
 
-## The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
+## Fills the band arrays from the job's tables only (see above). Writes its results into job. With "now_main" (see
+## _gu_build) the view's own tables are written to, and a kind or target that isn't in the tables yet stops it.
 static func _gu_work(job: Dictionary) -> void:
+	var main: bool = job.get("now_main", false)
 	var ents: Dictionary = job["ents"]
 	var grid: Dictionary = job["grid"]
 	var prev: Dictionary = job["prev"]
@@ -1711,29 +1377,29 @@ static func _gu_work(job: Dictionary) -> void:
 	var last: Dictionary = job["last"]
 	var hitd: Dictionary = job["hit"]
 	var reps: Dictionary = job["reps"]
-	var carry_order: Array = ["food", "wood", "clay", "metal"]
 	var vcos: float = job["vcos"]
 	var vsin: float = job["vsin"]
 	var turned := vsin != 0.0 or vcos != 1.0
 	var mid: float = job["mid"]
 	var face_mul: int = job["face_mul"]
-	var sface: Dictionary = job["sface"]     # (its own copy: the facings so far)
+	var sface: Dictionary = job["sface"]     # (the facings so far)
 	var sizes: Dictionary = job["sizes"]
 	var faced: Dictionary = {}               # ...and the ones seen now, for the main thread's table
 	var vcell: int = 4                       # (vision.gd's CELL)
 	var new_last := {}
+	var flash := {}                          # unit -> when its flash ends (0: over)
 	var hits: Array = []                     # [id, where its sparks go] of the plain units hit since the last fill
 	var missing_k: Dictionary = {}           # "owner:type" -> a unit of it (for the main thread to look up)
 	var missing_a: Dictionary = {}           # "k:type[:a]" -> a target of it
 	var special: Array = []
 	var seen := {}
-	var ubuf := PackedFloat32Array()         # (as _gu_build)
-	var keys := PackedInt64Array()
+	var ubuf := PackedFloat32Array()         # the units (each with its load after it), as met...
+	var keys := PackedInt64Array()           # ...and their band and order (_gu_key)
 	var btab: Dictionary = job["btab"]
 	var shadow := PackedFloat32Array()
 	var dust := PackedFloat32Array()         # walking dust (fx High), drawn after the shadows
-	var bars := PackedFloat32Array()
-	var fills := PackedFloat32Array()
+	var bars := PackedFloat32Array()         # the dark backs...
+	var fills := PackedFloat32Array()        # ...then the fills over them (as _units_over draws them)
 	var inst := PackedFloat32Array()
 	inst.resize(GU_FLOATS)
 	var m := float(Sim.M)
@@ -1762,7 +1428,8 @@ static func _gu_work(job: Dictionary) -> void:
 				if kind.is_empty() or kind[13].x < 0 or keys.size() * 2 >= GU_K_MAXI:
 					special.append(id)
 					continue
-				# (as _gu_plain)
+				# anything about it the shader doesn't do: the old path (hurt and selected: its bar is left
+				# out; idle villagers of mine: the "?" over their heads)
 				var st: String = e["st"]
 				var hp: int = e["hp"]
 				var mhp: int = int(kind[9])
@@ -1786,6 +1453,7 @@ static func _gu_work(job: Dictionary) -> void:
 								special.append(id)
 								continue
 							act = a
+					# (fishing: the rod and line; a job without its row: as the old path does)
 					if act == "fish" or (act != "" and not kind[5].has(act)):
 						special.append(id)
 						continue
@@ -1819,7 +1487,7 @@ static func _gu_work(job: Dictionary) -> void:
 					py = pp.y / m
 				var fc: int = e.get("face", 1)
 				if turned:
-					# (as _gu_build: turned about the map's middle; the facing by its move on screen)
+					# (turned about the map's middle)
 					var dx := tx - mid
 					var dy := ty - mid
 					tx = mid + dx * vcos - dy * vsin
@@ -1828,22 +1496,25 @@ static func _gu_work(job: Dictionary) -> void:
 					dy = py - mid
 					px = mid + dx * vcos - dy * vsin
 					py = mid + dx * vsin + dy * vcos
+				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
+				var inside := area.has_point(p)
+				if main and not inside:       # (no facing noted for units outside the area)
+					continue
+				if turned:
+					# (its facing: to its target at work or in a fight, else by its move on screen)
 					var sdx := ((tx - ty) - (px - py)) * HALF_W
 					var tdx := 0.0
 					if AT_TARGET.has(st) and e["path"].is_empty():
 						tdx = _target_dx(e, ents, sizes, vcos, vsin)
 					if absf(tdx) > TARGET_DX:
 						fc = 1 if tdx > 0 else -1
-						sface[id] = fc
 						faced[id] = fc
 					elif pp != null and absf(sdx) > 0.05:
 						fc = 1 if sdx > 0 else -1
-						sface[id] = fc
 						faced[id] = fc
 					else:
 						fc = int(sface.get(id, fc * face_mul))
-				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
-				if not area.has_point(p):
+				if not inside:
 					continue
 				n_plain += 1
 				var fw: int = kind[2]
@@ -1852,19 +1523,24 @@ static func _gu_work(job: Dictionary) -> void:
 				var rem := 0
 				if fx2:
 					var lh = last.get(id)
+					var until := int(hitd.get(id, 0))
 					if lh != null and hp < int(lh):
-						hitd[id] = now + 140
+						until = now + 140
+						flash[id] = until
 						if view.has_point(p):
 							hits.append([id, p + Vector2(0, -float(fh) * 0.45)])
-					var hu = hitd.get(id)
-					if hu != null:
-						rem = int(hu) - now
+					if until != 0:
+						rem = until - now
 						if rem <= 0:
-							hitd.erase(id)
+							flash[id] = 0
 							rem = 0
-				new_last[id] = hp
-				var ddx := (px - py) * HALF_W - p.x
+					if main and lh != hp:
+						new_last[id] = hp
+				if not main:
+					new_last[id] = hp
+				var ddx := (px - py) * HALF_W - p.x       # how far back it stood (eased away by the shader)
 				var ddy := (px + py) * HALF_H - p.y
+				# its frame, as _draw_unit picks it
 				var has_path: bool = not e["path"].is_empty()
 				var f := 0
 				if st == "move":
@@ -1888,7 +1564,7 @@ static func _gu_work(job: Dictionary) -> void:
 				f = mini(f, frames - 1)
 				var slot: Vector2i = kind[13]
 				var row := 0
-				var code := 0
+				var code := 0             # a job row: its frame is picked by the shader from the clock
 				if act != "":
 					row = int(kind[5][act])
 					var nf: int = kind[6]
@@ -1921,10 +1597,11 @@ static func _gu_work(job: Dictionary) -> void:
 							break
 				var at := ubuf.size() / GU_FLOATS
 				ubuf.append_array(inst)
+				# carrying a load home: on the shoulder (as _draw_unit puts it), right after the unit
 				var carried := false
 				var cslot: Vector2i = kind[14]
 				if code == 0 and e["carry_n"] > 0 and kind[7] != null and not lod and cslot.x >= 0:
-					var ci: int = carry_order.find(e["carry_t"])
+					var ci: int = CARRY_ORDER.find(e["carry_t"])
 					if ci >= 0:
 						var cs: float = kind[11]
 						var sg := -1.0 if fc < 0 else 1.0
@@ -1945,6 +1622,7 @@ static func _gu_work(job: Dictionary) -> void:
 						ubuf.append_array(inst)
 						carried = true
 				keys.append(_gu_key(band, floor((tx + ty) * 256.0), id, carried, at))
+				# hurt: its health bar (a dark back, then the fill in its side's colour), drawn over all units
 				if hp < mhp:
 					var col: Color = cols[o + 1] if o + 1 < cols.size() else Color(0.9, 0.3, 0.3)
 					var bx := p.x - 8.0
@@ -1980,6 +1658,7 @@ static func _gu_work(job: Dictionary) -> void:
 					inst[14] = UNIT_H + 3.5
 					inst[15] = 1.0
 					fills.append_array(inst)
+				# its ground shadow (24 x 10, under its feet)
 				inst[0] = 24.0
 				inst[3] = p.x - 12.0
 				inst[5] = 10.0
@@ -2009,15 +1688,25 @@ static func _gu_work(job: Dictionary) -> void:
 					dust.append_array(inst)
 					inst[12] = 1.0
 					dust.append_array(inst)
+	job["missing_k"] = missing_k
+	job["missing_a"] = missing_a
+	if main:
+		if not missing_k.is_empty() or not missing_a.is_empty():
+			return                # (called again once the tables know them)
+		last.merge(new_last, true)
+		sface.merge(faced, true)
+	for id in flash:
+		if flash[id] > 0:
+			hitd[id] = flash[id]
+		else:
+			hitd.erase(id)
 	bars.append_array(fills)
-	job["bands"] = _gu_order(ubuf, keys)         # (sorted and cut here, off the main thread)
+	job["bands"] = _gu_order(ubuf, keys)
 	job["shadow"] = shadow
 	job["dust"] = dust
 	job["bars"] = bars
 	job["special"] = special
 	job["hits"] = hits
-	job["missing_k"] = missing_k
-	job["missing_a"] = missing_a
 	job["new_last"] = new_last
 	job["faced"] = faced
 	job["n_plain"] = n_plain
