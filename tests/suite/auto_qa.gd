@@ -7,6 +7,7 @@ var peer := 0
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start()
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -79,16 +80,12 @@ func _count(u: String) -> int:
 
 
 func _panel(b: Dictionary, name: String) -> void:
-	sync_view()     # (multi-core: the selection is of what is on screen)
-	g.selected = [b.id]
-	g.hud._sig = ""
 	g.cam.position = g.iso(b.tx + 1, b.ty + 1)
-	for i in 5:
-		await frame(g)
+	await show_panel(g, [b.id])
 	var ab: Button = null
 	for c in g.hud.buttons.get_children():
 		if c is Button and c.has_meta("auto_train") and not c.is_queued_for_deletion():
 			ab = c
 	check(ab != null, "the %s panel has an Auto-train button" % s.bdef(b).get("name", b.type))
 	if OS.get_environment("OUT") != "":
-		get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
+		stage.get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

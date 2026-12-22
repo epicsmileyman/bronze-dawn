@@ -6,6 +6,7 @@ var foe := 1
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start({"map": OS.get_environment("MAP") if OS.get_environment("MAP") != "" else "plains", "size": "medium"}, 1)
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -94,12 +95,8 @@ func cmb1() -> void:
 		grp.append(s.spawn_unit(me, "spearman", c.x + i, c.y - 6))
 	s.apply_cmd(peer, {"t": "stance", "ids": grp.map(func(u): return u.id), "s": "aggressive"})
 	check(grp.all(func(u): return str(u.get("stance", "")) == "aggressive"), "set for a whole group at once")
-	sync_view()     # (multi-core: the selection is of what is on screen)
-	g.selected = grp.map(func(u): return u.id)
-	g.hud._sig = ""
 	g.cam.position = g.iso(c.x, c.y - 6)
-	for i in 5:
-		await frame(g)
+	await show_panel(g, grp.map(func(u): return u.id))
 	check("Stance: Aggressive" in g.hud.info_detail.text, "the panel shows the stance (%s)" % g.hud.info_detail.text.replace("\n", " | "))
 	var btn: Button = null
 	for b in g.hud.buttons.get_children():
@@ -107,7 +104,7 @@ func cmb1() -> void:
 			btn = b
 	check(btn != null, "with Guard Area and Aggressive buttons")
 	if OS.get_environment("OUT") != "":
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_stance.png")
+		stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_stance.png")
 	for u in grp + [g1, a1, own]:
 		if s.ents.has(u.id):
 			s.kill(u)
@@ -139,7 +136,7 @@ func cmb2() -> void:
 			g.cam.position = g.iso(c.x, c.y)
 			for i in 2:
 				await frame(g)
-			get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_10v10.png")
+			stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_10v10.png")
 		for u in all_u:
 			if not s.ents.has(u.id):
 				continue

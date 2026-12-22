@@ -51,12 +51,10 @@ func _ready() -> void:
 	g.zoom_level = 2.0
 	g._apply_zoom()
 	await frame(g)
+	await frame(g)          # (the view has moved there)
 	var sp: Vector2 = g.get_canvas_transform() * (g.unit_screen(v2) + Vector2(4, -12))
 	point(sp)
-	g._over_world = true
-	for i in 4:
-		await frame(g)
-		g._over_world = true
+	await wait_for(g, func(): return g.hover_id == v2.id)
 	check(g.hover_id == v2.id, "the villager under the mouse is the one highlighted (%d)" % g.hover_id)
 	await _shot("hover")
 	real(g)     # (multi-core: the real game is safe to touch again)

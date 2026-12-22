@@ -831,12 +831,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_upgrade_button(sim, parts)` 697
   - `_add_button(icon_path, tip, enabled, cb, parent)` 736
 
-## ui/hud.gd (261 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (273 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
-  - `_job_now()` 39 - Whether one of the bigger jobs may be done in this update.
-  - `_process_inner(delta)` 48
-  - `_make_hover_tip()` 202
-  - `_update_hover_tip(delta)` 215
+  - `_job_now(job)` 45 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
+  - `_process_inner(delta)` 60
+  - `_make_hover_tip()` 214
+  - `_update_hover_tip(delta)` 227
 
 ## sim/ai.gd (1186 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27

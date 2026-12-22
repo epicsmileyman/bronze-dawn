@@ -5,6 +5,7 @@ var peer := 0
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start()
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -38,16 +39,12 @@ func job1() -> void:
 	for i in 3:
 		await frame(g)
 	if OS.get_environment("OUT") != "":
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_firing.png")
-	get_viewport().warp_mouse(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
-	for i in 60:           # (at least 4 frames, and until the pointer has got there: the real mouse may be moving)
-		if i >= 4 and g.hover_id == k.id:
-			break
-		await frame(g)
-		g._over_world = true
+		stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_firing.png")
+	point(g.get_canvas_transform() * g.iso(k.tx + 1.2, k.ty + 1.2))
+	await wait_for(g, func(): return g.hover_id == k.id)
 	check(g.hover_id == k.id, "the mouse is on the kiln")
 	if OS.get_environment("OUT") != "":
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_badge.png")
+		stage.get_texture().get_image().save_png(OS.get_environment("OUT") + "_kiln_badge.png")
 	# while it works the villager is inside (not drawn, not clicked), and the kiln shows fire and smoke
 	check(g.in_kiln(v) and not g.in_kiln(v2), "the worker is inside the kiln; the other villager isn't")
 	check(s.tick - int(k.get("ctick", -100)) <= 1, "the kiln is firing")
@@ -77,11 +74,8 @@ func job1() -> void:
 	run(Sim.TPS * 10)
 	check(int(s.players[me].res.get("bricks", 0)) == b2, "with the worker gone it stops")
 	# the panel says what's going on
-	sync_view()     # (multi-core: the selection is of what is on screen)
-	g.selected = [k.id]
-	g.hud._sig = ""
-	for i in 4:
-		await frame(g)
+	point(Vector2(640, 300))          # (off the kiln)
+	await show_panel(g, [k.id])
 	check("worker" in g.hud.info_detail.text.to_lower(), "the panel talks about its worker (%s)" % g.hud.info_detail.text.replace("\n", " | "))
 
 
