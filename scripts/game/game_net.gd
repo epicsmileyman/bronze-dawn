@@ -232,16 +232,24 @@ func _bake_chunk(at: Vector2i, texs: Array, dens: int, grass_only: bool) -> void
 	_detail_chunks.append(chunk)
 
 
-## The tile range covering a rectangle of the world (clamped to the map).
+## The tile range covering a rectangle of the world, clamped to the map: [x0, x1, y0, y1].
 func visible_tiles(r: Rect2) -> Array:
+	var b := _tile_box(r)
+	return [clampi(b.position.x - 1, 0, sim.N - 1), clampi(b.end.x + 1, 0, sim.N - 1),
+		clampi(b.position.y - 1, 0, sim.N - 1), clampi(b.end.y + 1, 0, sim.N - 1)]
+
+
+## The tiles around a rectangle of the world (a diamond on the map), not clamped to the map.
+func _tile_box(r: Rect2) -> Rect2i:
 	var c0: Vector2 = world_to_tile(r.position)
-	var c1: Vector2 = world_to_tile(r.position + Vector2(r.size.x, 0))
+	var c1: Vector2 = world_to_tile(Vector2(r.end.x, r.position.y))
 	var c2: Vector2 = world_to_tile(r.end)
-	var c3: Vector2 = world_to_tile(r.position + Vector2(0, r.size.y))
-	return [clampi(floori(minf(minf(c0.x, c1.x), minf(c2.x, c3.x))) - 1, 0, sim.N - 1),
-		clampi(ceili(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x))) + 1, 0, sim.N - 1),
-		clampi(floori(minf(minf(c0.y, c1.y), minf(c2.y, c3.y))) - 1, 0, sim.N - 1),
-		clampi(ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))) + 1, 0, sim.N - 1)]
+	var c3: Vector2 = world_to_tile(Vector2(r.position.x, r.end.y))
+	var x0 := floori(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)))
+	var x1 := ceili(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)))
+	var y0 := floori(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)))
+	var y1 := ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)))
+	return Rect2i(x0, y0, x1 - x0, y1 - y0)
 
 
 ## 1 in winter, 0 otherwise, fading over the last 30 s before and first 30 s after.
@@ -782,18 +790,13 @@ func _copy_read_elsewhere() -> bool:
 	# (the workers' task numbers are read by name, game_units.gd and minimap.gd coming later than this
 	# file: a name not found would silently let tables be filled in while still read, so it is an error,
 	# and then no table is filled in again at all)
-	if not "_gu_task" in self:
-		_copy_guard_broken("_gu_task (game_units.gd)")
-		return true
-	var g: int = get("_gu_task")
-	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
-		return true
-	if not "_gu_lead_task" in self:
-		_copy_guard_broken("_gu_lead_task (game_units.gd)")
-		return true
-	g = get("_gu_lead_task")
-	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
-		return true
+	for task in ["_gu_task", "_gu_lead_task"]:
+		if not task in self:
+			_copy_guard_broken(task + " (game_units.gd)")
+			return true
+		var g: int = get(task)
+		if g >= 0 and not WorkerThreadPool.is_task_completed(g):
+			return true
 	for name in _readers:
 		if not WorkerThreadPool.is_task_completed(_readers[name]):
 			return true
@@ -1024,10 +1027,11 @@ func _run_checks(deep: bool, part := 0, parts := 1, found = null) -> void:
 ## `shot`: the picture to save instead of the screen as it is now; `base`: the folder the new folder
 ## goes in; `on_screen`: bug_info() from an earlier moment (F1 notes: when F1 was pressed).
 func save_bug_report(prefix := "", open_folder := true, note := "", shot: Image = null, base := "user://bug_reports", on_screen := "") -> String:
-	var dir := base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"))
+	var stem := base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"))
+	var dir := stem
 	var n := 2
 	while DirAccess.dir_exists_absolute(dir):     # (two in the same second)
-		dir = base.path_join(prefix + Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_") + "_%d" % n)
+		dir = stem + "_%d" % n
 		n += 1
 	DirAccess.make_dir_recursive_absolute(dir)
 	if rec:

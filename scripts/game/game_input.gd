@@ -83,15 +83,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				dragging = false
 				_finish_select(mb.shift_pressed or mb.ctrl_pressed)    # Shift or Ctrl: add to the group
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			if not rally_ids.is_empty():
-				rally_ids = []
-			elif placing != "" and wall_anchor.x >= 0:
-				wall_anchor = Vector2i(-1, -1)
-			elif placing != "" and row_anchor.x >= 0:
-				row_anchor = Vector2i(-1, -1)
-			elif placing != "":
-				placing = ""
-			else:
+			if not _cancel_placing():
 				_context_command()
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		if ev.keycode == KEY_ESCAPE:
@@ -105,15 +97,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				hud.market.visible = false
 			elif hud.tree.visible:
 				hud.tree.visible = false
-			elif not rally_ids.is_empty():
-				rally_ids = []
-			elif placing != "" and wall_anchor.x >= 0:
-				wall_anchor = Vector2i(-1, -1)
-			elif placing != "" and row_anchor.x >= 0:
-				row_anchor = Vector2i(-1, -1)
-			elif placing != "":
-				placing = ""
-			else:
+			elif not _cancel_placing():
 				hud.toggle_menu()
 		elif ev.is_action("rotate_building") and placing != "":
 			_turn_placing()
@@ -148,6 +132,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 			save_bug_report()
 		elif ev.is_action("debug_view"):
 			debug_view = not debug_view
+
+
+## Right-click or Esc while placing something: one step back. False if nothing was being placed.
+func _cancel_placing() -> bool:
+	if not rally_ids.is_empty():
+		rally_ids = []
+	elif placing == "":
+		return false
+	elif wall_anchor.x >= 0:
+		wall_anchor = Vector2i(-1, -1)
+	elif row_anchor.x >= 0:
+		row_anchor = Vector2i(-1, -1)
+	else:
+		placing = ""
+	return true
 
 
 ## Villagers fight: the selected ones, or every villager if none are selected.
@@ -333,7 +332,7 @@ func _draw_worker_slots(ci: CanvasItem) -> void:
 			var short := []
 			for r in cd.get("cost", {}):
 				if int(sim.players[my_slot].res.get(r, 0)) < int(cd.cost[r]):
-					short.append(str(Mods.data.game.get("resource_info", {}).get(r, {}).get("name", r)).to_lower())
+					short.append(_res_label(r))
 			label += "   Needs %s" % " and ".join(short)
 		elif filled == 0:
 			label += "   Idle"
@@ -388,13 +387,7 @@ func _draw_build_lists(ci: CanvasItem) -> void:
 
 ## The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
 func _view_tiles() -> Rect2i:
-	var v := _view_rect().grow(80)
-	var cs := [world_to_tile(v.position), world_to_tile(Vector2(v.end.x, v.position.y)), world_to_tile(v.end), world_to_tile(Vector2(v.position.x, v.end.y))]
-	var x0 := floori(minf(minf(cs[0].x, cs[1].x), minf(cs[2].x, cs[3].x)))
-	var x1 := ceili(maxf(maxf(cs[0].x, cs[1].x), maxf(cs[2].x, cs[3].x)))
-	var y0 := floori(minf(minf(cs[0].y, cs[1].y), minf(cs[2].y, cs[3].y)))
-	var y1 := ceili(maxf(maxf(cs[0].y, cs[1].y), maxf(cs[2].y, cs[3].y)))
-	return Rect2i(x0, y0, x1 - x0, y1 - y0)
+	return _tile_box(_view_rect().grow(80))
 
 
 func _view_rect() -> Rect2:
@@ -812,9 +805,8 @@ func _context_command() -> void:
 				var there: Array = sim.claims.get(tg["id"], [])
 				var room := mw - there.filter(func(id): return not id in gatherers).size()
 				if room <= 0:
-					messages.append(["This %s is full (%s)." % [sim.bdef(tg).get("name", "farm").to_lower(),
-						"one villager works it" if mw == 1 else "%d villagers max" % mw], Time.get_ticks_msec()])
-					Sfx.play("ui_error")
+					_refuse("This %s is full (%s)." % [sim.bdef(tg).get("name", "farm").to_lower(),
+						"one villager works it" if mw == 1 else "%d villagers max" % mw])
 					return      # don't pull anyone off what they were doing
 				elif gatherers.size() > room:
 					messages.append(["Only %d more can work this %s." % [room, sim.bdef(tg).get("name", "farm").to_lower()], Time.get_ticks_msec()])
@@ -834,8 +826,7 @@ func _context_command() -> void:
 			if fits.size() > 0:
 				var room: int = int(sim.bdef(tg).get("garrison", 0)) - tg.get("garrison", []).size()
 				if room <= 0:
-					messages.append(["This %s is full (%d inside)." % [str(sim.bdef(tg).get("name", "tower")).to_lower(), int(sim.bdef(tg).garrison)], Time.get_ticks_msec()])
-					Sfx.play("ui_error")
+					_refuse("This %s is full (%d inside)." % [str(sim.bdef(tg).get("name", "tower")).to_lower(), int(sim.bdef(tg).garrison)])
 					return
 				send({"t": "garrison", "ids": fits.slice(0, room), "tgt": tg["id"]})
 				if fits.size() > room:
@@ -849,8 +840,7 @@ func _context_command() -> void:
 			var mw := int(sim.bdef(tg).get("max_workers", 1))
 			var there: Array = sim.claims.get(tg["id"], [])
 			if there.filter(func(id): return not id in gatherers).size() >= mw:
-				messages.append(["The %s already has its worker." % str(sim.bdef(tg).get("name", "kiln")).to_lower(), Time.get_ticks_msec()])
-				Sfx.play("ui_error")
+				_refuse("The %s already has its worker." % str(sim.bdef(tg).get("name", "kiln")).to_lower())
 				return
 			send({"t": "work", "ids": gatherers, "tgt": tg["id"]})
 			return
@@ -861,6 +851,12 @@ func _context_command() -> void:
 				send({"t": "move", "ids": rest, "x": ti.x, "y": ti.y})
 			return
 	send({"t": "move", "ids": units, "x": ti.x, "y": ti.y})
+
+
+## Why an order wasn't given: a message and the error sound.
+func _refuse(msg: String) -> void:
+	messages.append([msg, Time.get_ticks_msec()])
+	Sfx.play("ui_error")
 
 
 func start_placing(type: String) -> void:
@@ -997,12 +993,10 @@ func _place_wall(keep: bool) -> void:
 	var ok: Array = plan[1]
 	if ok.is_empty():
 		var is_br: bool = Mods.data.buildings.get(placing, {}).get("bridge", false)
-		messages.append(["Bridges go across water: click on one bank, then the other." if is_br else "Can't build a wall there.", Time.get_ticks_msec()])
-		Sfx.play("ui_error")
+		_refuse("Bridges go across water: click on one bank, then the other." if is_br else "Can't build a wall there.")
 		return
 	if not sim.can_afford(my_slot, sim.build_cost(my_slot, placing)):
-		messages.append([shortage_text(sim.build_cost(my_slot, placing)), Time.get_ticks_msec()])
-		Sfx.play("ui_error")
+		_refuse(shortage_text(sim.build_cost(my_slot, placing)))
 		return
 	send({"t": "wall", "ids": builders, "b": placing, "pts": ok.map(func(t): return [t.x, t.y]), "q": keep})
 	Sfx.play("ui_place")
@@ -1027,12 +1021,10 @@ func _place_building(keep: bool) -> void:
 		return
 	var cost: Dictionary = sim.build_cost(my_slot, placing)
 	if not sim.can_place(my_slot, placing, pt.x, pt.y):
-		messages.append(["Can't build there.", Time.get_ticks_msec()])
-		Sfx.play("ui_error")
+		_refuse("Can't build there.")
 		return
 	if not sim.can_afford(my_slot, cost):
-		messages.append([shortage_text(cost), Time.get_ticks_msec()])
-		Sfx.play("ui_error")
+		_refuse(shortage_text(cost))
 		return
 	# shift: queue it after what they're already building
 	send({"t": "build", "ids": builders, "b": placing, "x": pt.x, "y": pt.y, "q": keep, "r": place_rot if can_rotate(placing) else 0})
@@ -1085,8 +1077,7 @@ func _place_row(keep: bool) -> void:
 		if plan[2][i]:
 			spots.append([plan[0][i].x, plan[0][i].y])
 	if spots.is_empty():
-		messages.append(["Can't build there." if not plan[1].has(true) else shortage_text(sim.build_cost(my_slot, placing)), Time.get_ticks_msec()])
-		Sfx.play("ui_error")
+		_refuse("Can't build there." if not plan[1].has(true) else shortage_text(sim.build_cost(my_slot, placing)))
 		return
 	send({"t": "build_many", "ids": builders, "b": placing, "spots": spots, "q": keep, "r": place_rot if can_rotate(placing) else 0})
 	Sfx.play("ui_place")

@@ -135,8 +135,8 @@ func _draw_weather_inner(ci: CanvasItem) -> void:
 	if Settings.get_v("gpu_weather"):
 		if _gpu_weather(ci):
 			return
-	elif _gw_item.is_valid():
-		RenderingServer.canvas_item_set_visible(_gw_item, false)
+	else:
+		_gw_hide()
 	if sim.disaster.get("active", false) and sim.disaster.id == "blizzard":
 		_draw_blizzard(ci)
 		return
@@ -302,6 +302,11 @@ func _gw_material() -> ShaderMaterial:
 	return _gw_mat
 
 
+func _gw_hide() -> void:
+	if _gw_item.is_valid():
+		RenderingServer.canvas_item_set_visible(_gw_item, false)
+
+
 func _gpu_weather(ci: CanvasItem) -> bool:
 	var blizzard: bool = sim.disaster.get("active", false) and sim.disaster.id == "blizzard"
 	var on: bool = Settings.get_v("weather") and _fx != 0
@@ -312,12 +317,10 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 	elif on and sim.season() == "winter":
 		key = "s%d" % int(300 * _fxm)
 	elif on and sim.season() == "autumn":
-		if _gw_item.is_valid():
-			RenderingServer.canvas_item_set_visible(_gw_item, false)
+		_gw_hide()
 		return false        # (the autumn leaves: 45 of them, left to the old path)
 	if key == "":
-		if _gw_item.is_valid():
-			RenderingServer.canvas_item_set_visible(_gw_item, false)
+		_gw_hide()
 		return true
 	var prid := ci.get_canvas_item()
 	if not _gw_item.is_valid() or _gw_parent != prid:

@@ -280,11 +280,7 @@ func _refresh_base(full := true) -> void:
 			while j >= 0 and int(order[j]) >= _base_next:
 				var e = ents.get(order[j])
 				if e != null and e["k"] == "r" and not _base_px.has(order[j]):
-					var p := _px(e["tx"], e["ty"])
-					var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
-					base_img.set_pixel(p.x, p.y, c)
-					base_img.set_pixel(p.x + 1, p.y, c)
-					_base_px[order[j]] = p
+					_base_px[order[j]] = _draw_res(base_img, e)
 				j -= 1
 			_base_next = int(order[-1]) + 1 if not order.is_empty() else 0
 		base_tex.update(base_img)
@@ -296,12 +292,17 @@ func _refresh_base(full := true) -> void:
 		var e: Dictionary = sim.ents[id]
 		if e["k"] != "r":
 			continue
-		var p := _px(e["tx"], e["ty"])
-		var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
-		base_img.set_pixel(p.x, p.y, c)
-		base_img.set_pixel(p.x + 1, p.y, c)
-		_base_px[id] = p
+		_base_px[id] = _draw_res(base_img, e)
 	base_tex.update(base_img)
+
+
+## A tree, bush, rock or herd onto the map picture. Returns where.
+func _draw_res(img: Image, e: Dictionary) -> Vector2i:
+	var p := Vector2i(e["tx"] - e["ty"] + sim.N - 1, (e["tx"] + e["ty"]) / 2)      # (_px, written out: thousands of these)
+	var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
+	img.set_pixel(p.x, p.y, c)
+	img.set_pixel(p.x + 1, p.y, c)
+	return p
 
 
 ## (fog_spread) The map picture made afresh a slice a frame: drawn on a copy of the bare ground going
@@ -340,11 +341,7 @@ func _run_base() -> void:
 		var e = ents.get(id)
 		if e == null or e["k"] != "r":
 			continue
-		var p := _px(e["tx"], e["ty"])
-		var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
-		img.set_pixel(p.x, p.y, c)
-		img.set_pixel(p.x + 1, p.y, c)
-		px[id] = p
+		px[id] = _draw_res(img, e)
 	if i < cnt:
 		_base_i = i
 		return
@@ -373,6 +370,14 @@ func sight_of(e: Dictionary) -> int:
 ## Mine or an ally's (they share what they see).
 func is_friend(owner: int) -> bool:
 	return owner == slot or (owner >= 0 and not sim.is_enemy(slot, owner))
+
+
+func _friend_slots() -> Dictionary:
+	var out := {}
+	for p in sim.players:
+		if is_friend(p.slot):
+			out[p.slot] = true
+	return out
 
 
 ## Does update() have more than a clock to move on, `delta` from now?
@@ -471,10 +476,7 @@ func _start_pass(spread: bool) -> void:
 	_spread = spread
 	_pass_i = 0
 	_pass_age = 0.0
-	_friends = {}
-	for p in sim.players:
-		if is_friend(p.slot):
-			_friends[p.slot] = true
+	_friends = _friend_slots()
 	_marked = {}
 	_sight = {}
 	_bsight = {}
@@ -629,10 +631,6 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 	y0 = clampi(y0, 0, n - 1)
 	x1 = clampi(x1, 0, n - 1)
 	y1 = clampi(y1, 0, n - 1)
-	var friends := {}
-	for p in sim.players:
-		if is_friend(p.slot):
-			friends[p.slot] = true
 	# (fog_spread) a slice of the look round was done this frame and the view is where it was: this is
 	# only the regular refresh, so it waits for the next frame (the two never land in the same one)
 	if _spread and _slice_frame == Engine.get_process_frames() and vis_rect == Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1):
@@ -643,6 +641,7 @@ func update_view(x0: int, y0: int, x1: int, y1: int) -> void:
 	if _nv != null and _native_view(Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1)):
 		return
 	# everything of ours that could see into this part of the map
+	var friends := _friend_slots()
 	var srcs := {}
 	var reach := 16
 	var cs := Sim.CELL

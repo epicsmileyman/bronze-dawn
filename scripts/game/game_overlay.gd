@@ -139,7 +139,17 @@ static func _ov_run(job: Dictionary, nat) -> void:
 	job["ok"] = nat.bar_lists(job)
 
 
-## Placing a farm: show the soil under it and what that means for output.
+## A line of text on a dark plate edged in `col`, its text the same colour lightened, centred on c.
+func _label(ci: CanvasItem, c: Vector2, txt: String, col: Color, lighten := 0.3) -> void:
+	var f := UITheme.font()
+	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
+	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
+	ci.draw_rect(r, col, false, 2.0)
+	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(lighten))
+
+
+## Placing an outpost: which ruin it would claim, and what that gives.
 func _draw_outpost_label(ci: CanvasItem) -> void:
 	if placing == "" or not Mods.data.buildings.get(placing, {}).get("needs_ruin", false):
 		return
@@ -152,12 +162,7 @@ func _draw_outpost_label(ci: CanvasItem) -> void:
 		txt = "Claims the %s: %s" % [rd.get("name", ""), rd.get("ruin", {}).get("bonus", "")]
 		col = Color8(150, 230, 120)
 	var c := to_screen(iso(pt.x + 0.5, pt.y + 0.5)) + Vector2(0, 30)
-	var f := UITheme.font()
-	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var rr := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
-	ci.draw_rect(rr, Color(0.12, 0.08, 0.05, 0.85))
-	ci.draw_rect(rr, col, false, 2.0)
-	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.3))
+	_label(ci, c, txt, col)
 
 
 func _draw_wall_label(ci: CanvasItem) -> void:
@@ -175,13 +180,8 @@ func _draw_wall_label(ci: CanvasItem) -> void:
 		"%d piece%s  -  %s%s" % [n, "" if n == 1 else "s", ", ".join(total.keys().map(func(r): return "%d %s" % [total[r], r])),
 		"" if afford else "  (not enough)"]
 	var c := to_screen(iso(pt.x + 0.5, pt.y + 0.5)) + Vector2(0, 30)
-	var f := UITheme.font()
-	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
 	var col := Color8(150, 230, 120) if afford or wall_anchor.x < 0 else Color8(240, 120, 100)
-	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
-	ci.draw_rect(r, col, false, 2.0)
-	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.3))
+	_label(ci, c, txt, col)
 
 
 ## While dragging out a row of houses: how many will be placed and what they cost altogether.
@@ -200,15 +200,11 @@ func _draw_row_label(ci: CanvasItem) -> void:
 	var sp: Array = plan[0]
 	var mid: Vector2 = (Vector2(sp[0]) + Vector2(sp[sp.size() - 1])) / 2.0 + Vector2(1, 1)
 	var c := to_screen(iso(mid.x, mid.y)) - Vector2(0, 64)
-	var f := UITheme.font()
-	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
 	var col := Color8(150, 230, 120) if skipped == 0 else Color8(240, 190, 100)
-	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
-	ci.draw_rect(r, col, false, 2.0)
-	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.3))
+	_label(ci, c, txt, col)
 
 
+## Placing a farm: the soil under it and what that means for output.
 func _draw_soil_label(ci: CanvasItem) -> void:
 	if placing == "" or not Mods.data.buildings.get(placing, {}).has("resource"):
 		return
@@ -218,13 +214,8 @@ func _draw_soil_label(ci: CanvasItem) -> void:
 		return
 	var s := sim.soil_of_area(pt.x, pt.y, n)
 	var c := to_screen(iso(pt.x + n / 2.0, pt.y + n / 2.0)) + Vector2(0, 26)
-	var f := UITheme.font()
 	var txt := "Soil %d%%  -  farm output %d%%" % [s, int(round(sim.soil_mul(s) * 100))]
-	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
-	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
-	ci.draw_rect(r, soil_color(s, 1.0), false, 2.0)
-	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, soil_color(s, 1.0).lightened(0.35))
+	_label(ci, c, txt, soil_color(s, 1.0), 0.35)
 
 
 ## Someone fell in when a bridge went down: rings spreading on the water and a few drops thrown up.
