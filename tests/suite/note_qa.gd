@@ -4,6 +4,9 @@ extends "res://tests/kit.gd"
 ## screen) and adds a line to notes.txt; Esc and an empty note save nothing; the game is never changed.
 ## OUT=<dir>: also saves a picture of the note window.
 func _ready() -> void:
+	# (a folder of this run's own: the test kit keeps its settings folders, with the notes of earlier runs in them)
+	var own := "user://note_qa_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	OS.set_environment("BD_NOTES_DIR", own)
 	await start({"seed": 77, "map": "plains", "size": "small"}, 1)
 	run(300)
 	for i in 6:
@@ -56,6 +59,7 @@ func _ready() -> void:
 	check(not g.is_paused(), "the game goes on after Send")
 	check(g.notes_sent == 1, "one note sent")
 	var base: String = g.notes_dir()
+	check(base == own, "notes go to the test's own folder")
 	var dirs := DirAccess.get_directories_at(base)
 	check(dirs.size() == 1 and dirs[0].begins_with("note_"), "one note folder (%s)" % str(dirs))
 	var d := base.path_join(dirs[0])
@@ -92,4 +96,20 @@ func _ready() -> void:
 	check(s.tick == tick0 and s.checksum() == sum0, "notes change nothing in the game")
 	run(50)
 	check(real(g).tick == tick0 + 50, "the game runs on afterwards")
+	_clean(own)
 	finish("note_qa")
+
+
+## Takes away what this test made, and nothing else: only its own folder, and in it only the kinds of files a note has.
+func _clean(own: String) -> void:
+	if not own.begins_with("user://note_qa_"):
+		return
+	for d in DirAccess.get_directories_at(own):
+		if d.begins_with("note_"):
+			for f in ["note.txt", "info.txt", "screenshot.png", "replay.bdreplay", "log.txt"]:
+				if FileAccess.file_exists(own.path_join(d).path_join(f)):
+					DirAccess.remove_absolute(own.path_join(d).path_join(f))
+			DirAccess.remove_absolute(own.path_join(d))
+	DirAccess.remove_absolute(own.path_join("notes.txt"))
+	DirAccess.remove_absolute(own)
+	check(not DirAccess.dir_exists_absolute(own), "the test's own folder is cleaned up")

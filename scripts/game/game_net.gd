@@ -1056,8 +1056,10 @@ func save_bug_report(prefix := "", open_folder := true, note := "", shot: Image 
 
 
 ## Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
-## when there's no Downloads folder (and in tests).
+## when there's no Downloads folder (and in tests). BD_NOTES_DIR: there instead (a test's own folder).
 func notes_dir() -> String:
+	if OS.get_environment("BD_NOTES_DIR") != "":
+		return OS.get_environment("BD_NOTES_DIR")
 	var d := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
 	if d == "" or OS.get_environment("BD_TEST") != "":
 		return "user://bug_notes"

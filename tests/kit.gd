@@ -220,6 +220,44 @@ static func frame(game: Node) -> void:
 	await _after_wait(game, to)
 
 
+## Waits until cond() is true, at most `secs` of REAL time (a number of frames is no time at all on a fast PC and
+## a long one on a slow one). Returns whether it came true: await it, then check() what was waited for as before.
+## Waiting never makes a check weaker: what should NOT happen needs a pause of real time instead.
+static func wait_for(game: Node, cond: Callable, secs: float = 8.0) -> bool:
+	var until := Time.get_ticks_msec() + int(secs * 1000.0)
+	while true:
+		if game != null and is_instance_valid(game):
+			game.authority()          # (multi-core: what cond reads of the real game may be read)
+		if cond.call():
+			return true
+		if Time.get_ticks_msec() > until:
+			return false
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	return false
+
+
+## Selects these and waits until the panel has been made for them, as they are now (the panel follows the
+## game a few times a second, whatever the frame rate). The mouse must not rest on the panel's buttons, or
+## it stands still: use own_pointer.
+static func show_panel(game: Node, ids: Array) -> bool:
+	await shown(game)              # (multi-core: the selection is of what is on screen)
+	game.selected = ids.duplicate()
+	game.hud._sig = ""
+	var ok: bool = await wait_for(game, func(): return game.hud._sig != "")
+	await frame(game)              # (the buttons of the one before are gone, the new ones laid out)
+	return ok
+
+
+## A picture for looking at, only when OUT=<folder> is given (that folder, made if need be): nothing is checked
+## with it, and the paths of one machine don't exist on another.
+static func save_shot(img: Image, name: String) -> void:
+	var out := OS.get_environment("OUT")
+	if out == "" or img == null:
+		return
+	DirAccess.make_dir_recursive_absolute(out)
+	img.save_png(out.path_join(name + ".png"))
+
+
 static func _after_wait(game: Node, to: int) -> void:
 	if game == null or not is_instance_valid(game):
 		return
