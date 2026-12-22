@@ -13,7 +13,6 @@ const NOT_LANDING := ["overlay:lists", "gs:check", "gs:build", "minimap", "hud",
 func _ready() -> void:
 	OS.set_environment("MC", "1")
 	Settings.values["multi_core"] = true
-	Settings.values["view_threads"] = false
 	for k in ["gpu_units", "gpu_statics", "gpu_static"]:
 		Settings.values[k] = true
 	await start({"seed": 11, "size": "medium"}, 3)

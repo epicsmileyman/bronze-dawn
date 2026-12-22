@@ -1,7 +1,7 @@
 extends "res://tests/kit.gd"
 ## The filling of the units' meshes in Rust (native/bd_sim/src/draw.rs) must give exactly what the GDScript
-## gives: the same game moment is filled by both, on the main thread's way (_gu_build) and the worker's
-## (_gu_work), at several view angles, zooms and as different players (civs, fog), in the middle of a battle
+## gives: the same game moment is filled by both, the whole of it (_gu_build), its loop alone (_gu_work)
+## and ahead of the step (_gu_lead), at several view angles, zooms and as different players (civs, fog), in the middle of a battle
 ## and of a day's work, and every number that goes to the graphics card is compared (bit for bit), as are the
 ## view's own tables. Then the screen itself, held still, with the one and with the other.
 
@@ -77,26 +77,27 @@ func _compare(tag: String) -> void:
 	for key in ["shadow", "bars", "dust", "special", "sparks", "sface"]:
 		if gd[key] != null and not gd[key].is_empty():
 			n_kinds[key] = true
-	# the worker's way: the same job for both (the tables it writes to are its own)
+	# the loop alone, the same job for both: everything it hands back, and what it writes in the tables
 	var jobs := []
 	for native in [false, true]:
 		g._gu_reps = {}
-		g._gu_whit = {}
-		g._gu_wlast = keep[0]
-		g._sface = keep[2]
 		var job: Dictionary = g._gu_job_of(area, view)
+		job.merge({"last": keep[0].duplicate(), "hit": keep[1].duplicate(), "sface": keep[2].duplicate()}, true)
 		job["now"] = 100000
 		job["btab"] = _btab(native, job)
 		if tag.ends_with("*"):
-			job["kinds"] = {}             # (nothing known yet: everything goes in the lists of what's missing)
+			job["kinds"] = {}             # (nothing known yet: it only says what is missing)
 			job["acts"] = {}
 		if native:
 			check(nat.gu_fill(job) == true, tag + ": the native filling ran")
 		else:
 			g._gu_work(job)
 		jobs.append(job)
-	for key in ["btab", "bands", "shadow", "dust", "bars", "special", "hits", "missing_k", "missing_a", "new_last", "faced", "n_plain", "hit", "reps"]:
-		check(jobs[1].has(key) and _same(jobs[0][key], jobs[1][key]), "%s, worker: %s differs" % [tag, key])
+	check(jobs[1].has("bands") == not tag.ends_with("*"), tag + ": filled only when all is known")
+	# (which unit stands for a kind not known yet is no matter)
+	check(jobs[0]["missing_k"].keys() == jobs[1]["missing_k"].keys(), tag + ", the loop: missing_k differs")
+	for key in ["btab", "missing_a", "last", "hit", "sface"] + (["bands", "shadow", "dust", "bars", "special", "hits", "n_plain", "reps"] if jobs[1].has("bands") else []):
+		check(jobs[0].has(key) and jobs[1].has(key) and _same(jobs[0][key], jobs[1][key]), "%s, the loop: %s differs" % [tag, key])
 	g._last_hp = keep[0]
 	g._hit_until = {}
 	g._sface = {}
@@ -116,7 +117,7 @@ func _ahead(tag: String, area: Rect2, view: Rect2, keep: Array, ru: Dictionary) 
 	var own := [keep[0].duplicate(), keep[1].duplicate()]
 	var job: Dictionary = g._gu_job_of(area, view, {"ents": s.ents, "_grid": s._grid, "_bgrid": s._bgrid, "players": s.players, "moved": g.prev_pos})
 	job["near"] = g._near_job(s.ents, s._grid)
-	job.merge({"now_main": true, "lead": true, "selh": 0, "tick": s.tick, "reps": {}, "last": own[0], "hit": own[1]}, true)
+	job.merge({"lead": true, "selh": 0, "tick": s.tick, "reps": {}, "last": own[0], "hit": own[1]}, true)
 	check(nat.gu_lead(job) == true and job.has("bands"), tag + ": filled ahead")
 	check(_same(g._last_hp, keep[0]) and _same(g._hit_until, keep[1]) and _same(g._sface, keep[2]), tag + ": filling ahead leaves the view's own tables alone")
 	job["ok"] = true
@@ -150,7 +151,6 @@ func _ready() -> void:
 	for k in ["gpu_units", "gpu_statics", "gpu_static"]:
 		Settings.set_v(k, true)
 	Settings.set_v("multi_core", false)
-	Settings.set_v("view_threads", false)
 	Settings.set_v("fx_quality", 3)
 	await start({"seed": 11}, 3)
 	await get_tree().create_timer(1.5).timeout

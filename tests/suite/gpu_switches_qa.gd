@@ -172,7 +172,7 @@ func _freeze() -> void:
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
-	for k in SWITCHES + ["multi_core", "view_threads"]:
+	for k in SWITCHES + ["multi_core"]:
 		Settings.set_v(k, false)           # (whatever BD_SET forced: this test does its own switching)
 	Settings.set_v("minimap_rate", 2)
 	own_pointer = true                     # (the real mouse brings up names and descriptions)

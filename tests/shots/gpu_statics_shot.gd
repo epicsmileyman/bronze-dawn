@@ -36,7 +36,6 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.set_v("multi_core", OS.get_environment("MC") == "1")
-	Settings.set_v("view_threads", OS.get_environment("VT") == "1")
 	Settings.set_v("gpu_units", true)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)

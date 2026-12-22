@@ -185,8 +185,7 @@ at the level of `_do_gather(e)`, `step_move(e)`, `_build_grid()`, never one-line
 
 ## Drawing (src/draw.rs, class BdDraw)
 
-The filling of the units' meshes (game_units.gd `_gu_build` on the main thread, `_gu_work` on a worker with
-view_threads, and `_gu_btab`) is a loop over every unit round the view, once a game step. In Rust it is ONE call:
+The filling of the units' meshes (game_units.gd `_gu_work` for `_gu_build`, and `_gu_btab`) is a loop over every unit round the view, once a game step. In Rust it is ONE call:
 the table of `_gu_job_of` in, packed arrays out. It only reads the game; what it writes are the view's own tables
 (facings, hp seen, flashes), at the very end. A kind of unit or target not in the tables yet: on the main thread
 nothing is changed, the names come back, and it is called again. The view loads it itself (`_nat_draw_load`, in

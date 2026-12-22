@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 /// Goes up when gu_fill / gu_btab change shape (scripts/game/game_units.gd DRAW_ABI must match).
-const DRAW_ABI: i64 = 2;
+const DRAW_ABI: i64 = 3;
 
 pub(crate) const HALF_W: f64 = 32.0;
 pub(crate) const HALF_H: f64 = 16.0;
@@ -46,7 +46,7 @@ impl BdDraw {
         varray![HALF_W, HALF_H, UNIT_H, TARGET_DX, FLOATS as i64, VCELL, M]
     }
 
-    /// `_gu_work` (job["now_main"] false) or `_gu_build`'s loop (true): its results go into `job`. False:
+    /// `_gu_work` of game_units.gd: its results go into `job` and the view's own tables. False:
     /// nothing was done, use the GDScript. (Also what Godot gets should this ever panic.)
     #[func]
     fn gu_fill(&self, job: VarDictionary) -> bool {
@@ -276,11 +276,9 @@ fn target_dx(e: &Ent, ents: &VarDictionary, sizes: &Ent, vcos: f64, vsin: f64) -
 }
 
 fn gu_fill(job: &Ent) -> Option<()> {
-    // (on the main thread, as _gu_build: the view's own tables are written to, and a kind or target that
-    // isn't in the tables stops it, to be called again; else as the worker, _gu_work)
-    let main = job.flag(key!("now_main"));
-    // (main, but on another core, ahead of time: what the view's own tables are to be told is handed back, and
-    // units of a kind not in the tables yet are drawn the old way this once)
+    // (for _gu_build: the view's own tables are written to, and a kind or target that isn't in the tables stops
+    // it, to be called again. Ahead of time on another core: what the view's own tables are to be told is handed
+    // back, and units of a kind not in the tables yet are drawn the old way this once)
     let lead = job.flag(key!("lead"));
     let ents = job.dict(key!("ents"))?.0;
     let grid = job.dict(key!("grid"))?.0;
@@ -378,7 +376,7 @@ fn gu_fill(job: &Ent) -> Option<()> {
                 });
                 krep[ki].1 = id;
                 let Some(kind) = kt[ki].as_mut() else {
-                    if !main || !missing_k.contains_key(&krep[ki].0) {
+                    if !missing_k.contains_key(&krep[ki].0) {
                         missing_k.set(&krep[ki].0, id);
                     }
                     special.push(id);
@@ -489,8 +487,8 @@ fn gu_fill(job: &Ent) -> Option<()> {
                     py = mid + dx * vsin + dy * vcos;
                 }
                 let p = Vector2::new(((tx - ty) * HALF_W) as f32, ((tx + ty) * HALF_H) as f32);
-                // (the main thread's own way notes no facing for units outside the area)
-                if main && !within(&area, p.x, p.y) {
+                // (no facing noted for units outside the area)
+                if !within(&area, p.x, p.y) {
                     continue;
                 }
                 if turned {
@@ -503,12 +501,8 @@ fn gu_fill(job: &Ent) -> Option<()> {
                     if tdx.abs() > TARGET_DX {
                         now_f = if tdx > 0.0 { 1 } else { -1 };
                     } else if let Some(pp) = pp {
-                        let sdx = if main {
-                            let (mx, my) = ((ex - pp.0) / m, (ey - pp.1) / m);
-                            ((mx * vcos - my * vsin) - (mx * vsin + my * vcos)) * HALF_W
-                        } else {
-                            ((tx - ty) - (px - py)) * HALF_W
-                        };
+                        let (mx, my) = ((ex - pp.0) / m, (ey - pp.1) / m);
+                        let sdx = ((mx * vcos - my * vsin) - (mx * vsin + my * vcos)) * HALF_W;
                         if sdx.abs() > 0.05 {
                             now_f = if sdx > 0.0 { 1 } else { -1 };
                         }
@@ -519,9 +513,6 @@ fn gu_fill(job: &Ent) -> Option<()> {
                     } else {
                         fc = sface.int_or(&idv, fc * face_mul);
                     }
-                }
-                if !main && !within(&area, p.x, p.y) {
-                    continue;
                 }
                 n_plain += 1;
                 let (pxs, pys) = (p.x as f64, p.y as f64); // (its feet, as a Vector2 holds them)
@@ -538,7 +529,7 @@ fn gu_fill(job: &Ent) -> Option<()> {
                             hits.push((id, p + Vector2::new(0.0, (-fh * 0.45) as f32)));
                         }
                     }
-                    if main && (lh.is_nil() || num(&lh)? != hp as f64) {
+                    if lh.is_nil() || num(&lh)? != hp as f64 {
                         hps.push((id, hp));
                     }
                     if until.is_none() {
@@ -551,9 +542,6 @@ fn gu_fill(job: &Ent) -> Option<()> {
                             rem = 0;
                         }
                     }
-                }
-                if !main {
-                    hps.push((id, hp));
                 }
                 // how far back it stood (eased away by the shader)
                 let ddx = (px - py) * HALF_W - pxs;
@@ -629,7 +617,7 @@ fn gu_fill(job: &Ent) -> Option<()> {
     let missing = !missing_k.is_empty() || !missing_a.is_empty();
     out(key!("missing_k"), missing_k.to_variant());
     out(key!("missing_a"), missing_a.to_variant());
-    if main && missing && !lead {
+    if missing && !lead {
         return Some(()); // (nothing changed: called again once the tables know them)
     }
     // sorted (band, depth, id) and cut into bands, back to front
@@ -687,16 +675,11 @@ fn gu_fill(job: &Ent) -> Option<()> {
             reps.set_int(name, *id);
         }
     }
-    let (face_t, hp_t) = if main { (sface, last) } else { (Ent(VarDictionary::new()), Ent(VarDictionary::new())) };
     for (id, f) in faced {
-        face_t.set_int(&id.to_variant(), f);
+        sface.set_int(&id.to_variant(), f);
     }
     for (id, hp) in hps {
-        hp_t.set_int(&id.to_variant(), hp);
-    }
-    if !main {
-        out(key!("faced"), face_t.var());
-        out(key!("new_last"), hp_t.var());
+        last.set_int(&id.to_variant(), hp);
     }
     Some(())
 }

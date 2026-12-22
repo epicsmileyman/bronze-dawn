@@ -93,7 +93,7 @@ func _start(r: Dictionary) -> void:
 	OS.set_environment("APPDATA", r["data"].replace("/", "\\") if OS.get_name() == "Windows" else r["data"])
 	OS.set_environment("XDG_DATA_HOME", r["data"])
 	if r["mode"] == "mc":
-		OS.set_environment("BD_SET", "multi_core=true,view_threads=true")
+		OS.set_environment("BD_SET", "multi_core=true")
 		OS.set_environment("MC", "1")
 		OS.unset_environment("BD_CORES")
 	else:

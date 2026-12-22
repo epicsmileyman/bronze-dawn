@@ -9,7 +9,7 @@ func _snap(name: String) -> void:
 	save_shot(get_viewport().get_texture().get_image(), name)
 
 
-## Multi-core's default (on with 6+ processor threads, native sim or not; view_threads off since 1.40) and what becomes of the values
+## Multi-core's default (on with 6+ processor threads, native sim or not) and what becomes of the value
 ## in files saved by earlier versions (rev: their "mc_default", 0 = none). Reads and writes the test's own
 ## settings file; _load_file leaves BD_SET (the mc pass) out of it.
 func _mc_default_checks() -> void:
@@ -18,32 +18,41 @@ func _mc_default_checks() -> void:
 	for n in [8, 6, 4]:
 		OS.set_environment("BD_CORES", str(n))
 		var big: bool = n >= 6
-		for k in Settings.MC_KEYS:
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-			Settings._load_file()
-			var dflt: bool = big and k == "multi_core"      # (view_threads: off by default everywhere since 1.40)
-			check(Settings.values[k] == dflt, "%d threads, no file: %s is %s" % [n, k, dflt])
-			for rev in [0, 1, 2, 3, 4]:
-				for saved in [false, true]:
-					var c := ConfigFile.new()
-					if rev > 0:
-						c.set_value("player", "mc_default", rev)
-					for k2 in Settings.MC_KEYS:
-						c.set_value("options", k2, saved if k2 == k else true)
-					c.save(Settings.PATH)
-					Settings._load_file()
-					var want: bool = saved or (big and rev in [0, 2])
-					if k == "view_threads":
-						want = saved and rev == 4       # files from before 1.40 have it switched off once
-					check(Settings.values[k] == want, "%d threads, file of kind %d with %s %s: now %s" % [n, rev, k, saved, want])
-					# chosen by hand after that, and the game started again (twice): kept
-					for pick in [false, true]:
-						Settings._forced.clear()
-						Settings.values[k] = pick
-						for again in 2:
-							Settings.save_settings()
-							Settings._load_file()
-						check(Settings.values[k] == pick, "... and %s chosen after that stays" % pick)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+		Settings._load_file()
+		check(Settings.values["multi_core"] == big, "%d threads, no file: multi_core is %s" % [n, big])
+		for rev in [0, 1, 2, 3, 4]:
+			for saved in [false, true]:
+				var c := ConfigFile.new()
+				if rev > 0:
+					c.set_value("player", "mc_default", rev)
+				c.set_value("options", "multi_core", saved)
+				c.save(Settings.PATH)
+				Settings._load_file()
+				var want: bool = saved or (big and rev in [0, 2])
+				check(Settings.values["multi_core"] == want, "%d threads, file of kind %d with multi_core %s: now %s" % [n, rev, saved, want])
+				# chosen by hand after that, and the game started again (twice): kept
+				for pick in [false, true]:
+					Settings._forced.clear()
+					Settings.values["multi_core"] = pick
+					for twice in 2:
+						Settings.save_settings()
+						Settings._load_file()
+					check(Settings.values["multi_core"] == pick, "... and %s chosen after that stays" % pick)
+	# a file of an older version, with options there are no more: they are passed over, and not written again
+	var old := ConfigFile.new()
+	old.set_value("player", "mc_default", 4)
+	old.set_value("options", "zoom_speed", 1.5)
+	for k in ["view_threads", "fog_spread", "gpu_weather", "gpu_minimap_fog"]:
+		old.set_value("options", k, true)
+	old.save(Settings.PATH)
+	Settings._load_file()
+	check(Settings.values["zoom_speed"] == 1.5 and Settings.values.size() == Settings.DEFAULTS.size(), "an older file: its options are read, those gone are not")
+	Settings.save_settings()
+	var again := ConfigFile.new()
+	check(again.load(Settings.PATH) == OK and again.get_value("options", "zoom_speed") == 1.5, "... and it is saved")
+	for k in ["view_threads", "fog_spread", "gpu_weather", "gpu_minimap_fog"]:
+		check(not again.has_section_key("options", k), "... without " + k)
 	OS.set_environment("BD_CORES", cores)
 	var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
 	f.store_string(was)

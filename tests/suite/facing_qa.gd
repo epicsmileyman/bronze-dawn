@@ -2,7 +2,7 @@ extends "res://tests/kit.gd"
 ## Which way things face at 8 view angles, both sides: animals stand on their own shadow (not a picture's
 ## width beside it), shooters and workers face their target even after walking away from it, charging
 ## animals face the way they run, walkers the way they walk. Units are read back from what was drawn: the
-## plain path, the gpu_units meshes, and with multi_core (tools/check.sh mc) the view_threads ones.
+## plain path, the gpu_units meshes, and with multi_core (tools/check.sh mc) the ones made ahead of the step.
 ## OUT=<folder>: pictures too.
 const DIRS := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
 const EDGE := 7.0                 # (px on screen: straighter above or below than this has no side)
@@ -20,10 +20,8 @@ func _at(e: Dictionary) -> Vector2:
 ## Frames until the last step is what is on screen (the game's clock stopped: with multi_core it would step on).
 func _drawn() -> void:
 	Engine.time_scale = 0.0
-	for i in 60:
+	for i in 3:
 		await get_tree().process_frame
-		if i >= 2 and (not g._gu_on or g._gu_shown < 0 or g._gu_task < 0):
-			break
 	Engine.time_scale = 1.0
 	s = real(g)
 

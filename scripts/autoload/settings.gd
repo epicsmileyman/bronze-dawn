@@ -98,7 +98,6 @@ const DEFAULTS := {
 	"message_time": 6.0,
 	"game_speed": 1.0,         # single player only
 	"multi_core": false,       # the game's step on a second processor core (on by default with 6+ processor threads: default_of)
-	"view_threads": false,     # with multi_core: drawing-side work done on other cores (the minimap's count of every unit; the gpu_units batches) (experimental)
 	"pause_in_menu": true,     # single player only
 	"confirm_resign": true,
 	"shortage_alerts": true,   # say when the houses are full or something stalls for want of a material
@@ -125,8 +124,7 @@ var always_show_health: bool:
 	set(v): values["always_show_health"] = v
 
 
-const MC_KEYS := ["multi_core", "view_threads"]
-const MC_REV := 4            # which default of theirs a file was saved under (see _load_file)
+const MC_REV := 4            # which default of multi_core a file was saved under (see _load_file)
 
 
 func _ready() -> void:
@@ -320,8 +318,7 @@ func load_settings() -> void:
 
 func _load_file() -> void:
 	values = DEFAULTS.duplicate(true)
-	for k in MC_KEYS:
-		values[k] = default_of(k)
+	values.multi_core = default_of("multi_core")
 	var c := ConfigFile.new()
 	if c.load(PATH) != OK:
 		return
@@ -333,26 +330,17 @@ func _load_file() -> void:
 			values[k] = v
 	# Multi-core's default changed over the versions, and a file holds every option's value whether or not
 	# the player ever chose it. "mc_default" in the file (MC_REV when it is saved) says which default the
-	# values were saved under, so which of them can only be a choice:
+	# value was saved under, so whether it can only be a choice:
 	#   none (before 1.36)  default off: an "off" may be nobody's choice -> this computer's default; "on" was chosen
 	#   1    (1.36, 1.37)   default on with 6+ threads: "on" is the default or a choice, "off" was chosen -> both kept
 	#   2    (1.38)         default off with the native sim, and 1.38 turned an "on" from 1.36/1.37 off by
 	#                       itself: an "off" may be nobody's choice -> this computer's default; "on" is kept
-	#   3    (since)        default on with 6+ threads again: whatever the file says is kept
+	#   3, 4 (since)        default on with 6+ threads again: whatever the file says is kept
 	# (An "off" chosen by hand in a file of the first or third kind can't be told from the default's and
-	# is switched on this once; turned off again after that, it stays off: the file is then saved with 3.)
+	# is switched on this once; turned off again after that, it stays off: the file is then saved with 4.)
 	var mc_rev := int(c.get_value("player", "mc_default", 0))
-	if mc_rev == 0 or mc_rev == 2:
-		for k in MC_KEYS:
-			if values[k] == false:
-				values[k] = default_of(k)
-	#   4    (since 1.40)   view_threads off by default everywhere. Measured on the player's 16-thread PC at the
-	#                       population cap (v1.39): multi_core on + view_threads off = 456/317 frames a second and
-	#                       no frame over 25 ms up close and at normal zoom; with view_threads on (multi_core on
-	#                       or off) 20-80 frames of 65-85 ms in 8 s. It was never a choice in a file saved before
-	#                       this (on by default since 1.36), so such files have it switched off once.
-	if mc_rev < 4:
-		values.view_threads = false
+	if (mc_rev == 0 or mc_rev == 2) and values.multi_core == false:
+		values.multi_core = default_of("multi_core")
 	# files from before gpu_units/gpu_statics were on by default (saved with them off): switched on once
 	# (the picture is the same, gpu_switches_qa; at the population cap the entities pass costs 3 ms a frame instead of 16)
 	if int(c.get_value("options", "gpu_draw_rev", 0)) < 1:

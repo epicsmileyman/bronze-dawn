@@ -5,7 +5,7 @@
 #   tools/check.sh wall_qa combat ...   syntax + just these tests
 #   tools/check.sh syntax     syntax check only
 #   tools/check.sh mc wall_qa ...   the same tests with the multi-core option on (the real game stepped on
-#                             its own thread): BD_SET=multi_core=true,view_threads=true MC=1, logs in
+#                             its own thread): BD_SET=multi_core=true MC=1, logs in
 #                             $LOGS/mc. `mc all`: every test (not the network checks); `mc`: the quick set.
 #   tools/check.sh both wall_qa ...   the normal pass, then the mc pass, and one report of the two side by
 #                             side (`both all`, `both`: as above for each pass). Logs: $LOGS and $LOGS/mc.
@@ -36,7 +36,7 @@ if [ "${1:-}" = mc ]; then
   # reads BD_SET), and MC=1 tells tests/kit.gd not to turn the option off
   MCMODE=1; shift
   LOGS="$LOGS/mc"
-  export BD_SET="${BD_SET:+$BD_SET,}multi_core=true,view_threads=true"
+  export BD_SET="${BD_SET:+$BD_SET,}multi_core=true"
   export MC=1
   # (multi-core takes over one step a frame at most: tests that fast-forward a match take about twice as long)
   export TEST_TIMEOUT=${TEST_TIMEOUT:-800}

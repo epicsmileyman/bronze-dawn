@@ -208,7 +208,7 @@ func _header() -> void:
 		int(OS.get_memory_info().get("physical", 0) / 1048576)])
 	var keys := ["multi_core", "quality", "detail_level", "shadow_quality", "fx_quality", "post_quality", "ground_style", "scenery", "pixel_filter",
 		"view_rotation", "ui_scale", "ui_auto", "resolution", "window_mode", "vsync", "fps_cap", "game_speed",
-		"view_threads", "gpu_units", "gpu_statics"]
+		"gpu_units", "gpu_statics"]
 	var parts := []
 	for k in keys:
 		if Settings.values.has(k):

@@ -12,7 +12,7 @@ Read `HANDOFF.md` first (rules, layout, commands). This file: the current state,
 - Windows draws with Vulkan (Mobile renderer; falls back to OpenGL), Linux and the tests with gl_compatibility.
 - Native ON by default: core, space, spawn, movement, commands, seasons, combat, economy, the step loop, draw, copy, view.
   OFF: buildings (slower per call), slots. Without the library the GDScript sim plays the identical game.
-- multi_core: on by default with 6+ processor threads. view_threads: off.
+- multi_core: on by default with 6+ processor threads.
 
 ## Switches
 `BD_NATIVE` (unset, `off`, a list, `all!` = fail if one is missing), `BD_NATIVE_LOOP=0`, `BD_NATIVE_SLOTS=1`, `BD_SLOT_CHECK=1`, `BD_ROUTE_CHECK=1`,

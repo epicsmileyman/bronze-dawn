@@ -59,10 +59,9 @@ func _process(delta: float) -> void:
 	if big:
 		every = minf(every, 0.12)
 	var n: int = game.sim.active.size()
-	# view_threads (only with multi_core: see vision.gd): the going-through on a worker thread, taken
-	# a frame or a few later; the drawing then uses the last result taken
-	# (and always with multi_core when the library is there: it only reads, and the units' tables come from another core)
-	_threaded = game.back != null and game.vision != null and (Settings.get_v("view_threads") or _nat_can())
+	# with multi_core, when the library is there: the going-through on a helper core (it only reads, and the units'
+	# tables come from another core), taken a frame or a few later; the drawing then uses the last result taken
+	_threaded = game.back != null and _nat_can()
 	if _job >= 0 and not game.just_landed() and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
@@ -225,136 +224,30 @@ func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 
 var _threaded := false
 var _job := -1
-var _job_out := {}
 
 
 func _exit_tree() -> void:
 	if _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
-		_job_out = {}
 
 
-## (main thread) Everything the worker reads, taken now: the drawing copy's ents/active (replaced, never
-## changed, by Sim.adopt), copies of the fog arrays, and the sums of where things go on this control.
+## (main thread) Everything the helper core reads is taken now: the drawing copy's ents/active are replaced, never
+## changed, by Sim.adopt.
 func _start_job() -> void:
-	if _nat_can():
-		_shape_in = _shape_job()
-		_job = WorkerThreadPool.add_task(_shape_run.bind(_shape_in, game.vision._nv_aside), false, "minimap")
-		return
-	var sim: Sim = game.sim
-	var v: Vision = game.vision
-	var f := _frame()
-	var unit_px := _unit_px(f)
-	var friends: Array = []
-	for o in sim.players.size():
-		friends.append(v.is_friend(o))
-	var bsize := {}
-	var bdefs: Dictionary = sim.D["buildings"]
-	for ty in bdefs:
-		bsize[ty] = int(bdefs[ty].get("size", 1))
-	var job := {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": unit_px,
-		"friends": friends, "bsize": bsize, "n": sim.N, "m": float(Sim.M), "all": v.reveal_all, "keep": v.keep_units,
-		"explored": v.explored.duplicate(), "seen": v.seen.duplicate(), "cells": v.cells}
-	_job_out = {}
-	_job = WorkerThreadPool.add_task(_gather_job.bind(job, _job_out), false, "minimap")
+	_shape_in = _shape_job()
+	_job = WorkerThreadPool.add_task(_shape_run.bind(_shape_in, game.vision._nv_aside), false, "minimap")
 
 
-## (main thread) The worker's result becomes what is drawn.
+## (main thread) The helper core's result becomes what is drawn.
 func _take_job() -> void:
-	if not _shape_in.is_empty():
-		var job := _shape_in
-		_shape_in = {}
-		if job.get("ok", false) == true:
-			_shapes = [job["pts"], job["colors"], job["idx"], job["f"]]
-			_pre_ready = true
-			queue_redraw()
-		game._drop_later([job])
-		return
-	var out := _job_out
-	_job_out = {}
-	if not out.has("dots"):
-		return
-	_pre_dots = out["dots"]
-	_pre_blds = out["blds"]
-	_pre_ready = true
-	queue_redraw()
-
-
-static func _expl(explored: PackedByteArray, n: int, x: int, y: int) -> bool:
-	return x >= 0 and y >= 0 and x < n and y < n and explored[y * n + x] == 1
-
-
-## (worker thread) The same as _gather over all of sim.active, reading only the job's own references.
-static func _gather_job(job: Dictionary, out: Dictionary) -> void:
-	var ents: Dictionary = job["ents"]
-	var act: Array = job["active"]
-	var f: Rect2 = job["f"]
-	var unit_px: float = job["unit_px"]
-	var friends: Array = job["friends"]
-	var bsize: Dictionary = job["bsize"]
-	var n_map: int = job["n"]
-	var m: float = job["m"]
-	var all: bool = job["all"]
-	var keep: bool = job["keep"]
-	var explored: PackedByteArray = job["explored"]
-	var seen: PackedByteArray = job["seen"]
-	var cells: int = job["cells"]
-	var cell: int = Vision.CELL
-	var dots := {}
-	var blds: Array = []
-	var nf := float(n_map)
-	var sx := f.size.x / (2.0 * nf)
-	var sy := f.size.y / (2.0 * nf)
-	var ox := f.position.x + nf * sx
-	var oy := f.position.y
-	var tile_px := f.size.x / nf
-	var np := friends.size()
-	# (declared types only: the small map's worker and the big one's may both be in here, see _copy_ents in sim.gd)
-	for id in act:
-		var ev = ents.get(id)
-		if not (ev is Dictionary):
-			continue
-		var e: Dictionary = ev
-		var ek: String = e["k"]
-		var o: int = e["owner"]
-		if o < 0 or o >= np:
-			continue
-		var friend: bool = friends[o]
-		if ek == "b":
-			var n: int = bsize.get(e["type"], 1)
-			if not all and not friend:
-				# (Vision.building_known: its middle or a corner explored)
-				# (no shared array literal looped over here: each corner checked by hand)
-				var k := n - 1
-				var x0: int = e["tx"]
-				var y0: int = e["ty"]
-				if not (_expl(explored, n_map, x0 + k / 2, y0 + k / 2) or _expl(explored, n_map, x0, y0) \
-						or _expl(explored, n_map, x0 + k, y0) or _expl(explored, n_map, x0, y0 + k) or _expl(explored, n_map, x0 + k, y0 + k)):
-					continue
-			var bx := float(e["tx"]) + n / 2.0
-			var by := float(e["ty"]) + n / 2.0
-			blds.append([ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * n * 0.5 + 1.0, o])
-		elif ek == "u":
-			var ux := float(e["x"]) / m
-			var uy := float(e["y"]) / m
-			if not all and not friend:
-				var tx := int(ux)
-				var ty := int(uy)
-				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:
-					continue
-				if keep:
-					if explored[ty * n_map + tx] != 1:
-						continue
-				elif seen[(ty / cell) * cells + tx / cell] != 1:
-					continue
-			var kx := int((ox + (ux - uy) * sx) / unit_px)
-			var ky := int((oy + (ux + uy) * sy) / unit_px)
-			var key := kx * 8192 + ky
-			if not dots.has(key):
-				dots[key] = o
-	out["dots"] = dots
-	out["blds"] = blds
+	var job := _shape_in
+	_shape_in = {}
+	if job.get("ok", false) == true:
+		_shapes = [job["pts"], job["colors"], job["idx"], job["f"]]
+		_pre_ready = true
+		queue_redraw()
+	game._drop_later([job])
 
 
 func _draw() -> void:

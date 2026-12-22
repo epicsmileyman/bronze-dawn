@@ -51,10 +51,9 @@ const TARGET_DX := 6.4
 
 
 ## How far to the right on screen (px) the target of this unit is, 0 for none. The sim's "face" is left
-## or right of an unturned view, so on a turned one it can't tell. Static, tables only: the worker of
-## "view_threads" asks too. Called for units standing at work or in a fight, with the view turned.
+## or right of an unturned view, so on a turned one it can't tell. Static, tables only: _gu_work
+## asks too. Called for units standing at work or in a fight, with the view turned.
 static func _target_dx(e: Dictionary, ents: Dictionary, sizes: Dictionary, vcos: float, vsin: float) -> float:
-	# (declared types only: a helper core and this one may both be in here, see stat() in sim_base.gd)
 	var tv = ents.get(e.get("tgt", 0))
 	if not (tv is Dictionary):
 		return 0.0

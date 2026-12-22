@@ -48,7 +48,6 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.set_v("multi_core", OS.get_environment("MC") == "1")
-	Settings.set_v("view_threads", OS.get_environment("VT") == "1")
 	Settings.set_v("scenery", false)              # (grass sways by the clock: it would differ between shots)
 	Settings.set_v("unit_animations", false)
 	var main: Node = load("res://scenes/main.tscn").instantiate()

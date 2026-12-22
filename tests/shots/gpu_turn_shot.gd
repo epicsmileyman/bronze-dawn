@@ -1,8 +1,7 @@
 extends Node
 ## Screenshot pairs MID-TURN (units walking among buildings, some hurt, villagers carrying loads): the view at 20, 45 and 70 degrees while turning,
-## "gpu_units" off, then on with the band meshes filled 15 degrees earlier (without multi_core they are
-## filled once a step, and the game is frozen: the shader moves them the rest of the way; with MC=1 VT=1
-## the worker fills them again at the new angle). OUT=<prefix> for the PNGs.
+## "gpu_units" off, then on with the band meshes filled 15 degrees earlier (they are filled
+## once a step, and the game is frozen: the shader moves them the rest of the way; MC=1: with multi_core). OUT=<prefix> for the PNGs.
 ## GS=1: "gpu_statics" switched with it, at normal zoom, over a wider scene (trees and rocks around, both
 ## players' buildings, walls, a tower, a road): turnN_True.png is three frames after the angle changed
 ## (the shader has moved everything; only the buckets the frame budget reached have this angle's building
@@ -16,7 +15,6 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.set_v("multi_core", OS.get_environment("MC") == "1")
-	Settings.set_v("view_threads", OS.get_environment("VT") == "1")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
@@ -199,7 +197,7 @@ func _ready() -> void:
 				g.view_target = g.view_angle
 				await get_tree().process_frame
 			var line := ""
-			for k in ["ground", "gs:build", "gs:check", "find:prep", "ent:find", "ent:draw", "draw:static", "gpu:build", "gpu:take", "gs:commit"]:
+			for k in ["ground", "gs:build", "gs:check", "find:prep", "ent:find", "ent:draw", "draw:static", "gpu:build", "gs:commit"]:
 				line += "%s %.3f  " % [k, (int(g.perf_us.get(k, 0)) - int(before.get(k, 0))) / 1000.0 / perf_n]
 			print("PERF turning, ms per frame over ", perf_n, " frames: ", line, " buckets filled in full ", g._gs_nbuilt, ", pictures turned in place ", g.get("_gs_nquick"), " of ", g._gs_cell.size())
 	g._turned_ms = -100000

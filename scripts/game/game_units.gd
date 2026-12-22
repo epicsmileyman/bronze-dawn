@@ -528,11 +528,11 @@ var _gu_lod := false
 var _gu_ms := 0                               # when the bands were filled (the hit flashes count from it)
 
 
-# The view turning: instances are placed for the angle they were filled at (_gu_va_fill); the shader
+# The view turning: instances are placed for the angle they were filled at (_gu_va); the shader
 # moves each one's anchor (its feet) to where the current angle puts it. On screen that is a linear map
 # about the map's middle (gu_c): screen -> tiles, turn by the angle since, tiles -> screen (gu_rx, gu_ry
 # its columns, set in _gu_prepare). The picture itself only moves (upright sprites are not turned). The
-# depth bands keep the filled angle's order (redone each step, or as soon as the worker is free).
+# depth bands keep the filled angle's order (redone each step).
 const GU_TURN_CODE := """uniform bool gu_turned = false;
 uniform vec2 gu_rx = vec2(1.0, 0.0);
 uniform vec2 gu_ry = vec2(0.0, 1.0);
@@ -574,8 +574,7 @@ vec2 gs_frame(float i, vec2 uv, vec2 size, vec2 grid) {
 	return (vec2(i - row * grid.x, row) + uv) * size;
 }
 """
-var _gu_va_fill := 0.0                         # the view angle the bands in the meshes were filled for
-var _gu_va := 0.0
+var _gu_va := 0.0                              # the view angle the bands in the meshes were filled for
 
 
 func _gu_shader_code() -> String:
@@ -741,38 +740,27 @@ func _gu_prepare() -> bool:
 		else:
 			material = _gu_old_mat
 			_gu_tick = -1
-			_gu_ready = false
-	# ("view_threads" with multi_core: filled on another core; see _gu_start)
-	if _gu_task >= 0 and WorkerThreadPool.is_task_completed(_gu_task):
-		var _tw := Time.get_ticks_usec()
-		WorkerThreadPool.wait_for_task_completion(_gu_task)
-		_gu_task = -1
-		if want:
-			_gu_take(_gu_job)
-		_perf("gpu:build", _tw)
-		_perf("gpu:take", _tw)
 	if not want:
 		return false
 	if not _gu_lead_job.is_empty() and _gu_lead_task < 0:
 		var _tl := Time.get_ticks_usec()
 		_gu_lead_take()
 		_perf("gpu:build", _tl)
-	var threaded: bool = back != null and Settings.get_v("view_threads")
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
 	var selh: int = selected.hash()
 	# (also while a step is under way: a new step has only just begun when the tick changes, and every
 	# unit is placed where it stood when the step began, as _units_under does)
 	var encl := _gu_area.encloses(view)
-	if view_angle != _gu_va_fill:
+	if view_angle != _gu_va:
 		# (turned since: the view's corners where the filled angle had them)
-		var a := _gu_va_fill - view_angle
+		var a := _gu_va - view_angle
 		encl = true
 		for cp in [view.position, view.end, Vector2(view.position.x, view.end.y), Vector2(view.end.x, view.position.y)]:
 			encl = encl and _gu_area.has_point(_gu_turn_pt(cp, a))
-	if not (threaded and _gu_task >= 0) and (sim.tick != _gu_tick or _gu_sim != sim or not encl \
+	if sim.tick != _gu_tick or _gu_sim != sim or not encl \
 			or selh != _gu_selh or _lod != _gu_lod \
-			or (view_angle != _gu_va_fill and not is_turning())):
+			or (view_angle != _gu_va and not is_turning()):
 		# (turning: filled once a step as when the view is still. The shader takes the batches the
 		# rest of the way; which way a unit faces and its row are a step stale until then.)
 		_gu_selh = selh
@@ -781,19 +769,10 @@ func _gu_prepare() -> bool:
 		for sid in selected:
 			_gu_sel[sid] = true
 		var _t := Time.get_ticks_usec()
-		if threaded:
-			_gu_start(view.grow(maxf(300.0, vp.x * 0.25)), view)
-		else:
-			_gu_build(view.grow(maxf(300.0, vp.x * 0.25)), view)
-			_gu_shown = sim.tick
-			_gu_ready = true
-			_gu_va = view_angle
-			_gu_va_fill = view_angle
+		_gu_build(view.grow(maxf(300.0, vp.x * 0.25)), view)
+		_gu_va = view_angle
 		_perf("gpu:build", _t)
-	if _gu_tick < 0 or not _gu_ready:
-		return false              # (nothing filled yet)
-	# (batches of an earlier step than the one shown, while the next are being filled: eased to their end)
-	_gu_mat.set_shader_parameter("gu_k", clampf(_disp_acc * Sim.TPS + float(sim.tick - _gu_shown), 0.0, 1.0))
+	_gu_mat.set_shader_parameter("gu_k", clampf(_disp_acc * Sim.TPS, 0.0, 1.0))
 	var ms := Time.get_ticks_msec()
 	_gu_mat.set_shader_parameter("gu_t", float(ms / 140))
 	_gu_mat.set_shader_parameter("gu_bob", 1.0 if int(ms / 200) % 2 == 0 else 0.0)
@@ -923,7 +902,7 @@ static func _gu_key(band: int, ukey: float, id: int, carry: bool, at: int) -> in
 
 
 ## The records (unit, then its load) sorted by their keys and cut into bands: [[band, instances], ...]
-## back to front. (Static: the worker does it too.)
+## back to front.
 static func _gu_order(ubuf: PackedFloat32Array, keys: PackedInt64Array) -> Array:
 	keys.sort()
 	var out: Array = []
@@ -969,23 +948,12 @@ func _gu_emit(bi: int, view: Rect2) -> void:
 		draw_multimesh(mt[0], mt[1])
 
 
-# ---- "view_threads" (with multi_core and gpu_units): the bands are filled on another core. The drawing
-# copy of the game (sim) has its tables replaced, never changed in place, when a step is taken over, and
-# prev_pos likewise: a job takes its own references to them here, on the main thread, with everything
-# else it needs worked out in small tables (the sheets of each kind, the job of each kind of target,
-# the fog); the worker (_gu_work, static: it touches no node) reads only those and hands back the
-# filled arrays; the next frame after it is done they go into the meshes (_gu_take). Until then the
-# last step's batches are drawn (eased to their end). Units it can't decide (a kind or a target not in
-# its tables yet) take the old path that step, and the tables are filled for the next.
-var _gu_task := -1
-var _gu_job: Dictionary = {}
-var _gu_ready := false                        # a result is in the meshes
-var _gu_shown := -1                           # the tick of the batches in the meshes
+# ---- What the filling of the bands goes by: small tables of everything it needs to know (the sheets of each kind, the
+# job of each kind of target), worked out here on the main thread. The filling (_gu_work, or the library) touches no
+# node; a kind or a target it doesn't find in them is looked up (_gu_learn).
 var _gu_wkind: Dictionary = {}                # "owner:type" -> [tex, frames, fw, fh, foot, anim rows, anim frames, carry tex, builds, full hp, rows, carry size, carry width, sheet's place in the atlas, carry sheet's]
 var _gu_wkind_at := -1
 var _gu_acts: Dictionary = {}                 # "k:type[:a]" of a target -> its job animation
-var _gu_wlast: Dictionary = {}                # the worker's own: unit id -> hp at its last fill
-var _gu_whit: Dictionary = {}                 # the worker's own: unit id -> time its flash ends
 var _gu_reps: Dictionary = {}                 # "owner:type" -> a unit of that kind (to look the kinds up again)
 
 
@@ -995,9 +963,6 @@ func _notification(what: int) -> void:
 		for name in _readers:
 			WorkerThreadPool.wait_for_task_completion(_readers[name])
 		_readers.clear()
-	if what == NOTIFICATION_EXIT_TREE and _gu_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_gu_task)
-		_gu_task = -1
 
 
 func _gu_wkind_of(e: Dictionary) -> void:
@@ -1102,15 +1067,17 @@ func _gu_lead(snap: Dictionary, busy: bool) -> bool:
 			return false
 		_gu_lead_end()
 		return true
-	if busy or _n_draw == null or not _gu_on or not _gu_ready or _gu_sim != sim or warming or _gu_task >= 0 or cam == null \
-			or Settings.get_v("view_threads"):
+	if busy or _n_draw == null or not _gu_on or _gu_tick < 0 or _gu_sim != sim or warming or cam == null:
 		return true
 	var _t := Time.get_ticks_usec()
 	var tick: int = snap["tick"]
 	if _gu_wkind_at != sim.tick / Sim.TPS:
 		_u_kind_at = sim.tick / Sim.TPS
 		_u_kind.clear()
-		_gu_wkind = _gu_wkind.duplicate()     # (a kind whose example has died keeps its entry: see _gu_start)
+		# (a kind whose example unit has died since keeps its entry: dropping it would send every unit of that kind
+		# down the old path for a step, the slowest frames. The table is a new one, so a finished job's reference to
+		# the old one is never written to)
+		_gu_wkind = _gu_wkind.duplicate()
 		_gu_kinds_again()
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
@@ -1126,7 +1093,7 @@ func _gu_lead(snap: Dictionary, busy: bool) -> bool:
 	for sid in left:
 		sel[sid] = true
 	job["near"] = _near_job(snap["ents"], snap["_grid"])
-	job.merge({"now_main": true, "lead": true, "sel": sel, "selh": left.hash(), "tick": tick, "reps": {},
+	job.merge({"lead": true, "sel": sel, "selh": left.hash(), "tick": tick, "reps": {},
 		"last": _gu_lead_last, "hit": _gu_lead_hit}, true)
 	_gu_lead_job = job
 	_gu_lead_t = _t
@@ -1163,10 +1130,7 @@ func _gu_lead_take() -> void:
 	_gu_selh = job["selh"]
 	_gu_sel = job["sel"]
 	_gu_lod = job["lod"]
-	_gu_shown = sim.tick
-	_gu_ready = true
 	_gu_va = float(job["va"])
-	_gu_va_fill = _gu_va
 	_gu_reps.merge(job["reps"], true)
 	var d: PackedInt64Array = job["d_hp"]
 	for i in range(0, d.size(), 2):
@@ -1195,22 +1159,8 @@ func _gu_lead_take() -> void:
 	_drop_later([job])
 
 
-func _gu_start(area: Rect2, view: Rect2) -> void:
-	_gu_tick = sim.tick
-	_gu_va_fill = view_angle
-	_gu_sim = sim
-	_gu_area = area
-	if sim.tick / Sim.TPS != _gu_wkind_at:
-		# (a kind whose example unit has died since keeps its entry: dropping it would send every unit of that kind
-		# down the old path for a step, the slowest frames. The table is a new one, so a finished job's reference to
-		# the old one is never written to)
-		_gu_wkind = _gu_wkind.duplicate()
-		_gu_kinds_again()
-	_gu_job = _gu_job_of(area, view)
-	_gu_task = WorkerThreadPool.add_task(_gu_run.bind(_gu_job, _n_draw), false, "gpu_units bands")
-
-
-## Everything the filling needs to know, in one table (see _gu_work). `snap`: of a step not taken over yet (see _gu_lead).
+## Everything the filling needs to know, in one table (see _gu_work), but for "last" and "hit" (the hp seen and the hit
+## flashes), which the caller adds. `snap`: of a step not taken over yet (see _gu_lead).
 func _gu_job_of(area: Rect2, view: Rect2, snap = null) -> Dictionary:
 	var starving: Array = []
 	var friends: Array = []
@@ -1243,7 +1193,7 @@ func _gu_job_of(area: Rect2, view: Rect2, snap = null) -> Dictionary:
 		"vis": vision.vis if fog else PackedByteArray(), "vis_rect": vision.vis_rect if fog else Rect2i(),
 		"seen": vision.seen if fog else PackedByteArray(), "cells": vision.cells if fog else 0,
 		"explored": vision.explored if fog else PackedByteArray(),
-		"last": _gu_wlast, "hit": _gu_whit, "reps": _gu_reps,
+		"reps": _gu_reps,
 		"vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5, "face_mul": _face_mul, "va": view_angle,
 		"sface": _sface.duplicate() if view_angle != 0.0 else {}, "sizes": _tgt_sizes(),
 	}
@@ -1262,7 +1212,7 @@ func _gu_job_of(area: Rect2, view: Rect2, snap = null) -> Dictionary:
 # The filling in Rust (native/bd_sim/src/draw.rs): the whole loop in one call, the tables of _gu_job_of in and
 # packed arrays out. The GDScript below (_gu_work) stays as the fallback (no library, or one of
 # another version) and as the reference: tests/suite/draw_native_qa compares the two.
-const DRAW_ABI := 2
+const DRAW_ABI := 3
 var _n_draw = null                            # (untyped: the class doesn't exist where the library didn't load)
 var _gu_native_runs := 0                      # fills made by it on the main thread (the test looks)
 
@@ -1282,18 +1232,9 @@ func _nat_draw_load() -> void:
 		printerr("FAIL: BD_NATIVE asks for 'draw' but the native library has no BdDraw (tools/native_build.sh)")
 
 
-## The worker's job: in Rust, or here.
-static func _gu_run(job: Dictionary, nat) -> void:
-	if nat == null or nat.gu_fill(job) != true:
-		_gu_work(job)
-
-
 ## The bands filled here and now, on the main thread.
 func _gu_build(area: Rect2, view: Rect2) -> void:
 	_gu_lead_same = false
-	if _gu_task >= 0:             # (view_threads was just switched off: its last job still uses the tables)
-		WorkerThreadPool.wait_for_task_completion(_gu_task)
-		_gu_task = -1
 	if sim.tick / Sim.TPS != _u_kind_at:
 		_u_kind_at = sim.tick / Sim.TPS
 		_u_kind.clear()
@@ -1303,7 +1244,6 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var _tj := Time.get_ticks_usec()
 	var job := _gu_job_of(area, view)
 	_perf("gpu:job", _tj)
-	job["now_main"] = true
 	# (the view's own tables, written to at the end)
 	job["last"] = _last_hp
 	job["hit"] = _hit_until
@@ -1332,10 +1272,9 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	_perf("gpu:put", _tp)
 
 
-## Fills the band arrays from the job's tables only (see above). Writes its results into job. With "now_main" (see
-## _gu_build) the view's own tables are written to, and a kind or target that isn't in the tables yet stops it.
+## Fills the band arrays from the job's tables only (see above). Writes its results into job and, at the end, the view's
+## own tables; a kind or target that isn't in the job's tables yet stops it before that (see _gu_build).
 static func _gu_work(job: Dictionary) -> void:
-	var main: bool = job.get("now_main", false)
 	var ents: Dictionary = job["ents"]
 	var grid: Dictionary = job["grid"]
 	var prev: Dictionary = job["prev"]
@@ -1374,12 +1313,12 @@ static func _gu_work(job: Dictionary) -> void:
 	var face_mul: int = job["face_mul"]
 	var sface: Dictionary = job["sface"]     # (the facings so far)
 	var sizes: Dictionary = job["sizes"]
-	var faced: Dictionary = {}               # ...and the ones seen now, for the main thread's table
+	var faced: Dictionary = {}               # ...and the ones seen now
 	var vcell: int = 4                       # (vision.gd's CELL)
 	var new_last := {}
 	var flash := {}                          # unit -> when its flash ends (0: over)
 	var hits: Array = []                     # [id, where its sparks go] of the plain units hit since the last fill
-	var missing_k: Dictionary = {}           # "owner:type" -> a unit of it (for the main thread to look up)
+	var missing_k: Dictionary = {}           # "owner:type" -> a unit of it (to be looked up: _gu_learn)
 	var missing_a: Dictionary = {}           # "k:type[:a]" -> a target of it
 	var special: Array = []
 	var seen := {}
@@ -1487,8 +1426,7 @@ static func _gu_work(job: Dictionary) -> void:
 					px = mid + dx * vcos - dy * vsin
 					py = mid + dx * vsin + dy * vcos
 				var p := Vector2((tx - ty) * HALF_W, (tx + ty) * HALF_H)
-				var inside := area.has_point(p)
-				if main and not inside:       # (no facing noted for units outside the area)
+				if not area.has_point(p):       # (no facing noted for units outside the area)
 					continue
 				if turned:
 					# (its facing: to its target at work or in a fight, else by its move on screen)
@@ -1504,12 +1442,10 @@ static func _gu_work(job: Dictionary) -> void:
 						faced[id] = fc
 					else:
 						fc = int(sface.get(id, fc * face_mul))
-				if not inside:
-					continue
 				n_plain += 1
 				var fw: int = kind[2]
 				var fh: int = kind[3]
-				# hit since the last fill: its flash, and (on the main thread) its sparks
+				# hit since the last fill: its flash and its sparks
 				var rem := 0
 				if fx2:
 					var lh = last.get(id)
@@ -1524,10 +1460,8 @@ static func _gu_work(job: Dictionary) -> void:
 						if rem <= 0:
 							flash[id] = 0
 							rem = 0
-					if main and lh != hp:
+					if lh != hp:
 						new_last[id] = hp
-				if not main:
-					new_last[id] = hp
 				var ddx := (px - py) * HALF_W - p.x       # how far back it stood (eased away by the shader)
 				var ddy := (px + py) * HALF_H - p.y
 				# its frame, as _draw_unit picks it
@@ -1680,11 +1614,10 @@ static func _gu_work(job: Dictionary) -> void:
 					dust.append_array(inst)
 	job["missing_k"] = missing_k
 	job["missing_a"] = missing_a
-	if main:
-		if not missing_k.is_empty() or not missing_a.is_empty():
-			return                # (called again once the tables know them)
-		last.merge(new_last, true)
-		sface.merge(faced, true)
+	if not missing_k.is_empty() or not missing_a.is_empty():
+		return                # (called again once the tables know them)
+	last.merge(new_last, true)
+	sface.merge(faced, true)
 	for id in flash:
 		if flash[id] > 0:
 			hitd[id] = flash[id]
@@ -1697,8 +1630,6 @@ static func _gu_work(job: Dictionary) -> void:
 	job["bars"] = bars
 	job["special"] = special
 	job["hits"] = hits
-	job["new_last"] = new_last
-	job["faced"] = faced
 	job["n_plain"] = n_plain
 
 
@@ -1744,30 +1675,3 @@ func _gu_put(job: Dictionary) -> void:
 	var bs: PackedFloat32Array = job["bars"]
 	_gu_fill(_gu_bar_mm, bs)
 	_gu_bar_n = bs.size() / GU_FLOATS
-
-
-## Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
-func _gu_take(job: Dictionary) -> void:
-	if not job.has("bands"):
-		return
-	var old_last := _gu_wlast
-	_gu_wlast = job["new_last"]
-	if float(job["va"]) == view_angle:       # (turned since: those facings were for another view)
-		_sface.merge(job["faced"], true)
-	for h in job["hits"]:
-		_hit_until[h[0]] = int(job["now"]) + 140
-		_last_hp[h[0]] = -1                      # (so the old path, should it draw this unit, doesn't flash it again... nor spark)
-		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
-	_gu_learn(job)
-	_gu_put(job)
-	_gu_ms = int(job["now"])
-	_gu_shown = int(job["tick"])
-	_gu_va = float(job["va"])
-	_gu_ready = true
-	if not (job["missing_k"] as Dictionary).is_empty() or not (job["missing_a"] as Dictionary).is_empty():
-		_gu_tick = -1             # (filled again at once, now that the tables know them)
-	# the job may hold the last references to a step's tables the game has since replaced (thousands of
-	# entries: clearing them away takes ms), so it goes to the game's second core to drop, like those
-	_gu_reps = job["reps"]
-	_gu_job = {}
-	_drop_later([job, old_last])

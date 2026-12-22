@@ -786,13 +786,12 @@ func _copy_read_elsewhere() -> bool:
 	# (the workers' task numbers are read by name, game_units.gd and minimap.gd coming later than this
 	# file: a name not found would silently let tables be filled in while still read, so it is an error,
 	# and then no table is filled in again at all)
-	for task in ["_gu_task", "_gu_lead_task"]:
-		if not task in self:
-			_copy_guard_broken(task + " (game_units.gd)")
-			return true
-		var g: int = get(task)
-		if g >= 0 and not WorkerThreadPool.is_task_completed(g):
-			return true
+	if not "_gu_lead_task" in self:
+		_copy_guard_broken("_gu_lead_task (game_units.gd)")
+		return true
+	var g: int = get("_gu_lead_task")
+	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
+		return true
 	for name in _readers:
 		if not WorkerThreadPool.is_task_completed(_readers[name]):
 			return true

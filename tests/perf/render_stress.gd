@@ -34,7 +34,7 @@ func _fill_bench(g, n: int) -> void:
 			var vp: Vector2 = g.get_viewport_rect().size / g.cam.zoom
 			var view := Rect2(g.cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
 			var area := view.grow(maxf(300.0, vp.x * 0.25))
-			var ms := [[], [], [], []]        # the whole fill in GDScript, in Rust; the worker's job likewise
+			var ms := [[], [], [], []]        # the whole fill in GDScript, in Rust; its loop alone likewise
 			for i in n:
 				for k in 2:
 					g._n_draw = nat if k == 1 else null
@@ -42,8 +42,12 @@ func _fill_bench(g, n: int) -> void:
 					g._gu_build(area, view)
 					ms[k].append((Time.get_ticks_usec() - a) / 1000.0)
 					var job: Dictionary = g._gu_job_of(area, view)
+					job.merge({"last": g._last_hp, "hit": g._hit_until})
 					a = Time.get_ticks_usec()
-					g._gu_run(job, g._n_draw)
+					if k == 1:
+						nat.gu_fill(job)
+					else:
+						g._gu_work(job)
 					ms[2 + k].append((Time.get_ticks_usec() - a) / 1000.0)
 			for m in ms:
 				m.sort()
