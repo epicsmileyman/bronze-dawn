@@ -170,6 +170,7 @@ func _match(k: int) -> void:
 	var next_min := 600
 	var next_check := CHECK_TICKS
 	var won_at := -1
+	var fed := 0
 	var still := Time.get_ticks_msec()
 	while true:
 		own_us = 0
@@ -185,6 +186,12 @@ func _match(k: int) -> void:
 			last_tick = g.sim.tick
 			still = Time.get_ticks_msec()
 			_tour(last_tick)
+			# (seven other players' checksums come in, as they would online: the same as ours)
+			while fed + 50 <= last_tick:
+				fed += 50
+				if g.my_sums.has(fed):
+					for p in range(2, 9):
+						g._on_checksum(p, fed, int(g.my_sums[fed]))
 		elif Time.get_ticks_msec() - still > 60000:
 			_fail("match %d stands still at step %d" % [k + 1, last_tick])
 			break
@@ -196,6 +203,7 @@ func _match(k: int) -> void:
 			next_check = last_tick + CHECK_TICKS
 			_rules()
 		if last_tick >= next_min:
+			_whole()
 			var a: Sim = g.authority()
 			var c2 := _step_counts()
 			var steps := maxi(1, c2[1] - minute_was[1])
@@ -219,6 +227,9 @@ func _match(k: int) -> void:
 			was = _step_counts()
 			t0 = last_us
 			still = Time.get_ticks_msec()
+		if g.desync:
+			_fail("match %d: out of sync at step %d" % [k + 1, last_tick])
+			break
 		if g.sim.winner != -2 and won_at < 0:
 			won_at = last_tick
 			print("soak: match %d won by %s at %d:%02d" % [k + 1, str(g.sim.winners), last_tick / 600, last_tick / 10 % 60])
@@ -314,7 +325,20 @@ func _break(m: int) -> void:
 				g.authority().ents[g.authority().active[0]].hp = 1000000
 
 
+## A heavy step is spread over several frames (one core): the one under way is finished first, or what is looked at is
+## a game halfway through a step (the fallen not yet taken away, orders carried out and the checksum not yet made).
+func _whole() -> void:
+	var acc: float = g.acc
+	g.acc = -1.0
+	for i in 1000:
+		if g.back != null or not g.sim.stepping:
+			break
+		g._process(0.0)
+	g.acc = acc
+
+
 func _rules() -> void:
+	_whole()
 	var a: Sim = g.authority()
 	for v in SimChecks.run(a, true):
 		var kind := RegEx.create_from_string("[0-9]+").sub(str(v).split(":")[0], "#", true)
@@ -362,6 +386,7 @@ func _twin_make() -> void:
 func _twin_check() -> void:
 	if twin == null:
 		return
+	_whole()
 	Kit.settle(g)
 	g.set_process(false)
 	var a: Sim = g.authority()
