@@ -22,7 +22,7 @@ Read `HANDOFF.md` first (rules, layout, commands). This file: the current state,
 
 ## Proof every sim change needs
 - `tests/perf/step_ref` with `SCENES=battle,large,extreme REF=<reference>`: "REF MATCH 22 of 22" with PATH_THREADS=1 and 4, and with
-  BD_NATIVE=off. Make the reference from an untouched tree with `SAVE=<file>` (tests/perf/step_ref_saved.txt is STALE).
+  BD_NATIVE=off. Make the reference from an untouched tree with `SAVE=<file>`.
 - `tests/perf/native_cmp` (`LOOP=1`, `BD_NATIVE=all!`): every field of every entity identical, native against GDScript.
 - `tools/check.sh`, and `tools/check.sh mc test thread_qa note_qa path_qa`; `all` before a build.
 - Every proof must print the native list (`native [...]`), or it may have run on the fallback.

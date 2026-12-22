@@ -18,7 +18,7 @@ func _spawn_blood(at: Vector2, n: int, spread := 1.0) -> void:
 		_sparks.append([at, now - randi() % 80, c, randi() % 1000, spread])
 
 
-func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:
+func _cannibal_fx(e: Dictionary, fh: float) -> void:
 	if not _f_blood:
 		return
 	var now := Time.get_ticks_msec()

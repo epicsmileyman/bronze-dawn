@@ -655,7 +655,6 @@ func just_landed() -> bool:
 
 # ================================================================ drawing
 var perf_us: Dictionary = {}
-var _f_ground := true
 var _ground_min_zoom := 0.8
 
 ## The archers inside a tower, drawn with their own sprites standing on the roof. The front
@@ -873,7 +872,7 @@ func _work_action(e: Dictionary) -> String:   # -> game_units.gd
 	return ""
 func _build_decor() -> void:   # -> game_fx.gd
 	pass
-func _cannibal_fx(e: Dictionary, p: Vector2, fh: float) -> void:   # -> game_fx.gd
+func _cannibal_fx(e: Dictionary, fh: float) -> void:   # -> game_fx.gd
 	pass
 func _draw_bloodied(e: Dictionary, p: Vector2, fh: float, foot: float) -> void:   # -> game_fx.gd
 	pass

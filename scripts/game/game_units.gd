@@ -335,7 +335,7 @@ func _draw_unit(e: Dictionary, p: Vector2, fc: int) -> void:
 	if act == "fish":
 		_draw_fishing_line(e, p, fh)
 	if e["st"] == "cannibal" or e["st"] == "feast":
-		_cannibal_fx(e, p, fh)
+		_cannibal_fx(e, fh)
 	if breath and not _lod:
 		# breath clouds puffing in the cold
 		var ph := fmod(Time.get_ticks_msec() / 900.0 + e["id"] * 0.37, 1.0)

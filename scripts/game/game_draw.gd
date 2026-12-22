@@ -49,7 +49,6 @@ func _bands_to(kd: int, bi: int, si: int, nb: int, ns: int, view: Rect2) -> Vect
 
 
 func _draw() -> void:
-	_f_ground = Settings.get_v("ground_details")
 	_ground_min_zoom = [1.2, 0.8, 0.45][clampi(int(Settings.get_v("detail_level")), 0, 2)]
 	# winter: a layer of snow over the land (and ice on the water), easing in and out with the season
 	var snow := snow_amount()

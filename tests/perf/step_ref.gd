@@ -12,8 +12,6 @@ extends Node
 ##   STEPS=n         steps for every scene (defaults: battle 600, large 300, extreme 200)
 ##   SAVE=<file>     write the checksum lines to this file (the reference, made from an untouched tree)
 ##   REF=<file>      compare the checksum lines with this file: prints "REF MATCH" or "REF MISMATCH"
-##                   (tests/perf/step_ref_saved.txt: battle 600, large 300, extreme 200 steps, saved before
-##                   the round-9 speed-ups; make it again after any change that is MEANT to change the rules)
 ##                   (exit code 1 on a mismatch)
 ##   TIMES=<file>   add every step's own time to this file; after several runs,
 ##                   python3 tests/perf/step_times.py <file> [<file of another version>] gives the ms a step
