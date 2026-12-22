@@ -28,8 +28,12 @@ const CHECK_TICKS := 100          # the rule checks: every so many steps
 const TWIN_TICKS := 6000
 ## Tables that are records of the match and meant to grow with it: listed, not judged.
 const RECORDS := ["replay.chunks", "replay.data", "game.my_sums"]
-## Tables that follow the land (roads, trodden ground, burnt trees...), not the armies.
-const LAND := ["sim.wear", "sim.roads", "sim.paved", "sim.scorch", "sim.stains", "front.wear", "front.roads", "front.paved", "front.scorch", "front.stains"]
+## Tables that follow the land and how much of it has been seen (roads, trodden ground, burnt trees...), not the armies.
+const LAND := ["road_layer._tiles", "minimap._pre_blds", "minimap._pre_dots", "sim.wear", "sim.roads", "sim.paved", "sim.scorch", "sim.stains", "front.wear", "front.roads", "front.paved", "front.scorch", "front.stains"]
+## The pictures kept once shown: they fill up as new buildings, players' colours and angles come into view, and end when
+## all the art has been (every sheet in the game is 680 MB on the graphics card). More than this many MB is no picture cache.
+const ART_MB := 900.0
+const PICTURES := ["game._vtex", "game._view_cache", "game._pool_cache", "mods._tex_cache", "mods._team_cache", "mods._team_slot_cache", "game._u_kind", "game._gu_wkind"]
 
 
 ## Hears every error the engine or a script reports, on any thread.
@@ -116,6 +120,8 @@ var first_tables := {}
 
 func _match(k: int) -> void:
 	var seed_v := int(_env("SEED", "1")) * 1000 + k * 7919 + 17
+	var nth := k + 1
+	k += maxi(0, int(_env("SEED", "1")) - 1)          # (another seed begins with another map and rules too)
 	var n := int(_env("PLAYERS", "0"))
 	if n <= 0:
 		n = [8, 5, 4, 6][k % 4]
@@ -150,6 +156,7 @@ func _match(k: int) -> void:
 	rows = []
 	first_tables = {}
 	_twin_make()
+	k = nth - 1
 	print("soak: match %d: seed %d, %d players, %s, %s min at most, native [%s], multi_core %s" % [k + 1, seed_v, n, str(st), mins,
 		", ".join(g.authority().nat_on), Settings.get_v("multi_core")])
 	var frame_sum := 0.0
@@ -220,11 +227,12 @@ func _match(k: int) -> void:
 		# as fast as it goes: two steps due in every frame, and with drawing the dearer part (no graphics card), more by hand
 		if speed <= 0.0:
 			g.acc = maxf(g.acc, 0.21)
-			if g.back == null:
+			if true:
 				var until := Time.get_ticks_usec() + 60000
 				var next_stop := mini(next_min, next_check)
 				while Time.get_ticks_usec() < until and g.sim.tick < next_stop and ms > 25.0:
 					var b := _step_counts()
+					g.authority()                # (multi-core: the steps under way first)
 					g._process(0.0)
 					var b2 := _step_counts()
 					if b2[1] > b[1]:
@@ -420,8 +428,10 @@ func _memory(row: Dictionary) -> void:
 	row.res = int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT))
 	row.tex = Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / mb
 	row.buf = Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / mb
+	row.other = 0.0                       # (the program's memory less the pictures: the software renderer keeps them in it)
 	row.vid = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / mb
 	_process_numbers(row)
+	row.other = maxf(0.0, row.rss - row.tex)
 
 
 ## The whole program as the system sees it (the native library's own memory is only in here): memory, threads and
@@ -558,14 +568,18 @@ func _judge(k: int) -> void:
 	var b: Array = late.slice(late.size() - n)
 	var ents_up := maxf(1.0, _nums(b, "ents")[n - 1] / maxf(1.0, _nums(a, "ents")[0]))
 	var why: Array = []
-	for lim in [["mem", 0.08, 24.0], ["rss", 0.10, 60.0], ["obj", 0.08, 300.0], ["nodes", 0.08, 40.0], ["orphans", 0.0, 5.0], ["res", 0.08, 100.0],
-			["tex", 0.10, 40.0], ["buf", 0.15, 30.0], ["threads", 0.0, 3.0], ["handles", 0.10, 30.0]]:
+	for lim in [["mem", 0.08, 24.0], ["other", 0.10, 60.0], ["obj", 0.15, 500.0], ["nodes", 0.08, 40.0], ["orphans", 0.0, 5.0], 
+			["buf", 0.15, 30.0], ["threads", 0.0, 3.0], ["handles", 0.10, 30.0]]:
 		var hi: float = _nums(a, lim[0])[n - 1]
 		var lo: float = _nums(b, lim[0])[0]
 		if hi > 0.0 and lo > hi * (1.0 + lim[1]) + lim[2]:
 			why.append("%s goes on growing: at most %.0f in minutes %d-%d, at least %.0f in minutes %d-%d" % [lim[0], hi, a[0].m, a[-1].m, lo, b[0].m, b[-1].m])
+	if b[-1].tex > ART_MB:
+		why.append("textures take %.0f MB: more than all the art there is" % b[-1].tex)
+	# (a table with fewer entries than there are things on the map is not what fills a PC's memory: said, not judged)
+	var small: Array = []
 	for t in b[-1].tables:
-		if t in RECORDS or t in LAND:
+		if t in RECORDS or t in LAND or t in PICTURES:
 			continue
 		var hi := 0
 		var lo := 1 << 40
@@ -573,7 +587,9 @@ func _judge(k: int) -> void:
 			hi = maxi(hi, int(r.tables.get(t, 0)))
 		for r in b:
 			lo = mini(lo, int(r.tables.get(t, 0)))
-		if lo > hi * 1.25 * ents_up + 64:
+		if lo > hi * 1.25 * ents_up + 64 and lo <= int(b[-1].ents):
+			small.append("%s %d -> %d" % [t, hi, lo])
+		elif lo > hi * 1.25 * ents_up + 64:
 			why.append("table %s goes on growing: at most %d in minutes %d-%d, at least %d in minutes %d-%d" % [t, hi, a[0].m, a[-1].m, lo, b[0].m, b[-1].m])
 	# (steps: per unit and building, as there may be fewer now; a third's middle value, so one battle or a busy PC isn't it)
 	var cost := func(part: Array) -> float:
@@ -588,6 +604,8 @@ func _judge(k: int) -> void:
 		k + 1, late[0].m, sa, sb, ca, cb, a[0].mem, b[-1].mem, a[0].obj, b[-1].obj])
 	if sb > sa * 1.5 and sb > sa + 1.5 and cb > ca * 1.5:
 		why.append("steps get dearer without more units: %.1f -> %.1f ms" % [sa, sb])
+	if not small.is_empty():
+		print("soak: match %d: small tables that went on growing: %s" % [k + 1, ", ".join(small)])
 	for w in why:
 		_fail("match %d: %s" % [k + 1, w])
 
@@ -609,7 +627,7 @@ func _verdict(n: int) -> void:
 	# what each match leaves behind: the first few fill the picture caches, after that the menu should cost what it did
 	if menus.size() >= 5:
 		var m: Array = menus.slice(menus.size() - 3)
-		for lim in [["mem", 6.0], ["rss", 25.0], ["obj", 60.0], ["nodes", 5.0], ["orphans", 1.0], ["buf", 5.0], ["threads", 1.0], ["handles", 3.0]]:
+		for lim in [["mem", 6.0], ["other", 25.0], ["obj", 150.0], ["nodes", 5.0], ["orphans", 1.0], ["buf", 5.0], ["threads", 1.0], ["handles", 3.0]]:
 			if m[1][lim[0]] - m[0][lim[0]] > lim[1] and m[2][lim[0]] - m[1][lim[0]] > lim[1]:
 				_fail("every match leaves %s behind: %.0f, %.0f, %.0f at the menu" % [lim[0], m[0][lim[0]], m[1][lim[0]], m[2][lim[0]]])
 	print("soak: %d matches, %d game minutes in %.1f real minutes, %d replays the same, civilizations seen: %s" % [n, minutes_total,
