@@ -86,31 +86,67 @@ func _ready() -> void:
 	# the GDScript's copy (tables filled in again) and the native one, taking turns over the same game, each with
 	# a copy for drawing of its own kind
 	if s._n_core != null and s._n_core.has_method("copy_begin"):
-		var su := [[0, 1 << 60], [0, 1 << 60], [0, 1 << 60]]
-		var st := [{}, {}, {}]
-		for i in steps_n * 3:
-			var r := i % 3
-			s.step()
+		var su := [[0, 1 << 60, 0], [0, 1 << 60, 0], [0, 1 << 60, 0]]
+		for round in 4 * 3:              # (the three ways take turns, a few steps each)
+			var r := round % 3
 			s._nat_copy = r > 0
-			var h := 1 if r == 2 else 0
 			for w in ["_last_es", "_prev_es", "_spare", "_last_vars"]:
-				s.set(w, st[r].get(w, {}))
-			s.snapshot(h, true)                  # (so that the timed copy is one step on, as in the game)
+				s.set(w, {})
+			for i in 3 + maxi(1, steps_n / 4):
+				s.step()
+				var t := Time.get_ticks_usec()
+				var snap := s.snapshot(1 if r == 2 else 0, true)
+				var us := Time.get_ticks_usec() - t
+				f.adopt(snap)
+				if i >= 3:               # (the first ones fill the tables)
+					su[r][0] += us
+					su[r][1] = mini(su[r][1], us)
+					su[r][2] += 1
+		print("snap_prof: a snapshot, taking turns: GDScript %.2f ms (best %.2f), native %.2f ms (best %.2f), native with a helping core %.2f ms (best %.2f)" % [
+			su[0][0] / 1000.0 / su[0][2], su[0][1] / 1000.0, su[1][0] / 1000.0 / su[1][2], su[1][1] / 1000.0, su[2][0] / 1000.0 / su[2][2], su[2][1] / 1000.0])
+		s._nat_copy = true
+		# where the native one's time goes (the best of each over the same number of steps)
+		s._last_es = {}
+		s._prev_es = {}
+		s._last_vars = {}
+		var bestp := {}
+		var note := func(what: String, from: int): bestp[what] = mini(bestp.get(what, 1 << 60), Time.get_ticks_usec() - from)
+		for i in steps_n:
 			s.step()
 			var t := Time.get_ticks_usec()
-			var snap := s.snapshot(h, true)
-			var us := Time.get_ticks_usec() - t
+			for n in s._snap_names:
+				var v = s.get(n)
+				var ty := typeof(v)
+				if ty == TYPE_DICTIONARY or ty == TYPE_ARRAY:
+					if n in Sim.SNAP_SHARED:
+						var t2 := Time.get_ticks_usec()
+						s._last_vars[n] = s._n_core.shared_copy(v, s._last_vars.get(n))
+						note.call("  " + n, t2)
+					else:
+						v.duplicate(true)
+			note.call("the other variables", t)
 			t = Time.get_ticks_usec()
-			f.adopt(snap)
-			if i >= 6:
-				su[r][0] += us
-				su[r][1] = mini(su[r][1], us)
-			for w in ["_last_es", "_prev_es", "_spare", "_last_vars"]:
-				st[r][w] = s.get(w)
-		var c := maxf(1.0, steps_n - 2)
-		print("snap_prof: a snapshot, taking turns: GDScript %.2f ms (best %.2f), native %.2f ms (best %.2f), native with a helping core %.2f ms (best %.2f)" % [
-			su[0][0] / 1000.0 / c, su[0][1] / 1000.0, su[1][0] / 1000.0 / c, su[1][1] / 1000.0, su[2][0] / 1000.0 / c, su[2][1] / 1000.0])
-		s._nat_copy = true
+			var made = s._n_core.copy_begin(s.ents, s._last_es, s._prev_es, 1)
+			note.call("lining up", t)
+			t = Time.get_ticks_usec()
+			s._n_core.copy_part(0, 1)
+			note.call("units, buildings, resources", t)
+			t = Time.get_ticks_usec()
+			s._n_core.copy_end(s.active)
+			note.call("who moved, whose is what", t)
+			s._prev_es = s._last_es
+			s._last_es = made
+		for i in 5:
+			var t := Time.get_ticks_usec()
+			var a: int = s._n_core.checksum(s)
+			note.call("checksum", t)
+			t = Time.get_ticks_usec()
+			var b: int = s._n_core.checksum_by_name(s)
+			note.call("checksum, looked up by name", t)
+			if a != b:
+				print("FAIL: snap_prof: checksums differ")
+		for w in bestp:
+			print("snap_prof: native, best: %-30s %.2f ms" % [w, bestp[w] / 1000.0])
 		s._last_es = {}
 		s._prev_es = {}
 		s._last_vars = {}

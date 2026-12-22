@@ -244,6 +244,24 @@ impl BdCore {
     fn checksum(&self, sim: Gd<RefCounted>) -> i64 {
         checksum(&Ctx::new(sim))
     }
+    #[func]
+    fn checksum_by_name(&self, sim: Gd<RefCounted>) -> i64 {
+        checksum_by_name(&Ctx::new(sim))
+    }
+
+    // ---- the screen's own loops over the game (src/view.rs)
+    #[func]
+    fn census(&self, sim: Gd<RefCounted>, ids: VarArray, mine: i64) -> VarDictionary {
+        crate::view::census(&Ctx::new(sim), &ids, mine)
+    }
+    #[func]
+    fn fog_pass(&self, sim: Gd<RefCounted>, about: VarDictionary) -> VarArray {
+        crate::view::fog_pass(&Ctx::new(sim), &Ent(about))
+    }
+    #[func]
+    fn fog_view(&self, sim: Gd<RefCounted>, about: VarDictionary) -> VarArray {
+        crate::view::fog_view(&Ctx::new(sim), &Ent(about))
+    }
 
     /// sim.gd `step_units`' loop (src/step.rs): from ids[from]; returns where it stopped.
     #[func]
@@ -338,6 +356,14 @@ pub fn entity_hashes(cx: &Ctx) -> Vec<i64> {
 
 /// sim.gd `checksum()`: the number the PCs of a multiplayer game compare.
 pub fn checksum(cx: &Ctx) -> i64 {
+    match crate::copy::checksum_things(cx.ents(), &cx.get_arr(sn!("order")), cx.tick()) {
+        Some(h) => checksum_rest(cx, h),
+        None => checksum_by_name(cx),
+    }
+}
+
+/// The same, every field looked up by its name (tests compare the two).
+pub fn checksum_by_name(cx: &Ctx) -> i64 {
     const MASK: i64 = 0x7fffffff;
     let mut h = cx.tick();
     for id in ints(&cx.get_arr(sn!("order"))) {
@@ -358,6 +384,11 @@ pub fn checksum(cx: &Ctx) -> i64 {
             + if e.flag(key!("cold")) { 3 } else { 0 })
             & MASK;
     }
+    checksum_rest(cx, h)
+}
+
+fn checksum_rest(cx: &Ctx, mut h: i64) -> i64 {
+    const MASK: i64 = 0x7fffffff;
     for slot in 0..cx.players().len() {
         let p = cx.player(slot as i64);
         let res = p.dict(key!("res")).expect("player res");

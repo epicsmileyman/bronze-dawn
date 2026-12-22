@@ -756,3 +756,104 @@ pub fn shared_copy(v: &Variant, last: &Variant) -> Option<Variant> {
     // SAFETY: see the top of this file; both are only read
     Some(unsafe { share(f, v.var_sys() as P, last.var_sys() as P) })
 }
+
+/// A number as `int(e.get(k, dflt))` gives it; None: something else is there.
+#[inline(always)]
+unsafe fn num(p: P, dflt: i64) -> Option<i64> {
+    if p.is_null() {
+        return Some(dflt);
+    }
+    match raw::ty(p) {
+        NIL => Some(dflt),
+        INT => Some(raw::int_at(p)),
+        BOOL => Some(raw::bool_at(p) as i64),
+        FLOAT => Some(raw::float_at(p) as i64),
+        _ => None,
+    }
+}
+
+/// core.rs `checksum`'s part over all entities (its first loop), from `h`: the same number, each entity's table
+/// walked once instead of eleven fields looked up. None: something isn't as expected, work it out by name.
+pub fn checksum_things(ents: &VarDictionary, order: &VarArray, mut h: i64) -> Option<i64> {
+    if !list_ok() {
+        return None;
+    }
+    const MASK: i64 = 0x7fffffff;
+    let f = raw::fns()?;
+    let none: P = std::ptr::null();
+    // SAFETY: see the top of this file; only read, and nothing changes the game meanwhile
+    unsafe {
+        let mut at = head(ents.sys() as P);
+        for i in 0..order.len() {
+            let id = crate::store::int_at(order, i);
+            // (`order` and `ents` nearly always run in step: whoever comes or goes does so in both)
+            if at.is_null() || raw::int_at(key_of(at)) != id {
+                let k = raw::int_key(id);
+                if !raw::has(f, ents, &*(k.as_ptr() as *const Variant)) {
+                    return None;
+                }
+                at = slot_at(ents.sys() as P, k.as_ptr() as P).sub(VALUE);
+            }
+            if raw::ty(val(at)) != DICTIONARY {
+                return None;
+            }
+            let mut el = ent_head(val(at).add(8));
+            at = next(at);
+            let (mut x, mut tx, mut y, mut ty, mut hp, mut owner) = (none, none, none, none, none, none);
+            let (mut slave, mut amount, mut alive, mut garrison, mut claim, mut cold) = (none, none, none, none, none, none);
+            while !el.is_null() {
+                let k = key_of(el);
+                let t = raw::text_addr(k);
+                if !t.is_null() {
+                    let to = match (t as *const u64).read_unaligned() {
+                        0x78 => Some((&mut x, "x")),
+                        0x79 => Some((&mut y, "y")),
+                        0x78_0000_0074 => Some((&mut tx, "tx")),
+                        0x79_0000_0074 => Some((&mut ty, "ty")),
+                        0x70_0000_0068 => Some((&mut hp, "hp")),
+                        0x77_0000_006f => Some((&mut owner, "owner")),
+                        0x6c_0000_0073 => Some((&mut slave, "slave")),
+                        0x6d_0000_0061 => Some((&mut amount, "amount")),
+                        0x6c_0000_0061 => Some((&mut alive, "alive")),
+                        0x61_0000_0067 => Some((&mut garrison, "garrison")),
+                        0x6c_0000_0063 => Some((&mut claim, "claim")),
+                        0x6f_0000_0063 => Some((&mut cold, "cold")),
+                        _ => None,
+                    };
+                    if let Some((p, name)) = to {
+                        if text_is(k, name) {
+                            *p = val(el);
+                        }
+                    }
+                }
+                el = next(el);
+            }
+            if hp.is_null() || owner.is_null() || raw::ty(hp) == NIL || raw::ty(owner) == NIL {
+                return None;
+            }
+            let inside = if garrison.is_null() {
+                0
+            } else {
+                match raw::ty(garrison) {
+                    ARRAY => raw::arr_len(f, garrison.add(8)),
+                    DICTIONARY => dict_len(garrison.add(8)),
+                    _ => 0,
+                }
+            };
+            h = (h * 31
+                + id * 7
+                + num(owner, 0)? * 19
+                + if num(slave, 0)? != 0 { 23 } else { 0 }
+                + num(if x.is_null() { tx } else { x }, 0)?
+                + num(if y.is_null() { ty } else { y }, 0)? * 3
+                + num(hp, 0)? * 11
+                + num(amount, 0)?
+                + if num(alive, 0)? != 0 { 5 } else { 0 }
+                + inside * 13
+                + num(claim, -1)? * 17
+                + if num(cold, 0)? != 0 { 3 } else { 0 })
+                & MASK;
+        }
+    }
+    Some(h)
+}
