@@ -1,4 +1,4 @@
-extends Node
+extends "res://tests/kit.gd"
 ## The in-game updater, end to end against a stand-in for GitHub (tests/fake_releases.gd):
 ## check -> download (with progress) -> unpack and swap the files in -> clean up the .old files.
 ## Works on a pretend game folder, not the real one. OUT=<prefix> also saves screenshots of the
@@ -6,17 +6,7 @@ extends Node
 
 const TIME_LIMIT := 240.0     # seconds for the whole test (it takes about 10; a minute on a busy machine)
 const FakeReleases := preload("res://tests/fake_releases.gd")
-var passes := 0
-var fails := 0
 var shots := ""
-
-
-func ok(c: bool, what: String) -> void:
-	if c:
-		passes += 1
-	else:
-		fails += 1
-		print("FAIL: ", what)
 
 
 func _ready() -> void:
@@ -51,11 +41,10 @@ func _ready() -> void:
 	server.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(server)
 	if not server.start(rel, "v9.9", 3000):
-		ok(false, "the stand-in for GitHub found a free port")
+		check(false, "the stand-in for GitHub found a free port")
 		server.stop()
 		await get_tree().create_timer(0.5).timeout      # (the engine has started up fully before it is told to stop)
-		print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
-		get_tree().quit(1)
+		finish("updater_qa")
 		return
 	OS.set_environment("BD_UPDATE_API", "http://127.0.0.1:%d" % server.port)
 	OS.set_environment("BD_UPDATE_DIR", inst)
@@ -64,11 +53,11 @@ func _ready() -> void:
 	var old_repo = Settings.get_v("update_repo")
 
 	# version numbers
-	ok(Updater.newer("1.10", "1.9"), "1.10 is newer than 1.9")
-	ok(Updater.newer("v1.1", "1.0"), "v1.1 is newer than 1.0")
-	ok(not Updater.newer("1.0", "1.0"), "1.0 isn't newer than itself")
-	ok(not Updater.newer("1.0", "1.0.1"), "1.0 isn't newer than 1.0.1")
-	ok(Updater.newer("2", "1.9.9"), "2 is newer than 1.9.9")
+	check(Updater.newer("1.10", "1.9"), "1.10 is newer than 1.9")
+	check(Updater.newer("v1.1", "1.0"), "v1.1 is newer than 1.0")
+	check(not Updater.newer("1.0", "1.0"), "1.0 isn't newer than itself")
+	check(not Updater.newer("1.0", "1.0.1"), "1.0 isn't newer than 1.0.1")
+	check(Updater.newer("2", "1.9.9"), "2 is newer than 1.9.9")
 
 	# the menu, with Settings > Updates open
 	var m = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
@@ -80,27 +69,27 @@ func _ready() -> void:
 	ProjectSettings.set_setting("application/config/update_repo", "")
 	Settings.set_v("update_repo", "")
 	Updater.check()
-	ok(Updater.state == Updater.FAILED and "repository" in Updater.message, "asks for a repository first")
+	check(Updater.state == Updater.FAILED and "repository" in Updater.message, "asks for a repository first")
 	Settings.set_v("update_repo", "nobody/nothing")
 	Updater.check()
 	await _wait(func(): return not Updater.busy(), 10.0)
-	ok(Updater.state == Updater.FAILED and "No releases" in Updater.message, "an unknown repository says so (%s)" % Updater.message)
+	check(Updater.state == Updater.FAILED and "No releases" in Updater.message, "an unknown repository says so (%s)" % Updater.message)
 
 	ProjectSettings.set_setting("application/config/update_repo", built_in)
 	Settings.set_v("update_repo", "")
-	ok(Updater.repo() == "epicsmileyman/bronze-dawn", "with nothing typed in, the game's own repository is used (%s)" % Updater.repo())
+	check(Updater.repo() == "epicsmileyman/bronze-dawn", "with nothing typed in, the game's own repository is used (%s)" % Updater.repo())
 	# check
 	Settings.set_v("update_repo", "https://github.com/matt/bronze-dawn")
-	ok(Updater.repo() == "matt/bronze-dawn", "a pasted GitHub link works as the repository")
+	check(Updater.repo() == "matt/bronze-dawn", "a pasted GitHub link works as the repository")
 	Updater.check()
 	await _wait(func(): return not Updater.busy(), 10.0)
-	ok(Updater.state == Updater.AVAILABLE, "finds the new version (%s)" % Updater.message)
-	ok(Updater.latest == "9.9", "latest is 9.9 (%s)" % Updater.latest)
-	ok(Updater.asset_name == "BronzeDawn-Windows-v9.9.zip", "picks the game zip")
-	ok(m.update_btn.visible and "9.9" in m.update_btn.text, "the main menu shows an update is available")
+	check(Updater.state == Updater.AVAILABLE, "finds the new version (%s)" % Updater.message)
+	check(Updater.latest == "9.9", "latest is 9.9 (%s)" % Updater.latest)
+	check(Updater.asset_name == "BronzeDawn-Windows-v9.9.zip", "picks the game zip")
+	check(m.update_btn.visible and "9.9" in m.update_btn.text, "the main menu shows an update is available")
 	await _shot("0_menu")
 	m.update_btn.pressed.emit()          # (opens Settings on the Updates tab)
-	ok(m.settings_panel.visible and m.settings_panel.current == "Updates", "the menu's update button opens Settings > Updates")
+	check(m.settings_panel.visible and m.settings_panel.current == "Updates", "the menu's update button opens Settings > Updates")
 	await _shot("1_available")
 
 	# download, watching the bar move
@@ -115,13 +104,13 @@ func _ready() -> void:
 		if not took_mid and Updater.dl_frac > 0.45:
 			took_mid = true
 			await _shot("2_downloading")
-	ok(Updater.state == Updater.DOWNLOADED, "download finished (%s)" % Updater.message)
-	ok(seen.size() >= 4 and seen.filter(func(f): return f > 0.1 and f < 0.9).size() >= 2,
+	check(Updater.state == Updater.DOWNLOADED, "download finished (%s)" % Updater.message)
+	check(seen.size() >= 4 and seen.filter(func(f): return f > 0.1 and f < 0.9).size() >= 2,
 		"the download bar moves along the way (%d steps)" % seen.size())
-	ok(is_equal_approx(Updater.dl_frac, 1.0), "download bar full at the end")
+	check(is_equal_approx(Updater.dl_frac, 1.0), "download bar full at the end")
 	var bar: ProgressBar = m.settings_panel._up.dl
-	ok(is_equal_approx(bar.value, 100.0), "the Settings download bar shows 100%")
-	ok(m.settings_panel._up.act.text == "Install and restart", "the button offers to install")
+	check(is_equal_approx(bar.value, 100.0), "the Settings download bar shows 100%")
+	check(m.settings_panel._up.act.text == "Install and restart", "the button offers to install")
 
 	# install
 	var fr := []
@@ -134,27 +123,27 @@ func _ready() -> void:
 		if not took_inst and Updater.inst_frac > 0.3:
 			took_inst = true
 			await _shot("3_installing")
-	ok(Updater.state == Updater.RESTARTING, "installed (%s)" % Updater.message)
-	ok(fr.size() >= 2, "the install bar moves along the way (%d steps)" % fr.size())
-	ok(is_equal_approx(Updater.inst_frac, 1.0), "install bar full at the end")
+	check(Updater.state == Updater.RESTARTING, "installed (%s)" % Updater.message)
+	check(fr.size() >= 2, "the install bar moves along the way (%d steps)" % fr.size())
+	check(is_equal_approx(Updater.inst_frac, 1.0), "install bar full at the end")
 	await _shot("4_done")
-	ok(_read(inst.path_join("BronzeDawn.exe")).size() == big.size(), "the exe was replaced")
-	ok(_read(inst.path_join("README.md")).get_string_from_utf8() == "new readme", "README replaced")
-	ok(_read(inst.path_join("mods/core/units.json")).get_string_from_utf8() == "new units", "mod data replaced")
-	ok(_read(inst.path_join("mods/core/extra.json")).get_string_from_utf8() == "brand new", "new files added")
-	ok(_read(inst.path_join("keep.txt")).get_string_from_utf8() == "mine", "files not in the update are left alone")
-	ok(FileAccess.file_exists(inst.path_join("BronzeDawn.exe.old")), "the old exe is kept as .old until the restart")
-	ok(not DirAccess.dir_exists_absolute(inst.path_join(Updater.STAGE)), "the unpacking folder is gone")
-	ok(not FileAccess.file_exists(ProjectSettings.globalize_path(Updater.ZIP)), "the downloaded zip is deleted")
+	check(_read(inst.path_join("BronzeDawn.exe")).size() == big.size(), "the exe was replaced")
+	check(_read(inst.path_join("README.md")).get_string_from_utf8() == "new readme", "README replaced")
+	check(_read(inst.path_join("mods/core/units.json")).get_string_from_utf8() == "new units", "mod data replaced")
+	check(_read(inst.path_join("mods/core/extra.json")).get_string_from_utf8() == "brand new", "new files added")
+	check(_read(inst.path_join("keep.txt")).get_string_from_utf8() == "mine", "files not in the update are left alone")
+	check(FileAccess.file_exists(inst.path_join("BronzeDawn.exe.old")), "the old exe is kept as .old until the restart")
+	check(not DirAccess.dir_exists_absolute(inst.path_join(Updater.STAGE)), "the unpacking folder is gone")
+	check(not FileAccess.file_exists(ProjectSettings.globalize_path(Updater.ZIP)), "the downloaded zip is deleted")
 	# what the next start does: the .exe may lie in someone's Downloads folder, their .old files are not the game's
 	for f in ["letter.old", "BronzeDawn-notes/plan.txt.old", "mods/mine/units.json.old"]:
 		DirAccess.make_dir_recursive_absolute(inst.path_join(f).get_base_dir())
 		_write(inst.path_join(f), "mine".to_utf8_buffer())
 	Updater.cleanup()
 	for f in ["letter.old", "BronzeDawn-notes/plan.txt.old", "mods/mine/units.json.old"]:
-		ok(_read(inst.path_join(f)).get_string_from_utf8() == "mine", "someone else's %s is left alone" % f)
-	ok(not FileAccess.file_exists(inst.path_join("BronzeDawn.exe.old")), "the next start deletes the .old exe")
-	ok(not FileAccess.file_exists(inst.path_join("mods/core/units.json.old")), "... and the other .old files")
+		check(_read(inst.path_join(f)).get_string_from_utf8() == "mine", "someone else's %s is left alone" % f)
+	check(not FileAccess.file_exists(inst.path_join("BronzeDawn.exe.old")), "the next start deletes the .old exe")
+	check(not FileAccess.file_exists(inst.path_join("mods/core/units.json.old")), "... and the other .old files")
 
 	# a failed swap puts everything back: a folder where a file should go can't be replaced
 	Updater.state = Updater.DOWNLOADED
@@ -166,22 +155,20 @@ func _ready() -> void:
 		zp2.close_file()
 	zp2.close()
 	await Updater.install()
-	ok(Updater.state == Updater.FAILED, "a swap that can't finish fails (%s)" % Updater.message)
-	ok(_read(inst.path_join("README.md")).get_string_from_utf8() == "new readme", "... and puts the old files back")
-	ok(not FileAccess.file_exists(inst.path_join("README.md.old")), "... with no .old left over")
+	check(Updater.state == Updater.FAILED, "a swap that can't finish fails (%s)" % Updater.message)
+	check(_read(inst.path_join("README.md")).get_string_from_utf8() == "new readme", "... and puts the old files back")
+	check(not FileAccess.file_exists(inst.path_join("README.md.old")), "... with no .old left over")
 
 	Settings.set_v("update_repo", old_repo)
 	server.stop()
 	_rm(base)
-	print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
-	get_tree().quit(1 if fails > 0 else 0)
+	finish("updater_qa")
 
 
 ## Whatever stands still: the test ends and says so.
 func _too_long() -> void:
-	ok(false, "the test was not done after %d seconds (updater state %d: %s)" % [int(TIME_LIMIT), Updater.state, Updater.message])
-	print("===== updater_qa: %d passed, %d failed =====" % [passes, fails])
-	get_tree().quit(1)
+	check(false, "the test was not done after %d seconds (updater state %d: %s)" % [int(TIME_LIMIT), Updater.state, Updater.message])
+	finish("updater_qa")
 
 
 func _wait(cond: Callable, secs: float) -> void:
