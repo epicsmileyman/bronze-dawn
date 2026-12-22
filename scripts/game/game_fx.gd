@@ -167,8 +167,7 @@ func _draw_weather_inner(ci: CanvasItem) -> void:
 # ---------------------------------------------------------------- weather on the graphics card
 ## (setting gpu_weather) Winter snow and the blizzard as one fixed mesh under the overlay: every flake
 ## or streak is a quad whose place the shader works out from the time, with the same sums as
-## _draw_weather / _draw_blizzard. The script only sets a few numbers a frame. Returns true when it
-## drew (or rightly drew nothing); false to fall back to the old path (autumn leaves).
+## _draw_weather_inner / _draw_blizzard. The script only sets a few numbers a frame.
 var _gw_item := RID()
 var _gw_parent := RID()
 var _gw_mat: ShaderMaterial
@@ -307,6 +306,7 @@ func _gw_hide() -> void:
 		RenderingServer.canvas_item_set_visible(_gw_item, false)
 
 
+## True when it drew (or rightly drew nothing); false: _draw_weather_inner has to (autumn leaves).
 func _gpu_weather(ci: CanvasItem) -> bool:
 	var blizzard: bool = sim.disaster.get("active", false) and sim.disaster.id == "blizzard"
 	var on: bool = Settings.get_v("weather") and _fx != 0
@@ -318,7 +318,7 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 		key = "s%d" % int(300 * _fxm)
 	elif on and sim.season() == "autumn":
 		_gw_hide()
-		return false        # (the autumn leaves: 45 of them, left to the old path)
+		return false        # (the autumn leaves: 45 of them, left to _draw_weather_inner)
 	if key == "":
 		_gw_hide()
 		return true
@@ -329,7 +329,7 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 		_gw_item = RenderingServer.canvas_item_create()
 		_gw_parent = prid
 		RenderingServer.canvas_item_set_parent(_gw_item, prid)
-		# under the rest of the overlay, as the old path drew the weather first
+		# under the rest of the overlay, as _draw_overlay draws the weather first
 		RenderingServer.canvas_item_set_draw_behind_parent(_gw_item, true)
 		RenderingServer.canvas_item_set_custom_rect(_gw_item, true, Rect2(-100000, -100000, 200000, 200000))
 		RenderingServer.canvas_item_set_material(_gw_item, _gw_material().get_rid())
@@ -351,7 +351,7 @@ func _gpu_weather(ci: CanvasItem) -> bool:
 	var m := _gw_mat
 	m.set_shader_parameter("vp", vp)
 	m.set_shader_parameter("mode", 1.0 if blizzard else 0.0)
-	# (the time-dependent terms of _draw_weather / _draw_blizzard, each wrapped here to the size it is
+	# (the time-dependent terms of _draw_weather_inner / _draw_blizzard, each wrapped here to the size it is
 	# taken modulo of; (a + b) mod m == ((a mod m) + (b mod m)) mod m, so the places are the same)
 	if blizzard:
 		var gust := 0.5 + 0.5 * sin(t * 0.6) * sin(t * 0.23 + 1.0)
@@ -1079,8 +1079,7 @@ func _draw_blizzard(ci: CanvasItem) -> void:
 		return       # effects turned down: just the gloom
 	# driving snow: streaks slanting with the wind, each with a darker edge so it shows against the snow
 	var n := int((650 if int(Settings.get_v("detail_level")) != 0 else 280) * _fxm)
-	# (all the streaks go to the graphics card as two orders, the dark edges and the white, not one
-	# order a line: that was thousands of them a frame)
+	# (all the streaks go to the graphics card as two orders, the dark edges and the white, not one a line)
 	var dark := PackedVector2Array()
 	var white := PackedVector2Array()
 	var whites := PackedColorArray()

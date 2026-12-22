@@ -9,7 +9,8 @@ extends RefCounted
 ##   cmds {tick: [[peer, cmd], ...]} in the exact order they were applied (players then AIs),
 ##   sums {tick: checksum} every 50 ticks, end_tick.
 ## While recording, commands are packed into serialized chunks every 50 ticks (`chunks`) and files are
-## written on a worker thread, so saving costs the game almost nothing even in a 2-hour match. load_file() merges them back into `cmds`.
+## written on a worker thread, so saving costs the game almost nothing even in a 2-hour match.
+## load_file() merges them back into `cmds`.
 ## Play one back here with tests/manual/replay.tscn (see HANDOFF.md).
 
 const DIR := "user://replays"

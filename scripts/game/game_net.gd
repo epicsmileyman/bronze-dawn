@@ -125,8 +125,7 @@ func _ground_detail() -> Array:
 
 ## Keeps the baked seasonal layer up to date (called from _process, never while drawing). The view's angle is not
 ## baked in: a shader places the tiles, as in static_layer.gd, so a turn costs only the few numbers of
-## _place_details (it used to draw every speck in view afresh in each frame of a turn, and to bake the whole map
-## again at the end of it).
+## _place_details.
 func _update_details() -> void:
 	var gd := _ground_detail() if Settings.get_v("ground_details") and zoom_level >= _ground_min_zoom else []
 	if gd.is_empty() or float(gd[1]) <= 0.0:
@@ -206,8 +205,7 @@ func _bake_details() -> void:
 func _bake_chunk(at: Vector2i, texs: Array, dens: int, grass_only: bool) -> void:
 	var n := sim.N
 	var chunk := DetailChunk.new()
-	# (the four pictures each in a run of their own: the graphics card takes a run of one picture
-	# as one order, and tile after tile of mixed pictures was thousands of orders a frame)
+	# (the four pictures each in a run of their own: the graphics card takes a run of one picture as one order)
 	var by_tex := [[], [], [], []]
 	for ty in range(at.y, mini(n, at.y + DETAIL_CHUNK)):
 		var row: int = ty * n
@@ -564,11 +562,9 @@ func _slice_step(speed: float) -> bool:
 
 ## The start of a simulation tick: everyone's commands for tick t, then the step is begun.
 func _tick_begin(t: int) -> void:
-	# where everyone on the move stands now (what's drawn eases from here to where the step takes them;
-	# those standing still or at work need no easing, and with thousands of units they're most of them)
-	# where everyone on the move stands before the step (what's drawn eases on from there): those in
-	# or near the view only, found through the game's 8x8-tile buckets. (Going through every unit on
-	# the map for this, after every step, was several ms a step at the population cap.)
+	# where everyone on the move stands before the step (what's drawn eases on from there; those standing
+	# still or at work need no easing): those in or near the view only, found through the game's 8x8-tile
+	# buckets. (Going through every unit on the map takes several ms a step at the population cap.)
 	var _t0 := Time.get_ticks_usec()
 	_at_begin = {}
 	var ents: Dictionary = sim.ents
@@ -986,8 +982,8 @@ func _tick_sync(t: int, given_sum, given_hashes, given_checks) -> void:
 			for k in their_sums:
 				if k[1] == t and their_sums[k] != cs:
 					_on_desync(k[0], t, cs, their_sums[k])
-			# (theirs from more than 10 minutes back: this look through them all took 1.6 ms, every 5 s, by the end of a
-			# 90-minute game of eight)
+			# (theirs from more than 10 minutes back: the look through them above costs 1.6 ms by the end of a
+			# 90-minute game of eight if they are all kept)
 			if their_sums.size() > 200:
 				for k in their_sums.keys():
 					if k[1] < t - 6000:

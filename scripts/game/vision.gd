@@ -33,9 +33,8 @@ var cell_left: PackedInt32Array   # per 4x4 cell: tiles not explored yet (0 = no
 const FOG := Color(0.30, 0.29, 0.27, 1.0)
 
 ## The fog over the game world itself (one pixel per tile, drawn as diamonds over the map):
-## thick grey fog where you've never been; clear everywhere you've explored (enemy units still only
-## show while something of yours can see them - see can_see()).
-const DIM := 0            # fog over explored ground that's out of sight (was 120, a faint haze)
+## thick grey fog where you've never been; clear everywhere you've explored (which enemy units show: see can_see()).
+const DIM := 0            # fog over explored ground that's out of sight
 const FOG_L := 150        # the fog's grey (0 black .. 255 white)
 const FOG_A := 255        # how thick it is over unexplored ground (255 = solid: 250 let rocks and trees shine through)
 var vis: PackedByteArray          # per tile: in sight right now (worked out for the part of the map on screen)
@@ -257,7 +256,6 @@ func _build_terrain() -> void:
 			terrain_img.set_pixel(p.x + 1, p.y, c)
 
 
-## Resources drawn into the base picture (trees, bushes, clay, ore change slowly: a refresh every few seconds).
 ## The map picture under the fog: the ground with every tree, bush, rock and herd on it. `full`: made
 ## afresh (thousands of things: a pause of several ms on a huge map). Otherwise only what has gone since
 ## the last time is taken off it, which is nearly always all that happened.
@@ -598,7 +596,6 @@ func _run_pass(budget: int) -> void:
 	if _fog_dirty:
 		_fog_dirty = false
 		fog_tex.update(fog_img)
-
 
 
 func is_explored(x: int, y: int) -> bool:

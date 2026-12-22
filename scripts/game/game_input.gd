@@ -534,9 +534,8 @@ func _after_tick() -> void:
 			if not sim.ents.has(id):
 				_my_hp.erase(id)
 				_my_st.erase(id)
-	# (once a minute: what is kept for drawing of everyone ever seen. This was only done in a frame whose number
-	# happened to divide by 600 AND had sparks in it: next to never. _sface is copied for every fill of the units'
-	# bands while the view is turned. An archer in a tower is on no list: those are in _aim, and stay.)
+	# (once a minute: what is kept for drawing of everyone ever seen. _sface is copied for every fill of the units'
+	# bands while the view is turned, so it must not grow. An archer in a tower is on no list: those are in _aim, and stay.)
 	if sim.tick / 600 != last / 600:
 		for id in _last_hp.keys():
 			if not sim.ents.has(id):
@@ -910,6 +909,10 @@ func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
 	return m
 
 
+## A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
+## and an arm toward each neighbouring wall, each a picture from every angle (<kind>_<stage>_post.png,
+## _arm.png and their _turn.png; the arm picture runs toward +x). Arms behind the post first.
+## False if the art has no parts (older mods): then the 16 joined pieces are used.
 func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> bool:
 	var parts := _wall_parts(e, pattern)
 	if parts.is_empty():
