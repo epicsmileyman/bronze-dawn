@@ -644,14 +644,15 @@ var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 fo
 
 var _fish_layer: Node2D               # (scripts/game/fish_layer.gd)
 var _fish_types: Dictionary = {}      # the resource types that live in water
-## Tall scenery (bushes, reeds, stones) within two tiles of a wall, gate or wall tower stands in the
+## Tall scenery (bushes, reeds, stones) right by a wall, gate or wall tower stands in the
 ## sorted pass, so a wall behind it doesn't cut its top off; all other scenery lies under everything.
 ## Kept up to date by _stand_update() (game_fx.gd) when a building comes or goes.
-var _decor_tall: Array = []           # per kind: tall enough to matter?
+var _decor_tall: Array = []           # per kind: 0 low, 1 tall enough to reach a wall in the next tile, 2 (boulders) in the one after it
 var _stand := PackedByteArray()       # per tile: 1 = its scenery stands in the sorted pass
 var _stand_ver := 0                   # counts the changes of _stand
 var _stand_near: Dictionary = {}      # tile index (one with tall scenery) -> {id of a wall near it: true}
 var _stand_b: Dictionary = {}         # building id -> [tile index, ...] (the tiles it is near)
+var _stand_geo: Dictionary = {}       # wall id -> where it stands (_stand_wall)
 var _stand_kind: Dictionary = {}      # building type -> 0 neither, 1 wall, 2 bridge
 var _stand_bver := -1                 # buildings_ver() at the last _stand_update()
 var _stand_sim = null

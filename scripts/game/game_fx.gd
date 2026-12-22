@@ -520,7 +520,7 @@ func _build_decor() -> void:
 	for nm0 in _decor_names:
 		var nm: String = nm0
 		_decor_flower.append(nm.begins_with("flowers"))
-		_decor_tall.append(["bush", "reed", "rock", "boul", "scru"].has(nm.left(4)))
+		_decor_tall.append(2 if nm.begins_with("boul") else (1 if ["bush", "reed", "rock", "scru"].has(nm.left(4)) else 0))
 		var dn := nm
 		if nm.begins_with("tuft_") and not nm.begins_with("tuft_dry"):
 			dn = "tuft_dry_" + nm.substr(5)
@@ -672,7 +672,8 @@ func _stand_update() -> void:
 			for y in range(maxi(int(b["ty"]) - 2, 0), mini(int(b["ty"]) + sz + 2, n)):
 				for x in range(maxi(int(b["tx"]) - 2, 0), mini(int(b["tx"]) + sz + 2, n)):
 					var i := y * n + x
-					if _decor[i] >= 0 and _decor_tall[_decor[i]]:
+					var far := x < int(b["tx"]) - 1 or x > int(b["tx"]) + sz or y < int(b["ty"]) - 1 or y > int(b["ty"]) + sz
+					if _decor[i] >= 0 and _decor_tall[_decor[i]] > (1 if far else 0):      # (only the boulders reach two tiles)
 						if not _stand_near.has(i):
 							_stand_near[i] = {}
 						_stand_near[i][id] = kind == 2
@@ -714,6 +715,8 @@ func _stand_list(x0: int, x1: int, y0: int, y1: int) -> PackedInt64Array:
 	var want := [view_angle, _stand_bver]
 	if want == _stand_for and _stand_box.encloses(box):
 		return _stand_keys
+	if _stand_for.is_empty() or _stand_for[1] != _stand_bver:
+		_stand_geo.clear()
 	_stand_for = want
 	_stand_box = box.grow(0 if is_turning() else 12)
 	_stand_keys.clear()
@@ -728,29 +731,42 @@ func _stand_list(x0: int, x1: int, y0: int, y1: int) -> PackedInt64Array:
 ## Where a tile's scenery comes in the drawing order: after every wall near it that it stands in front of, before
 ## the ones it stands behind (the cached meshes draw a whole depth row of walls at once, at the row's start).
 func _stand_depth(i: int) -> float:
-	var at := Vector2(i % sim.N + 0.5, i / sim.N + 0.5)
-	var d := dsum(at.x, at.y)
+	var cx := _vcos + _vsin                 # (dsum() written out: this runs for each in view every frame of a turn)
+	var cy := _vcos - _vsin
+	var c := sim.N * 0.5
+	var x := i % sim.N + 0.5 - c
+	var y := i / sim.N + 0.5 - c
+	var d := x * cx + y * cy
 	var lo := -INF
 	var hi := INF
 	for id in _stand_near[i]:
-		var e = sim.ents.get(id)
-		if e == null:
-			continue
-		var h := sim.size_of(e) * 0.5
-		var w := dsum(e["tx"] + h, e["ty"] + h)       # (the depth it is drawn at)
-		var near := w                                 # (the depth of its nearest part)
-		if e.has("pair"):
+		var g = _stand_geo.get(id)
+		if g == null:
+			g = _stand_wall(id, c)
+			_stand_geo[id] = g
+		var w: float = g.position.x * cx + g.position.y * cy      # (the depth it is drawn at)
+		var near := w                                             # (the depth of its nearest part)
+		if g.size != Vector2.ZERO:
 			# a gate of two tiles is one picture, drawn at its front half's depth
-			var m: Dictionary = sim.ents.get(int(e["pair"]), {})
-			if not m.is_empty():
-				w = maxf(w, dsum(m.tx + 0.5, m.ty + 0.5))
-				near = dsum(clampf(at.x, minf(e["tx"], m.tx) + 0.5, maxf(e["tx"], m.tx) + 0.5),
-					clampf(at.y, minf(e["ty"], m.ty) + 0.5, maxf(e["ty"], m.ty) + 0.5))
+			w = maxf(w, g.end.x * cx + g.end.y * cy)
+			near = clampf(x, g.position.x, g.end.x) * cx + clampf(y, g.position.y, g.end.y) * cy
 		if d > near:
 			lo = maxf(lo, w + 1.0 / 256.0)
 		else:
-			hi = minf(hi, floorf(w) - 1.0 / 256.0)
-	return maxf(minf(d, hi), lo)
+			hi = minf(hi, floorf(2.0 * c + w) - 2.0 * c - 1.0 / 256.0)
+	return 2.0 * c + maxf(minf(d, hi), lo)
+
+
+## Where a wall stands: its middle (from the map's middle), and for a two-tile gate a box from the middle
+## of one half to the middle of the other.
+func _stand_wall(id: int, c: float) -> Rect2:
+	var e: Dictionary = sim.ents.get(id, {})
+	if e.is_empty():
+		return Rect2(-1e6, -1e6, 0, 0)
+	var h := sim.size_of(e) * 0.5 - c
+	var a := Vector2(e["tx"] + h, e["ty"] + h)
+	var m: Dictionary = sim.ents.get(int(e.get("pair", 0)), {})
+	return Rect2(a, Vector2.ZERO) if m.is_empty() else Rect2(a, Vector2.ZERO).expand(Vector2(m.tx + h, m.ty + h))
 
 
 ## One tile's standing scenery (as _draw_decor draws it).
