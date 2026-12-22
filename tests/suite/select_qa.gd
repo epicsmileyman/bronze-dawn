@@ -3,6 +3,7 @@ extends "res://tests/kit.gd"
 ## units, the box catches units on its edge, and the hover highlight. OUT=<prefix> saves pictures.
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about)
 	await start()
 	var st := start_tile()
 	var house := building("house", true)
@@ -51,7 +52,7 @@ func _ready() -> void:
 	g._apply_zoom()
 	await frame(g)
 	var sp: Vector2 = g.get_canvas_transform() * (g.unit_screen(v2) + Vector2(4, -12))
-	get_viewport().warp_mouse(sp)
+	point(sp)
 	g._over_world = true
 	for i in 4:
 		await frame(g)
@@ -92,4 +93,4 @@ func _shot(name: String) -> void:
 	if OS.get_environment("OUT") == "":
 		return
 	await frame(g)
-	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
+	stage.get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

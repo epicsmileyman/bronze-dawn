@@ -1,7 +1,7 @@
 extends Node
 const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Spawn points: the button on a building that trains units, the flag cursor, placing the flag,
-## new units walking to it (spread round it), removing it. Screenshots to /home/claude/art/spawn_*.png.
+## new units walking to it (spread round it), removing it. OUT=<folder> saves pictures.
 
 var fails := 0
 
@@ -28,23 +28,10 @@ func free_spot(s: Sim, slot: int, type: String, near: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-func _mouse(p: Vector2) -> void:
-	Input.warp_mouse(p)
-	var mm := InputEventMouseMotion.new()
-	mm.position = p
-	mm.global_position = p
-	Input.parse_input_event(mm)
-
-
-func _click(p: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
-	for pressed in [true, false]:
-		var c := InputEventMouseButton.new()
-		c.button_index = button
-		c.pressed = pressed
-		c.position = p
-		c.global_position = p
-		Input.parse_input_event(c)
-		await get_tree().process_frame
+## OUT=<folder>: a picture.
+func _shot(name: String) -> void:
+	if OS.get_environment("OUT") != "":
+		Kit.stage.get_texture().get_image().save_png("%s/%s.png" % [OS.get_environment("OUT"), name])
 
 
 func find_button(n: Node, name: String) -> Button:
@@ -63,7 +50,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
+	Kit.make_stage(get_tree()).add_child.call_deferred(main)     # (the test's own pointer: the real mouse may be moving about)
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
 	Net.add_ai()
@@ -99,16 +86,16 @@ func _ready() -> void:
 	await Kit.frame(g)
 	ok(g.rally_ids == [bar.id], "clicking it starts placing the flag")
 	# the mouse over the map: the cursor is the flag
-	var vp := get_viewport()
+	var vp := Kit.stage
 	var screen_of := func(tile: Vector2i) -> Vector2:
 		return vp.get_canvas_transform() * g.iso(tile.x + 0.5, tile.y + 0.5)
 	var at: Vector2 = screen_of.call(flag_tile)
-	_mouse(at)
+	Kit.point(at)
 	await Kit.pause(g, 0.3)
 	ok(Cursors.current == "flag", "the cursor turns into a little flag (%s)" % Cursors.current)
-	vp.get_texture().get_image().save_png("/home/claude/art/spawn_placing_raw.png")
+	_shot("spawn_placing_raw")
 	print("cursor at %d,%d" % [int(at.x), int(at.y)])
-	await _click(at)
+	await Kit.click(at)
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	await Kit.pause(g, 0.3)
 	ok(bar.rally == flag_tile, "clicking the map plants the flag there (%s, wanted %s)" % [bar.rally, flag_tile])
@@ -142,12 +129,12 @@ func _ready() -> void:
 	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [bar.id]
 	await Kit.pause(g, 0.6)
-	vp.get_texture().get_image().save_png("/home/claude/art/spawn_troops.png")
+	_shot("spawn_troops")
 
 	# ---- right-click / Esc cancel; clicking the building removes the flag
 	btn = find_button(g.hud, "SpawnPoint")
 	btn.pressed.emit()
-	await _click(screen_of.call(Vector2i(bp.x + 2, bp.y + 9)), MOUSE_BUTTON_RIGHT)
+	await Kit.click(screen_of.call(Vector2i(bp.x + 2, bp.y + 9)), MOUSE_BUTTON_RIGHT)
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	ok(g.rally_ids.is_empty() and bar.rally == flag_tile, "right-click cancels and keeps the flag where it was")
 	btn = find_button(g.hud, "SpawnPoint")
@@ -162,9 +149,9 @@ func _ready() -> void:
 	var n := s.size_of(bar)
 	g.cam.position = g.iso(bp.x + n / 2.0, bp.y + n / 2.0)
 	await Kit.pause(g, 0.3)
-	_mouse(screen_of.call(Vector2i(bp.x + n / 2, bp.y + n / 2)))
+	Kit.point(screen_of.call(Vector2i(bp.x + n / 2, bp.y + n / 2)))
 	await Kit.frame(g)
-	await _click(screen_of.call(Vector2i(bp.x + n / 2, bp.y + n / 2)))
+	await Kit.click(screen_of.call(Vector2i(bp.x + n / 2, bp.y + n / 2)))
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	await Kit.pause(g, 0.3)
 	ok(bar.rally.x < 0, "clicking the building itself takes the flag away")
@@ -190,9 +177,9 @@ func _ready() -> void:
 	var t2 := Vector2i(bp.x + 6, bp.y + 6)
 	g.cam.position = g.iso(t2.x, t2.y)
 	await Kit.pause(g, 0.3)
-	_mouse(screen_of.call(t2))
+	Kit.point(screen_of.call(t2))
 	await Kit.frame(g)
-	await _click(screen_of.call(t2))
+	await Kit.click(screen_of.call(t2))
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)
 	await Kit.pause(g, 0.3)
 	ok(bar.rally == t2 and bar2.rally == t2, "with two barracks selected, both get the same flag")

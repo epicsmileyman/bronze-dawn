@@ -6,8 +6,9 @@ func _world_at(screen: Vector2) -> Vector2:
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about)
 	await start()
-	var sz: Vector2 = get_viewport().get_visible_rect().size
+	var sz: Vector2 = stage.get_visible_rect().size
 	# CAM-1: starts within ~16 px, stronger nearer the edge, nothing further in; all 4 edges and corners
 	check(g.edge_push_at(Vector2(sz.x / 2, sz.y / 2), sz) == Vector2.ZERO, "no push in the middle")
 	check(g.edge_push_at(Vector2(30, sz.y / 2), sz) == Vector2.ZERO, "no push 30 px from the edge")
@@ -24,17 +25,17 @@ func _ready() -> void:
 	check(g.edge_push() == Vector2.ZERO, "nothing once the mouse has left the window")
 	g._mouse_in_window = true
 	# the HUD: hovering the resource bar along the top doesn't move the map; the very top edge does
-	get_viewport().warp_mouse(Vector2(60, 14))
+	point(Vector2(60, 14))
 	for i in 3:
 		await frame(g)
-	var over_bar: bool = get_viewport().gui_get_hovered_control() != null
+	var over_bar: bool = stage.gui_get_hovered_control() != null
 	check(over_bar and g.edge_push() == Vector2.ZERO, "hovering the resource bar doesn't pan (on the bar: %s)" % over_bar)
-	get_viewport().warp_mouse(Vector2(sz.x / 2, 1))
+	point(Vector2(sz.x / 2, 1))
 	for i in 3:
 		await frame(g)
-	check(get_viewport().gui_get_hovered_control() == null and g.edge_push().y < -0.5 or not DisplayServer.window_is_focused(),
+	check(stage.gui_get_hovered_control() == null and g.edge_push().y < -0.5 or not DisplayServer.window_is_focused(),
 		"right at the top edge, above the bar, it still pans up")
-	get_viewport().warp_mouse(sz / 2)          # (back in the middle, or the rest would pan away)
+	point(sz / 2)          # (back in the middle, or the rest would pan away)
 	for i in 3:
 		await frame(g)
 	# smooth: the speed builds up over a few frames instead of jumping

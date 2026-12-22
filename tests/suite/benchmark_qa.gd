@@ -41,7 +41,13 @@ func _ready() -> void:
 	sp.bench_kind.select(1)
 	sp.bench_go.pressed.emit()
 	check(got.slice(2) == ["small", true], "Full asks for the extra scenes")
+	# (a frame cap that is there to be put back, and not the lower one of a window in the background: the window
+	# may lose the focus to another at any time)
+	Settings.values["bg_fps"] = false
+	Settings.values["fps_cap"] = 1
+	Settings.apply()
 	var fps_cap := Engine.max_fps
+	check(fps_cap > 0, "a frame cap before the run (%d)" % fps_cap)
 	# (SET=quality=3,detail_level=2,... and SIZE=2558x1598: someone's settings and window, to see what they see)
 	for kv in OS.get_environment("SET").split(",", false):
 		Settings.values[kv.split("=")[0]] = str_to_var(kv.split("=")[1])
@@ -94,13 +100,21 @@ func _ready() -> void:
 			for part in ["Run:      Full", "Extra scenes", "moving across the map", "full map open", "graphics settings, one at a time",
 					"shadow_quality", "fx_quality", "detail_level", "post_quality", "a battle:", "battle, zoomed out",
 					"the game's own work in the battle", "winter storm", "storm blizzard", "the game's own work in winter",
-					"Two-computer game", "the second copy joined", "waiting for the other computer's orders", "in sync with the second copy: yes (compared 1 times"]:
+					"Two-computer game", "the second copy joined", "waiting for the other computer's orders", "in sync with the second copy: yes (compared "]:
 				# (run beside another test that is hosting a game, the port is taken: the benchmark says so and goes on)
 				if "could not open the game's port" in rep and part in ["Two-computer game", "the second copy joined",
-						"waiting for the other computer's orders", "in sync with the second copy: yes (compared 1 times"]:
+						"waiting for the other computer's orders", "in sync with the second copy: yes (compared "]:
 					print("  (skipped, the port was in use: %s)" % part)
 					continue
 				check(part in rep, "the full report has: %s" % part)
+			# the two compare every 50 steps, and neither gets far ahead of the other: past step 100 they must have,
+			# at least once. (On a busy machine the 20 s the benchmark waits can end before that.)
+			var sy := RegEx.create_from_string("in sync with the second copy: yes \\(compared (\\d+) times, up to step (\\d+)\\)").search(rep)
+			if sy != null:
+				if int(sy.get_string(1)) == 0 and int(sy.get_string(2)) < 100:
+					print("  (not compared yet, the machine was busy: only step %s)" % sy.get_string(2))
+				else:
+					check(int(sy.get_string(1)) >= 1, "the two copies compared their games (%s times by step %s)" % [sy.get_string(1), sy.get_string(2)])
 			var m := RegEx.create_from_string("(\\d+) fighting when watched").search(rep)
 			check(m != null and int(m.get_string(1)) > 20, "the battle is a battle (%s)" % (m.get_string(0) if m else "?"))
 		check(not "game: 0 steps" in rep, "the game stepped in every view (never left paused)")

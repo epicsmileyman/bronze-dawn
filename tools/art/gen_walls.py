@@ -16,6 +16,8 @@ import gen_icons as I
 
 H_IMG = 64          # image headroom above the tile
 T0, T1 = 0.34, 0.66  # wall thickness across the tile
+WALL_H = 28         # a finished brick wall's height (px)...
+MERLON_R, MERLON_H = 0.07, 5   # ...and the merlons on it: half their width (tiles), their height (px)
 KINDS = ["palisade", "brick_wall", "wood_gate", "brick_gate"]
 BRICK_KINDS = ["brick_wall", "brick_gate"]
 
@@ -331,7 +333,7 @@ def wall_part(kind, part, stage):
         if full and not post:
             d.line([tuple(map(round, iso.p(0.5, 0.57, 14))), tuple(map(round, iso.p(1.0, 0.57, 14)))], fill=A.WOOD_D + (255,))
         return img
-    h = 28 if full else 14
+    h = WALL_H if full else 14
     for (a0, b0, a1, b1) in arms:
         _brick_box(iso, d, a0, b0, a1, b1, 0, h)
     if full:
@@ -350,9 +352,9 @@ def wall_part(kind, part, stage):
         if post:
             A.face_rect(iso, d, "L", T0, T0, T1, T1, 0, 1, h - 6, h - 3, A.MAG)
             A.face_rect(iso, d, "R", T0, T0, T1, T1, 0, 1, h - 6, h - 3, A.MAG_D)
-        r = 0.07
+        r = MERLON_R
         for (u, v) in along(0.24):
-            A.box(iso, d, u - r, v - r, u + r, v + r, h, h + 5, top=A.ROOF, left=A.WALL_L, right=A.WALL_D, outline=False)
+            A.box(iso, d, u - r, v - r, u + r, v + r, h, h + MERLON_H, top=A.ROOF, left=A.WALL_L, right=A.WALL_D, outline=False)
     return img
 
 

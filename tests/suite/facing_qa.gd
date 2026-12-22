@@ -100,12 +100,59 @@ func _ready() -> void:
 		g.cam.position = g.iso(c.x + 0.5, c.y + 0.5)
 		await _animals(deg)
 		await _boars(deg)
+		await _tower(deg)
 		for gpu in [false, true]:
 			Settings.set_v("gpu_units", gpu)
 			await _units(deg, "gpu" if gpu else "plain")
 	g.set_view_angle(1.0)
 	check(g._face({"x": 0, "y": 0, "face": 1}) != 0, "a body (no id) faces some way in a turned view")
 	finish("facing_qa")
+
+
+## Two archers inside a tower, shooting at an enemy on each side of it in turn; then the view turned
+## round without another arrow.
+func _tower(deg: int) -> void:
+	s = real(g)
+	var tw := s.spawn_building(me, "wood_tower", c.x, c.y, true)
+	var us := [s.spawn_unit(me, "archer", c.x + 1, c.y), s.spawn_unit(me, "slinger", c.x, c.y + 1)]
+	s.apply_cmd(Net.my_id(), {"t": "garrison", "ids": us.map(func(u): return u.id), "tgt": tw.id})
+	run(20)
+	s = real(g)
+	check(tw.get("garrison", []).size() == 2, "%d deg: two archers inside the tower" % deg)
+	var mid := Vector2(c) + Vector2(0.5, 0.5)
+	var looks := 0
+	var bad := []
+	for i in 8:
+		s = real(g)
+		var t := s.spawn_unit(1 - me, "villager", c.x + DIRS[i].x * 4, c.y + DIRS[i].y * 4)
+		t.hp = 100000
+		var from: int = s.tick
+		for n in 6:
+			run(4)
+			await _drawn()
+		if deg % 90 == 0 or deg == 45:
+			_snap("tower_%03d_%d" % [deg, i])
+		var sx := _side(mid, _at(t))
+		var turned := []
+		for k in 2:
+			var u: Dictionary = g.sim.ents[tw.id].garrison[k]
+			if absf(sx) > EDGE and int(u.act_tick) > from:
+				looks += 1
+				if g._tower_face(g.sim.ents[tw.id].garrison, k) != (1 if sx > 0 else -1):
+					bad.append([DIRS[i], u.type])
+				turned.append(k)
+		g.set_view_angle(deg_to_rad(deg + 100))
+		sx = _side(mid, _at(t))
+		for k in turned:
+			if absf(sx) > EDGE and g._tower_face(g.sim.ents[tw.id].garrison, k) != (1 if sx > 0 else -1):
+				bad.append([DIRS[i], "after turning"])
+		g.set_view_angle(deg_to_rad(deg))
+		g.view_target = g.view_angle
+		s = real(g)
+		s.kill(t)
+	check(looks >= 12 and bad.is_empty(), "%d deg: archers in a tower face what they shoot at (%d looks, wrong: %s)" % [deg, looks, bad])
+	_clear([tw])
+	_clear(us)
 
 
 ## Grazing and dead animals, facing each way: what they add to the picture is round their own tile.

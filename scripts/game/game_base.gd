@@ -123,6 +123,7 @@ var row_anchor := Vector2i(-1, -1)   # dragging out a row of houses: where the d
 var _cam_vel := Vector2.ZERO  # edge / key panning speed (eased)
 var _mouse_in_window := true
 var _sface := {}             # unit id -> which way it last faced on screen: walking, or to what it works on or fights (when the view is turned)
+var _aim := {}               # archer inside a tower -> [the step it last shot in, how far that way on the map (x, y)] (see _tower_face)
 var _tgt_size := {}          # building / resource type -> its size in tiles (see _tgt_sizes)
 var _hover_since := {"id": 0, "ms": 0}    # how long the mouse has rested on it (for the info card)
 var _cursor_t := 0.0
@@ -644,14 +645,15 @@ var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 fo
 
 var _fish_layer: Node2D               # (scripts/game/fish_layer.gd)
 var _fish_types: Dictionary = {}      # the resource types that live in water
-## Tall scenery (bushes, reeds, stones) right by a wall, gate or wall tower stands in the
-## sorted pass, so a wall behind it doesn't cut its top off; all other scenery lies under everything.
+## Tall scenery (bushes, reeds, stones) right by a wall, gate, wall tower or bridge stands in
+## the sorted pass, so one behind it doesn't cut its top off; all other scenery lies under everything.
 ## Kept up to date by _stand_update() (game_fx.gd) when a building comes or goes.
 var _decor_tall: Array = []           # per kind: 0 low, 1 tall enough to reach a wall in the next tile, 2 (boulders) in the one after it
 var _stand := PackedByteArray()       # per tile: 1 = its scenery stands in the sorted pass
 var _stand_ver := 0                   # counts the changes of _stand
-var _stand_near: Dictionary = {}      # tile index (one with tall scenery) -> {id of a wall near it: true}
+var _stand_near: Dictionary = {}      # tile index (one with tall scenery) -> {id of a wall or bridge near it: is it a bridge?}
 var _stand_b: Dictionary = {}         # building id -> [tile index, ...] (the tiles it is near)
+const BRIDGE_BACK := 1.5              # a bridge is drawn this much further back than it stands (tiles): under whoever is on it
 var _stand_geo: Dictionary = {}       # wall id -> where it stands (_stand_wall)
 var _stand_kind: Dictionary = {}      # building type -> 0 neither, 1 wall, 2 bridge
 var _stand_bver := -1                 # buildings_ver() at the last _stand_update()

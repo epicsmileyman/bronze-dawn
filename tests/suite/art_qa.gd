@@ -20,7 +20,7 @@ func _ready() -> void:
 		dirs.append("res://mods/core/sprites/civs/%s/buildings" % c)
 	var n := 0
 	for d in dirs:
-		for f in DirAccess.get_files_at(d):
+		for f in _pictures(d):
 			if not f.ends_with(".png") or f.begins_with("farm") or _is_angle(f.get_basename()) or f.ends_with("_turn.png"):
 				continue
 			var base: String = d.path_join(f)
@@ -49,6 +49,15 @@ func _ready() -> void:
 	g.free()
 	print("===== ART QA: %d passed, %d failed =====" % [passes, fails])
 	get_tree().quit(1 if fails else 0)
+
+
+## The pictures in a folder. (An exported game holds no .png, only what it was imported to: there the folder
+## lists its <name>.png.import alone.)
+func _pictures(dir: String) -> Array:
+	var names := {}
+	for f in DirAccess.get_files_at(dir):
+		names[f.trim_suffix(".import").trim_suffix(".remap")] = true
+	return names.keys()
 
 
 func _is_angle(b: String) -> bool:

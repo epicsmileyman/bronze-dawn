@@ -2,7 +2,7 @@ extends Node
 const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## Tooltips: a command button's description shows almost at once (other tooltips after 2 seconds) and
 ## stays up while the mouse stays on the button, even while the panel underneath keeps changing (a
-## villager in training, resources coming in).
+## villager in training, resources coming in). OUT=<folder> saves a picture.
 var _main: Node
 
 var fails := 0
@@ -29,11 +29,7 @@ func tooltip_up() -> bool:
 
 
 func hover(p: Vector2) -> void:
-	Input.warp_mouse(p)
-	var mm := InputEventMouseMotion.new()
-	mm.position = p
-	mm.global_position = p
-	Input.parse_input_event(mm)
+	Kit.point(p)          # (the test's own pointer: the real mouse may be moving about)
 
 
 func _ready() -> void:
@@ -41,7 +37,7 @@ func _ready() -> void:
 	Settings.load_settings()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	_main = main
-	get_tree().root.add_child.call_deferred(main)
+	Kit.make_stage(get_tree()).add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
 	Net.add_ai()
@@ -70,12 +66,22 @@ func _ready() -> void:
 	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [tc.id]
 	await Kit.pause(g, 0.6)
+	# (the panel is still being filled for a moment, longer on a busy machine: wait until the button stays put)
 	var btn: Button = null
-	for b in g.hud.buttons.get_children():
-		if b is Button and not b.is_queued_for_deletion() and "Villager" in str(b.get_meta("tip", b.tooltip_text)):
-			btn = b
-	ok(btn != null, "the Village Center has a Train villager button")
-	var at: Vector2 = btn.get_global_rect().get_center()
+	var at := Vector2.INF
+	var still := 0
+	for i in 50:
+		btn = null
+		for b in g.hud.buttons.get_children():
+			if b is Button and not b.is_queued_for_deletion() and "Villager" in str(b.get_meta("tip", b.tooltip_text)):
+				btn = b
+		var now: Vector2 = btn.get_global_rect().get_center() if btn != null else Vector2.INF
+		still = still + 1 if now == at and btn != null else 0
+		at = now
+		if still >= 4:
+			break
+		await Kit.pause(g, 0.1)
+	ok(btn != null and still >= 4, "the Village Center has a Train villager button")
 	hover(at)
 	# (polled: on a busy machine a frame can take a few hundred ms)
 	var shown_at := -1.0
@@ -86,7 +92,8 @@ func _ready() -> void:
 			break
 	ok(shown_at > 0 and shown_at <= 1.0, "command button: its description shows almost at once (%.1fs)" % shown_at)
 	await Kit.pause(g, 2.0)
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/tooltip_up.png")
+	if OS.get_environment("OUT") != "":
+		Kit.stage.get_texture().get_image().save_png("%s/tooltip_up.png" % OS.get_environment("OUT"))
 	var q0: int = tc.qprog
 	var gone_at := -1.0
 	for i in 30:

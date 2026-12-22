@@ -2,6 +2,7 @@ extends "res://tests/kit.gd"
 ## UI-2: no research at the storehouse; its two upgrades (Bronze Axes, Shaft Mining) are at the Smithy.
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse over the panel would hold up its buttons)
 	await start()
 	s.players[me].techs["bronze_age"] = true
 	give({"research": 50, "wood": 500, "clay": 500, "metal": 500, "bricks": 500, "food": 500})
