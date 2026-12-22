@@ -1,9 +1,9 @@
 //! The data boundary: everything a system module needs to read and write the game.
 //!
-//! TODAY the game's state lives in Godot (entities are Dictionaries in `sim.ents`, the rest are the Sim
+//! The game's state lives in Godot (entities are Dictionaries in `sim.ents`, the rest are the Sim
 //! object's own variables). Modules never touch `VarDictionary` / `Object.get` for game state directly:
 //! they go through `Ent` (one entity) and `Ctx` (the Sim), so that the store can later move into Rust
-//! (see native/README.md, "Phase 3") by changing this file only.
+//! by changing this file only.
 //!
 //! Threads: every function here may be called on any thread (the sim's own thread, route workers).
 //! Only the cached names (`key!`, `sn!`) are shared between threads: read-only, never freed.
@@ -64,7 +64,6 @@ macro_rules! sn {
         K.get(|| godot::prelude::StringName::from($s))
     }};
 }
-
 
 /// The quick way into a Dictionary: straight through Godot's C interface, no Variant copied for a number.
 /// gdext's own `get` makes a copy of the key, a default and the answer, and asks Godot to turn the answer
@@ -500,10 +499,6 @@ impl Ent {
         }
         self.0.get_or_nil(k) == *s
     }
-    /// A string field as a Rust String (slow-ish: it copies; for hot tests use `is`).
-    pub fn string(&self, k: &Variant) -> String {
-        self.0.get_or_nil(k).to::<GString>().to_string()
-    }
     /// `e[k]` as a Dictionary (a nested one, or another entity): None when absent or null.
     #[inline]
     pub fn dict(&self, k: &Variant) -> Option<Ent> {
@@ -531,7 +526,7 @@ impl Ent {
         }
     }
     /// `e[k]` as an Array of any kind, typed or not (`e["path"]`): len, at, iter_shared, find, contains,
-    /// pop, erase, clear. Absent: an empty one, not stored. To add to it: `any_push`.
+    /// pop, erase, clear. Absent: an empty one, not stored.
     #[inline]
     pub fn any_arr(&self, k: &Variant) -> AnyArray {
         let v = self.0.get_or_nil(k);
@@ -540,10 +535,6 @@ impl Ent {
         } else {
             v.to::<AnyArray>()
         }
-    }
-    /// `e[k].append(v)` for an array of any kind (the key must be there).
-    pub fn any_push(&self, k: &Variant, v: &Variant) {
-        self.0.get_or_nil(k).call("append", &[v.clone()]);
     }
     /// `e.get(k, []).size()` (or a Dictionary's): 0 when absent.
     pub fn len_of(&self, k: &Variant) -> i64 {
@@ -667,13 +658,6 @@ pub fn int_at(a: &VarArray, i: usize) -> i64 {
 /// The same for an array of any kind (an Array[int]).
 pub fn ints_any(a: &AnyArray) -> Vec<i64> {
     a.iter_shared().map(|v| v.to::<i64>()).collect()
-}
-
-/// A tile out of a route (`path[i]`, a Vector2i) as (x, y).
-#[inline]
-pub fn tile_at(path: &AnyArray, i: usize) -> (i64, i64) {
-    let t = path.at(i).to::<Vector2i>();
-    (t.x as i64, t.y as i64)
 }
 
 /// The Sim a call is working on. Made at the top of every #[func] from the `sim` argument
@@ -818,12 +802,7 @@ impl Ctx {
     /// `ents.get(id)`: None when it is gone.
     #[inline]
     pub fn ent(&self, id: i64) -> Option<Ent> {
-        if let Some(f) = raw::fns() {
-            let k = raw::int_key(id);
-            // SAFETY: see mod raw
-            return unsafe { raw::lookup_dict(f, self.ents(), k.as_ptr() as godot::sys::GDExtensionConstTypePtr) }.map(Ent);
-        }
-        Ent::from_variant(&self.ents().get_or_nil(&id.to_variant()))
+        ent_in(self.ents(), id)
     }
     /// `ents.has(id)`
     #[inline]

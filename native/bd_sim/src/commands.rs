@@ -5,39 +5,17 @@
 //! An order arrives as the same Dictionary as before (from the network, a replay, a computer player) and
 //! is read with the GDScript's own conversions (`int(c["x"])`, `str(c.get("b", ""))`, `c.get("q", false)`).
 //! Where the GDScript would stop with an error on a missing field (`c["x"]`), this stops at the same point.
+use crate::core::{self, emit, new_list, text, v2};
 use crate::spawn;
 use crate::store::*;
-use crate::{core, key, sn};
+use crate::{key, sn};
 use godot::prelude::*;
 
-/// `D["game"]`
-fn game(cx: &Ctx) -> Ent {
-    Ent(cx.data().get_or_nil(key!("game")).to::<VarDictionary>())
-}
-
-const ARMS_RADIUS: i64 = 14;
 const SEND_FEE: i64 = 10;
 const SEND_MIN: i64 = 50;
-const FREE_VILLAGER_MAX: i64 = 3;
-
-fn emit(cx: &mut Ctx, slot: i64, msg: &str) {
-    cx.call(sn!("emit_event"), &[slot.to_variant(), GString::from(msg).to_variant()]);
-}
-
-fn text(v: &Variant) -> String {
-    v.stringify().to_string()
-}
 
 fn gs(s: &str) -> Variant {
     GString::from(s).to_variant()
-}
-
-fn new_list() -> Variant {
-    VarArray::new().to_variant()
-}
-
-fn v2(x: i64, y: i64) -> Variant {
-    Vector2i::new(x as i32, y as i32).to_variant()
 }
 
 /// GDScript's `int(v)` for what an order can hold. None: null (the GDScript stops with an error).
@@ -523,7 +501,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                 }
             }
             let b = if gt.len() == 2 { spawn::spawn_gate(cx, slot, &bt, &gt, false) } else { spawn::spawn_building(cx, slot, &bt, x, y, false) };
-            let Some(mut b) = b else {
+            let Some(b) = b else {
                 // (it could not stand there after all: the GDScript stops with an error at the first builder,
                 // one not adding it to a list having been told to build first)
                 if !queued_on_site(cx, q, &builders[0]) {
@@ -576,7 +554,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                     continue;
                 }
                 pay(cx, slot, &cost);
-                let Some(mut b) = spawn::spawn_building(cx, slot, &bt, x, y, false) else {
+                let Some(b) = spawn::spawn_building(cx, slot, &bt, x, y, false) else {
                     refund(cx, slot, &cost);
                     continue;
                 };
@@ -607,12 +585,12 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             // call to arms: villagers drop what they're doing and fight the nearest enemies, then go back to work
             let mut called = 0;
             for u in who.iter() {
-                let mut u = u.clone();
+                let u = u.clone();
                 let ud = core::udef(cx, &u);
                 if !ud.arr(key!("tags")).contains(key!("civilian")) || ud.int_or(key!("carry"), 0) <= 0 || u.flag(key!("slave")) {
                     continue;
                 }
-                let foe = cx.call(sn!("_find_enemy"), &[u.var(), (ARMS_RADIUS * M).to_variant(), true.to_variant()]).to::<VarDictionary>();
+                let foe = cx.call(sn!("_find_enemy"), &[u.var(), (crate::combat::ARMS_RADIUS * M).to_variant(), true.to_variant()]).to::<VarDictionary>();
                 if foe.is_empty() {
                     continue;
                 }
@@ -671,7 +649,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                 }
             }
             let mut seen: Vec<i64> = Vec::new();
-            while let Some(mut g) = todo.pop() {
+            while let Some(g) = todo.pop() {
                 let gid = g.id();
                 if seen.contains(&gid) {
                     continue;
@@ -687,9 +665,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                     for o in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                         let (nx, ny) = (gx + o.0, gy + o.1);
                         if core::inb(cx, nx, ny) {
-                            let occ = cx.get(sn!("occ")).to::<PackedInt32Array>();
-                            let nid = occ.as_slice()[core::idx(cx, nx, ny) as usize] as i64;
-                            if let Some(n) = cx.ent(nid) {
+                            if let Some(n) = cx.ent(cx.occ_at(core::idx(cx, nx, ny))) {
                                 if n.is_building() && n.get(key!("type")) == g.get(key!("type")) && n.owner() == g.owner() {
                                     todo.push(n);
                                 }
@@ -765,7 +741,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                     break;
                 }
                 pay(cx, slot, &cost);
-                if let Some(mut b) = spawn::spawn_building(cx, slot, &bt, x, y, false) {
+                if let Some(b) = spawn::spawn_building(cx, slot, &bt, x, y, false) {
                     b.set(key!("paid"), &copy_of(&cost));
                     if is_bridge {
                         b.set_int(key!("rot"), brot);
@@ -809,7 +785,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             let mut taken: Vec<i64> = Vec::new();
             for bid in ids.iter_shared() {
                 let Some(id) = to_int(&bid) else { return };
-                let Some(mut b) = own_building(cx, slot, id) else { continue };
+                let Some(b) = own_building(cx, slot, id) else { continue };
                 if !b.flag(key!("done")) || !b.arr(key!("queue")).is_empty() {
                     continue;
                 }
@@ -862,7 +838,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             if !tradeable.contains(&give) || !tradeable.contains(&get) || give == get || n <= 0 || n > 10000 {
                 return;
             }
-            let mut res = cx.player(slot).dict(key!("res")).expect("res");
+            let res = cx.player(slot).dict(key!("res")).expect("res");
             if !truthy(cx, sn!("has_market"), &[slot.to_variant()]) || res.int_or(&give, 0) < n {
                 return;
             }
@@ -876,7 +852,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             let got = res.int_or(&get, 0);
             res.set_int(&get, got + out);
             // the trade moved the prices slice by slice (_trade_run); keep where they ended
-            let mut prices = Ent(cx.get_dict(sn!("prices")));
+            let prices = Ent(cx.get_dict(sn!("prices")));
             prices.set_int(&give, to_int(&tr.at(1)).unwrap_or(0));
             prices.set_int(&get, to_int(&tr.at(2)).unwrap_or(0));
         }
@@ -894,7 +870,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                 emit(cx, slot, "You can only send materials to a teammate.");
                 return;
             }
-            let mut res = cx.player(slot).dict(key!("res")).expect("res");
+            let res = cx.player(slot).dict(key!("res")).expect("res");
             if n <= 0 || n > 10000 || !truthy(cx, sn!("has_market"), &[slot.to_variant()]) || res.int_or(&r, 0) < n {
                 return;
             }
@@ -906,10 +882,10 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             let fee = (n * SEND_FEE + 99) / 100;
             let have = res.int_or(&r, 0);
             res.set_int(&r, have - n);
-            let mut tres = cx.player(to).dict(key!("res")).expect("res");
+            let tres = cx.player(to).dict(key!("res")).expect("res");
             let theirs = tres.int_or(&r, 0);
             tres.set_int(&r, theirs + n - fee);
-            let info = game(cx).dict_or_empty(key!("resource_info")).dict_or_empty(&r).get(key!("name"));
+            let info = cx.game().dict_or_empty(key!("resource_info")).dict_or_empty(&r).get(key!("name"));
             let rn = text(if info.is_nil() { &r } else { &info }).to_lowercase();
             let from_name = text(&cx.player(slot).get(key!("name")));
             let to_name = text(&cx.player(to).get(key!("name")));
@@ -1006,7 +982,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
         }
         "auto_train" => {
             // keep training this unit here: {b, u} ("" stops it)
-            let Some(mut b) = own_building(cx, slot, int_or(c, key!("b"), 0)) else { return };
+            let Some(b) = own_building(cx, slot, int_or(c, key!("b"), 0)) else { return };
             if !b.flag(key!("done")) {
                 return;
             }
@@ -1018,7 +994,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             b.set(key!("auto_wait"), key!(""));
         }
         "cancel" => {
-            let Some(mut b) = own_building(cx, slot, int_or(c, key!("b"), 0)) else { return };
+            let Some(b) = own_building(cx, slot, int_or(c, key!("b"), 0)) else { return };
             let mut queue = b.arr(key!("queue"));
             if queue.is_empty() {
                 return;
@@ -1034,7 +1010,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             }
         }
         "rally" => {
-            if let Some(mut b) = own_building(cx, slot, int_or(c, key!("b"), 0)) {
+            if let Some(b) = own_building(cx, slot, int_or(c, key!("b"), 0)) {
                 let (Some(x), Some(y)) = (to_int(&c.get(key!("x"))), to_int(&c.get(key!("y")))) else { return };
                 b.set(key!("rally"), &v2(x, y)); // (-1, -1): no spawn point
                 b.set_int(key!("rally_i"), 0);
@@ -1068,7 +1044,7 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                     } else {
                         if e.flag(key!("freev")) {
                             // (a free villager thrown away: no more of them)
-                            cx.player(slot).set_int(key!("free_n"), FREE_VILLAGER_MAX);
+                            cx.player(slot).set_int(key!("free_n"), crate::seasons::FREE_VILLAGER_MAX);
                         }
                         spawn::kill(cx, &e);
                     }
@@ -1091,14 +1067,14 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
             if !sel.is_nil() && !sel.booleanize() {
                 return;
             }
-            let mut p = cx.player(slot).clone();
+            let p = cx.player(slot).clone();
             p.set(key!("civ"), &civ);
             cx.call(sn!("recompute"), &[slot.to_variant()]);
             let cn = cd.get(key!("name"));
             emit(cx, -1, &format!("{} founded the {}!", text(&p.get(key!("name"))), text(if cn.is_nil() { &civ } else { &cn })));
         }
         "resign" => {
-            let mut p = cx.player(slot).clone();
+            let p = cx.player(slot).clone();
             p.set_bool(key!("alive"), false);
             emit(cx, -1, &format!("{} resigned.", text(&p.get(key!("name")))));
             cx.call(sn!("_go_awol"), &[slot.to_variant()]);

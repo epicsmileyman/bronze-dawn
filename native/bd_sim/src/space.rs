@@ -1,10 +1,10 @@
 //! scripts/sim/sim_space.gd in Rust. Class: BdSpace (GDScript: `_n_space`, null when not loaded or switched off).
 //! What must stay the same: native/spec/space.md.
-//! Ported: grid_for, walkable_for, walkable, nearest_free, area_free, _build_grid, units_near.
-//! Switched on in sim_space.gd: area_free, nearest_free, _build_grid, units_near (17-35% quicker, nat_micro).
-//! grid_for / walkable_for / walkable: Rust versions for the Rust callers only; from GDScript they were 2x slower
-//! (one engine call each, plus the call into Rust), so GDScript keeps its own.
+//! Called from sim_space.gd: area_free, nearest_free, _build_grid, units_near (17-35% quicker, nat_micro).
+//! grid_for / walkable_for are for Rust callers only: from GDScript they were 2x slower (one engine call each,
+//! plus the call into Rust).
 //! Not ported (engine-bound or rare): _occupy, _tile_solid, _new_side_grid, _span_done, the rule helpers.
+use crate::core::v2;
 use crate::slots::{thing, Kind, F};
 use crate::step::St;
 use crate::store::*;
@@ -19,18 +19,6 @@ pub struct BdSpace {
 
 #[godot_api]
 impl BdSpace {
-    #[func]
-    fn grid_for(&self, sim: Gd<RefCounted>, slot: i64) -> Variant {
-        grid_for(&Ctx::new(sim), slot)
-    }
-    #[func]
-    fn walkable_for(&self, sim: Gd<RefCounted>, slot: i64, t: Vector2i) -> bool {
-        walkable_for(&Ctx::new(sim), slot, t)
-    }
-    #[func]
-    fn walkable(&self, sim: Gd<RefCounted>, t: Vector2i) -> bool {
-        walkable(&Ctx::new(sim), t)
-    }
     #[func]
     fn nearest_free(&self, sim: Gd<RefCounted>, from: Vector2i, max_r: i64, slot: i64) -> Vector2i {
         nearest_free(&Ctx::new(sim), from, max_r, slot)
@@ -87,12 +75,6 @@ pub fn solid(grid: &Variant, t: Vector2i) -> bool {
 #[inline]
 pub fn walkable_for(cx: &Ctx, slot: i64, t: Vector2i) -> bool {
     core::inb(cx, t.x as i64, t.y as i64) && !solid(&grid_for(cx, slot), t)
-}
-
-/// `walkable(t)`: on the shared grid
-#[inline]
-pub fn walkable(cx: &Ctx, t: Vector2i) -> bool {
-    core::inb(cx, t.x as i64, t.y as i64) && !solid(&cx.get(sn!("astar")), t)
 }
 
 /// `nearest_free(from, max_r, slot)`: rings outwards, dy outer, dx inner; the first walkable tile.
@@ -229,7 +211,7 @@ pub fn build_grid(cx: &mut Ctx) {
                 *mask |= 1i64 << (o + 1);
             }
             None => {
-                let kv = Vector2i::new(k.0 as i32, k.1 as i32).to_variant();
+                let kv = v2(k.0, k.1);
                 let cell = grid.get_or_nil(&kv);
                 let mut a = if cell.is_nil() {
                     let a = VarArray::new();
@@ -246,7 +228,7 @@ pub fn build_grid(cx: &mut Ctx) {
     }
     for k in cell_order {
         let mask = cells[&k].1;
-        gmask.set(&Vector2i::new(k.0 as i32, k.1 as i32).to_variant(), &mask.to_variant());
+        gmask.set(&v2(k.0, k.1), &mask.to_variant());
     }
     for (o, c) in mil {
         mil_count.set(&o.to_variant(), &c.to_variant());
@@ -295,7 +277,7 @@ pub fn units_near(cx: &Ctx, c: Vector2i, r: i64) -> VarArray {
     let (cxm, cym) = (c.x as i64, c.y as i64);
     for gy in (cym - r) / cell..(cym + r) / cell + 1 {
         for gx in (cxm - r) / cell..(cxm + r) / cell + 1 {
-            let l = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            let l = grid.get_or_nil(&v2(gx, gy));
             if l.is_nil() {
                 continue;
             }

@@ -5,14 +5,10 @@
 //! directly (`spawn::kill(&mut cx, &e)`).
 //! The kept answers (_drop_cache, _field_cache, _near_cache) and the lists stay in the Sim, in the GDScript's
 //! own shape: GDScript and Rust share them, and a Sim with native off reads the same things.
+use crate::core::{self, dist_pt, emit, text, text_or, v2};
 use crate::store::*;
-use crate::{core, key, sn};
+use crate::{key, sn};
 use godot::prelude::*;
-
-#[inline]
-fn v2(x: i64, y: i64) -> Variant {
-    Vector2i::new(x as i32, y as i32).to_variant()
-}
 
 /// `buildings_of(slot)`: the player's buildings, in creation order (not to be changed).
 pub fn buildings_of(cx: &Ctx, slot: i64) -> VarArray {
@@ -95,9 +91,9 @@ fn sub_cache(cx: &Ctx, cache_name: &StringName, k: &Variant) -> VarDictionary {
     }
 }
 
-/// `dropoffs_for(slot, rtype)`: the player's finished buildings that take this material (kept until a building changes).
-pub fn dropoffs_for(cx: &Ctx, slot: i64, rtype: &Variant) -> VarArray {
-    let mut by_slot = sub_cache(cx, sn!("_drop_cache"), rtype);
+/// The player's buildings that `want` picks, in the order they were built: kept in `by_slot` ([_bver, list])
+/// until a building changes.
+fn kept_buildings(cx: &Ctx, mut by_slot: VarDictionary, slot: i64, want: impl Fn(&Ent) -> bool) -> VarArray {
     let bver = cx.get_int(sn!("_bver"));
     let slot_v = slot.to_variant();
     let kept = by_slot.get_or_nil(&slot_v);
@@ -111,7 +107,7 @@ pub fn dropoffs_for(cx: &Ctx, slot: i64, rtype: &Variant) -> VarArray {
     let mut out = VarArray::new();
     for idv in buildings_of(cx, slot).iter_shared() {
         let b = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
-        if b.flag(key!("done")) && core::bdef(cx, &b).arr(key!("dropoff")).contains(rtype) {
+        if want(&b) {
             out.push(&b.var());
         }
     }
@@ -122,38 +118,16 @@ pub fn dropoffs_for(cx: &Ctx, slot: i64, rtype: &Variant) -> VarArray {
     out
 }
 
-/// `fields_of(slot)`: the player's buildings that can be gathered from, in the order they were built.
-pub fn fields_of(cx: &Ctx, slot: i64) -> VarArray {
-    let mut fc = cx.get_dict(sn!("_field_cache"));
-    let bver = cx.get_int(sn!("_bver"));
-    let slot_v = slot.to_variant();
-    let kept = fc.get_or_nil(&slot_v);
-    if !kept.is_nil() {
-        let k = kept.to::<VarArray>();
-        if k.at(0).to::<i64>() == bver {
-            return k.at(1).to::<VarArray>();
-        }
-    }
-    let ents = cx.ents();
-    let mut out = VarArray::new();
-    for idv in buildings_of(cx, slot).iter_shared() {
-        let b = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
-        if core::bdef(cx, &b).has(key!("resource")) {
-            out.push(&b.var());
-        }
-    }
-    let mut entry = VarArray::new();
-    entry.push(&bver.to_variant());
-    entry.push(&out.to_variant());
-    fc.set(&slot_v, &entry.to_variant());
-    out
+/// `dropoffs_for(slot, rtype)`: the player's finished buildings that take this material.
+pub fn dropoffs_for(cx: &Ctx, slot: i64, rtype: &Variant) -> VarArray {
+    kept_buildings(cx, sub_cache(cx, sn!("_drop_cache"), rtype), slot, |b| {
+        b.flag(key!("done")) && core::bdef(cx, b).arr(key!("dropoff")).contains(rtype)
+    })
 }
 
-/// `_dist_pt(from, t)` (sim_economy.gd): from a point to t's centre.
-#[inline]
-fn dist_pt(cx: &Ctx, from: (i64, i64), t: &Ent) -> i64 {
-    let c = core::center_milli(cx, t);
-    core::isqrt((c.0 - from.0) * (c.0 - from.0) + (c.1 - from.1) * (c.1 - from.1))
+/// `fields_of(slot)`: the player's buildings that can be gathered from.
+pub fn fields_of(cx: &Ctx, slot: i64) -> VarArray {
+    kept_buildings(cx, cx.get_dict(sn!("_field_cache")), slot, |b| core::bdef(cx, b).has(key!("resource")))
 }
 
 /// `resource_near_dropoff(slot, rtype, from, max_tiles)`: the best place to gather a material: the one
@@ -300,26 +274,11 @@ pub fn update_pop(cx: &Ctx) {
     }
     let max_pop = cx.get_int(sn!("max_pop"));
     for pv in players.iter_shared() {
-        let mut p = Ent(pv.to::<VarDictionary>());
+        let p = Ent(pv.to::<VarDictionary>());
         let s = p.int(key!("slot")) as usize;
         p.set_int(key!("pop"), pop[s]);
         p.set_int(key!("pop_cap"), cap[s].min(max_pop));
     }
-}
-
-fn emit(cx: &mut Ctx, slot: i64, msg: &str) {
-    cx.call(sn!("emit_event"), &[slot.to_variant(), GString::from(msg).to_variant()]);
-}
-
-/// `str(v)` of a value from the data files (a name).
-fn text(v: &Variant) -> String {
-    v.stringify().to_string()
-}
-
-/// `d.get(k, dflt)` as text.
-fn text_or(d: &Ent, k: &Variant, dflt: &Variant) -> String {
-    let v = d.get(k);
-    text(if v.is_nil() { dflt } else { &v })
 }
 
 fn stat_add(cx: &mut Ctx, slot: i64, what: &Variant) {
@@ -445,7 +404,7 @@ pub fn index_add(cx: &mut Ctx, e: &Ent) {
         cx.set(sn!("_bver"), &(bver + 1).to_variant());
     } else if e.is_resource() {
         let rt = e.get(key!("rtype"));
-        let mut rver = Ent(cx.get_dict(sn!("_rver")));
+        let rver = Ent(cx.get_dict(sn!("_rver")));
         let nv = rver.int_or(&rt, 0) + 1;
         rver.set_int(&rt, nv);
         let mut rgrid = cx.get_dict(sn!("_rgrid"));
@@ -518,7 +477,7 @@ pub fn spawn_unit(cx: &mut Ctx, slot: i64, ty_name: &Variant, tx: i64, ty: i64) 
     if !grid.is_empty() {
         let cell = v2(e.x() / (CELL * M), e.y() / (CELL * M));
         list_at(&mut grid, &cell).push(&e.get(key!("id")));
-        let mut gmask = Ent(cx.get_dict(sn!("_gmask")));
+        let gmask = Ent(cx.get_dict(sn!("_gmask")));
         let m = gmask.int_or(&cell, 0) | (1i64 << (slot + 1));
         gmask.set_int(&cell, m);
     }
@@ -526,12 +485,12 @@ pub fn spawn_unit(cx: &mut Ctx, slot: i64, ty_name: &Variant, tx: i64, ty: i64) 
 }
 
 fn occ_at(cx: &Ctx, tx: i64, ty: i64) -> i64 {
-    cx.get(sn!("occ")).to::<PackedInt32Array>().as_slice()[core::idx(cx, tx, ty) as usize] as i64
+    cx.occ_at(core::idx(cx, tx, ty))
 }
 
 /// `spawn_building(slot, type, tx, ty, done)`: None when it can't stand there.
 pub fn spawn_building(cx: &mut Ctx, slot: i64, ty_name: &Variant, tx: i64, ty: i64, done: bool) -> Option<Ent> {
-    let d = Ent(cx.data().get_or_nil(key!("buildings")).to::<VarDictionary>().get_or_nil(ty_name).to::<VarDictionary>());
+    let d = cx.buildings().dict(ty_name).expect("no such building type");
     let n = d.int_or(key!("size"), 1);
     let txv = tx.to_variant();
     let tyv = ty.to_variant();
@@ -542,7 +501,7 @@ pub fn spawn_building(cx: &mut Ctx, slot: i64, ty_name: &Variant, tx: i64, ty: i
             kill(cx, &fish);
         }
         if !(core::inb(cx, tx, ty)
-            && cx.get(sn!("terrain")).to::<PackedByteArray>().as_slice()[core::idx(cx, tx, ty) as usize] == 3
+            && cx.terrain_at(core::idx(cx, tx, ty)) == 3
             && occ_at(cx, tx, ty) == 0)
         {
             return None;
@@ -579,7 +538,7 @@ pub fn spawn_building(cx: &mut Ctx, slot: i64, ty_name: &Variant, tx: i64, ty: i
     if d.flag(key!("needs_ruin")) {
         let rn = cx.call(sn!("ruin_for_outpost"), &[txv.clone(), tyv.clone()]).to::<VarDictionary>();
         if !rn.is_empty() {
-            let mut rn = Ent(rn);
+            let rn = Ent(rn);
             rn.set_int(key!("site"), id);
             e.set(key!("ruin"), &rn.get(key!("id")));
         }
@@ -598,7 +557,7 @@ pub fn spawn_building(cx: &mut Ctx, slot: i64, ty_name: &Variant, tx: i64, ty: i
 
 /// `spawn_resource(type, tx, ty)`
 pub fn spawn_resource(cx: &mut Ctx, ty_name: &Variant, tx: i64, ty: i64) -> Ent {
-    let d = Ent(cx.data().get_or_nil(key!("resources")).to::<VarDictionary>().get_or_nil(ty_name).to::<VarDictionary>());
+    let d = cx.resources().dict(ty_name).expect("no such resource type");
     let mut e = Ent(VarDictionary::new());
     e.set(key!("k"), key!("r"));
     e.set(key!("type"), ty_name);
@@ -628,7 +587,7 @@ pub fn nudge_units(cx: &mut Ctx, tx: i64, ty: i64, n: i64) {
     let active = cx.get_arr(sn!("active"));
     let mut moved = cx.get_arr(sn!("_moved"));
     for idv in active.iter_shared() {
-        let mut e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+        let e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
         if !e.is_unit() {
             continue;
         }
@@ -700,7 +659,7 @@ pub fn kill(cx: &mut Ctx, e: &Ent) {
         s.drop_id(e.id());
     }
     ents.remove(&idv);
-    let mut e = e.clone();
+    let e = e.clone();
     // half a gate can't stand on its own: the other half goes too, once this one is fully removed
     let mate = Ent::from_variant(&ents.get_or_nil(&e.int_or(key!("pair"), 0).to_variant()));
     if let Some(m) = &mate {
@@ -725,7 +684,7 @@ pub fn kill(cx: &mut Ctx, e: &Ent) {
     if is_b && !e.arr(key!("garrison")).is_empty() {
         cx.call(sn!("eject"), &[e.var()]); // the tower falls: the archers climb out
     }
-    if let Some(mut rn) = Ent::from_variant(&ents.get_or_nil(&e.int_or(key!("ruin"), 0).to_variant())) {
+    if let Some(rn) = Ent::from_variant(&ents.get_or_nil(&e.int_or(key!("ruin"), 0).to_variant())) {
         rn.set_int(key!("site"), 0);
         if rn.int_or(key!("claim"), -1) == owner && owner >= 0 {
             rn.set_int(key!("claim"), -1);
@@ -761,7 +720,7 @@ pub fn spawn_gate(cx: &mut Ctx, slot: i64, ty_name: &Variant, tiles: &VarArray, 
     let g0 = spawn_building(cx, slot, ty_name, t0.x as i64, t0.y as i64, done);
     let g1 = spawn_building(cx, slot, ty_name, t1.x as i64, t1.y as i64, done);
     // (gate_tiles only offers two tiles both halves fit on; the GDScript stops with an error otherwise)
-    let (mut a, mut b) = (g0?, g1?);
+    let (a, b) = (g0?, g1?);
     a.set(key!("pair"), &b.get(key!("id")));
     b.set(key!("pair"), &a.get(key!("id")));
     b.set_bool(key!("gfront"), true);
@@ -786,9 +745,9 @@ pub fn plunder(cx: &mut Ctx, b: &Ent) {
         return;
     }
     let share = cx.game().dict_or_empty(key!("plunder")).float_or(key!("share"), 1.0);
-    let mut ores = cx.player(owner_slot).dict(key!("res")).expect("res");
+    let ores = cx.player(owner_slot).dict(key!("res")).expect("res");
     let taker = cx.player(by);
-    let mut tres = taker.dict(key!("res")).expect("res");
+    let tres = taker.dict(key!("res")).expect("res");
     let mut got: Vec<(Variant, i64)> = Vec::new();
     for r in drop.iter_shared() {
         let stock = ores.int_or(&r, 0);
@@ -811,8 +770,8 @@ pub fn plunder(cx: &mut Ctx, b: &Ent) {
     if got.is_empty() {
         return;
     }
-    let mut stats = taker.dict(key!("stats")).expect("stats");
-    let mut pl = stats.dict_or_empty(key!("plundered"));
+    let stats = taker.dict(key!("stats")).expect("stats");
+    let pl = stats.dict_or_empty(key!("plundered"));
     for (r, amt) in &got {
         let v = pl.int_or(r, 0) + amt;
         pl.set_int(r, v);
@@ -883,7 +842,7 @@ pub fn on_complete(cx: &mut Ctx, b: &mut Ent, announce: bool) {
     let hp = core::max_hp(cx, b);
     b.set_int(key!("hp"), hp);
     // an Outpost finished beside a ruin: its bonus is yours while the outpost stands
-    if let Some(mut rn) = Ent::from_variant(&cx.ents().get_or_nil(&b.int_or(key!("ruin"), 0).to_variant())) {
+    if let Some(rn) = Ent::from_variant(&cx.ents().get_or_nil(&b.int_or(key!("ruin"), 0).to_variant())) {
         if owner >= 0 {
             rn.set_int(key!("claim"), owner);
             cx.call(sn!("recompute"), &[owner.to_variant()]);
@@ -914,7 +873,7 @@ pub fn on_complete(cx: &mut Ctx, b: &mut Ent, announce: bool) {
     if d.flag(key!("is_capital")) && owner >= 0 {
         let ents = cx.ents().clone();
         for idv in cx.get_arr(sn!("active")).iter_shared() {
-            let mut u = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
+            let u = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
             if u.is_unit() && u.owner() == owner && u.is(key!("st"), key!("build")) && u.int_or(key!("tgt"), 0) == id
                 && core::udef(cx, &u).arr(key!("tags")).contains(key!("leader"))
                 && u.arr(key!("bq")).is_empty()
@@ -958,7 +917,7 @@ pub fn push_out(cx: &mut Ctx, b: &Ent) {
     let (x0, y0, x1, y1) = (tx * M, ty * M, (tx + n) * M, (ty + n) * M);
     let ents = cx.ents().clone();
     for idv in near {
-        let Some(mut u) = Ent::from_variant(&ents.get_or_nil(&idv)) else { continue };
+        let Some(u) = Ent::from_variant(&ents.get_or_nil(&idv)) else { continue };
         if !u.is_unit() || u.flag(key!("garrisoned")) {
             continue;
         }

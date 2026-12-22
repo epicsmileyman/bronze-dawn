@@ -28,7 +28,7 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	rng.seed = int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 20261222
 	var probe = ClassDB.instantiate(&"BdCore") if ClassDB.class_exists(&"BdCore") else null
-	if probe == null or not probe.has_method("slot_reset"):
+	if probe == null or not probe.has_method("slot_drop"):
 		print("slots_qa: all passed (no native library: no slots)")
 		get_tree().quit()
 		return

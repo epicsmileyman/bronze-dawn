@@ -1,11 +1,9 @@
-//! sim.gd's step in Rust (PHASE 2, native/README.md): the loop over everything that acts in a step and
-//! `_update_unit`'s dispatch, so that nothing of GDScript runs between two units. Owner: r2_rust (the base).
+//! sim.gd's step in Rust: the loop over everything that acts in a step and `_update_unit`'s dispatch, so that
+//! nothing of GDScript runs between two units. On whenever the library is loaded; BD_NATIVE_LOOP=0: the GDScript loop.
 //!
-//! Every job a unit can be doing is one small function at the end of this file. TODAY each of them calls the
-//! Sim's GDScript function (which hands over to its system's native code if that is switched on): right,
-//! and slower than the GDScript loop (a call back into GDScript is ~1 us), so the loop is OFF unless
-//! BD_NATIVE_LOOP=1. Once the systems are merged, each of those functions becomes a direct call
-//! (`crate::economy::do_gather(cx, e)`) behind `cx.on(...)`, and the loop is switched on for everyone.
+//! Every job a unit can be doing is one small function at the end of this file: a direct call to its system's
+//! Rust when that is on in this Sim (`cx.on(...)`), the Sim's GDScript function otherwise (~1 us a call).
+use crate::core::v2;
 use crate::slots::{here, thing, Kind, F, U};
 use crate::store::*;
 use crate::{core, key, sn};
@@ -18,7 +16,6 @@ pub const STAT_NAMES: [&str; 13] = [
     "units", "buildings", "move quick", "move slow", "gather walk", "gather work", "gather slow", "return walk",
     "return slow", "gathered_one", "attack", "other jobs", "buildings idle",
 ];
-pub static TNS: [AtomicU64; 18] = [const { AtomicU64::new(0) }; 18];
 pub static STATS: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 #[inline]
 fn count(i: usize) {
@@ -54,14 +51,10 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
                 continue;
             }
             count(0);
-            let tm = timing();
             update_unit(cx, &lane, &e, st);
-            timed(tm, st as usize);
         } else if k == Kind::Building {
             count(1);
-            let tm = timing();
             update_building(cx, &lane, &e);
-            timed(tm, 13);
         }
     }
     n
@@ -190,20 +183,6 @@ impl St {
     }
 }
 
-/// Time per job, for finding where the step goes (off: TIMING = false; tests/perf numbers then come out
-/// through `loop_stats` as "t ...").
-const TIMING: bool = false;
-#[inline]
-fn timing() -> Option<std::time::Instant> {
-    if TIMING { Some(std::time::Instant::now()) } else { None }
-}
-#[inline]
-fn timed(t: Option<std::time::Instant>, slot: usize) {
-    if let Some(t) = t {
-        TNS[slot].fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
-    }
-}
-
 /// sim.gd `_heal(e)`: Medicine, a second's worth of healing.
 pub fn heal(cx: &Ctx, e: &Ent) {
     let heal = core::stat(cx, e, key!("heal_per_second"), 0.0);
@@ -275,7 +254,7 @@ impl Lane {
 
 // ---- the three jobs most units are doing most of the time, on their quick ways: walking along a route
 // already planned, and working on at the same tree. Each quick way does exactly what the GDScript does in
-// that case (sim_economy.gd _do_gather / _do_return, sim_move.gd step_move, as of v1.36) and is taken only
+// that case (sim_economy.gd _do_gather / _do_return, sim_move.gd step_move) and is taken only
 // when it is certain to be that case; anything else, the whole of the GDScript function is called, before
 // anything has been changed.
 
@@ -337,7 +316,7 @@ fn step_move_quick(cx: &mut Ctx, lane: &Lane, e: &U) -> Option<bool> {
         e.put(F::Y, ty);
         e.put(F::Pi, pi + 1);
         if cx.get(sn!("_any_paths")).booleanize() {
-            cx.call(sn!("_tread"), &[e.var(), Vector2i::new(nx as i32, ny as i32).to_variant()]);
+            cx.call(sn!("_tread"), &[e.var(), v2(nx, ny)]);
         }
         return Some(pi + 1 >= len);
     }
@@ -431,8 +410,7 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &U) {
     }
 }
 
-// ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
-// system's native code when it is on). After the merges: direct calls (see the top of this file).
+// ---- the other jobs: other systems' functions
 fn update_building(cx: &mut Ctx, lane: &Lane, b: &U) {
     if !b.yes(F::Done).unwrap_or(false) {
         return; // (a site going up does nothing of its own: sim_buildings.gd _update_building's first line)
@@ -459,7 +437,6 @@ fn idle_building(cx: &Ctx, lane: &Lane, b: &U) -> bool {
 /// sim_move.gd `_unstick(e)`, once a second: a unit that has somewhere to go but hasn't got more than a tile
 /// from the same spot in STUCK_SECONDS tries another way (`_detour`, GDScript).
 fn unstick(cx: &mut Ctx, e: &U) {
-    const STUCK_SECONDS: i64 = 15;
     let pi = e.n(F::Pi);
     let Some((len, _)) = e.route(-1) else {
         if cx.on(NAT_MOVEMENT) {
@@ -484,7 +461,7 @@ fn unstick(cx: &mut Ctx, e: &U) {
         e.set_int(key!("sk_t"), tick);
         return;
     }
-    if tick - e.int_or(key!("sk_t"), 0) < STUCK_SECONDS * TPS {
+    if tick - e.int_or(key!("sk_t"), 0) < crate::movement::STUCK_SECONDS * TPS {
         return;
     }
     e.set_int(key!("sk_t"), tick);
@@ -560,4 +537,3 @@ pub fn sys_move_near(cx: &mut Ctx, e: &Ent, t: &Ent) {
         cx.call(sn!("_move_near"), &[e.var(), t.var()]);
     }
 }
-

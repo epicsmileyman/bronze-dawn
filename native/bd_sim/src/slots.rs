@@ -1,4 +1,4 @@
-//! FIRST SLICE OF "PHASE 3" (native/README.md), OFF unless BD_NATIVE_SLOTS=1: the library remembers WHERE each
+//! OFF unless BD_NATIVE_SLOTS=1 (on trial, native/README.md): the library remembers WHERE each
 //! unit's and building's hot fields are, so the step's loop doesn't look every one up by its name.
 //!
 //! WHO OWNS A FIELD: the entity's Dictionary, always. Nothing is copied, so there is nothing to write back and

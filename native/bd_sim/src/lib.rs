@@ -1,7 +1,6 @@
 //! Bronze Dawn's simulation in Rust (godot-rust / gdext). See native/README.md.
 //!
-//! One file per system, one owner per file. A system file defines its own Godot class (BdEconomy,
-//! BdMove, ...), which registers itself: nothing here needs editing to add a ported function.
+//! One file per system, which defines its own Godot class (BdEconomy, BdMove, ...); the class registers itself.
 use godot::prelude::*;
 
 /// Goes up when the GDScript <-> Rust boundary changes shape (scripts/sim/sim_base.gd NAT_ABI must match).
@@ -14,26 +13,26 @@ pub const SRC_STAMP: &str = match option_env!("BD_SRC_STAMP") {
     None => "bdsrc:unknown",
 };
 
-pub mod store;
-pub mod core;
-pub mod step;
-pub mod slots;
+mod store;
+mod core;
+mod step;
+mod slots;
 /// The copy for drawing (multi-core).
-pub mod copy;
+mod copy;
 /// The view's loops (scripts/game/game_units.gd): not a system of the simulation.
-pub mod draw;
-pub mod view;
+mod draw;
+mod view;
 
-// The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs). An empty file = nothing ported yet.
-pub mod buildings;
-pub mod combat;
-pub mod commands;
-pub mod economy;
-pub mod movement;
-pub mod routes;
-pub mod seasons;
-pub mod space;
-pub mod spawn;
+// The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs).
+mod buildings;
+mod combat;
+mod commands;
+mod economy;
+mod movement;
+mod routes;
+mod seasons;
+mod space;
+mod spawn;
 
 struct BdSimExtension;
 
