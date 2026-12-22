@@ -10,7 +10,7 @@ README.md and native/README.md (Rust sim design) before changing anything.
 - Build the Windows zip only when asked; every build bumps the version (project.godot config/version,
   release-notes/<ver>.md, zip name).
 - Gameplay changes must be multiplayer-safe (identical results on every PC, Intel and AMD, any thread count).
-- GitHub: `main` on GitHub is still v1.7 (ca20682). EVERYTHING since is local only. Do not push until Matt says.
+- GitHub: `main` holds v1.44 (pushed 2026-12-22 with Matt's OK). No releases or tags are made there by agents. Ask before pushing new work.
   Never create releases/tags, never type passwords or tokens.
 - Commit trailers: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and
   `Claude-Session: https://claude.ai/code/session_01FE2f4y11SJCDDqrdDJJM6J` (or your own session link).
@@ -18,7 +18,7 @@ README.md and native/README.md (Rust sim design) before changing anything.
   routine work, Fable for hard design; stop agents once their job is merged.
 
 ## Where things are
-- Latest build: v1.42 (stutters SOLVED: see 'v1.41/v1.42' below). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
+- Latest build: v1.44 (see the end). Before it: v1.42 (stutters SOLVED: see 'v1.41/v1.42' below). Earlier: v1.37 (first Rust build), v1.36 (Godot 4.8 + GPU batching).
 - Engine: Godot 4.8-stable (`/home/claude/godot/Godot_v4.8-stable_linux.x86_64` in the old workspace; templates
   4.8.stable). Godot 4.3 is no longer used.
 - Rust sim: `native/bd_sim` (godot-rust gdext 0.5.6, `api-4-7` feature — loads in 4.8). Build:
@@ -166,3 +166,26 @@ r3_mc (multi-core priority/default, benchmark native line).
 - Windows Firewall popup during tests: seed_qa/version_qa hosted a real online game (port open to all networks, UPnP on the router).
   BD_THIS_PC_ONLY=1 (set by tools/check.sh and the test kit) keeps every hosted game on 127.0.0.1. Always put the kit in the same folder
   on the owner's PC (Downloads\\BronzeDawn-TestKit): a new folder is a new program to Windows. Players still get the question once when they host.
+
+## v1.44 (2026-12-22)
+- **Rare crash, solved: a Godot 4.8 bug.** `modules/gdscript/gdscript_vm.cpp` OPCODE_OPERATOR caches an UNTYPED operator on
+  its first run and writes the type signature before the function pointer: two threads running the same line for the
+  first time at once jump to garbage (0xC0000005; release builds too). RULE: GDScript that can run on several threads
+  uses operators only on values with declared types (`x is Dictionary`, not `x != null`), or does it in Rust.
+  Matt's PC: 18 crashes in 5,600 starts of the GDScript path threads before, 0 in 5,600 after. The shipped v1.43 copy
+  (`_copy_ents`) never crashed in 3,000 starts.
+- **Speed on Matt's PC** (8 players, ~8,000 units, multi-core on, v1.43 -> v1.44): close 480 -> 530, normal 358 -> 414, far
+  283 -> 336, turning 208 -> 271 fps; 99% of the frames under 3.5 ms at normal zoom (was 8.3).
+- Copy for drawing in Rust (copy.rs), fog, minimap, head count and bars in Rust on a helper core (view.rs), one heavy job a
+  frame (game_base.gd `may_run`), roads' picture made a little each frame. What a click shows skips that queue (hud.gd).
+- **256 building angles** (tools/art/angles.py is the one constant; sheets 16 x 16). Mods' 128-angle sheets still work.
+  A cold `--import` of the 249 sheets can take very long: copy `.godot/imported/*_turn.png-*` between worktrees.
+- **Slots (`BD_NATIVE_SLOTS=1`) are still OFF by default.** Six 20-minute soaks and all tests passed with them on, a step
+  is 25-33% cheaper, but with multi-core on fps doesn't change, and an `erase` in future code without `_slot_drop` could
+  read freed memory (the audit covers 128 rows a step). Matt allowed turning them on if they pass: a later decision.
+- **Open:** in the TEST program on Matt's PC (debug exe), frames_qa, benchmark_qa and sometimes warm_qa have one frame of
+  10-37 s, about 28 s after the start, right after the overlay is drawn. The code from before that night does it too, and
+  9 release benchmarks and six long soaks never did. Not explained. frames_qa and benchmark_qa fail there because of it.
+- Test kit on the PC: tools/testkit (START-HELPER.bat, run.json, go_tests.txt / go_bench.txt). updater_qa needs a Python
+  server and can't run there; soak.gd's "goes on growing" for `_warm` and `minimap._shapes` are fixed-size or unit-bound
+  tables, and "leaves obj behind" is pictures kept per civilisation: false alarms worth fixing in the test.
