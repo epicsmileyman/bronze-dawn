@@ -1073,10 +1073,5 @@ func _draw_sparks() -> void:
 		c.a = 1.0 - age
 		draw_rect(Rect2(p, Vector2(3, 3)), c)
 	_sparks = keep
-	# forget HP of things long gone (once in a while)
-	if Engine.get_frames_drawn() % 600 == 0:
-		for id in _last_hp.keys():
-			if not sim.ents.has(id):
-				_last_hp.erase(id)
 
 

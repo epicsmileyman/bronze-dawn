@@ -539,6 +539,16 @@ func _after_tick() -> void:
 			if not sim.ents.has(id):
 				_my_hp.erase(id)
 				_my_st.erase(id)
+	# (once a minute: what is kept for drawing of everyone ever seen. This was only done in a frame whose number
+	# happened to divide by 600 AND had sparks in it: next to never. _sface is copied for every fill of the units'
+	# bands while the view is turned. An archer in a tower is on no list: those are in _aim, and stay.)
+	if sim.tick / 600 != last / 600:
+		for id in _last_hp.keys():
+			if not sim.ents.has(id):
+				_last_hp.erase(id)
+		for id in _sface.keys():
+			if not sim.ents.has(id) and not _aim.has(id):
+				_sface.erase(id)
 
 
 ## Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
