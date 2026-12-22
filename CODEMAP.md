@@ -445,7 +445,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_hp_bar(e)` 915
   - `to_screen(world)` 917
 
-## game/game_net.gd (1150 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (1149 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -487,50 +487,50 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `authority()` 740 - The real game, safe to read or change right now: waits for a step under way on the second core
   - `_thread_begin(ticks)` 752 - Steps `ticks` (one or more, in order), on the second core: this frame hands it everyone's orders
   - `_copy_read_elsewhere()` 785
-  - `_copy_guard_broken(what)` 812
-  - `_thread_step(s, ai_list, todo, out, helpers, marks)` 824 - What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
-  - `buildings_ver()` 885 - A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
-  - `_thread_finish()` 891 - The steps are done: the copy for drawing takes over the game as it stands after the last of them,
-  - `_tick_end()` 934 - The end of a simulation tick, once every unit has had its turn.
-  - `_tick_shown()` 946 - After a step (multi-core: after the last of those made together): what's drawn, the sounds and alerts.
-  - `_tick_sync(t, given_sum, given_hashes, given_checks)` 966 - After step t, however it was made, once for every step: the recording, the sync check, the rule checks.
-  - `fast_forward(to)` 1002 - Replays only: run the recording forward to tick `to` as fast as possible.
-  - `_run_checks(deep, part, parts, found)` 1013 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
-  - `save_bug_report(prefix, open_folder, note, shot, base, on_screen)` 1025 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
-  - `notes_dir()` 1058 - Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
-  - `open_bug_note()` 1069 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
-  - `save_bug_note(text, shot, on_screen)` 1080 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
-  - `_session_log()` 1100 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 1111 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 1126 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 1144
+  - `_copy_guard_broken(what)` 811
+  - `_thread_step(s, ai_list, todo, out, helpers, marks)` 823 - What the second core does with the steps it is handed ([[number, orders, hashes wanted], ...]): for
+  - `buildings_ver()` 884 - A number that moves on whenever a building is added, finished, upgraded or lost (the game's own
+  - `_thread_finish()` 890 - The steps are done: the copy for drawing takes over the game as it stands after the last of them,
+  - `_tick_end()` 933 - The end of a simulation tick, once every unit has had its turn.
+  - `_tick_shown()` 945 - After a step (multi-core: after the last of those made together): what's drawn, the sounds and alerts.
+  - `_tick_sync(t, given_sum, given_hashes, given_checks)` 965 - After step t, however it was made, once for every step: the recording, the sync check, the rule checks.
+  - `fast_forward(to)` 1001 - Replays only: run the recording forward to tick `to` as fast as possible.
+  - `_run_checks(deep, part, parts, found)` 1012 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
+  - `save_bug_report(prefix, open_folder, note, shot, base, on_screen)` 1024 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
+  - `notes_dir()` 1057 - Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
+  - `open_bug_note()` 1068 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
+  - `save_bug_note(text, shot, on_screen)` 1079 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
+  - `_session_log()` 1099 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 1110 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 1125 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 1143
 
-## game/game_view.gd (331 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
+## game/game_view.gd (330 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
   - `iso(x, y)` 11
   - `world_to_tile(p)` 21
   - `dsum(x, y)` 34 - How far "down the screen" a point on the map is (what's further down is drawn in front).
   - `tile_xform()` 42 - Map tiles -> world, as a transform (for things drawn in tile units: fog, floods).
   - `_target_dx(e, ents, sizes, vcos, vsin)` 56 - How far to the right on screen (px) the target of this unit is, 0 for none. The sim's "face" is left
-  - `_tgt_sizes()` 82 - The sizes _target_dx needs (made once).
-  - `_beast_face(e, ahead)` 92 - Which way a wild animal out of its spot faces on screen: the way it runs ("ahead": what is left of
-  - `_face(e)` 113 - Which way a unit (or animal) faces on screen: when the view is turned, to its target if it stands at
-  - `_tower_face(garrison, i)` 136 - Which way archer number i inside a tower faces on screen. It keeps no target (the tower looks for it),
-  - `set_view_angle(a)` 167 - Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
-  - `is_turning()` 197 - Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
-  - `turn_view(dir)` 203 - Q / E: a quarter turn either way. (In free mode holding them turns the view smoothly instead:
-  - `_update_view_turn(delta)` 212 - Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
-  - `unit_screen(e)` 232
-  - `_prev_of(id)` 244 - Where this unit stood before the last step (what's drawn eases on from there), or null.
-  - `tick_f()` 250 - The game's clock for things that move between steps (arrows in flight, effects): the last finished
-  - `mouse_world()` 255
-- **camera** (line 259)
-  - `_camera_input(delta)` 263
-  - `edge_push()` 286 - Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
-  - `edge_push_at(m, sz)` 298
-  - `_ramp(d, mg)` 305
-  - `zoom_at(new_level, mouse)` 312 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
-  - `_clamp_camera()` 325 - The view kept over the map (its four corners, wherever the view has turned them).
+  - `_tgt_sizes()` 81 - The sizes _target_dx needs (made once).
+  - `_beast_face(e, ahead)` 91 - Which way a wild animal out of its spot faces on screen: the way it runs ("ahead": what is left of
+  - `_face(e)` 112 - Which way a unit (or animal) faces on screen: when the view is turned, to its target if it stands at
+  - `_tower_face(garrison, i)` 135 - Which way archer number i inside a tower faces on screen. It keeps no target (the tower looks for it),
+  - `set_view_angle(a)` 166 - Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
+  - `is_turning()` 196 - Is the view turning (easing toward a turn, or spun by dragging in the last moment)? Things that are
+  - `turn_view(dir)` 202 - Q / E: a quarter turn either way. (In free mode holding them turns the view smoothly instead:
+  - `_update_view_turn(delta)` 211 - Ease the view toward where it's been turned to (a quarter turn takes about a quarter second).
+  - `unit_screen(e)` 231
+  - `_prev_of(id)` 243 - Where this unit stood before the last step (what's drawn eases on from there), or null.
+  - `tick_f()` 249 - The game's clock for things that move between steps (arrows in flight, effects): the last finished
+  - `mouse_world()` 254
+- **camera** (line 258)
+  - `_camera_input(delta)` 262
+  - `edge_push()` 285 - Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
+  - `edge_push_at(m, sz)` 297
+  - `_ramp(d, mg)` 304
+  - `zoom_at(new_level, mouse)` 311 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
+  - `_clamp_camera()` 324 - The view kept over the map (its four corners, wherever the view has turned them).
 
 ## game/game_input.gd (1153 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
@@ -655,7 +655,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gs_add_building(e, brows)` 1369 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
   - `_gs_commit_brow(row)` 1436 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
 
-## game/game_units.gd (1774 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
+## game/game_units.gd (1678 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
   - `_unit_kind(e)` 65 - What every unit of this kind and owner shares:
   - `_dot_tex()` 87 - A soft round dot (dust puffs: a textured dot batches; a drawn circle is a polygon of its own).
@@ -672,39 +672,36 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_graze_frame(id, frames)` 454 - Which grazing frame an animal shows now. Each animal keeps its own pace (0.45-1.1 s a step) and its
   - `_work_action(e)` 465 - Which job animation a unit should show right now ("" = none).
   - `_draw_fishing_line(e, p, fh)` 486 - Fishing: a rod held out over the water, the line sagging down to a bobber that dips now and then.
-  - `_gu_shader_code()` 581
-  - `_gu_new_mm()` 699
-  - `_gu_fill(mm, buf)` 717
-  - `_gu_prepare()` 727 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
-  - `_gu_turn_pt(sp, a)` 818 - A point on screen turned by angle a about the map's middle (where iso() puts it after the view turns
-  - `_gu_dust_take(dust)` 830
-  - `_gu_white()` 840 - A white texel: what the flat bars are drawn with (not left to the renderer's stand-in for "no texture").
-  - `_gu_slot(tex)` 863
-  - `_gu_atlas_tex()` 899 - The atlas as the meshes draw it (sent to the graphics card again after sheets were added).
-  - `_gu_key(band, ukey, id, carry, at)` 920
-  - `_gu_order(ubuf, keys)` 927 - The records (unit, then its load) sorted by their keys and cut into bands: [[band, instances], ...]
-  - `_gu_put_bands(order)` 947 - The sorted bands into the meshes (one each, drawn with the atlas).
-  - `_gu_emit(bi, view)` 963 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
-  - `_notification(what)` 992
-  - `_gu_wkind_of(e)` 1003
-  - `_gu_kinds_again()` 1016 - The kinds of unit seen so far looked up again (once a second, like _u_kind: an upgrade shows within that).
-  - `_gu_btab(gx0, gx1, gy0, gy1)` 1030 - The buildings in the buckets the bands are filled from, by depth row: [sort key's depth (1/256 tiles),
-  - `_gu_btab_of(bgrid, ents, gx0, gx1, gy0, gy1)` 1071 - What the library's gu_btab is handed.
-  - `_gu_lead(snap, busy)` 1099 - A step is made and waits in `snap`: may it be taken over this frame? (No: its batches are being made.)
-  - `_gu_lead_run(job, nat)` 1138
-  - `_gu_lead_end()` 1142
-  - `_gu_lead_take()` 1150 - In the frame the step was taken over in (from _gu_prepare): its batches into the meshes. If they can't be used
-  - `_gu_start(area, view)` 1198
-  - `_gu_job_of(area, view, snap)` 1214 - Everything the filling needs to know, in one table (see _gu_work). `snap`: of a step not taken over yet (see _
-  - `_nat_draw_load()` 1271 - BD_NATIVE=off, or a list of names without "draw" in it: all GDScript (as the sim's systems, see sim_base.gd).
-  - `_gu_run(job, nat)` 1286 - The worker's job: in Rust, or here.
-  - `_gu_build(area, view)` 1292 - The bands filled here and now, on the main thread.
-  - `_gu_work(job)` 1337 - Fills the band arrays from the job's tables only (see above). Writes its results into job. With "now_main" (se
-  - `_gu_learn(job)` 1706 - The kinds and targets a filling met that weren't in the tables yet, looked up.
-  - `_gu_put(job)` 1733 - A filling's arrays into the meshes.
-  - `_gu_take(job)` 1750 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
+  - `_gu_shader_code()` 580
+  - `_gu_new_mm()` 698
+  - `_gu_fill(mm, buf)` 716
+  - `_gu_prepare()` 726 - Called once a frame from _draw(): whether plain units take the graphics-card path this frame
+  - `_gu_turn_pt(sp, a)` 797 - A point on screen turned by angle a about the map's middle (where iso() puts it after the view turns
+  - `_gu_dust_take(dust)` 809
+  - `_gu_white()` 819 - A white texel: what the flat bars are drawn with (not left to the renderer's stand-in for "no texture").
+  - `_gu_slot(tex)` 842
+  - `_gu_atlas_tex()` 878 - The atlas as the meshes draw it (sent to the graphics card again after sheets were added).
+  - `_gu_key(band, ukey, id, carry, at)` 899
+  - `_gu_order(ubuf, keys)` 906 - The records (unit, then its load) sorted by their keys and cut into bands: [[band, instances], ...]
+  - `_gu_put_bands(order)` 926 - The sorted bands into the meshes (one each, drawn with the atlas).
+  - `_gu_emit(bi, view)` 942 - Draws one band's meshes (unless the whole row is off screen: rows are level strips on screen).
+  - `_notification(what)` 960
+  - `_gu_wkind_of(e)` 968
+  - `_gu_kinds_again()` 981 - The kinds of unit seen so far looked up again (once a second, like _u_kind: an upgrade shows within that).
+  - `_gu_btab(gx0, gx1, gy0, gy1)` 995 - The buildings in the buckets the bands are filled from, by depth row: [sort key's depth (1/256 tiles),
+  - `_gu_btab_of(bgrid, ents, gx0, gx1, gy0, gy1)` 1036 - What the library's gu_btab is handed.
+  - `_gu_lead(snap, busy)` 1064 - A step is made and waits in `snap`: may it be taken over this frame? (No: its batches are being made.)
+  - `_gu_lead_run(job, nat)` 1105
+  - `_gu_lead_end()` 1109
+  - `_gu_lead_take()` 1117 - In the frame the step was taken over in (from _gu_prepare): its batches into the meshes. If they can't be used
+  - `_gu_job_of(area, view, snap)` 1164 - Everything the filling needs to know, in one table (see _gu_work), but for "last" and "hit" (the hp seen and t
+  - `_nat_draw_load()` 1221 - BD_NATIVE=off, or a list of names without "draw" in it: all GDScript (as the sim's systems, see sim_base.gd).
+  - `_gu_build(area, view)` 1236 - The bands filled here and now, on the main thread.
+  - `_gu_work(job)` 1277 - Fills the band arrays from the job's tables only (see above). Writes its results into job and, at the end, the
+  - `_gu_learn(job)` 1637 - The kinds and targets a filling met that weren't in the tables yet, looked up.
+  - `_gu_put(job)` 1664 - A filling's arrays into the meshes.
 
-## game/game_fx.gd (1188 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (973 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, fh)` 21
@@ -714,35 +711,31 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_body(b, owner)` 97 - The fallen villager a hunger-mad one is eating: lying on the ground, greyed (no gore).
   - `_draw_weather(ci)` 126 - Snow falling in winter, a few leaves drifting down in autumn (screen space, purely for looks).
   - `_draw_weather_inner(ci)` 132
-  - `_gw_build(kinds)` 272 - One quad per entry of kinds: [kind, count] in drawing order; the shader reads (index, corner + 4 kind).
-  - `_gw_material()` 295
-  - `_gw_hide()` 304
-  - `_gpu_weather(ci)` 310 - True when it drew (or rightly drew nothing); false: _draw_weather_inner has to (autumn leaves).
-  - `disaster_strength()` 379 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
-  - `_draw_flood()` 388
-  - `_draw_scorch(view)` 431
-  - `_ellipse_fill(c, rx, ry, col)` 444
-  - `_draw_disaster_world(view)` 452
-  - `_draw_flooded_fields(view)` 466 - Flooded fields: the water over the rows, a few green tips poking out.
-  - `_shadow_tex()` 491 - A soft round shadow for under a unit's feet (made once).
-  - `_build_decor()` 504
-  - `_is_small(nm)` 620 - Left out when zoomed far out?
-  - `_decor_own(tr, shore, i, roll, a, b, rim)` 630 - The scenery that belongs to this map type (tools/art/gen_decor.py): the kind for a tile, "" for whatever grows
-  - `_by_land(i)` 690
-  - `_draw_decor(view)` 695
-  - `_stand_update()` 747 - Which scenery stands near a wall or bridge (see _stand in game_base.gd). Called every frame: one number compar
-  - `_stand_set(i)` 809
-  - `_stand_list(x0, x1, y0, y1)` 822 - The standing scenery in view (tiles x0..x1, y0..y1), in drawing order. Made once and kept until the view
-  - `_stand_depth(i)` 844 - Where a tile's scenery comes in the drawing order: after every wall near it that it stands in front of, before
-  - `_stand_wall(id, c)` 886 - Where a wall stands: its middle (from the map's middle), and for a two-tile gate a box from the middle
-  - `_draw_standing(i)` 899 - One tile's standing scenery (as _draw_decor draws it).
-  - `_draw_life(view)` 914
-  - `_draw_fire(view)` 995 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
-  - `_draw_locusts(view)` 1034 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
-  - `_draw_blizzard(ci)` 1062 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
-  - `_thick_lines(ci, pts, cols, width)` 1122 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
-  - `_spawn_sparks(at, n, col)` 1159
-  - `_draw_sparks()` 1167
+  - `disaster_strength()` 164 - 0 -> 1 over the first 5 s of a disaster, back to 0 over the last 5 s.
+  - `_draw_flood()` 173
+  - `_draw_scorch(view)` 216
+  - `_ellipse_fill(c, rx, ry, col)` 229
+  - `_draw_disaster_world(view)` 237
+  - `_draw_flooded_fields(view)` 251 - Flooded fields: the water over the rows, a few green tips poking out.
+  - `_shadow_tex()` 276 - A soft round shadow for under a unit's feet (made once).
+  - `_build_decor()` 289
+  - `_is_small(nm)` 405 - Left out when zoomed far out?
+  - `_decor_own(tr, shore, i, roll, a, b, rim)` 415 - The scenery that belongs to this map type (tools/art/gen_decor.py): the kind for a tile, "" for whatever grows
+  - `_by_land(i)` 475
+  - `_draw_decor(view)` 480
+  - `_stand_update()` 532 - Which scenery stands near a wall or bridge (see _stand in game_base.gd). Called every frame: one number compar
+  - `_stand_set(i)` 594
+  - `_stand_list(x0, x1, y0, y1)` 607 - The standing scenery in view (tiles x0..x1, y0..y1), in drawing order. Made once and kept until the view
+  - `_stand_depth(i)` 629 - Where a tile's scenery comes in the drawing order: after every wall near it that it stands in front of, before
+  - `_stand_wall(id, c)` 671 - Where a wall stands: its middle (from the map's middle), and for a two-tile gate a box from the middle
+  - `_draw_standing(i)` 684 - One tile's standing scenery (as _draw_decor draws it).
+  - `_draw_life(view)` 699
+  - `_draw_fire(view)` 780 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
+  - `_draw_locusts(view)` 819 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
+  - `_draw_blizzard(ci)` 847 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
+  - `_thick_lines(ci, pts, cols, width)` 907 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
+  - `_spawn_sparks(at, n, col)` 944
+  - `_draw_sparks()` 952
 
 ## game/game_overlay.gd (601 lines) - Part 9: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.
@@ -976,39 +969,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw()` 726
   - `_draw_sky()` 792
 
-## game/vision.gd (809 lines) - What this player has explored and can see right now, for the minimap and the full map.
-  - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
-  - `_nat_job()` 77 - How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
-  - `_aside_run(job, nat, whole)` 101
-  - `take_aside(wait)` 106 - True while one is under way. `wait`: until it is done (anyone who asks for a look right now goes by the last o
-  - `_native_pass()` 122
-  - `_pass_take(job)` 143
-  - `_native_view(rect)` 162
-  - `_view_take(job, rect)` 182
-  - `_init(s, my_slot, grass_tint)` 194
-  - `_px(x, y)` 237 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
-  - `_build_terrain()` 241
-  - `_refresh_base(full)` 265
-  - `_draw_res(img, e)` 298 - A tree, bush, rock or herd onto the map picture. Returns where.
-  - `_start_base()` 318
-  - `_run_base()` 326
-  - `sight_of(e)` 356
-  - `is_friend(owner)` 369 - Mine or an ally's (they share what they see).
-  - `_friend_slots()` 373
-  - `has_work(delta)` 382 - Does update() have more than a clock to move on, `delta` from now?
-  - `update(delta)` 387
-  - `_start_pass(spread)` 473
-  - `_run_pass(budget)` 491 - Go on with the pass for about `budget` microseconds (-1: to the end).
-  - `is_explored(x, y)` 601
-  - `in_sight(x, y)` 608 - In sight right now (by the 4x4 cell)?
-  - `explored_fraction()` 616
-  - `update_view(x0, y0, x1, y1)` 625 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
-  - `flush_main()` 762
-  - `visible_tile(x, y)` 771 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
-  - `unit_shown(x, y)` 783 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
-  - `can_see(e)` 790 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
-  - `building_known(e)` 803 - Have I seen any of where this building stands (its corners or middle)?
-
 ## ui/settings_panel.gd (616 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates, Benchmark.
   - `_init(from_game)` 42
   - `_ready()` 46
@@ -1120,62 +1080,68 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 681 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 695 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
-## autoload/settings.gd (494 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 135
-  - `set_quality(i)` 154 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 161
-  - `_apply_fps()` 172
-  - `get_v(key)` 182
-  - `default_of(key)` 191 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
-  - `set_v(key, v)` 201 - Change one option, apply it right away and save.
-  - `peek(key)` 220
-  - `has_pending()` 224
-  - `pending_count()` 229 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 239
-  - `stage_name(n)` 246
-  - `stage_quality(i)` 252 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 261 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 271
-  - `staged_key_name(action)` 275
-  - `stage_reset(keys)` 280 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 288
-  - `discard_pending()` 305
-  - `_quality_of(read)` 312 - Which preset these options match (3 = Custom).
-  - `load_settings()` 319
-  - `_load_file()` 324
-  - `save_settings()` 375
-  - `_apply_env_overrides()` 394
-  - `reset_section(keys)` 417
-  - `effective_ui_scale()` 423 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 433
-  - `apply()` 442
-  - `key_for(action)` 467
-  - `bind_key(action, keycode)` 472
-  - `apply_keys()` 477
-  - `key_name(action)` 492
+## game/vision.gd (641 lines) - What this player has explored and can see right now, for the minimap and the full map.
+  - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
+  - `_nat_job()` 77 - How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
+  - `_aside_run(job, nat, whole)` 101
+  - `take_aside(wait)` 106 - True while one is under way. `wait`: until it is done (anyone who asks for a look right now goes by the last o
+  - `_native_pass()` 122
+  - `_pass_take(job)` 143
+  - `_native_view(rect)` 162
+  - `_view_take(job, rect)` 182
+  - `_init(s, my_slot, grass_tint)` 194
+  - `_px(x, y)` 237 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
+  - `_build_terrain()` 241
+  - `_refresh_base(full)` 264
+  - `sight_of(e)` 288
+  - `is_friend(owner)` 301 - Mine or an ally's (they share what they see).
+  - `_friend_slots()` 305
+  - `has_work(delta)` 314 - Does update() have more than a clock to move on, `delta` from now?
+  - `update(delta)` 319
+  - `_run_pass()` 350 - One look round at everything of ours: which coarse cells are in sight (seen) and which tiles are
+  - `is_explored(x, y)` 439
+  - `in_sight(x, y)` 446 - In sight right now (by the 4x4 cell)?
+  - `explored_fraction()` 454
+  - `update_view(x0, y0, x1, y1)` 463 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
+  - `flush_main()` 594
+  - `visible_tile(x, y)` 603 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
+  - `unit_shown(x, y)` 615 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
+  - `can_see(e)` 622 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
+  - `building_known(e)` 635 - Have I seen any of where this building stands (its corners or middle)?
 
-## ui/minimap.gd (552 lines) - The map: the small one in the corner and the full-screen one share this code.
-  - `_ready()` 17
-  - `_frame()` 23 - Where the map's diamond is on this control: centred, its 2:1 shape kept however the control is sized.
-  - `_unit_px(f)` 34 - How big a unit's dot is.
-  - `tile_to_local(x, y)` 38
-  - `local_to_tile(p)` 44
-  - `_process(delta)` 54
-  - `_nat_can()` 118
-  - `_nat_shapes()` 122
-  - `_shape_run(job, nat)` 134
-  - `_shape_job()` 138
-  - `_px_begin()` 175
-  - `_gather(i0, i1, dots, blds)` 195
-  - `_exit_tree()` 271
-  - `_start_job()` 280 - (main thread) Everything the worker reads, taken now: the drawing copy's ents/active (replaced, never
-  - `_take_job()` 309 - (main thread) The worker's result becomes what is drawn.
-  - `_expl(explored, n, x, y)` 337
-  - `_gather_job(job, out)` 342 - (worker thread) The same as _gather over all of sim.active, reading only the job's own references.
-  - `_draw()` 430
-  - `_draw_inner()` 439
-  - `_gui_input(ev)` 529
-  - `_jump(p)` 547
+## autoload/settings.gd (479 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 130
+  - `set_quality(i)` 149 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 156
+  - `_apply_fps()` 167
+  - `get_v(key)` 177
+  - `default_of(key)` 186 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
+  - `set_v(key, v)` 196 - Change one option, apply it right away and save.
+  - `peek(key)` 215
+  - `has_pending()` 219
+  - `pending_count()` 224 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 234
+  - `stage_name(n)` 241
+  - `stage_quality(i)` 247 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 256 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 266
+  - `staged_key_name(action)` 270
+  - `stage_reset(keys)` 275 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 283
+  - `discard_pending()` 300
+  - `_quality_of(read)` 307 - Which preset these options match (3 = Custom).
+  - `load_settings()` 314
+  - `_load_file()` 319
+  - `save_settings()` 360
+  - `_apply_env_overrides()` 379
+  - `reset_section(keys)` 402
+  - `effective_ui_scale()` 408 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 418
+  - `apply()` 427
+  - `key_for(action)` 452
+  - `bind_key(action, keycode)` 457
+  - `apply_keys()` 462
+  - `key_name(action)` 477
 
 ## game/ground.gd (432 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 221
@@ -1229,6 +1195,26 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_remove_tree(path)` 324
   - `_common_folder(files)` 335
   - `_mb(n)` 349
+
+## ui/minimap.gd (361 lines) - The map: the small one in the corner and the full-screen one share this code.
+  - `_ready()` 17
+  - `_frame()` 23 - Where the map's diamond is on this control: centred, its 2:1 shape kept however the control is sized.
+  - `_unit_px(f)` 34 - How big a unit's dot is.
+  - `tile_to_local(x, y)` 38
+  - `local_to_tile(p)` 44
+  - `_process(delta)` 54
+  - `_nat_can()` 113
+  - `_nat_shapes()` 117
+  - `_shape_run(job, nat)` 129
+  - `_shape_job()` 133
+  - `_gather(i0, i1, dots, blds)` 164
+  - `_exit_tree()` 229
+  - `_start_job()` 237 - (main thread) Everything the helper core reads is taken now: the drawing copy's ents/active are replaced, neve
+  - `_take_job()` 243 - (main thread) The helper core's result becomes what is drawn.
+  - `_draw()` 253
+  - `_draw_inner()` 262
+  - `_gui_input(ev)` 338
+  - `_jump(p)` 356
 
 ## game/static_layer.gd (310 lines) - "gpu_static" setting: the snow tint and the scenery (grass tufts, flowers,
   - `setup(g)` 129
@@ -1305,14 +1291,14 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `micro()` 203
   - `report()` 223
 
-## game/warm_up.gd (200 lines) - The first moments of a game, behind a plain cover: everything the graphics card meets for the first time
+## game/warm_up.gd (193 lines) - The first moments of a game, behind a plain cover: everything the graphics card meets for the first time
   - `wanted(tree)` 28
-  - `setup(g)` 97
-  - `_probe(what, mat)` 118
-  - `_view(angle, zoom)` 131
-  - `_process(_delta)` 139
-  - `_back()` 183 - The view as the player left it.
-  - `_done()` 193
+  - `setup(g)` 91
+  - `_probe(what, mat)` 112
+  - `_view(angle, zoom)` 125
+  - `_process(_delta)` 133
+  - `_back()` 176 - The view as the player left it.
+  - `_done()` 186
 
 ## bench/frame_log.gd (145 lines) - Where every single frame went, for finding what the slowest ones are made of (the benchmark and
   - `start(game)` 28
