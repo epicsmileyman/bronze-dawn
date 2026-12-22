@@ -139,7 +139,7 @@ master (v1.38) has everything merged. Topic branches kept for history: opt_* (ro
 batching, gather, Godot 4.8, parallel routes), r2_* (Rust ports), r3_units (direct calls + St enum),
 r3_mc (multi-core priority/default, benchmark native line).
 
-## After v1.42 (on master, not built or released)
+## After v1.42
 - **Windows crash fixed:** v1.42 died in long matches with "out of TLS indexes" (exit code 0xC0000409): `key!`/`sn!` made a
   `thread_local!` at ~2000 places and Windows gives a program 1088 slots. They are shared statics now (`Once` in store.rs);
   tools/native_build.sh refuses the old pattern. Linux never showed it: run the tests on Windows before a release.
@@ -152,3 +152,14 @@ r3_mc (multi-core priority/default, benchmark native line).
   parts (`_flat`/`_up`), units face their target in a turned view (facing_qa). `*_turn.png` are git-ignored: regenerate.
 - Tests that point with the mouse: use the stage in tests/kit.gd (own_pointer / make_stage, point(), click()), never
   warp_mouse: there is one real mouse. Still warping: gather_qa, ui_qa, bugfix_qa, jobs_qa, construction_qa.
+
+## v1.43 (built, not pushed or released on GitHub)
+- Checked on the owner's PC (Ryzen 7 5700X3D, RX 7900 XTX): 202 of 213 test runs passed, no crash; the 11 failures were test faults
+  (frames instead of real time, the real mouse, the kit's second copy), most fixed after the build in tests/ and tools/testkit only.
+  Real two-copy game with the exe: in sync, slots on and off.
+- Extreme benchmark, 1.42 -> 1.43: turning 125 -> 204 fps (benchmark.gd drew the world twice a frame when turning, so part of that
+  is the measurement), slowest 1% of frames 13.7-20.9 -> 7.1-12.6 ms, stutters 9 -> 1.
+- native draw.rs fills the units' meshes (switch: BD_NATIVE name `draw`).
+- Slots (native slots.rs, BD_NATIVE_SLOTS=1, OFF by default): Rust keeps the addresses of 20 hot fields inside units' Dictionaries.
+  Owner's PC: step 25-28 -> 19-21 ms, fps unchanged. Whoever erases one of those fields or takes a unit out of `ents` must call
+  _slot_drop first, or it reads freed memory. Before turning it on by default: long real matches, and the cost when off (~8%, unproven).
