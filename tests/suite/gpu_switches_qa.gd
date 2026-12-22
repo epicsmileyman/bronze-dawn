@@ -7,7 +7,7 @@ extends "res://tests/kit.gd"
 ## lines) and the limits sit well above it.
 ##   part 1  held still, units mid-walk: gpu_units, gpu_units+gpu_statics, gpu_static, all
 ##   part 2  the clock running, everyone standing: all
-##   part 3  winter, held still: gpu_static (snow tint), gpu_weather (falling snow), all
+##   part 3  winter, held still: gpu_static (snow tint), all
 ## Messages are kept off the screen. Something else may still come or go between two pictures (a panel, a notice): so
 ## when a picture differs, one with nothing switched is taken straight after it. If that one differs too, it is the
 ## scene that changed and not the switch: new references and the picture again, three times at most, but only when
@@ -17,7 +17,7 @@ extends "res://tests/kit.gd"
 ## a panel comes up in the middle of part 2 and stays: must pass)
 ## OUT=<folder> saves every picture as a PNG. Does not use multi_core.
 
-const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_weather"]
+const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static"]
 const REFS := 4              # pictures with nothing switched that each switched picture is held against
 const CH := 48                # a channel this much apart: a different pixel
 const LIMIT := 0.006          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
@@ -335,7 +335,6 @@ func _ready() -> void:
 	await _freeze()
 	refs = await _refs("winter")
 	await _compare(["gpu_static"], "winter_gpu_static", refs, "gpu_static (winter)", LIMIT_SNOW)
-	await _compare(["gpu_weather"], "winter_gpu_weather", refs, "gpu_weather (winter)", LIMIT_SNOW)
 	await _compare(SWITCHES, "winter_all", refs, "all switches (winter)", LIMIT_SNOW)
 	await _compare([], "winter_same", refs, "nothing switched (winter)", LIMIT_SNOW)
 

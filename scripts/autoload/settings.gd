@@ -52,7 +52,6 @@ const DEFAULTS := {
 	"blood": true,             # blood in famines (bodies, bloodied villagers)
 	"quality": 1,              # preset: 0 low, 1 medium, 2 high, 3 custom (set when an option below is changed by hand)
 	"weather": true,           # falling snow and leaves
-	"gpu_weather": false,      # winter snow and blizzard drawn by the graphics card (one mesh moved in a shader)
 	"ground_details": true,    # seasonal flowers, leaves, snow drifts and dry grass on the ground
 	"chimney_smoke": true,     # smoke from heated homes in winter
 	"detail_level": 1,         # small details (carried goods, frost): 0 only close up, 1 normal, 2 at every zoom

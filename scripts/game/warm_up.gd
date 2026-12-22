@@ -42,12 +42,6 @@ class Probe extends Node2D:
 	func _draw() -> void:
 		var dot: Texture2D = game._dot_tex()
 		match what:
-			"weather":
-				var m: ArrayMesh = game._gw_build([[0, 2], [1, 2], [2, 2], [3, 2]])
-				draw_mesh(m, dot)
-				draw_mesh(m, null)
-				set_meta("mesh", m)      # (kept until the frame is drawn)
-				return
 			"roads":
 				RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), PackedInt32Array(),
 					PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1)]), PackedColorArray([Color.WHITE]))
@@ -149,7 +143,6 @@ func _process(_delta: float) -> void:
 		2:
 			_probe("plain", null)
 			_probe("world", null)
-			_probe("weather", game._gw_material())
 			if game._road_layer != null:
 				_probe("roads", game._road_layer._mat)
 			if game._static_layer != null and game._static_layer._mat != null:
