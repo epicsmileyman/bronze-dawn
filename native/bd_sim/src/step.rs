@@ -14,12 +14,12 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// How often each job took its quick way, and how often the whole GDScript function was called instead
 /// (for tests/perf/native_cmp STATS=1: where the next quick way is worth writing). Counts only.
-pub const STAT_NAMES: [&str; 12] = [
+pub const STAT_NAMES: [&str; 13] = [
     "units", "buildings", "move quick", "move slow", "gather walk", "gather work", "gather slow", "return walk",
-    "return slow", "gathered_one", "attack", "other jobs",
+    "return slow", "gathered_one", "attack", "other jobs", "buildings idle",
 ];
 pub static TNS: [AtomicU64; 18] = [const { AtomicU64::new(0) }; 18];
-pub static STATS: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
+pub static STATS: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 #[inline]
 fn count(i: usize) {
     STATS[i].fetch_add(1, Relaxed);
@@ -32,7 +32,7 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
     let tick = cx.tick();
     let lane = Lane::new(cx);
     if from == 0 {
-        if let Some(s) = cx.slots() {
+        if let Some(s) = cx.slot_table() {
             s.begin(cx.ents(), n);
         }
     }
@@ -60,7 +60,7 @@ pub fn step_units(cx: &mut Ctx, ids: &VarArray, from: usize, budget_us: i64) -> 
         } else if k == Kind::Building {
             count(1);
             let tm = timing();
-            update_building(cx, &e);
+            update_building(cx, &lane, &e);
             timed(tm, 13);
         }
     }
@@ -255,6 +255,8 @@ pub struct Lane {
     /// a flood is on the map (walking through it is slower)
     flood: bool,
     roads: VarDictionary,
+    /// what each type of building does in a step (sim_buildings.gd _bflag; filled in as the types turn up)
+    bflags: VarDictionary,
     /// the profiler is on: calls that it times (`_find_enemy`) go through the Sim
     profiling: bool,
 }
@@ -265,6 +267,7 @@ impl Lane {
             burning: cx.get_dict(sn!("disaster")).contains_key(key!("burning")),
             flood: !cx.get(sn!("flood_mask")).to::<PackedByteArray>().is_empty(),
             roads: cx.get_dict(sn!("roads")),
+            bflags: cx.get_dict(sn!("_bflags")),
             profiling: cx.get(sn!("profiling")).booleanize(),
         }
     }
@@ -430,11 +433,28 @@ fn do_return(cx: &mut Ctx, lane: &Lane, e: &U) {
 
 // ---- the other jobs: other systems' functions, through the Sim (GDScript, which hands over to the
 // system's native code when it is on). After the merges: direct calls (see the top of this file).
-fn update_building(cx: &mut Ctx, b: &U) {
+fn update_building(cx: &mut Ctx, lane: &Lane, b: &U) {
     if !b.yes(F::Done).unwrap_or(false) {
         return; // (a site going up does nothing of its own: sim_buildings.gd _update_building's first line)
     }
+    if idle_building(cx, lane, b) {
+        count(12);
+        return;
+    }
     cx.call(sn!("_update_building"), &[b.var()]);
+}
+/// Most buildings (houses, farms, walls, storehouses) have nothing to do in a step: sim_buildings.gd
+/// _update_building gets to its `return` having changed nothing. False: anything else.
+fn idle_building(cx: &Ctx, lane: &Lane, b: &U) -> bool {
+    // (what its type does each tick: 0 nothing; not worked out yet: the GDScript does that)
+    if !matches!(lane.bflags.get_or_nil(&b.get(key!("type"))).try_to::<i64>(), Ok(0)) || b.len_of(key!("queue")) != 0 {
+        return false;
+    }
+    if b.has(key!("auto")) && b.get(key!("auto")) != *key!("") {
+        return false;
+    }
+    // (those inside heal once a second)
+    (cx.tick() + b.id()) % TPS != 0 || b.len_of(key!("garrison")) == 0
 }
 /// sim_move.gd `_unstick(e)`, once a second: a unit that has somewhere to go but hasn't got more than a tile
 /// from the same spot in STUCK_SECONDS tries another way (`_detour`, GDScript).

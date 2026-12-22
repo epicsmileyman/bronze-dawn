@@ -733,16 +733,17 @@ impl Ctx {
             .get_or_init(|| self.get(sn!("_n_movement")).try_to::<Gd<crate::movement::BdMove>>().ok().map(|m| m.bind().routes.clone()))
             .as_deref()
     }
-    /// Where this Sim's units keep their hot fields (slots.rs). None: the switch is off (the default).
+    /// Where this Sim's units keep their hot fields (slots.rs). None: the switch is off, or the table is of
+    /// another `ents` than the Sim has now (the next step makes it again).
     #[inline]
     pub fn slots(&self) -> Option<&crate::slots::Slots> {
-        self.slots
-            .get_or_init(|| {
-                let core = self.get(sn!("_n_core")).try_to::<Gd<crate::core::BdCore>>().ok()?;
-                let s = core.bind().slots.clone();
-                s.is_on().then_some(s)
-            })
-            .as_deref()
+        self.slots.get_or_init(|| self.slot_table().filter(|s| s.fits(self.ents()))).as_deref()
+    }
+    /// The table itself, if switched on: for the step's start, before anything asks `slots()`.
+    pub fn slot_table(&self) -> Option<std::sync::Arc<crate::slots::Slots>> {
+        let core = self.get(sn!("_n_core")).try_to::<Gd<crate::core::BdCore>>().ok()?;
+        let s = core.bind().slots.clone();
+        s.is_on().then_some(s)
     }
     /// Is this system native in this Sim (its `_n_*` variable set)? Read once per Ctx.
     #[inline]

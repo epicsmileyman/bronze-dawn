@@ -180,6 +180,16 @@ impl BdCore {
     fn slot_drop(&self, id: i64) {
         self.slots.drop_id(id);
     }
+    /// Every place forgotten: after a wholesale change to `ents` between two steps.
+    #[func]
+    fn slot_reset(&self) {
+        self.slots.reset();
+    }
+    /// Still in use? (false: never switched on, or a guard switched them off)
+    #[func]
+    fn slots_in_use(&self) -> bool {
+        self.slots.is_on()
+    }
     /// "" or what is wrong with the table (tests).
     #[func]
     fn slot_check(&self, sim: Gd<RefCounted>) -> GString {

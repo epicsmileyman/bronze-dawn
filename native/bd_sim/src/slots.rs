@@ -15,10 +15,24 @@
 //!  3. One thread at a time: the one stepping the game. Route workers and the screen never come here (the
 //!     screen's copy of the game is a Sim of its own, with a table of its own).
 //!
+//! WHY AN ADDRESS STAYS GOOD (Godot 4.8-stable, core/templates/hash_map.h, core/variant/dictionary.cpp): a Dictionary is
+//! a HashMap of `HashMapElement *`; `_insert` allocates each element on its own, `_resize_and_rehash`, `_insert_element`
+//! and `sort_custom` move only the pointers to them. An element is freed by `erase`, `clear`, `operator=` (GDScript's
+//! `assign`) and with the Dictionary itself (which the row keeps alive). There is no copy-on-write: `duplicate`
+//! makes other elements. A later Godot could change this, so `stays_put` tries it out when the library starts.
+//!
+//! GUARDS, for the day somebody forgets a rule (all answer by going back to looking fields up by name, never by guessing):
+//!  * `stays_put` fails, or Variants are laid out otherwise (raw::init): the switch stays off.
+//!  * another Dictionary became the Sim's `ents`: no row is used (Ctx::slots) and the next step starts afresh.
+//!  * every step `audit` holds AUDIT rows against the game (all of them in a small game, in turn in a large one), by
+//!    address only: nothing doubtful is read. One wrong: a warning, and this Sim goes on without slots.
+//!  * tests/suite/slots_qa reads the sources for an erase without a drop, and BD_SLOT_CHECK=1 holds every row
+//!    against the game before and after each step.
+//!
 //! `U` is an entity with or without a row: the same code runs with the switch on and off.
 use crate::key;
 use crate::step::St;
-use crate::store::{raw, Ctx, Ent};
+use crate::store::{ent_in, raw, Ctx, Ent};
 use godot::prelude::*;
 use std::cell::{Cell, UnsafeCell};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -90,6 +104,55 @@ pub struct Row {
 }
 
 const CHUNK: usize = 512;
+/// Rows held against the game at the start of each step (~0.25 us each).
+const AUDIT: usize = 256;
+/// The table is a plain list by id (4 bytes each): beyond this, by name.
+const MAX_ID: i64 = 4_000_000;
+
+/// Does a value keep its address while its Dictionary grows, shrinks, is sorted, duplicated and overwritten?
+fn stays_put() -> bool {
+    use std::sync::OnceLock;
+    static OK: OnceLock<bool> = OnceLock::new();
+    *OK.get_or_init(|| {
+        const KEEP: i64 = 40;
+        let mut d = VarDictionary::new();
+        let k = |i: i64| GString::from(&format!("slot_test_{i}")).to_variant();
+        // (the kept keys sit among others that go away again)
+        for i in 0..KEEP * 2 {
+            d.set(&k(i), &i.to_variant());
+        }
+        // SAFETY: addresses are only compared; every key asked for is there
+        let at = |d: &VarDictionary, i: i64| unsafe { raw::slot(d, &k(i)) };
+        let was: Vec<*const u8> = (0..KEEP).map(|i| at(&d, i * 2)).collect();
+        let same = |d: &VarDictionary| (0..KEEP).all(|i| at(d, i * 2) == was[i as usize]);
+        let mut ok = same(&d);
+        for i in 0..KEEP {
+            d.remove(&k(i * 2 + 1));
+            ok &= same(&d);
+        }
+        for i in 1000..3000 {
+            d.set(&k(i), &Variant::nil());
+            if i % 97 == 0 {
+                ok &= same(&d);
+            }
+        }
+        for i in 1000..3000 {
+            d.remove(&k(i));
+        }
+        ok &= same(&d);
+        d.to_variant().call("sort", &[]);
+        let copy = d.duplicate_shallow();
+        ok &= same(&d) && (0..KEEP).all(|i| at(&copy, i * 2) != was[i as usize]);
+        d.extend_dictionary(&copy, true);
+        d.set(&k(0), &GString::from("text").to_variant());
+        d.set(&k(0), &7i64.to_variant());
+        ok &= same(&d) && unsafe { raw::ty(was[0]) == raw::INT && raw::int_at(was[0]) == 7 };
+        if !ok {
+            godot_warn!("bd_sim slots: this Godot moves a Dictionary's values about: fields are looked up by name");
+        }
+        ok
+    })
+}
 
 #[derive(Default)]
 struct Table {
@@ -100,6 +163,7 @@ struct Table {
     at: Vec<u32>, // id -> row + 1; 0 = none
     live: usize,
     dead: Vec<u32>,
+    next: usize, // (audit: where it goes on)
     /// texts seen in `st`, kept alive so that no other text can ever have the same address (and, being
     /// shared, none of them is changed in place)
     texts: Vec<(*const u8, St, Variant)>,
@@ -116,7 +180,7 @@ unsafe impl Sync for Slots {}
 
 impl Slots {
     pub fn set_on(&self, on: bool) {
-        self.on.store(on && raw::fns().is_some(), Relaxed);
+        self.on.store(on && raw::fns().is_some() && stays_put(), Relaxed);
     }
     #[inline]
     pub fn is_on(&self) -> bool {
@@ -129,25 +193,65 @@ impl Slots {
         unsafe { &mut *self.t.get() }
     }
 
+    /// Are the rows of this `ents`? (or is there none yet)
+    pub fn fits(&self, ents: &VarDictionary) -> bool {
+        self.t().ents.as_ref().is_none_or(|d| unsafe { raw::same_dict(d, ents) })
+    }
+
+    /// Some rows held against the game, by address only (nothing is read through them). "" = all right.
+    fn audit(&self, ents: &VarDictionary) -> String {
+        let t = self.t();
+        for _ in 0..t.used.min(AUDIT) {
+            t.next = if t.next + 1 >= t.used { 0 } else { t.next + 1 };
+            let r = t.row_at(t.next as u32);
+            let id = r.id.get();
+            if id == 0 {
+                continue;
+            }
+            let why = r.wrong(ents, id);
+            if !why.is_empty() {
+                return why;
+            }
+        }
+        String::new()
+    }
+
+    /// Everything forgotten (nobody may hold a `U`: between steps, or at the start of one).
+    pub fn reset(&self) {
+        let t = self.t();
+        for i in 0..t.used {
+            let r = t.row_at(i as u32);
+            r.wipe();
+            unsafe { *r.ent.get() = None };
+        }
+        t.used = 0;
+        t.live = 0;
+        t.next = 0;
+        t.free.clear();
+        t.dead.clear();
+        t.at.clear();
+        t.ents = None;
+    }
+
     /// At the start of a step's loop: forget what was dropped, start afresh if `ents` is another Dictionary or
     /// there are more rows than things in the game (somebody took one out without saying so).
     pub fn begin(&self, ents: &VarDictionary, active: usize) {
+        if !self.fits(ents) {
+            self.reset();
+        }
+        let mut why = self.audit(ents);
         let t = self.t();
-        let same = t.ents.as_ref().is_some_and(|d| unsafe { raw::same_dict(d, ents) });
-        if !same || t.live > active {
-            if same {
-                godot_warn!("bd_sim slots: {} rows for {} things: made again", t.live, active);
-            }
-            for i in 0..t.used {
-                let r = t.row_at(i as u32);
-                r.wipe();
-                unsafe { *r.ent.get() = None };
-            }
-            t.used = 0;
-            t.live = 0;
-            t.free.clear();
-            t.dead.clear();
-            t.at.clear();
+        if why.is_empty() && t.live > active {
+            why = format!("{} rows for {} things", t.live, active);
+        }
+        if !why.is_empty() {
+            // (somebody broke rule 1 or 2: the game goes on, by name)
+            godot_warn!("bd_sim slots: {why}: switched off for this game");
+            self.reset();
+            self.on.store(false, Relaxed);
+            return;
+        }
+        if t.ents.is_none() {
             t.ents = Some(ents.clone());
         }
         while let Some(i) = t.dead.pop() {
@@ -187,14 +291,15 @@ impl Slots {
 
     #[inline(never)]
     fn make(&self, cx: &Ctx, id: i64) -> Option<&'static Row> {
-        if id <= 0 || id > 50_000_000 {
+        if id <= 0 || id > MAX_ID {
             return None;
         }
         let e = cx.ent(id)?;
         let kind = Kind::of(&e);
         let t = self.t();
         // (only for the `ents` this table is of: another one is dealt with at the next step's start)
-        if kind == Kind::Other || !t.ents.as_ref().is_some_and(|d| unsafe { raw::same_dict(d, cx.ents()) }) {
+        // (a read-only Dictionary hands out one shared place for every key)
+        if kind == Kind::Other || e.0.is_read_only() || !t.ents.as_ref().is_some_and(|d| unsafe { raw::same_dict(d, cx.ents()) }) {
             return None;
         }
         let i = t.free.pop().unwrap_or_else(|| {
@@ -224,21 +329,15 @@ impl Slots {
         let t = self.t();
         for (id, &a) in t.at.iter().enumerate().filter(|(_, a)| **a != 0) {
             let r = t.row_at(a - 1);
-            let Some(e) = Ent::from_variant(&ents.get_or_nil(&(id as i64).to_variant())) else {
-                return format!("#{id} has a row but is not in the game");
-            };
-            let Some(mine) = r.ent() else { return format!("#{id}: a row with no entity") };
-            if r.id.get() != id as i64 || !unsafe { raw::same_dict(&mine.0, &e.0) } || r.kind.get() != Kind::of(&e) {
-                return format!("#{id}: the row is another entity's");
+            let mut why = r.wrong(ents, id as i64);
+            if r.id.get() != id as i64 {
+                why = format!("#{id}: the row is another entity's");
             }
-            for f in ALL {
-                let p = r.p[f as usize].get();
-                let now = if e.has(name(f)) { unsafe { raw::slot(&e.0, name(f)) } } else { std::ptr::null() };
-                if !p.is_null() && p as *const u8 != now {
-                    return format!("#{id}: field '{}' has moved", name(f));
-                }
+            if !why.is_empty() {
+                return why;
             }
-            if e.has(name(F::St)) && r.st(self) != St::of(&e) {
+            let Some(e) = r.ent() else { return format!("#{id}: a row with no entity") };
+            if e.has(name(F::St)) && r.st(self) != St::of(e) {
                 return format!("#{id}: st read wrong ({})", e.get(name(F::St)));
             }
         }
@@ -271,6 +370,22 @@ impl Row {
         }
         self.id.set(0);
         self.st_seen.set((std::ptr::null(), St::Other));
+    }
+    /// "" or why this row, of thing `id`, isn't right any more. By address: nothing is read through it.
+    fn wrong(&self, ents: &VarDictionary, id: i64) -> String {
+        let Some(e) = ent_in(ents, id) else { return format!("#{id} has a row but is not in the game") };
+        let Some(mine) = self.ent() else { return format!("#{id}: a row with no entity") };
+        if !unsafe { raw::same_dict(&mine.0, &e.0) } {
+            return format!("#{id}: the row is another entity's");
+        }
+        for f in ALL {
+            let p = self.p[f as usize].get();
+            // (has: asking for a key that isn't there is an error in Godot's log)
+            if !p.is_null() && (!e.has(name(f)) || p as *const u8 != unsafe { raw::slot(&e.0, name(f)) }) {
+                return format!("#{id}: field '{}' has moved", name(f));
+            }
+        }
+        String::new()
     }
     #[inline]
     fn ent(&self) -> Option<&'static Ent> {
