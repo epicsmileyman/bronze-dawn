@@ -274,6 +274,9 @@ func setup(seed_value: int, playback: Dictionary = {}) -> void:
 	_fish_layer = preload("res://scripts/game/fish_layer.gd").new()
 	add_child(_fish_layer)
 	_fish_layer.setup(self)
+	_wildlife = preload("res://scripts/game/wildlife.gd").new()
+	add_child(_wildlife)
+	_wildlife.setup(self)
 	for rt in Mods.data.resources:
 		if Mods.data.resources[rt].get("water", false):
 			_fish_types[rt] = true
@@ -723,6 +726,7 @@ var _decor_dry: Array = []            # per kind: its pictures in autumn and win
 var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
 
 var _fish_layer: Node2D               # (scripts/game/fish_layer.gd)
+var _wildlife: Node2D                 # the small life of each map type (scripts/game/wildlife.gd)
 var _fish_types: Dictionary = {}      # the resource types that live in water
 ## Tall scenery (bushes, reeds, stones) right by a wall, gate, wall tower or bridge stands in
 ## the sorted pass, so one behind it doesn't cut its top off; all other scenery lies under everything.
