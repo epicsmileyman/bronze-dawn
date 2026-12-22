@@ -24,13 +24,13 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	save_shot(get_viewport().get_texture().get_image(), "select_types")
 	var btns: Array = g.hud.buttons.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())
-	check(btns.filter(func(b): return b.tooltip_text.contains("select only these")).size() == 5, "five type buttons")
-	check(btns.any(func(b): return b.tooltip_text.begins_with("To arms")), "a call-to-arms button for the villagers")
+	check(btns.filter(func(b): return _tip(b).contains("select only these")).size() == 5, "five type buttons")
+	check(btns.any(func(b): return _tip(b).begins_with("To arms")), "a call-to-arms button for the villagers")
 	check(g.hud.info_detail.text.contains("8 Archers") and g.hud.info_detail.text.contains("10 Spearmen"), "counts listed: " + g.hud.info_detail.text)
 	# click the archer button
 	var arch: Button = null
 	for b in btns:
-		if b.tooltip_text.begins_with("8 Archers"):
+		if _tip(b).begins_with("8 Archers"):
 			arch = b
 	check(arch != null, "archer button")
 	if arch:
@@ -50,7 +50,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	for b in btns:
-		if b.tooltip_text.contains("Villager"):
+		if _tip(b).contains("Villager"):
 			b.pressed.emit()
 	Input.parse_input_event(_shift(false))
 	check(g.selected.size() == 28 and g.selected.all(func(id): return s.ents[id].type != "villager"), "shift-click leaves the villagers out (%d)" % g.selected.size())
@@ -63,3 +63,8 @@ func _shift(down: bool) -> InputEventKey:
 	e.physical_keycode = KEY_SHIFT
 	e.pressed = down
 	return e
+
+
+## What a panel button says (the HUD keeps its own hover text, not tooltip_text).
+func _tip(b: Node) -> String:
+	return str(b.get_meta("tip", ""))

@@ -60,7 +60,7 @@ func _ready() -> void:
 	g.selected = [gid]
 	await get_tree().create_timer(1.0).timeout
 	for bb in g.hud.buttons.get_children():
-		print("button icon ", bb.icon, " tip ", bb.tooltip_text.split("\n")[0])
+		print("button icon ", bb.icon, " tip ", str(bb.get_meta("tip", "")).split("\n")[0])
 	save_shot(get_viewport().get_texture().get_image(), "bridge_selected")
 	s.apply_cmd(Net.my_id(), {"t": "lock", "ids": [gid], "on": true})
 	await get_tree().create_timer(1.0).timeout
