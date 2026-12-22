@@ -916,6 +916,12 @@ func _tick_sync(t: int, given_sum, given_hashes, given_checks) -> void:
 			for k in their_sums:
 				if k[1] == t and their_sums[k] != cs:
 					_on_desync(k[0], t, cs, their_sums[k])
+			# (theirs from more than 10 minutes back: this look through them all took 1.6 ms, every 5 s, by the end of a
+			# 90-minute game of eight)
+			if their_sums.size() > 200:
+				for k in their_sums.keys():
+					if k[1] < t - 6000:
+						their_sums.erase(k)
 			# the rule checks (scripts/sim/sim_checks.gd), spread out: a tenth of the units every 50 ticks, so
 			# everything is checked every ~50 s; the whole-map scan every 5 min. First break of each -> log.
 			_run_checks(t % 3000 == 0, (t / 50) % 10, 10, given_checks)
