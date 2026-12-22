@@ -433,6 +433,7 @@ func _broken() -> void:
 	for what in ways:
 		var a := _make(true, "")
 		var b := _make(false, "")
+		a[0]._slot_check = false        # (BD_SLOT_CHECK=1 would call the rule broken on purpose a FAIL)
 		for g in [a, b]:
 			for p in g[0].players:
 				var ids := []

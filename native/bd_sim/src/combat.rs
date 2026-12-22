@@ -4,7 +4,6 @@
 //! Left in GDScript (rare: once per unit going in or out): garrisons, retiring, eject, _die_inside.
 use crate::core::{self, isqrt, round_int};
 use crate::slots::{thing, F};
-use crate::step::St;
 use crate::store::*;
 use crate::{key, sn};
 use godot::prelude::*;
@@ -206,7 +205,7 @@ pub fn find_enemy(cx: &Ctx, e: &Ent, radius: i64, units_first: bool, spread: boo
                     for i in 0..cell.len() {
                         let id = int_at(&cell, i);
                         let Some(t) = thing(cx, id) else { continue };
-                        if (em >> (t.n(F::Owner) + 1)) & 1 == 0 || t.n(F::Hp) <= 0 || t.state(cx) == St::Drown {
+                        if (em >> (t.n(F::Owner) + 1)) & 1 == 0 || t.n(F::Hp) <= 0 || t.drowning(cx) {
                             continue;
                         }
                         let dx = t.n(F::X) - ex;
@@ -342,7 +341,7 @@ pub fn close_enemy_unit(cx: &mut Ctx, e: &Ent, radius: i64) -> Option<Ent> {
                 if dy > radius || dy < -radius {
                     continue;
                 }
-                if (em >> (t.n(F::Owner) + 1)) & 1 == 0 || t.n(F::Hp) <= 0 || t.state(cx) == St::Drown {
+                if (em >> (t.n(F::Owner) + 1)) & 1 == 0 || t.n(F::Hp) <= 0 || t.drowning(cx) {
                     continue;
                 }
                 let d = isqrt(dx * dx + dy * dy);

@@ -104,8 +104,8 @@ pub struct Row {
 }
 
 const CHUNK: usize = 512;
-/// Rows held against the game at the start of each step (~0.25 us each).
-const AUDIT: usize = 256;
+/// Rows held against the game at the start of each step (~3,500 instructions each: under 1% of a step).
+const AUDIT: usize = 128;
 /// The table is a plain list by id (4 bytes each): beyond this, by name.
 const MAX_ID: i64 = 4_000_000;
 
@@ -380,8 +380,8 @@ impl Row {
         }
         for f in ALL {
             let p = self.p[f as usize].get();
-            // (has: asking for a key that isn't there is an error in Godot's log)
-            if !p.is_null() && (!e.has(name(f)) || p as *const u8 != unsafe { raw::slot(&e.0, name(f)) }) {
+            // (a key that isn't there any more: an error in Godot's log, and the address of something else)
+            if !p.is_null() && p as *const u8 != unsafe { raw::slot(&e.0, name(f)) } {
                 return format!("#{id}: field '{}' has moved", name(f));
             }
         }
@@ -488,6 +488,15 @@ impl U {
         match (self.r, cx.slots()) {
             (Some(r), Some(s)) => r.st(s),
             _ => St::of(self),
+        }
+    }
+    /// Fallen in the river? (Without a row one comparison, not `state`'s up to twelve: asked of everyone
+    /// near a soldier who looks round, that was most of what this file cost with the switch off.)
+    #[inline]
+    pub fn drowning(&self, cx: &Ctx) -> bool {
+        match (self.r, cx.slots()) {
+            (Some(r), Some(s)) => r.st(s) == St::Drown,
+            _ => self.is(key!("st"), key!("drown")),
         }
     }
     /// The value's place, if it has a row and the field is there.
