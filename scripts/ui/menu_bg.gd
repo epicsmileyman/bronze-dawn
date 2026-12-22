@@ -2,7 +2,6 @@ extends Control
 ## Decorative backdrop for the menus: a little mud-brick town by a river,
 ## with villagers that path-find around the buildings like in the game.
 
-const S := 1.0      # draw scale
 const LO := -24     # tile range drawn
 const HI := 50
 const SPEED := 1.1  # tiles per second
@@ -104,7 +103,7 @@ func _draw() -> void:
 	if tiles.is_empty():
 		return
 	var pan := Vector2(sin(_t * 0.05) * 30.0, 0)
-	draw_set_transform(Vector2(sz.x * 0.74, sz.y * 0.42) + pan - _iso(10, 11) * S, 0, Vector2(S, S))
+	draw_set_transform(Vector2(sz.x * 0.74, sz.y * 0.42) + pan - _iso(10, 11), 0, Vector2.ONE)
 	var has_shore := ResourceLoader.exists(SHORE % [15, 0])
 	for y in range(LO, HI):
 		for x in range(LO, HI):

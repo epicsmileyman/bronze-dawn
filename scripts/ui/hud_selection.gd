@@ -144,7 +144,6 @@ func _refresh_selection() -> void:
 			for ut in Mods.data.units:
 				if by_type.has(ut):
 					kinds.append(ut)
-			info_name.text = "%d units" % sel.size()
 			info_detail.text = ", ".join(kinds.map(func(ut): return "%d %s" % [by_type[ut].size(), _plural(Mods.data.units[ut].get("name", ut), by_type[ut].size())]))
 			if up > 0:
 				info_detail.text += "\nEats %s food / min (together)" % _num(up)
@@ -189,7 +188,7 @@ func _refresh_selection() -> void:
 				var afford: bool = sim.can_afford(game.my_slot, cost)
 				var tip := "%s\nCost: %s\n%s" % [bd.get("name", bt), _cost_text(cost) if cost.size() > 0 else "FREE (your first one)", bd.get("description", "")]
 				if not ok:
-					tip += "\nRequires: " + ", ".join(bd.get("requires", []).map(func(r): return Mods.data.techs.get(r, {}).get("name", r)))
+					tip += _requires_text(bd)
 				if bd.has("limit") and sim.count_of(game.my_slot, bt) >= int(bd.limit):
 					ok = false
 					tip += "\nYou already have %s." % ("one" if int(bd.limit) == 1 else "%d" % int(bd.limit))
@@ -272,7 +271,7 @@ func _refresh_selection() -> void:
 			var tip := "Train %s\nCost: %s\nEats %s food / min\n%s" % [ud.get("name", u), _cost_text(ucost),
 				_num(sim.pstat(game.my_slot, "unit:" + u, "upkeep", 0)), ud.get("description", "")]
 			if not ok:
-				tip += "\nRequires: " + ", ".join(ud.get("requires", []).map(func(r): return Mods.data.techs.get(r, {}).get("name", r)))
+				tip += _requires_text(ud)
 			var bid: int = first.id
 			var on_auto: bool = str(first.get("auto", "")) == u0
 			tip += "\nRight-click: %s" % ("stop auto-training" if on_auto else "keep training these (auto)")
@@ -293,7 +292,7 @@ func _refresh_selection() -> void:
 			var state := "on: %s" % unm if cur != "" else "off"
 			if cur != "" and wait != "":
 				state += " (%s)" % (why[wait] if why.has(wait) else "paused: needs more %s" % _res_name(wait).to_lower())
-			var ab := _add_button("res://mods/core/sprites/icons/cmd_auto.png", "Auto-train: %s\nKeeps training %s here, one after another. Waits by itself while the houses are full or something runs short, and carries on when it can.\nRight-click a unit's button to auto-train that one instead." % [state, _plural(unm, 2) if cur != "" else _plural(unm, 2) + " (or right-click another unit)"],
+			var ab := _add_button("res://mods/core/sprites/icons/cmd_auto.png", "Auto-train: %s\nKeeps training %s here, one after another. Waits by itself while the houses are full or something runs short, and carries on when it can.\nRight-click a unit's button to auto-train that one instead." % [state, _plural(unm, 2) + ("" if cur != "" else " (or right-click another unit)")],
 				true, func(): _set_auto(sim, "" if cur != "" else first_u))
 			ab.name = "AutoTrain"
 			ab.set_meta("auto_train", true)
@@ -322,7 +321,7 @@ func _refresh_selection() -> void:
 			var afford: bool = sim.can_afford(game.my_slot, td.get("cost", {}))
 			var tip := "Research %s  (takes effect at once)\nCost: %s\n%s" % [td.get("name", t), _cost_text(td.get("cost", {})), td.get("description", "")]
 			if not ok:
-				tip += "\nRequires: " + ", ".join(td.get("requires", []).map(func(r): return Mods.data.techs.get(r, {}).get("name", r)))
+				tip += _requires_text(td)
 			var bid: int = first.id
 			_add_button(td.get("icon", ""), tip, ok and afford, func(): game.send({"t": "research", "b": bid, "tech": t}))
 		# wooden defenses: upgrade to brick
@@ -393,6 +392,10 @@ func _refresh_selection() -> void:
 		info_portrait.tooltip_text = "%s\n%s" % [rd.get("name", first.type), rd.get("desc", "")]
 
 
+func _requires_text(def: Dictionary) -> String:
+	return "\nRequires: " + ", ".join(def.get("requires", []).map(func(r): return Mods.data.techs.get(r, {}).get("name", r)))
+
+
 const JOBS := ["food", "wood", "clay", "metal", "build", "idle"]
 const JOB_NAMES := {"food": "gathering food", "wood": "cutting wood", "clay": "digging clay", "metal": "mining metal",
 	"build": "building", "idle": "idle or walking"}
@@ -461,20 +464,12 @@ func _job_label(j: String) -> String:
 func _arms_buttons(sim: Sim, sel: Array, everyone: bool) -> void:
 	var vils := []
 	var fighting := 0
-	if everyone:
-		for id in sim.active:
-			var e: Dictionary = sim.ents[id]
-			if e.k == "u" and e.owner == game.my_slot and "civilian" in sim.udef(e).get("tags", []):
-				vils.append(id)
-				if not e.get("prev", {}).is_empty():
-					fighting += 1
-	else:
-		for id in sel:
-			var e: Dictionary = sim.ents.get(id, {})
-			if not e.is_empty() and e.k == "u" and e.owner == game.my_slot and "civilian" in sim.udef(e).get("tags", []):
-				vils.append(id)
-				if not e.get("prev", {}).is_empty():
-					fighting += 1
+	for id in (sim.active if everyone else sel):
+		var e: Dictionary = sim.ents.get(id, {})
+		if not e.is_empty() and e.k == "u" and e.owner == game.my_slot and "civilian" in sim.udef(e).get("tags", []):
+			vils.append(id)
+			if not e.get("prev", {}).is_empty():
+				fighting += 1
 	if vils.is_empty():
 		return
 	var key := Settings.key_name("call_to_arms")

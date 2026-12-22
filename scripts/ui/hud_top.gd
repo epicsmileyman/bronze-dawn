@@ -5,7 +5,7 @@ extends "res://scripts/ui/hud_panels.gd"
 ## can call any other. tools/sim_stubs.py adds stubs to hud_base.gd for ones defined further down.
 
 
-## Food per minute: what came in, what everyone eats, and the difference.
+## My food per minute: what came in, what everyone eats, and the difference.
 func food_rates(sim: Sim, p: Dictionary) -> Dictionary:
 	_food_hist.append([sim.tick, int(p.food_in), int(p.food_spent)])
 	# keep one minute of samples (game time)
@@ -16,25 +16,19 @@ func food_rates(sim: Sim, p: Dictionary) -> Dictionary:
 	var per_min := 60.0 / maxf(secs, 1.0)
 	var eat := float(p.get("upkeep_rate", 0.0))
 	if sim.tick < Sim.UPKEEP_SECONDS * Sim.TPS:
-		eat = _upkeep_now(sim, p.slot)
+		eat = _upkeep_now(sim)
 	var income := (int(p.food_in) - int(first[1])) * per_min
 	return {"income": income, "eaten": eat, "net": income - eat,
 		"spent": (int(p.food_spent) - int(first[2])) * per_min, "measured": secs >= 15.0}
 
 
-func _upkeep_now(sim: Sim, slot: int) -> float:
+func _upkeep_now(sim: Sim) -> float:
+	# (how many of each kind are out on the map is counted already, a few times a second)
+	if _cs.is_empty():
+		_census(sim)
 	var t := 0.0
-	if slot == game.my_slot:
-		# (how many of each kind are out on the map is counted already, a few times a second)
-		if _cs.is_empty():
-			_census(sim)
-		for ty in _cs.groups:
-			t += float(_cs.groups[ty]) * sim.pstat(slot, "unit:" + ty, "upkeep", 0)
-		return t
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == slot:
-			t += sim.stat(e, "upkeep", 0)
+	for ty in _cs.groups:
+		t += float(_cs.groups[ty]) * sim.pstat(game.my_slot, "unit:" + ty, "upkeep", 0)
 	return t
 
 
@@ -46,7 +40,6 @@ func _res_text(r: String) -> String:
 	return str(Mods.data.game.get("resource_info", {}).get(r, {}).get("text", ""))
 
 
-## Hover popups for wood, clay, metal and People (food has its own, with the eating breakdown).
 ## Everything the top bar counts across your people, in ONE pass over the game's units (there were five,
 ## each walking all 8,000 at the population cap, landing together as a 40-60 ms pause twice a second):
 ## how many of each kind, villagers and what they're gathering, soldiers, idle villagers, the cold.
@@ -126,6 +119,7 @@ func _census(sim: Sim, aside := false) -> void:
 	_cs = {"groups": groups, "on": on, "idle": idle, "vills": vills, "soldiers": soldiers, "cold": cold}
 
 
+## Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
 func _update_res_tips(sim: Sim, p: Dictionary) -> void:
 	if _cs.is_empty():
 		_census(sim)
@@ -219,8 +213,7 @@ func _num(x: float) -> String:
 	return str(int(x)) if absf(x - round(x)) < 0.05 else "%.1f" % x
 
 
-## A dark recessed plate on the top bar; returns the row to put icon + text in.
-## A small see-through chip on the top bar.
+## The season box: its name and the time left, or the disaster going on.
 func _update_season(sim: Sim) -> void:
 	if sim.season_ticks <= 0:
 		return
@@ -268,7 +261,7 @@ func _build_disaster_box(root: Control) -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holder)
 	disaster_box = PanelContainer.new()
-	disaster_box.add_theme_stylebox_override("panel", _box())
+	disaster_box.add_theme_stylebox_override("panel", UITheme.panel_style())
 	disaster_box.visible = false
 	disaster_box.custom_minimum_size = Vector2(560, 0)
 	disaster_box.position = Vector2(-280, 78)

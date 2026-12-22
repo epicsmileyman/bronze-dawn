@@ -10,7 +10,6 @@ const NODE := 64
 
 var canvas: Control
 var details: VBoxContainer
-var points_bar: ProgressBar
 var points_label: Label
 var research_label: Label
 var nodes: Dictionary = {}      # key ("tech:x" / "civ:x") -> {button, pos}
@@ -55,11 +54,6 @@ func _ready() -> void:
 	head.add_child(research_label)
 	points_label = Label.new()
 	head.add_child(points_label)
-	points_bar = ProgressBar.new()
-	points_bar.custom_minimum_size = Vector2(180, 16)
-	points_bar.show_percentage = false
-	points_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(points_bar)
 	var close := Button.new()
 	close.text = " X "
 	close.tooltip_text = "Close (T)"
@@ -92,7 +86,6 @@ func _ready() -> void:
 	var dpanel := PanelContainer.new()
 	var dst := StyleBoxFlat.new()
 	dst.bg_color = Color8(232, 214, 170)
-	dst.border_color = Color8(36, 22, 14)
 	dst.set_border_width_all(2)
 	dst.border_width_top = 4
 	dst.border_color = Color8(214, 166, 70)
@@ -404,7 +397,6 @@ func refresh() -> void:
 	var sim: Sim = game.sim
 	var p: Dictionary = sim.players[game.my_slot]
 	var need := sim.civ_points_needed()
-	points_bar.visible = false     # (no progress bar: just the number)
 	if sim.can_choose_civ(game.my_slot):
 		points_label.text = "Civilization points %d  -  ready to found a civilization!  " % p.tech_points
 	elif sim.is_wanderer(game.my_slot):
@@ -431,7 +423,7 @@ func refresh() -> void:
 			_:
 				b.modulate = Color(0.32, 0.3, 0.29)
 				n.mark.text = ""
-		n.button.tooltip_text = _hover_text(key, st)
+		b.tooltip_text = _hover_text(key, st)
 		n.label.add_theme_color_override("font_color", UITheme.GOLD_TEXT if key == selected_key else (UITheme.TEXT if st != "locked" else UITheme.MUTED))
 	canvas.queue_redraw()
 	if selected_key != "":
@@ -629,7 +621,7 @@ func _show_details(key: String) -> void:
 	var cost: Dictionary = td.get("cost", {})
 	var rn := int(cost.get("research", 0))
 	if rn > 0:
-		var have := int(sim.players[slot].res.get("research", 0))
+		var have := int(p.res.get("research", 0))
 		if st == "done":
 			_dl("Research: %d  (paid)" % rn, 17, Color8(90, 90, 90))      # already yours: no red "you have 0"
 		else:
@@ -655,7 +647,7 @@ func _show_details(key: String) -> void:
 	var reqs: Array = td.get("requires", [])
 	if reqs.size() > 0:
 		_dl("Requires: " + ", ".join(reqs.map(func(r): return D.techs.get(r, {}).get("name", r))), 15)
-	_dl("Earns %d civilization points." % int(cost.get("research", 0)), 14, Color8(110, 90, 60))
+	_dl("Earns %d civilization points." % rn, 14, Color8(110, 90, 60))
 
 	match st:
 		"done":
@@ -671,9 +663,9 @@ func _show_details(key: String) -> void:
 			btn.text = "Research"
 			btn.disabled = (bld.is_empty() and not anywhere) or not afford
 			if bld.is_empty() and not anywhere:
-				_dl("You need a %s to research this." % (where[0] if where.size() > 0 else "building"), 15, Color8(120, 40, 30))
+				_dl("You need a %s to research this." % where[0], 15, Color8(120, 40, 30))
 			elif not afford:
-				var short := int(cost.get("research", 0)) - int(sim.players[slot].res.get("research", 0))
+				var short := rn - int(p.res.get("research", 0))
 				var rate := sim.research_per_min(slot)
 				_dl("Not enough research points yet%s." % ((": about %d min more at +%s a minute" % [ceili(short / rate), _fmt(rate)]) if short > 0 and rate > 0 else ""), 15, Color8(120, 40, 30))
 			btn.pressed.connect(func():

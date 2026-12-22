@@ -250,19 +250,14 @@ func _refresh_players() -> void:
 			var diff: String = str(Net.players.get(p.peer, {}).get("difficulty", "normal"))
 			pg.text = "AI - " + diff.capitalize()
 			pg.add_theme_color_override("font_color", UITheme.MUTED)
-		elif not Net.online:
-			pg.text = ""
-		elif p.peer == 1 and Net.is_host():
+		elif Net.online and p.peer == 1:
 			pg.text = "host"
-			pg.add_theme_color_override("font_color", UITheme.MUTED)
-		else:
+			if Net.is_host():
+				pg.add_theme_color_override("font_color", UITheme.MUTED)
+		elif Net.online:
 			var ms := Net.ping_of(p.peer)
-			if p.peer == 1:
-				ms = 0
 			if ms < 0:
 				pg.text = "... ms"
-			elif p.peer == 1:
-				pg.text = "host"
 			else:
 				pg.text = "%d ms" % ms
 				pg.add_theme_color_override("font_color",

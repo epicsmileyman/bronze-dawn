@@ -115,7 +115,7 @@ func _row(label: String, store: Dictionary, cb: Callable) -> HBoxContainer:
 		b.icon = Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
 		b.expand_icon = false
 		b.add_theme_font_size_override("font_size", 13)
-		b.tooltip_text = Mods.data.game.get("resource_info", {}).get(r, {}).get("name", r)
+		b.tooltip_text = _name(r)
 		b.pressed.connect(func(): cb.call(r))
 		h.add_child(b)
 		store[r] = b
@@ -166,17 +166,14 @@ func _refresh() -> void:
 		return
 	var sim: Sim = game.sim
 	var res: Dictionary = sim.players[game.my_slot].res
-	for r in _give_btns:
-		_give_btns[r].text = str(int(res.get(r, 0)))
-		_give_btns[r].modulate = Color.WHITE if r == _give else Color(0.7, 0.66, 0.6)
-		_get_btns[r].text = str(int(res.get(r, 0)))
-		_get_btns[r].modulate = Color.WHITE if r == _get else Color(0.7, 0.66, 0.6)
-		_send_btns[r].text = str(int(res.get(r, 0)))
-		_send_btns[r].modulate = Color.WHITE if r == _send_r else Color(0.7, 0.66, 0.6)
-	for b in _amt_btns:
-		b.modulate = Color.WHITE if b.get_meta("n") == _amount else Color(0.7, 0.66, 0.6)
-	for b in _samt_btns:
-		b.modulate = Color.WHITE if b.get_meta("n") == _send_n else Color(0.7, 0.66, 0.6)
+	var dim := Color(0.7, 0.66, 0.6)        # (what isn't picked)
+	for row in [[_give_btns, _give], [_get_btns, _get], [_send_btns, _send_r]]:
+		for r in row[0]:
+			row[0][r].text = str(int(res.get(r, 0)))
+			row[0][r].modulate = Color.WHITE if r == row[1] else dim
+	for row in [[_amt_btns, _amount], [_samt_btns, _send_n]]:
+		for b in row[0]:
+			b.modulate = Color.WHITE if b.get_meta("n") == row[1] else dim
 	var market := sim.has_market(game.my_slot)
 	var out := sim.trade_quote(_give, _get, _amount)
 	if _give == _get:

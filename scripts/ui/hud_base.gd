@@ -10,9 +10,6 @@ var res_panels: Dictionary = {}  # resource -> its plate on the top bar (for the
 var pop_panel: Control
 var food_rate: Label           # "+42/min" next to the food count
 var research_rate: Label       # "+1/m" next to research
-var civ_panel: Control
-var civ_bar: ProgressBar       # civilization points towards founding a civilization
-var civ_pts: Label
 var food_panel: Control        # the food plate (its tooltip has the full breakdown)
 var _food_hist: Array = []     # [tick, food_in, food_spent] samples for per-minute rates
 var _food_t := 0.0
@@ -27,7 +24,6 @@ var _idle_ids: Array = []
 var _census_t := 1.0
 var _shown_starving := false
 var _shown_full := false
-var civ_label: Label
 var info_icon: TextureRect
 var info_portrait: PanelContainer
 var info_name: Label
@@ -83,46 +79,31 @@ func _ready() -> void:
 		var plate := _plate(hb)
 		res_panels[r] = plate.get_parent()
 		plate.get_parent().tooltip_text = _res_name(r)
-		var ic := TextureRect.new()
-		ic.texture = Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
-		ic.custom_minimum_size = Vector2(22, 22)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		plate.add_child(ic)
+		_bar_icon(plate, Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, "")))
 		var l := _hud_label(17)
 		l.custom_minimum_size = Vector2(32, 0)
 		l.add_theme_color_override("font_color", UITheme.GOLD)
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		plate.add_child(l)
 		res_labels[r] = l
 		if r == "research":
 			# research stands out: a blue-ish number and how fast it's coming in
 			l.add_theme_color_override("font_color", Color8(170, 210, 255))
 			research_rate = _hud_label(12)
-			research_rate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			research_rate.add_theme_color_override("font_color", Color8(170, 210, 255))
 			plate.add_child(research_rate)
 		if r == "food":
 			l.custom_minimum_size = Vector2(34, 0)
 			food_rate = _hud_label(12)
-			food_rate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			food_rate.custom_minimum_size = Vector2(44, 0)
 			plate.add_child(food_rate)
 			food_panel = plate.get_parent()
 			food_panel.tooltip_text = "Food"
+	var villager_icon := Mods.tex(Mods.data.units.get("villager", {}).get("icon", ""))
 	var pplate := _plate(hb)
 	pop_panel = pplate.get_parent()
 	pop_panel.tooltip_text = "People"
-	var pic := TextureRect.new()
-	pic.texture = Mods.tex(Mods.data.units.get("villager", {}).get("icon", ""))
-	pic.custom_minimum_size = Vector2(22, 22)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pplate.add_child(pic)
+	_bar_icon(pplate, villager_icon)
 	pop_label = _hud_label(17)
-	pop_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pplate.add_child(pop_label)
 	# villagers with nothing to do: a little box right beside People. Click to jump to one.
 	var iplate := _plate(hb)
@@ -130,65 +111,26 @@ func _ready() -> void:
 	idle_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	idle_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	idle_panel.gui_input.connect(_on_idle_click)
-	var iic := TextureRect.new()
-	iic.texture = Mods.tex(Mods.data.units.get("villager", {}).get("icon", ""))
-	iic.custom_minimum_size = Vector2(22, 22)
-	iic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	iic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	iic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	iplate.add_child(iic)
+	var iic := _bar_icon(iplate, villager_icon)
 	var zz := _hud_label(11)
 	zz.text = "zz"
-	zz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zz.add_theme_color_override("font_color", Color8(200, 200, 230))
 	zz.position = Vector2(14, -2)
 	iic.add_child(zz)
 	idle_label = _hud_label(17)
-	idle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	idle_label.custom_minimum_size = Vector2(12, 0)
 	iplate.add_child(idle_label)
 	# the season and how long it has left
 	var splate := _plate(hb)
 	season_panel = splate.get_parent()
-	season_icon = TextureRect.new()
-	season_icon.custom_minimum_size = Vector2(22, 22)
-	season_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	season_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	season_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	splate.add_child(season_icon)
+	season_icon = _bar_icon(splate, null)
 	season_label = _hud_label(15)
-	season_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	splate.add_child(season_label)
 	season_panel.visible = game.sim.season_ticks > 0
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(spacer)
-	var cplate := _plate(hb)
-	civ_panel = cplate.get_parent()
-	civ_panel.visible = false     # (removed from the top bar: civilization and points are in the Upgrades window)
-	civ_label = _hud_label(15)
-	civ_label.add_theme_color_override("font_color", Mods.team_color(game.my_slot).lightened(0.45))
-	civ_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cplate.add_child(civ_label)
-	# progress towards founding a civilization (Wanderers only)
-	civ_bar = ProgressBar.new()
-	civ_bar.custom_minimum_size = Vector2(70, 8)
-	civ_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	civ_bar.show_percentage = false
-	civ_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color8(20, 12, 8, 200)
-	bg.set_corner_radius_all(2)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = UITheme.GOLD
-	fill.set_corner_radius_all(2)
-	civ_bar.add_theme_stylebox_override("background", bg)
-	civ_bar.add_theme_stylebox_override("fill", fill)
-	cplate.add_child(civ_bar)
-	civ_pts = _hud_label(12)
-	civ_pts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cplate.add_child(civ_pts)
 	var tbtn := Button.new()
 	tbtn.text = "Upgrades (%s)" % Settings.key_name("open_upgrades")
 	_on_settings(func(): tbtn.text = "Upgrades (%s)" % Settings.key_name("open_upgrades"))
@@ -203,7 +145,7 @@ func _ready() -> void:
 
 	# ---- command panel (bottom left): only as wide and tall as what's selected needs
 	var bottom := PanelContainer.new()
-	bottom.add_theme_stylebox_override("panel", _box())
+	bottom.add_theme_stylebox_override("panel", UITheme.panel_style())
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.offset_left = 6
@@ -250,7 +192,7 @@ func _ready() -> void:
 
 	# ---- minimap (bottom right), in its own frame
 	var mpanel := PanelContainer.new()
-	mpanel.add_theme_stylebox_override("panel", _box())
+	mpanel.add_theme_stylebox_override("panel", UITheme.panel_style())
 	mpanel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	mpanel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	mpanel.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -294,7 +236,7 @@ func _ready() -> void:
 
 	# ---- in-game menu
 	menu_panel = PanelContainer.new()
-	menu_panel.add_theme_stylebox_override("panel", _box())
+	menu_panel.add_theme_stylebox_override("panel", UITheme.panel_style())
 	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
 	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -361,26 +303,20 @@ func _ready() -> void:
 	mv.add_child(close)
 
 	# ---- settings (same window as on the main menu)
-	var sc := CenterContainer.new()
-	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(sc)
+	var sc := _centered(root)
 	settings_panel = SettingsPanel.new(true)
 	settings_panel.visible = false
 	settings_panel.closed.connect(func(): menu_panel.visible = true; _refresh_players())
 	sc.add_child(settings_panel)
 
 	# ---- market window
-	var mc := CenterContainer.new()
-	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(mc)
+	var mc := _centered(root)
 	market = MarketWindow.new(game)
 	mc.add_child(market)
 
 	# ---- the full map: the whole world on one screen, like its own tab
 	big_map = PanelContainer.new()
-	big_map.add_theme_stylebox_override("panel", _box())
+	big_map.add_theme_stylebox_override("panel", UITheme.panel_style())
 	big_map.set_anchors_preset(Control.PRESET_FULL_RECT)
 	big_map.offset_left = 30
 	big_map.offset_top = 44
@@ -413,12 +349,9 @@ func _ready() -> void:
 	big_minimap.want_close.connect(close_big_map)
 
 	# ---- the scoreboard: comes up when the game is won (and from the menu any time)
-	var scc := CenterContainer.new()
-	scc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(scc)
+	var scc := _centered(root)
 	score_panel = PanelContainer.new()
-	score_panel.add_theme_stylebox_override("panel", _box())
+	score_panel.add_theme_stylebox_override("panel", UITheme.panel_style())
 	score_panel.visible = false
 	scc.add_child(score_panel)
 	score_box = VBoxContainer.new()
@@ -426,12 +359,9 @@ func _ready() -> void:
 	score_panel.add_child(score_box)
 
 	# ---- the F1 bug note: a picture of the game as it was, a line to type, Send
-	var ncc := CenterContainer.new()
-	ncc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ncc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(ncc)
+	var ncc := _centered(root)
 	note = preload("res://scripts/ui/bug_note.gd").new()
-	note.add_theme_stylebox_override("panel", _box())
+	note.add_theme_stylebox_override("panel", UITheme.panel_style())
 	ncc.add_child(note)
 	note.sent.connect(func(text, shot): game.save_bug_note(text, shot, note.info))
 
@@ -446,8 +376,24 @@ func _ready() -> void:
 	root.add_child(fps_label)
 
 
-func _box() -> StyleBox:
-	return UITheme.panel_style()
+## A place in the middle of the screen for one window; clicks beside the window go through to the game.
+func _centered(root: Control) -> CenterContainer:
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(c)
+	return c
+
+
+func _bar_icon(plate: Control, picture: Texture2D) -> TextureRect:
+	var ic := TextureRect.new()
+	ic.texture = picture
+	ic.custom_minimum_size = Vector2(22, 22)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(ic)
+	return ic
 
 
 var _hud_acc := 0.0
@@ -470,6 +416,7 @@ func _exit_tree() -> void:
 	_settings_hooks.clear()
 
 
+## A small see-through chip on the top bar; returns the row inside it for its icon and text.
 func _plate(parent: Control) -> HBoxContainer:
 	var p := PanelContainer.new()
 	var st := StyleBoxFlat.new()
