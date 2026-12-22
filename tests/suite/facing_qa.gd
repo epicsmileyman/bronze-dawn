@@ -18,12 +18,14 @@ func _at(e: Dictionary) -> Vector2:
 	return Vector2(e["x"], e["y"]) / float(Sim.M)
 
 
-## Frames until the last step is what is on screen.
+## Frames until the last step is what is on screen (the game's clock stopped: with multi_core it would step on).
 func _drawn() -> void:
+	Engine.time_scale = 0.0
 	for i in 60:
 		await get_tree().process_frame
 		if i >= 2 and (not g._gu_on or g._gu_shown < 0 or g._gu_task < 0):
 			break
+	Engine.time_scale = 1.0
 	s = real(g)
 
 
