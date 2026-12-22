@@ -6,6 +6,12 @@ const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): 
 var _main: Node
 
 var fails := 0
+var focus_n := 0          # how often the program lost or got the attention
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+		focus_n += 1
 
 
 func ok(c: bool, what: String) -> void:
@@ -113,14 +119,26 @@ func _ready() -> void:
 			people = c
 	ok(people != null, "the People count has a description")
 	if people:
-		hover(people.get_global_rect().get_center())
-		await Kit.pause(g, 2.5)
-		ok(tooltip_up(), "top bar: the description shows after 2 seconds")
+		# (Godot's own tooltip goes away when the program loses or gets the keyboard's attention, and it should: another
+		# window opening on this PC does that. Only when that happened meanwhile is it done again.)
+		var up := false
 		var gone := -1.0
-		for i in 20:
-			await Kit.pause(g, 0.2)
-			if not tooltip_up() and gone < 0:
-				gone = 2.5 + i * 0.2
+		for again in 8:
+			var focus0 := focus_n
+			hover(Vector2(640, 300))
+			await Kit.pause(g, 0.3)
+			hover(people.get_global_rect().get_center())
+			await Kit.pause(g, 2.5)
+			up = tooltip_up()
+			gone = -1.0
+			for i in 20:
+				await Kit.pause(g, 0.2)
+				if not tooltip_up() and gone < 0:
+					gone = 2.5 + i * 0.2
+			if (up and gone < 0) or focus_n == focus0:
+				break
+			print("(another window took the attention meanwhile: once more)")
+		ok(up, "top bar: the description shows after 2 seconds")
 		ok(gone < 0, "top bar: it stays up while the mouse stays (gone at %.1fs)" % gone)
 		hover(Vector2(640, 300))
 		await Kit.wait_for(g, func(): return not tooltip_up(), 2.0)
