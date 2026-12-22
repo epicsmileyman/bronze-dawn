@@ -226,7 +226,7 @@ func setup(g) -> void:
 
 
 ## Called once a frame from the game's _draw: picks up new wear (at most once a second, or at once
-## when a road is laid) and follows the view.
+## when a road is laid; on a map full of roads it shows some frames later) and follows the view.
 func refresh() -> void:
 	var sim = game.sim
 	if sim == null:
@@ -240,8 +240,11 @@ func refresh() -> void:
 		_mat.set_shader_parameter("data", _tex)
 		_mat.set_shader_parameter("n", n)
 		_roads_n = -1
+		_at = -1
 		_va = INF
-	if game.just_landed() and _sim == sim:
+	if _at >= 0 and sim == _sim:
+		_work(sim, SLICE_US)
+	elif game.just_landed() and _sim == sim:
 		pass                      # (a step was taken over this frame: next frame)
 	elif sim.roads.size() + sim.paved.size() * 100003 != _roads_n or (sim.tick - _tick >= Sim.TPS and sim.wear.hash() != _wear_h) \
 			or (sim != _sim and sim.tick < _tick):
@@ -270,56 +273,92 @@ static func strength(sim, i: int) -> float:
 	return 0.1 + 0.35 * clampf(float(w - lo) / float(Sim.ROAD_AT - lo), 0.0, 1.0)
 
 
+## The picture and the triangles are made again from every worn tile, all in one go only when there are few: late in
+## a long match there are 15,000, which took 70 ms on the test PC, once a second, in one frame. So it is worked
+## through a little in every frame (SLICE_US), and shown when it is all done.
+const FEW := 600               # worn tiles that are simply done at once
+const SLICE_US := 1000
+var _keys: Array = []          # the worn tiles (and after them the roads) as the work began
+var _at := -1                  # how far it has got (-1: nothing under way)
+var _data := PackedByteArray()
+var _near := PackedByteArray() # 1: this tile has its triangles
+var _pts := PackedVector2Array()
+var _shown := PackedByteArray()   # _near of the triangles drawn now
+
+
 func _rebuild(sim) -> void:
-	var n: int = sim.N
-	var data := PackedByteArray()
-	data.resize(n * n * 2)
-	var near := {}
-	for i in sim.wear:
-		var s := strength(sim, i)
+	_keys = sim.wear.keys()
+	for i in sim.roads:
+		if not sim.wear.has(i):
+			_keys.append(i)
+	_at = 0
+	_data = PackedByteArray()
+	_data.resize(_n * _n * 2)
+	_near = PackedByteArray()
+	_near.resize(_n * _n)
+	_pts = PackedVector2Array()
+	_work(sim, 0 if _keys.size() <= FEW else SLICE_US)
+
+
+## Goes on with it for about `us` (0: to the end).
+func _work(sim, us: int) -> void:
+	var n: int = _n
+	var until := Time.get_ticks_usec() + us
+	var wear: Dictionary = sim.wear
+	var roads: Dictionary = sim.roads
+	var paved: Dictionary = sim.paved
+	var lo := Sim.ROAD_AT / 3
+	var data := _data
+	var near := _near
+	var pts := _pts
+	_data = PackedByteArray()      # (held once only: else every write would copy it)
+	_near = PackedByteArray()
+	_pts = PackedVector2Array()
+	var k := _at
+	var total := _keys.size()
+	while k < total:
+		if us > 0 and k % 32 == 0 and Time.get_ticks_usec() >= until and k > _at:
+			break
+		var i: int = _keys[k]
+		k += 1
+		var road: bool = roads.has(i)
+		if not road and int(wear.get(i, 0)) < lo:
+			continue
+		var s := strength(sim, i) if wear.has(i) else 0.55
 		if s <= 0.0:
 			continue
 		data[i * 2] = clampi(int(s * 255.0), 1, 255)
-		if sim.paved.has(i):
+		if paved.has(i):
 			data[i * 2 + 1] = 255
 		var x: int = i % n
 		var y: int = i / n
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
-				var tx := x + dx
-				var ty := y + dy
-				if tx >= 0 and ty >= 0 and tx < n and ty < n:
-					near[ty * n + tx] = true
-	for i in sim.roads:
-		if data[i * 2] == 0:
-			data[i * 2] = 140
-			if sim.paved.has(i):
-				data[i * 2 + 1] = 255
-			var x: int = i % n
-			var y: int = i / n
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					var tx := x + dx
-					var ty := y + dy
-					if tx >= 0 and ty >= 0 and tx < n and ty < n:
-						near[ty * n + tx] = true
+		for ty in range(maxi(y - 1, 0), mini(y + 2, n)):
+			for tx in range(maxi(x - 1, 0), mini(x + 2, n)):
+				var t := ty * n + tx
+				if near[t] == 0:
+					near[t] = 1
+					var a := Vector2(tx, ty)
+					var c := Vector2(tx + 1, ty + 1)
+					pts.append(a)
+					pts.append(Vector2(tx + 1, ty))
+					pts.append(c)
+					pts.append(a)
+					pts.append(c)
+					pts.append(Vector2(tx, ty + 1))
+	if k < total:
+		_at = k
+		_data = data
+		_near = near
+		_pts = pts
+		return
+	_at = -1
+	_keys = []
 	_img.set_data(n, n, false, Image.FORMAT_RG8, data)
 	_tex.update(_img)
-	var pts := PackedVector2Array()
-	pts.resize(near.size() * 6)
-	var k := 0
-	for i in near:
-		var x := float(i % n)
-		var y := float(i / n)
-		pts[k] = Vector2(x, y)
-		pts[k + 1] = Vector2(x + 1, y)
-		pts[k + 2] = Vector2(x + 1, y + 1)
-		pts[k + 3] = Vector2(x, y)
-		pts[k + 4] = Vector2(x + 1, y + 1)
-		pts[k + 5] = Vector2(x, y + 1)
-		k += 6
-	_tiles = pts
-	queue_redraw()
+	if near != _shown:             # (else the same tiles as before, only worn more or less: that is in the picture)
+		_shown = near
+		_tiles = pts
+		queue_redraw()
 
 
 func _draw() -> void:
