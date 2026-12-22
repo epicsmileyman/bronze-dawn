@@ -1,5 +1,5 @@
 extends "res://tests/kit.gd"
-## Every building has a picture from 128 angles: turning the view (Q / E, or free spinning) shows the
+## Every building has a picture from every angle (VIEW_ANGLES a turn): turning the view (Q / E, or free spinning) shows the
 ## nearest one, so buildings turn with the ground, R turns a building four ways while placing (gates two), and none of it
 ## touches the rules. SHOTS=<dir> also saves the same town from all four sides.
 func _ready() -> void:
@@ -22,13 +22,14 @@ func _ready() -> void:
 	run(2)
 	var sum0: int = s.checksum()
 	var path: String = g.civ_art(me, str(Mods.data.buildings.barracks.sprites[2]))
+	var va: int = g.VIEW_ANGLES
 	for r in 4:
 		g.set_view_angle(r * PI / 2.0)
 		g.view_target = g.view_angle
 		check(g._vq == r, "view turned %d quarters" % r)
-		# the barracks (turned once itself) shows angle (1 + r) quarters = 32 + 32r 128ths
-		var want := posmod(32 + 32 * r, 128)
-		var vv: Array = g.view_art(path, int(bar.rot) * 32 + g._va)
+		# the barracks (turned once itself) shows angle (1 + r) quarters
+		var want := posmod((1 + r) * (va / 4), va)
+		var vv: Array = g.view_art(path, int(bar.rot) * (va / 4) + g._va)
 		check(vv[0] == (path if want == 0 else path.get_basename() + "_turn.png#%d" % want) and not vv[1],
 			"view %d: the barracks shows side %d (%s)" % [r, want, str(vv[0]).get_file()])
 		check(Mods.tex(vv[0]) != null, "view %d: that picture exists" % r)
@@ -54,19 +55,19 @@ func _ready() -> void:
 					pics.append(d.gate_sprites[k])
 			for sp in pics:
 				var p0: String = Mods.civ_sprite(str(sp), civ)
-				for k in range(1, 128):
+				for k in range(1, va):
 					var vp: Array = g.view_art(p0, k)
 					if vp[1] or vp[0] == p0:
 						missing.append("%s %s side %d" % [civ, p0.get_file(), k])
 	var mk := {}
 	for m in missing:
 		mk[m.get_slice(" ", 1)] = true
-	# in between quarter turns, each building shows the nearest 128th
-	for a in 128:
-		g.set_view_angle(a * TAU / 128.0 + 0.015)
-		check(g._va == a, "at %d 128ths of a turn, buildings show angle %d (%d)" % [a, a, g._va])
+	# in between quarter turns, each building shows the nearest angle
+	for a in va:
+		g.set_view_angle((a + 0.3) * TAU / va)
+		check(g._va == a, "at %d of %d steps of a turn, buildings show angle %d (%d)" % [a, va, a, g._va])
 	g.set_view_angle(0.0)
-	check(missing.is_empty(), "every building (walls, gates, bridges and ruins too) has all 128 angles (%d missing: %s)" % [missing.size(), str(mk.keys())])
+	check(missing.is_empty(), "every building (walls, gates, bridges and ruins too) has all %d angles (%d missing: %s)" % [va, missing.size(), str(mk.keys())])
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
 	# fields: the soil turns with the ground, what stands on it has a picture from every angle; mirrored

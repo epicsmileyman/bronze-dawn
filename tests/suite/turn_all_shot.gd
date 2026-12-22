@@ -33,22 +33,22 @@ func _ready() -> void:
 	s._spawn_gate(me, "wood_gate", s.gate_tiles(me, "wood_gate", o.x + 3, o.y, 0), true)
 	var gt: Dictionary = s.ents.get(s.occ[s.idx(o.x + 3, o.y)], {})
 	check(not gt.is_empty() and gt.type == "wood_gate" and gt.done, "a gate was built into the wall")
-	# the art: every kind of wall and gate has its parts from 128 angles
+	# the art: every kind of wall and gate has its parts from every angle
 	for k in ["palisade", "brick_wall"]:
 		for st in 3:
 			for part in ["post", "arm"]:
 				var p := "res://mods/core/sprites/buildings/walls/%s_%d_%s.png" % [k, st, part]
-				check(ResourceLoader.exists(p) and ResourceLoader.exists(p.get_basename() + "_turn.png"), "%s has 128 angles" % p.get_file())
+				check(ResourceLoader.exists(p) and _full_sheet(p), "%s has its angles" % p.get_file())
 	for k in ["wood_gate", "brick_gate"]:
 		for st in 3:
 			var p := "res://mods/core/sprites/buildings/walls/%s_wide_%d_c.png" % [k, st]
-			check(ResourceLoader.exists(p) and ResourceLoader.exists(p.get_basename() + "_turn.png"), "%s has 128 angles" % p.get_file())
+			check(ResourceLoader.exists(p) and _full_sheet(p), "%s has its angles" % p.get_file())
 	for b in ["bridge", "gate_bridge"]:
 		for st in 3:
 			var p := "res://mods/core/sprites/buildings/bridges/%s_%d.png" % [b, st]
-			check(ResourceLoader.exists(p.get_basename() + "_turn.png"), "%s has 128 angles" % p.get_file())
+			check(_full_sheet(p), "%s has its angles" % p.get_file())
 	for k in ["granary", "lodge", "pottery", "mine", "fort", "shrine"]:
-		check(ResourceLoader.exists("res://mods/core/sprites/buildings/ruins/ruin_%s_turn.png" % k), "ruin %s has 128 angles" % k)
+		check(_full_sheet("res://mods/core/sprites/buildings/ruins/ruin_%s.png" % k), "ruin %s has its angles" % k)
 	# bridges over the river: a plank one and a gated one
 	var cr := _crossing()
 	check(not cr.is_empty(), "found a stretch of river")
@@ -96,6 +96,11 @@ func _ready() -> void:
 				await frame(g)
 			get_viewport().get_texture().get_image().save_png("%s/f_%03d.png" % [spin, f])
 	finish("turn_all_shot")
+
+
+## Has this picture its sheet, with every angle the game draws?
+func _full_sheet(p: String) -> bool:
+	return ResourceLoader.exists(p.get_basename() + "_turn.png") and g._angles_of(p) == g.VIEW_ANGLES
 
 
 func _grid(c: Vector2, zoom: float, path: String) -> void:

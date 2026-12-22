@@ -111,8 +111,9 @@ var _vcos := 1.0
 var _vsin := 0.0
 var _vq := 0                 # nearest quarter turn (0-3): which way walls are drawn
 var _turned_ms := -100000     # when the view angle last changed (is_turning)
-var _va := 0                 # nearest 128th of a turn (0-127): which picture of each building is drawn
-const VIEW_ANGLES := 128     # building pictures per full turn (<name>_a1 .. _a127.png)
+var _va := 0                 # nearest picture angle (0 to VIEW_ANGLES - 1): which picture of each building is drawn
+const VIEW_ANGLES := 256     # building pictures per full turn (<name>_turn.png; 1.4 degrees apart). A multiple of 32
+const SHADOW_ANGLES := 8     # cast shadows per full turn (each is baked once, and stays while the view turns past)
 const BLEND_ANGLES := true    # blend the two nearest pictures while turning (a sharp dot-pattern mix: see TEAM_SHADER)
 var blend_angles := BLEND_ANGLES   # (tests can switch it on: spin_shot BLEND=1)
 var _face_mul := 1           # left/right on screen for a unit facing "east" on the map
@@ -138,7 +139,7 @@ var water_layer: TileMapLayer   # the tiled water; it can't turn, so the natural
 ## Buildings are drawn in their owner's colour on the graphics card: their pictures are drawn as they
 ## are, with the team colour passed in the draw colour (raised by 2.0, which marks it: no other draw
 ## colour goes above 1), and this shader paints the magenta pixels that colour, keeping their shade.
-## So turning the view (a new picture for every building, 128 per turn) never has to recolour pictures
+## So turning the view (a new picture for every building, VIEW_ANGLES per turn) never has to recolour pictures
 ## on the CPU (that made turning stutter). The draw colour's alpha still fades the picture (blending
 ## two angles: see _blend_draw).
 const TEAM_SHADER := """
@@ -177,7 +178,7 @@ func team_mod(slot: int, alpha := 1.0) -> Color:
 	return Color(c.r + 2.0, c.g + 2.0, c.b + 2.0, alpha)
 
 
-## Smooth turning: the view is usually between two of a building's 64 angles. Both pictures are drawn,
+## Smooth turning: the view is usually between two of a building's angles. Both pictures are drawn,
 ## blended by how far it is between them (the nearer one in full, the other faded over it, so the
 ## building never goes see-through). base = the building's own turn in VIEW_ANGLES. Returns [lower
 ## angle's [Texture2D, mirror?], higher angle's, 0-1 how far toward the higher].
@@ -574,8 +575,8 @@ static func line_tiles(a: Vector2i, b: Vector2i, max_len := 150) -> Array:
 
 
 ## A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
-## and an arm toward each neighbouring wall, each a picture from 128 angles (<kind>_<stage>_post.png,
-## _arm.png and their _a1 .. _a127; the arm picture runs toward +x). Arms behind the post first.
+## and an arm toward each neighbouring wall, each a picture from every angle (<kind>_<stage>_post.png,
+## _arm.png and their _turn.png; the arm picture runs toward +x). Arms behind the post first.
 ## False if the art has no parts (older mods): then the 16 joined pieces are used.
 const _WALL_DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
 
@@ -693,9 +694,10 @@ var _feast_seen := {}     # hunter id -> true once the kill burst was shown
 var _gore_t := {}         # hunter id -> next time (ms) to fling blood while eating
 var _drops: Array = []    # [world pos, time ms] blood dripped on the ground during the attack
 
-## Which picture of a building to draw: v = the angle it's seen from, in 128ths of a turn (its own
-## turn x 32 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
-## pictures are <name>.png (angle 0) and <name>_a1 .. _a127.png next to it (tools/art/gen_buildings_all.py).
+## Which picture of a building to draw: v = the angle it's seen from, in VIEW_ANGLES per turn (its own
+## turn x VIEW_ANGLES / 4 + the view's angle), so it turns smoothly with the ground and stays on its tiles. The
+## pictures are <name>.png (angle 0) and the sheet <name>_turn.png next to it (tools/art/gen_buildings_all.py);
+## a sheet with fewer angles (a mod's of 128), or loose <name>_a1 .. _a127.png, gives its nearest one.
 ## Art with only quarter turns (<name>_v1-_v3.png, older mods) uses the nearest of those; art with one
 ## picture shows it, mirrored for the odd quarters. Returns [path, mirror?]; checked once per path.
 var _view_cache: Dictionary = {}
@@ -819,8 +821,6 @@ func _perf(key: String, t0: int) -> void:   # -> game_draw.gd
 	pass
 func _art_exists(p: String) -> bool:   # -> game_static.gd
 	return false
-func _draw_cast_shadow(tex: Texture2D, at: Vector2, n := 1, like := "") -> void:   # -> game_static.gd
-	pass
 func _draw_field(path: String, whole: Texture2D, at: Vector2, c: Vector2, flip: bool, owner_slot: int, ghost := Color.TRANSPARENT) -> void:   # -> game_static.gd
 	pass
 func _draw_fish(e: Dictionary) -> void:   # -> game_static.gd

@@ -1,6 +1,6 @@
 extends Node
 ## Building art: every building picture (base and each civilization, every construction stage) has its
-## other 127 angles (in <name>_turn.png, a sheet of half-size pictures, a 128th of a turn apart, used as the view or the building
+## other angles (in <name>_turn.png, a sheet of half-size pictures, VIEW_ANGLES a turn, used as the view or the building
 ## turns) of exactly the same size, and the game finds them.
 var passes := 0
 var fails := 0
@@ -25,16 +25,16 @@ func _ready() -> void:
 				continue
 			var base: String = d.path_join(f)
 			var a: Texture2D = load(base)
-			# its 128 angles: one sheet, 16 across and 8 down, each picture half size (drawn 2x)
+			# its other angles: one sheet, SHEET_COLS across and SHEET_ROWS down, each picture half size (drawn 2x)
 			var sp: String = base.get_basename() + "_turn.png"
 			check(ResourceLoader.exists(sp), "%s has its sheet of angles" % base)
 			if ResourceLoader.exists(sp):
 				var sh: Texture2D = load(sp)
-				check(sh.get_width() == ((a.get_width() + 1) / 2) * 16 and sh.get_height() == ((a.get_height() + 1) / 2) * 8,
-					"%s: sheet is 16 x 8 half-size pictures (%dx%d)" % [base, sh.get_width(), sh.get_height()])
+				check(sh.get_width() == ((a.get_width() + 1) / 2) * Mods.SHEET_COLS and sh.get_height() == ((a.get_height() + 1) / 2) * Mods.SHEET_ROWS,
+					"%s: sheet is %d x %d half-size pictures (%dx%d)" % [base, Mods.SHEET_COLS, Mods.SHEET_ROWS, sh.get_width(), sh.get_height()])
 				var fr := Mods.tex(sp + "#37")
 				check(fr is ScaledFrame and fr.get_width() == ((a.get_width() + 1) / 2) * 2, "%s: a frame draws at full size" % base)
-			for v in [1, 64, 127]:
+			for v in [1, 64, 127, 255]:
 				check(not ResourceLoader.exists(base.get_basename() + "_a%d.png" % v), "%s: no leftover loose angle %d" % [base, v])
 			for v in [1, 2, 3]:
 				check(not ResourceLoader.exists(base.get_basename() + "_v%d.png" % v), "%s: no leftover quarter-turn picture %d" % [base, v])
@@ -43,8 +43,8 @@ func _ready() -> void:
 	check(n >= 150, "checked %d building pictures" % n)
 	var g = preload("res://scripts/game/game.gd").new()
 	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 3) == ["res://mods/core/sprites/buildings/tc_2_turn.png#3", false], "the game finds a building's other angles")
-	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", 133) == ["res://mods/core/sprites/buildings/tc_2_turn.png#5", false], "...counting round past a full turn")
-	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 32) == ["res://mods/core/sprites/buildings/farm_2.png", true], "...and mirrors art that has no other sides on odd quarter turns")
+	check(g.view_art("res://mods/core/sprites/buildings/tc_2.png", g.VIEW_ANGLES + 5) == ["res://mods/core/sprites/buildings/tc_2_turn.png#5", false], "...counting round past a full turn")
+	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", g.VIEW_ANGLES / 4) == ["res://mods/core/sprites/buildings/farm_2.png", true], "...and mirrors art that has no other sides on odd quarter turns")
 	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 9) == ["res://mods/core/sprites/buildings/farm_2.png", false], "...and not near angle 0")
 	g.free()
 	print("===== ART QA: %d passed, %d failed =====" % [passes, fails])

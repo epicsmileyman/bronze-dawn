@@ -37,7 +37,7 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 				return
 			if not mate.is_empty():
 				var ws: Array = d.wide_sprites
-				# a picture from 128 angles about the gate's middle (_c, _c_a1 .. _c_a127): it turns with the view
+				# a picture from every angle about the gate's middle (_c, _c_turn): it turns with the view
 				var cpath := civ_art(e["owner"], str(ws[mini(stage, ws.size() - 1)]).replace("%d", "c"))
 				if _art_exists(cpath):
 					var gax := int(e.get("gaxis", 0))
@@ -82,14 +82,14 @@ func _draw_static(e: Dictionary, view: Rect2, shadow_only := false) -> void:
 			tex = bb[0][0]
 			_draw_vflip = 1 if bb[0][1] else 0
 		if not d.has("connect_sprites") and not e.has("soil") and not d.get("flat", false) and not d.get("bridge", false):
-			# each building has a picture from 128 angles (_a1-_a127.png): the one for the way it faces on screen
+			# each building has a picture from every angle (its _turn.png): the one for the way it faces on screen
 			_draw_like = bpath
 			var base_a := int(e.get("rot", 0)) * (VIEW_ANGLES / 4)
 			var vv: Array
 			if shadow_only:
-				# shadows from every 16th angle only (8 a turn): each picture's shadow is baked once, and
+				# shadows from SHADOW_ANGLES angles only: each picture's shadow is baked once, and
 				# while turning new ones would be baked every frame
-				vv = view_tex(bpath, base_a + (_va + 8) / 16 * 16)
+				vv = view_tex(bpath, base_a + _shadow_step() * (VIEW_ANGLES / SHADOW_ANGLES))
 			else:
 				var bp := blend_pair(bpath, base_a)
 				vv = bp[0]
@@ -230,6 +230,8 @@ func _draw_field(path: String, whole: Texture2D, at: Vector2, c: Vector2, flip: 
 
 ## view_art's picture itself: [Texture2D, mirror?], kept per picture in an array of VIEW_ANGLES (no string
 ## building or dictionary lookups per draw: this runs for every building every frame while turning).
+## Pictures of a sheet are cut straight from it (no names kept for each angle of each building), and angles
+## the art has no picture of its own for share the nearest one's.
 var _vtex: Dictionary = {}
 
 
@@ -242,8 +244,16 @@ func view_tex(path: String, v: int) -> Array:
 	v = posmod(v, VIEW_ANGLES)
 	var r = arr[v]
 	if r == null:
-		var va := view_art(path, v)
-		r = [Mods.tex(va[0]), va[1]]
+		var n := _angles_of(path)
+		var k := _nearest_angle(v, n)
+		var own: int = k * VIEW_ANGLES / maxi(1, n)          # (the angle that picture was made for)
+		if k > 0 and own != v:
+			r = view_tex(path, own)
+		elif k > 0 and _art_exists(path.get_basename() + "_turn.png"):
+			r = [Mods.sheet_frame(path.get_basename() + "_turn.png", k), false]
+		else:
+			var va := view_art(path, v)
+			r = [Mods.tex(va[0]), va[1]]
 		arr[v] = r
 	return r
 
@@ -255,11 +265,13 @@ func view_art(path: String, v: int) -> Array:
 	var key := path + "|" + str(v)
 	if not _view_cache.has(key):
 		var res: Array = [path, false]
-		var ap := path.get_basename() + "_a%d.png" % v
-		if _art_exists(path.get_basename() + "_turn.png"):
-			res = [path.get_basename() + "_turn.png#%d" % v, false]      # (a frame of the sheet: Mods.tex)
-		elif _art_exists(ap):
-			res = [ap, false]
+		var n := _angles_of(path)
+		var k := _nearest_angle(v, n)
+		if n > 0:
+			if k > 0 and _art_exists(path.get_basename() + "_turn.png"):
+				res = [path.get_basename() + "_turn.png#%d" % k, false]      # (a picture of the sheet: Mods.tex)
+			elif k > 0:
+				res = [path.get_basename() + "_a%d.png" % k, false]
 		else:
 			var q := posmod(int(round(v * 4.0 / VIEW_ANGLES)), 4)
 			var vp := path.get_basename() + "_v%d.png" % q
@@ -271,6 +283,33 @@ func view_art(path: String, v: int) -> Array:
 				res = [path, q % 2 == 1]
 		_view_cache[key] = res
 	return _view_cache[key]
+
+
+## From how many angles has this picture been drawn (evenly round the turn)? As many as its sheet holds, or
+## as there are loose _a1.. files (mods: 128, or any halving or doubling of it); 0: it has neither.
+var _angles_n: Dictionary = {}
+
+
+func _angles_of(path: String) -> int:
+	if _angles_n.has(path):
+		var known: int = _angles_n[path]
+		return known
+	var n := 0
+	var base := path.get_basename()
+	if _art_exists(base + "_turn.png"):
+		var lay: Vector2i = Mods.sheet_layout(base + "_turn.png")
+		n = lay.x * lay.y
+	elif _art_exists(base + "_a1.png"):
+		n = VIEW_ANGLES
+		while n > 2 and not _art_exists(base + "_a%d.png" % (n - 1)):
+			n /= 2
+	_angles_n[path] = n
+	return n
+
+
+## Which of n pictures is nearest to angle v of VIEW_ANGLES (halfway: the later one, as in the shader's gs_frame).
+func _nearest_angle(v: int, n: int) -> int:
+	return posmod((v * n * 2 + VIEW_ANGLES) / (2 * VIEW_ANGLES), n) if n > 0 else 0
 
 
 ## Has this picture its turned versions (a sheet, or loose _a1.. files)?
@@ -342,7 +381,7 @@ func _span_dir(e: Dictionary) -> Array:
 func _draw_bridge_gates(e: Dictionary, at: Vector2, flip: bool) -> void:
 	var gs: Dictionary = sim.bdef(e).gate_sprites
 	if _has_turns(str(gs.get("a_open", ""))):
-		# pictures from 128 angles: "a" is the gatehouse at the -x end of a piece running along x (-y
+		# pictures from every angle: "a" is the gatehouse at the -x end of a piece running along x (-y
 		# for one along y), "b" the +x end; turned like the deck
 		var step := Vector2i(1, 0) if int(e.get("rot", 0)) == 0 else Vector2i(0, 1)
 		var stt := "closed" if e.get("locked", false) else "open"
@@ -622,16 +661,20 @@ var _gs_mixed := false                        # some buckets are of another angl
 # a sheet of turned pictures (nearly all: _gs_sheet_item) stay in the meshes as they are, the shader moves
 # them and picks the buildings' pictures (gs_pic); their rows are a little stale until the turn ends. Only
 # buildings turned some other way (loose pictures or mirrored ones: _gs_turn_cell) get new pictures in
-# place, when they would look different (_gs_pic_key). A bucket is filled in full during a turn only when
-# its buildings' shadows are due another picture (every 16th angle), or it holds buildings whose pictures
-# can't be worked out this way (walls: then once for each of the 128 picture angles). When the turn ends
-# every bucket is filled once.
+# place, when they would look different (_gs_pic_key). Walls are the shader's too: their post and arms are
+# pictures from sheets like the rest (_gs_wall_items), and only which of the parts stands in front changes, at
+# every eighth of a turn. So a bucket is filled in full during a turn only when its buildings' shadows are due
+# another picture (SHADOW_ANGLES a turn), its walls' parts change places (8 a turn), or it holds buildings whose
+# pictures can't be worked out this way (a mod's walls without parts: at most FULL_FILLS times a turn, however
+# many picture angles there are). When the turn ends every bucket is filled once.
+const FULL_FILLS := 128
+var _gs_walls := false                        # while filling a bucket: whether it has walls the shader turns
 var _gs_bcells: Dictionary = {}               # the buckets in _gs_cell with buildings
 var _gs_cb: Array = []                        # the buckets under the area at the last look (_gs_cells)
 var _gs_sheets: Dictionary = {}               # picture path -> [its sheet of turned pictures, one picture's size], [] = none
 var _gs_blend := true                         # (blend_angles when gs_pic was set)
 var _gs_trec = null                           # while filling a bucket: its buildings whose picture comes straight from a turn sheet
-var _gs_noquick := false                      # ...and whether it holds one that needs the full fill at every angle
+var _gs_noquick := false                      # ...and whether it holds one that needs the full fill as the view turns (FULL_FILLS)
 var _gs_nquick := 0                           # buckets whose building pictures were turned in place (GS_STATS)
 
 
@@ -739,6 +782,79 @@ func _gs_pic_now() -> Vector3:
 	return Vector3(lo + 1, lo, 1.0 - t)
 
 
+## Which of the SHADOW_ANGLES shadows the buildings cast at this angle (counted from their own turn's).
+func _shadow_step() -> int:
+	var each := VIEW_ANGLES / SHADOW_ANGLES
+	return (_va + each / 2) / each % SHADOW_ANGLES
+
+
+## Which eighth of a turn the view is in: within one, a wall's parts and the pieces beside each other keep
+## their order (_draw_wall_turned sorts by depth, and two of the 4 directions pass each other only at eighths).
+func _wall_step() -> int:
+	return floori(view_angle / (TAU / 8.0)) % 8
+
+
+## The step the buckets that need the full fill as the view turns were filled at.
+func _full_step() -> int:
+	var each := maxi(1, VIEW_ANGLES / FULL_FILLS)
+	return (_va + each - 1) / each % FULL_FILLS
+
+
+## A picture's sheet for the shader to pick from: [the sheet, one picture's size in it], [] if it can't.
+func _gs_sheet_of(path: String) -> Array:
+	var known = _gs_sheets.get(path)
+	if known != null:
+		return known
+	var sh: Array = []
+	var sp := path.get_basename() + "_turn.png"
+	var base: Texture2D = Mods.tex(path) if _art_exists(path) and _art_exists(sp) else null
+	if base != null:
+		# (the sheet's first picture is the unturned one: the same picture as the file of its own)
+		var one: ScaledFrame = Mods.sheet_frame(sp, 0)
+		if one != null and one.sheet != null and one.get_size() == base.get_size() \
+				and one.region.size.x < 2048 and one.region.size.y < 2048:
+			sh = [one.sheet, one.region.size]
+	_gs_sheets[path] = sh
+	return sh
+
+
+## A wall piece as one instance for each of its parts (post and arms, in _draw_wall_turned's order), its pictures
+## picked by the shader: false if its art has no parts or no sheets.
+func _gs_wall_items(e: Dictionary, row: int, sub: int, brows: Dictionary) -> bool:
+	var d: Dictionary = sim.bdef(e)
+	if not d.has("connect_sprites"):
+		return false
+	var cs: Array = d.connect_sprites
+	var parts := _wall_parts(e, str(cs[mini(2, cs.size() - 1)]))
+	if parts.is_empty():
+		return false
+	var mod := team_mod(e["owner"])
+	var items := []
+	for i in parts.size():
+		var sh := _gs_sheet_of(str(parts[i][1]))
+		if sh.is_empty():
+			return false
+		# (-8192, not -4096: the nearest picture alone, nothing mixed over it, as _draw_wall_turned)
+		items.append(_gs_pick_item(e, sub, i, sh, int(parts[i][2]), mod, -8192.0))
+	if brows.has(row):
+		brows[row].append_array(items)
+	else:
+		brows[row] = items
+	_gs_walls = true
+	return true
+
+
+## An instance whose picture the shader picks from a sheet, as a row's item (see _gs_add_building).
+func _gs_pick_item(e: Dictionary, sub: int, part: int, sh: Array, turn: int, mod: Color, mark: float) -> Array:
+	var px: Vector2 = sh[1]
+	var size := px * 2.0
+	var off := -Vector2(size.x / 2.0, size.y - size.x / (2.0 * HALF_W) * HALF_H)      # (as sprite_pos)
+	var at := _gs_gs + off
+	return [(sub << 40) | (int(e["id"]) << 4) | part, sh[0], PackedFloat32Array([size.x, 0, _gs_gp.x, off.x, 0, size.y, _gs_gp.y, off.y,
+		mod.r - 2.0, mod.g - 2.0, mod.b - 2.0, 1.0,
+		posmod(turn, VIEW_ANGLES) + 1.0, mark, px.x, px.y]), at.y, at.y + size.y, at.x, at.x + size.x]
+
+
 ## A plain building with a sheet of turned pictures as one instance that needs no filling again when the view
 ## turns: its row's item (see _gs_add_building), or [] if it is drawn some other way.
 func _gs_sheet_item(e: Dictionary, sub: int) -> Array:
@@ -747,34 +863,17 @@ func _gs_sheet_item(e: Dictionary, sub: int) -> Array:
 	if d.has("connect_sprites") or e.has("soil") or d.get("flat", false) or d.get("bridge", false) or sprites.is_empty():
 		return []
 	var path := civ_art(e["owner"], str(sprites[mini(2, sprites.size() - 1)]))
-	var sh = _gs_sheets.get(path)
-	if sh == null:
-		sh = []
-		var base: Texture2D = view_tex(path, 0)[0]
-		var one = view_tex(path, 1)[0]
-		# (the sheet's first picture is the unturned one: the same picture as the file of its own)
-		if base != null and one is ScaledFrame and one.sheet != null and one.get_size() == base.get_size() \
-				and one.region.size == one.region.size.floor() and one.region.size.x < 2048 and one.region.size.y < 2048 \
-				and one.region.position == Vector2(one.region.size.x, 0.0):
-			sh = [one.sheet, one.region.size]
-		_gs_sheets[path] = sh
+	var sh := _gs_sheet_of(path)
 	if sh.is_empty():
 		return []
-	var px: Vector2 = sh[1]
-	var size := px * 2.0
-	var off := -Vector2(size.x / 2.0, size.y - size.x / (2.0 * HALF_W) * HALF_H)      # (as sprite_pos)
-	var mod := team_mod(e["owner"])
-	var at := _gs_gs + off
-	return [(sub << 40) | (int(e["id"]) << 4), sh[0], PackedFloat32Array([size.x, 0, _gs_gp.x, off.x, 0, size.y, _gs_gp.y, off.y,
-		mod.r - 2.0, mod.g - 2.0, mod.b - 2.0, 1.0,
-		posmod(int(e.get("rot", 0)) * (VIEW_ANGLES / 4), VIEW_ANGLES) + 1.0, -4096.0, px.x, px.y]), at.y, at.y + size.y, at.x, at.x + size.x]
+	return _gs_pick_item(e, sub, 0, sh, int(e.get("rot", 0)) * (VIEW_ANGLES / 4), team_mod(e["owner"]), -4096.0)
 
 
 ## The view turned a little: a bucket's building pictures made again in place (nothing else of it is
 ## touched). False: it needs the full fill (see above).
 func _gs_turn_cell(ck: Vector2i) -> bool:
 	var old: Array = _gs_cell[ck]
-	if old[11] == null or old[10] != (_va + 8) / 16:
+	if old[11] == null or old[10] != _shadow_step():
 		return false
 	# (the ones with a turn sheet are kept as they are: the shader picks their pictures)
 	var by_row := {}
@@ -926,16 +1025,20 @@ func _gs_update(moved: bool, check: bool) -> void:
 	if turning:
 		# (trees and rocks alone: the shader moves them, so only the buckets with buildings are looked at)
 		stale = true
-		var sk := (_va + 8) / 16
+		var sk := _shadow_step()
+		var wk := _wall_step()
+		var fk := _full_step()
 		for ck in _gs_bcells:
 			var old: Array = _gs_cell[ck]
 			if old[6] == va or _gs_pending.has(ck):
 				continue
 			if old[11] == null:
-				if old[12] != _va:
-					todo.append(ck)       # (walls: filled in full, once for each of the 128 picture angles)
+				if old[12] != fk:
+					todo.append(ck)       # (a mod's walls without parts: filled in full)
 			elif old[10] != sk:
 				todo.append(ck)           # (its shadows are due another picture)
+			elif old[13] >= 0 and old[13] != wk:
+				todo.append(ck)           # (its walls' parts are due to change places)
 			elif not old[11].is_empty() and old[9] != pk:
 				if _gs_turn_cell(ck):
 					changed = true
@@ -1100,6 +1203,7 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 	var bl = sim._bgrid.get(ck)
 	_gs_trec = []
 	_gs_noquick = false
+	_gs_walls = false
 	if bl:
 		for bid in bl:
 			var e = sim.ents.get(bid)
@@ -1151,7 +1255,7 @@ func _gs_fill_cell(ck: Vector2i, fog: bool, rgs: Array, bgrid: Dictionary, ents:
 		_gs_pending[ck] = true
 	_gs_cell[ck] = [sig, rows.keys(), cap.keys(), special, watch, brows.keys(), view_angle, not watch.is_empty(),
 		rows.is_empty() and cap.is_empty() and brows.is_empty() and watch.is_empty(),
-		_gs_pic_key(), (_va + 8) / 16, null if _gs_noquick else _gs_trec, _va]
+		_gs_pic_key(), _shadow_step(), null if _gs_noquick else _gs_trec, _full_step(), _wall_step() if _gs_walls else -1]
 	if not watch.is_empty():
 		_gs_bcells[ck] = true
 	_gs_trec = null
@@ -1282,6 +1386,9 @@ func _gs_add_building(e: Dictionary, brows: Dictionary) -> bool:
 		else:
 			brows[row] = [one]
 		_last_hp[e["id"]] = e["hp"]      # (a hit from now on shows its sparks: it turns special, see _gs_sig)
+		return true
+	if _gs_wall_items(e, row, sub, brows):
+		_last_hp[e["id"]] = e["hp"]
 		return true
 	_gs_bcap = []
 	_draw_static(e, Rect2(-1e9, -1e9, 2e9, 2e9))
