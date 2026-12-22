@@ -259,19 +259,6 @@ impl BdCore {
         checksum_by_name(&Ctx::new(sim))
     }
 
-    // ---- the screen's own loops over the game (src/view.rs)
-    #[func]
-    fn census(&self, sim: Gd<RefCounted>, ids: VarArray, mine: i64) -> VarDictionary {
-        crate::view::census(&Ctx::new(sim), &ids, mine)
-    }
-    #[func]
-    fn fog_pass(&self, sim: Gd<RefCounted>, about: VarDictionary) -> VarArray {
-        crate::view::fog_pass(&Ctx::new(sim), &Ent(about))
-    }
-    #[func]
-    fn fog_view(&self, sim: Gd<RefCounted>, about: VarDictionary) -> VarArray {
-        crate::view::fog_view(&Ctx::new(sim), &Ent(about))
-    }
 
     /// sim.gd `step_units`' loop (src/step.rs): from ids[from]; returns where it stopped.
     #[func]

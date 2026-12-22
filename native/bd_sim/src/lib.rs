@@ -20,10 +20,9 @@ pub mod step;
 pub mod slots;
 /// The copy for drawing (multi-core).
 pub mod copy;
-/// The top bar's head count and the fog of war (scripts/ui/hud_top.gd, scripts/game/vision.gd).
-pub mod view;
 /// The view's loops (scripts/game/game_units.gd): not a system of the simulation.
 pub mod draw;
+pub mod view;
 
 // The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs). An empty file = nothing ported yet.
 pub mod buildings;

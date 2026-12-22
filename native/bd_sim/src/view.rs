@@ -1,250 +1,543 @@
-//! The screen's own loops over the game's things: the top bar's head count (scripts/ui/hud_top.gd `_census`) and
-//! the fog of war (scripts/game/vision.gd `_run_pass`, `update_view`). They only read the game; each GDScript
-//! function stays beside its call as the fallback and must give the same (tests/suite/view_native_qa).
-use crate::core::{isqrt, udef};
+//! Drawing, not the simulation: the jobs that come round a few times a second and go through hundreds or
+//! thousands of units each time: the fog of war (scripts/game/vision.gd), the map in the corner
+//! (scripts/ui/minimap.gd), the top bar's counting (scripts/ui/hud_top.gd) and the lists of buildings with a
+//! bar over them (scripts/game/game_overlay.gd). As draw.rs: one call in with a table of everything needed,
+//! packed arrays out; the game is only READ. The GDScript stays as the reference and the fallback
+//! (tests/suite/view_native_qa compares the two).
+use crate::draw::{bools, st_of, within, Fx, Map, Names, Set, St, HALF_H, HALF_W};
 use crate::key;
-use crate::store::{ent_in, int_at, Ctx, Ent, CELL, M};
+use crate::store::*;
+use godot::classes::RefCounted;
 use godot::prelude::*;
+use std::hash::Hasher;
 
-const FOG_CELL: i64 = 4; // vision.gd CELL
+/// Goes up when a call here changes shape (scripts/game/vision.gd VIEW_ABI must match).
+const VIEW_ABI: i64 = 1;
+const VCELL: i64 = 4; // vision.gd's CELL
 
-/// Things told apart by a text (a unit's type, a resource's name), in the order they first turn up.
-struct Names<T>(Vec<(Variant, T)>);
-impl<T> Names<T> {
-    fn at(&mut self, k: &Variant, make: impl FnOnce() -> T) -> &mut T {
-        let i = match self.0.iter().position(|n| n.0 == *k) {
-            Some(i) => i,
-            None => {
-                self.0.push((k.clone(), make()));
-                self.0.len() - 1
-            }
-        };
-        &mut self.0[i].1
+#[derive(GodotClass)]
+#[class(base=RefCounted, init)]
+pub struct BdView {
+    base: Base<RefCounted>,
+    last: Map<i64, (i64, i64, i64)>, // thing -> the tile it last revealed from, and how far it saw (vision.gd `_last_tile`)
+}
+
+#[godot_api]
+impl BdView {
+    #[func]
+    fn abi(&self) -> i64 {
+        VIEW_ABI
+    }
+    /// `_run_pass` of vision.gd, the whole of it. False: nothing was done.
+    #[func]
+    fn fog_pass(&mut self, job: VarDictionary) -> bool {
+        fog_pass(&Ent(job), &mut self.last).is_some()
+    }
+    /// `update_view` of vision.gd from the units on. False: nothing was done.
+    #[func]
+    fn fog_view(&self, job: VarDictionary) -> bool {
+        fog_view(&Ent(job)).is_some()
+    }
+    /// The map's buildings and units as triangles (minimap.gd `_gather` and the rectangles `_draw_inner` makes of it).
+    #[func]
+    fn map_shapes(&self, job: VarDictionary) -> bool {
+        map_shapes(&Ent(job)).is_some()
+    }
+    /// `_census` of hud_top.gd.
+    #[func]
+    fn census(&self, job: VarDictionary) -> bool {
+        census(&Ent(job)).is_some()
+    }
+    /// The units on screen, and which of them struck or worked since `last` (game_input.gd `_screen_sounds`).
+    #[func]
+    fn near(&self, job: VarDictionary) -> bool {
+        near(&Ent(job)).is_some()
+    }
+    /// `_overlay_lists` of game_overlay.gd.
+    #[func]
+    fn bar_lists(&self, job: VarDictionary) -> bool {
+        bar_lists(&Ent(job)).is_some()
     }
 }
 
-fn counts(n: Names<i64>) -> Variant {
-    let mut d = VarDictionary::new();
-    for (k, v) in n.0 {
-        d.set(&k, &v.to_variant());
-    }
-    d.to_variant()
+fn bytes(job: &Ent, k: &Variant) -> Option<PackedByteArray> {
+    job.get(k).try_to::<PackedByteArray>().ok()
 }
 
-/// hud_top.gd `_census`: `ids`: my things (or everyone's).
-pub fn census(cx: &Ctx, ids: &VarArray, mine: i64) -> VarDictionary {
-    struct Kind {
-        n: i64,
-        carries: bool,
-        soldier: bool,
-    }
-    let mut kinds: Names<Kind> = Names(Vec::new());
-    let mut on: Names<i64> = Names(Vec::new());
-    let mut idle = VarArray::new();
-    let (mut vills, mut soldiers, mut cold) = (0i64, 0i64, 0i64);
-    for i in 0..ids.len() {
-        let id = int_at(ids, i);
-        let Some(e) = cx.ent(id) else { continue };
-        if e.owner() != mine || !e.is_unit() {
-            continue;
-        }
-        let k = kinds.at(&e.get(key!("type")), || Kind { n: 0, carries: udef(cx, &e).int_or(key!("carry"), 0) > 0, soldier: crate::core::is_military(cx, &e) });
-        k.n += 1;
-        if k.carries {
-            vills += 1;
-            if e.is(key!("st"), key!("idle")) {
-                idle.push(&id.to_variant());
-            } else if e.is(key!("st"), key!("gather")) || e.is(key!("st"), key!("return")) {
-                let rt = match cx.ent(e.int_or(key!("tgt"), 0)) {
-                    Some(t) if t.is_resource() => t.get(key!("rtype")),
-                    Some(t) => crate::economy::rtype(cx, &t).stringify().to_variant(),
-                    None => e.get(key!("carry_t")).stringify().to_variant(),
-                };
-                *on.at(&rt, || 0) += 1;
-            }
-        }
-        soldiers += k.soldier as i64;
-        cold += e.flag(key!("cold")) as i64;
-    }
-    let mut d = VarDictionary::new();
-    d.set(key!("groups"), &counts(Names(kinds.0.into_iter().map(|(k, v)| (k, v.n)).collect())));
-    d.set(key!("on"), &counts(on));
-    d.set(key!("idle"), &idle.to_variant());
-    d.set(key!("vills"), &vills.to_variant());
-    d.set(key!("soldiers"), &soldiers.to_variant());
-    d.set(key!("cold"), &cold.to_variant());
-    d
+fn list(v: Variant) -> Option<Vec<i64>> {
+    Some(ints_any(&v.try_to::<AnyArray>().ok()?))
 }
 
-/// How far each kind of unit sees, and each finished kind of building with half its size (vision.gd `_sights`).
-struct Sights {
-    units: Vec<(Variant, i64)>,
-    buildings: Vec<(Variant, i64, i64)>,
+/// How far things see: units by type, finished buildings by type with their size.
+struct Sight {
+    names: Names,
+    units: Ent,
+    blds: Ent,
+    u: Map<u32, i64>,
+    b: Map<u32, (i64, i64)>,
 }
-impl Sights {
-    fn new(about: &Ent) -> Sights {
-        let u = about.dict_or_empty(key!("sight"));
-        let b = about.dict_or_empty(key!("bsight"));
-        Sights {
-            units: u.0.iter_shared().map(|(k, v)| (k, v.to::<i64>())).collect(),
-            buildings: b.0.iter_shared().map(|(k, v)| { let v = v.to::<Vector2i>(); (k, v.x as i64, v.y as i64) }).collect(),
-        }
+
+impl Sight {
+    fn of(job: &Ent) -> Option<Sight> {
+        Some(Sight { names: Names::default(), units: job.dict(key!("usight"))?, blds: job.dict(key!("bsight"))?, u: Map::default(), b: Map::default() })
     }
-    /// Where it looks from and how far: (tile x, tile y, tiles). None: it sees nothing.
-    /// (Its kind is looked for from the last one found on: a crowd is mostly one kind after another.)
-    #[inline]
-    fn of(&self, e: &Ent, last: &mut (usize, usize)) -> Option<(i64, i64, i64)> {
-        let t = e.get(key!("type"));
+    fn unit(&mut self, e: &Ent) -> i64 {
+        let tv = e.get(key!("type"));
+        let t = self.names.of(&tv);
+        let units = &self.units;
+        *self.u.entry(t).or_insert_with(|| units.int_or(&tv, 0))
+    }
+    /// (how far, size); a site going up sees nothing
+    fn building(&mut self, e: &Ent) -> (i64, i64) {
+        let tv = e.get(key!("type"));
+        let t = self.names.of(&tv);
+        let blds = &self.blds;
+        let (r, n) = *self.b.entry(t).or_insert_with(|| match blds.get(&tv).try_to::<Vector2i>() {
+            Ok(v) => (v.x as i64, v.y as i64),
+            Err(_) => (0, 1),
+        });
+        (if e.flag(key!("done")) { r } else { 0 }, n)
+    }
+    /// Where a thing looks from (tiles) and how far.
+    fn from(&mut self, e: &Ent) -> (i64, i64, i64) {
         if e.is_unit() {
-            if !self.units.get(last.0).is_some_and(|k| k.0 == t) {
-                last.0 = self.units.iter().position(|k| k.0 == t)?;
-            }
-            let r = self.units[last.0].1;
-            return (r > 0).then(|| (e.x() / M, e.y() / M, r));
+            (e.x() / M, e.y() / M, self.unit(e))
+        } else {
+            let (r, n) = self.building(e);
+            (e.int(key!("tx")) + n / 2, e.int(key!("ty")) + n / 2, r)
         }
-        if !e.is_building() || !e.flag(key!("done")) {
-            return None; // (a site going up sees nothing)
-        }
-        if !self.buildings.get(last.1).is_some_and(|k| k.0 == t) {
-            last.1 = self.buildings.iter().position(|k| k.0 == t)?;
-        }
-        let (_, r, half) = self.buildings[last.1];
-        (r > 0).then(|| (e.int(key!("tx")) + half, e.int(key!("ty")) + half, r))
     }
 }
 
-fn friends(about: &Ent) -> Vec<i64> {
-    about.0.get_or_nil(key!("friends")).to::<VarDictionary>().keys_shared().map(|k| k.to::<i64>()).collect()
-}
-
-/// vision.gd `_run_pass`, whole: [which coarse cells are in sight, the tiles newly explored].
-pub fn fog_pass(cx: &Ctx, about: &Ent) -> VarArray {
-    let n = cx.n();
-    let cl = about.int(key!("cells"));
-    let left = about.get(key!("cell_left")).to::<PackedInt32Array>();
-    let left = left.as_slice();
-    let mut explored = about.get(key!("explored")).to::<PackedByteArray>().to_vec();
+fn fog_pass(job: &Ent, last: &mut Map<i64, (i64, i64, i64)>) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let friends = bools(job.get(key!("friends")))?;
+    let n = job.int_or(key!("N"), 0);
+    let cl = job.int_or(key!("cells"), 0);
+    let mut sight = Sight::of(job)?;
+    let mut explored = bytes(job, key!("explored"))?;
+    let mut left = job.get(key!("cell_left")).try_to::<PackedInt32Array>().ok()?.to_vec();
+    if explored.len() as i64 != n * n || left.len() as i64 != cl * cl || cl <= 0 {
+        return None;
+    }
     let mut seen = vec![0u8; (cl * cl) as usize];
-    let mut fresh: Vec<i32> = Vec::new();
-    let friends = friends(about);
-    let sights = Sights::new(about);
-    let mut last = (0, 0);
-    let ids = about.arr(key!("ids"));
-    let mut spots: Vec<(i64, i64, i64)> = Vec::new();
-    for i in 0..ids.len() {
-        if let Some(e) = cx.ent(int_at(&ids, i)) {
-            if friends.contains(&e.owner()) {
-                spots.extend(sights.of(&e, &mut last));
+    let mut fresh: Vec<i32> = Vec::new(); // tiles uncovered now
+    let mut marked: Set<(i64, i64, i64, i64)> = Set::default();
+    for l in job.get(key!("lists")).try_to::<VarArray>().ok()?.iter_shared() {
+        for id in list(l)? {
+            let Some(e) = ent_in(&ents, id) else { continue };
+            let o = e.owner();
+            if o < 0 || !friends.get(o as usize).copied().unwrap_or(false) {
+                continue;
             }
-        }
-    }
-    spots.sort_unstable(); // (a crowd stands on few tiles)
-    spots.dedup();
-    let cell = |v: i64| (v / FOG_CELL).clamp(0, cl - 1);
-    for (tx, ty, r) in spots {
-        let (c0x, c0y, c1x, c1y) = (cell(tx - r), cell(ty - r), cell(tx + r), cell(ty + r));
-        let mut to_find = 0i64;
-        for cy in c0y..=c1y {
-            for c in (cy * cl + c0x)..=(cy * cl + c1x) {
-                seen[c as usize] = 1;
-                to_find += left[c as usize] as i64;
+            let (tx, ty, r) = sight.from(&e);
+            if r <= 0 {
+                continue;
             }
-        }
-        if to_find == 0 {
-            continue;
-        }
-        for y in (ty - r).max(0)..=(ty + r).min(n - 1) {
-            for x in (tx - r).max(0)..=(tx + r).min(n - 1) {
-                let j = (y * n + x) as usize;
-                if explored[j] == 0 && (x - tx) * (x - tx) + (y - ty) * (y - ty) <= r * r {
-                    explored[j] = 1;
-                    fresh.push(j as i32);
+            let c = |v: i64| (v / VCELL).clamp(0, cl - 1);
+            let (c0x, c0y, c1x, c1y) = (c(tx - r), c(ty - r), c(tx + r), c(ty + r));
+            if marked.insert((c0x, c0y, c1x, c1y)) {
+                for cy in c0y..=c1y {
+                    seen[(cy * cl + c0x) as usize..=(cy * cl + c1x) as usize].fill(1);
                 }
             }
-        }
-    }
-    varray![&PackedByteArray::from(seen).to_variant(), &PackedInt32Array::from(fresh).to_variant()]
-}
-
-/// vision.gd `update_view`'s work: what of ours sees into the part of the map on screen, and that part's fog.
-/// [signature] when nothing changed since `sig`; else [signature, vis, fog_bytes, the tiles in sight].
-pub fn fog_view(cx: &Ctx, about: &Ent) -> VarArray {
-    let n = cx.n();
-    let (x0, y0, x1, y1) = (about.int(key!("x0")), about.int(key!("y0")), about.int(key!("x1")), about.int(key!("y1")));
-    let reach = 16;
-    let friends = friends(about);
-    let sights = Sights::new(about);
-    let mut last = (0, 0);
-    let grid = cx.get_dict(crate::sn!("_grid"));
-    let mut srcs: Vec<(i64, i64, i64)> = Vec::new();
-    for gy in (y0 - reach) / CELL - 1..(y1 + reach) / CELL + 2 {
-        for gx in (x0 - reach) / CELL - 1..(x1 + reach) / CELL + 2 {
-            let Some(ids) = grid.get(&Vector2i::new(gx as i32, gy as i32).to_variant()) else { continue };
-            let Ok(ids) = ids.try_to::<VarArray>() else { continue };
-            for i in 0..ids.len() {
-                if let Some(e) = ent_in(cx.ents(), int_at(&ids, i)) {
-                    if friends.contains(&e.owner()) {
-                        srcs.extend(sights.of(&e, &mut last));
+            if last.insert(id, (tx, ty, r)) == Some((tx, ty, r)) {
+                continue;
+            }
+            // (walking through ground that's already all uncovered: nothing to do)
+            if (c0y..=c1y).all(|cy| (c0x..=c1x).all(|cx| left[(cy * cl + cx) as usize] == 0)) {
+                continue;
+            }
+            for y in (ty - r).max(0)..=(ty + r).min(n - 1) {
+                for x in (tx - r).max(0)..=(tx + r).min(n - 1) {
+                    let j = (y * n + x) as usize;
+                    if (x - tx) * (x - tx) + (y - ty) * (y - ty) <= r * r && explored.as_slice()[j] == 0 {
+                        explored.as_mut_slice()[j] = 1;
+                        left[((y / VCELL) * cl + x / VCELL) as usize] -= 1;
+                        fresh.push(j as i32);
                     }
                 }
             }
         }
     }
-    for list in about.arr(key!("buildings")).iter_shared() {
-        let list = list.to::<VarArray>();
-        for i in 0..list.len() {
-            if let Some(b) = cx.ent(int_at(&list, i)) {
-                srcs.extend(sights.of(&b, &mut last));
+    job.set(key!("seen"), &PackedByteArray::from(seen.as_slice()).to_variant());
+    job.set(key!("fresh"), &PackedInt32Array::from(fresh.as_slice()).to_variant());
+    if !fresh.is_empty() {
+        job.set(key!("explored"), &explored.to_variant());
+        job.set(key!("cell_left"), &PackedInt32Array::from(left.as_slice()).to_variant());
+    }
+    Some(())
+}
+
+fn fog_view(job: &Ent) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let grid = job.dict(key!("grid"))?.0;
+    let friends = bools(job.get(key!("friends")))?;
+    let n = job.int_or(key!("N"), 0);
+    let rect = job.get(key!("rect")).try_to::<Rect2i>().ok()?;
+    let (x0, y0) = (rect.position.x as i64, rect.position.y as i64);
+    let (w, h) = (rect.size.x as i64, rect.size.y as i64);
+    let (x1, y1) = (x0 + w - 1, y0 + h - 1);
+    if w <= 0 || h <= 0 || x0 < 0 || y0 < 0 || x1 >= n || y1 >= n {
+        return None;
+    }
+    let reach = job.int_or(key!("reach"), 16);
+    let mut sight = Sight::of(job)?;
+    let mut srcs: Vec<(i64, i64, i64)> = Vec::new();
+    let mut met: Set<(i64, i64, i64)> = Set::default();
+    let friend = |o: i64| o >= 0 && friends.get(o as usize).copied().unwrap_or(false);
+    for gy in (y0 - reach) / CELL - 1..(y1 + reach) / CELL + 2 {
+        for gx in (x0 - reach) / CELL - 1..(x1 + reach) / CELL + 2 {
+            let ul = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            if ul.is_nil() {
+                continue;
+            }
+            for id in list(ul)? {
+                let Some(e) = ent_in(&ents, id) else { continue };
+                if !friend(e.owner()) {
+                    continue;
+                }
+                let r = if e.is_unit() { sight.unit(&e) } else { sight.building(&e).0 };
+                let s = (e.x() / M, e.y() / M, r);
+                if met.insert(s) {
+                    srcs.push(s);
+                }
             }
         }
     }
-    srcs.sort_unstable();
-    srcs.dedup();
-    let mut sig = 0xcbf2_9ce4_8422_2325u64;
-    for v in [x0, y0, x1, y1].into_iter().chain(srcs.iter().flat_map(|s| [s.0, s.1, s.2])) {
-        sig = (sig ^ v as u64).wrapping_mul(0x100_0000_01b3);
+    for l in job.get(key!("lists")).try_to::<VarArray>().ok()?.iter_shared() {
+        for id in list(l)? {
+            let e = ent_in(&ents, id)?;
+            let s = sight.from(&e);
+            if met.insert(s) {
+                srcs.push(s);
+            }
+        }
     }
-    let sig = (sig >> 1) as i64;
-    if sig == about.int(key!("sig")) {
-        return varray![&sig.to_variant()];
+    // nothing of ours moved (or changed how far it sees) and the view is where it was: as last time
+    let mut hs = Fx::default();
+    for v in [x0, y0, w, h, srcs.len() as i64] {
+        hs.write_i64(v);
     }
-    let mut vis = about.get(key!("vis")).to::<PackedByteArray>();
-    let mut fog = about.get(key!("fog_bytes")).to::<PackedByteArray>();
-    let explored = about.get(key!("explored")).to::<PackedByteArray>();
-    let (dim, dark) = (about.int(key!("dim")) as u8, about.int(key!("dark")) as u8);
+    for (x, y, r) in &srcs {
+        hs.write_i64(x << 40 | y << 16 | r);
+    }
+    let sig = (hs.finish() & 0x7fff_ffff_ffff_ffff) as i64;
+    let same = sig == job.int_or(key!("sig"), 0) && job.flag(key!("same_rect"));
+    job.set(key!("sig"), &sig.to_variant());
+    job.set(key!("same"), &same.to_variant());
+    if same {
+        return Some(());
+    }
+    let explored = bytes(job, key!("explored"))?;
+    let explored = explored.as_slice();
+    let mut vis = bytes(job, key!("vis"))?;
+    let mut fog = bytes(job, key!("fog_bytes"))?;
+    let old = job.get(key!("vis_list")).try_to::<PackedInt32Array>().ok()?;
+    let nn = (n * n) as usize;
+    if explored.len() != nn || vis.len() != nn || fog.len() != nn * 2 {
+        return None;
+    }
+    let (dim, dark) = (job.int_or(key!("dim"), 0) as u8, job.int_or(key!("fog_a"), 250) as u8);
+    // (each row keeps, for every tile a span starts on, the furthest any span starting there reaches: one sweep
+    // along the row then lights each tile once, however many circles overlap)
+    let mut ends = vec![-1i64; (w * h) as usize];
+    let mut halves: Map<i64, Vec<i64>> = Map::default();
+    for &(kx, ky, r) in &srcs {
+        if r <= 0 || kx + r < x0 || kx - r > x1 || ky + r < y0 || ky - r > y1 {
+            continue;
+        }
+        let hs = halves.entry(r).or_insert_with(|| (0..=r).map(|dy| ((r * r - dy * dy) as f64).sqrt() as i64).collect());
+        for y in (ky - r).max(y0)..=(ky + r).min(y1) {
+            let half = hs[(y - ky).unsigned_abs() as usize];
+            let a = (kx - half).max(x0) - x0;
+            let z = (kx + half).min(x1) - x0;
+            if a <= z {
+                let j = ((y - y0) * w + a) as usize;
+                ends[j] = ends[j].max(z);
+            }
+        }
+    }
+    let vs = vis.as_mut_slice();
+    let fs = fog.as_mut_slice();
+    for &i in old.as_slice() {
+        let i = i as usize;
+        *vs.get_mut(i)? = 0;
+        fs[i * 2 + 1] = if explored[i] == 1 { dim } else { dark };
+    }
     let mut lit: Vec<i32> = Vec::new();
-    {
-        let (vis, fog, explored) = (vis.as_mut_slice(), fog.as_mut_slice(), explored.as_slice());
-        for &i in about.get(key!("list")).to::<PackedInt32Array>().as_slice() {
-            let i = i as usize;
-            vis[i] = 0;
-            fog[i * 2 + 1] = if explored[i] == 1 { dim } else { dark };
-        }
-        // (each circle is one span a row; for each tile the furthest that a span starting there reaches)
-        let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
-        let mut ends = vec![-1i32; (w * h) as usize];
-        for (kx, ky, r) in srcs {
-            for y in (ky - r).max(y0)..=(ky + r).min(y1) {
-                let half = isqrt(r * r - (y - ky) * (y - ky));
-                let (a, z) = ((kx - half).max(x0) - x0, (kx + half).min(x1) - x0);
-                if a <= z {
-                    let at = &mut ends[((y - y0) * w + a) as usize];
-                    *at = (*at).max(z as i32);
-                }
+    for ry in 0..h {
+        let mut cur = -1;
+        for xx in 0..w {
+            cur = cur.max(ends[(ry * w + xx) as usize]);
+            if xx <= cur {
+                let i = ((ry + y0) * n + x0 + xx) as usize;
+                vs[i] = 1;
+                fs[i * 2 + 1] = 0;
+                lit.push(i as i32);
             }
         }
-        for ry in 0..h {
-            let mut cur = -1i32;
-            for xx in 0..w {
-                cur = cur.max(ends[(ry * w + xx) as usize]);
-                if xx as i32 <= cur {
-                    let i = ((ry + y0) * n + x0 + xx) as usize;
-                    vis[i] = 1;
-                    fog[i * 2 + 1] = 0;
-                    lit.push(i as i32);
+    }
+    job.set(key!("vis"), &vis.to_variant());
+    job.set(key!("fog_bytes"), &fog.to_variant());
+    job.set(key!("vis_list"), &PackedInt32Array::from(lit.as_slice()).to_variant());
+    Some(())
+}
+
+#[derive(Default)]
+struct Shapes {
+    pts: Vec<Vector2>,
+    cols: Vec<Color>,
+    idx: Vec<i32>,
+}
+impl Shapes {
+    /// A filled rectangle (draw_rect with these numbers: Rect2 holds a place and a size, as f32).
+    fn rect(&mut self, x: f64, y: f64, w: f64, h: f64, c: Color) {
+        let i = self.pts.len() as i32;
+        let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
+        self.pts.extend_from_slice(&[Vector2::new(x, y), Vector2::new(x + w, y), Vector2::new(x + w, y + h), Vector2::new(x, y + h)]);
+        self.cols.extend_from_slice(&[c; 4]);
+        self.idx.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
+    }
+}
+
+fn map_shapes(job: &Ent) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let friends = bools(job.get(key!("friends")))?;
+    let colors = |k: &Variant| Some(job.get(k).try_to::<PackedColorArray>().ok()?.to_vec());
+    let (cols, light) = (colors(key!("cols"))?, colors(key!("light"))?);
+    let edge = job.get(key!("edge")).try_to::<Color>().ok()?;
+    let bsize = job.dict(key!("bsize"))?;
+    let f = job.get(key!("f")).try_to::<Rect2>().ok()?;
+    let unit_px = job.float_or(key!("unit_px"), 3.0);
+    let n = job.int_or(key!("n"), 0);
+    let all = job.flag(key!("all"));
+    let keep = job.flag(key!("keep"));
+    let explored = bytes(job, key!("explored"))?;
+    let explored = explored.as_slice();
+    let seen = bytes(job, key!("seen"))?;
+    let seen = seen.as_slice();
+    let cells = job.int_or(key!("cells"), 0);
+    let nf = n as f64;
+    let m = M as f64;
+    let sx = f.size.x as f64 / (2.0 * nf);
+    let sy = f.size.y as f64 / (2.0 * nf);
+    let ox = f.position.x as f64 + nf * sx;
+    let oy = f.position.y as f64;
+    let tile_px = f.size.x as f64 / nf;
+    let known = |x: i64, y: i64| x >= 0 && y >= 0 && x < n && y < n && explored.get((y * n + x) as usize) == Some(&1);
+    let mut names = Names::default();
+    let mut sizes: Map<u32, i64> = Map::default();
+    let mut blds: Vec<(f64, f64, f64, usize)> = Vec::new();
+    let mut dots: Vec<(i64, i64, usize)> = Vec::new();
+    let mut taken: Set<(i64, i64)> = Set::default();
+    for id in list(job.get(key!("active")))? {
+        let Some(e) = ent_in(&ents, id) else { continue };
+        let o = e.owner();
+        if o < 0 || o as usize >= friends.len() {
+            continue;
+        }
+        let o = o as usize;
+        if e.is_building() {
+            let tv = e.get(key!("type"));
+            let ty = names.of(&tv);
+            let k = *sizes.entry(ty).or_insert_with(|| bsize.int_or(&tv, 1));
+            let (tx, ty) = (e.int(key!("tx")), e.int(key!("ty")));
+            let q = k - 1;
+            if !all && !friends[o] && !(known(tx + q / 2, ty + q / 2) || known(tx, ty) || known(tx + q, ty) || known(tx, ty + q) || known(tx + q, ty + q)) {
+                continue;
+            }
+            let bx = tx as f64 + k as f64 / 2.0;
+            let by = ty as f64 + k as f64 / 2.0;
+            blds.push((ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * k as f64 * 0.5 + 1.0, o));
+        } else {
+            let (xi, yi) = (e.x(), e.y());
+            if !all && !friends[o] {
+                let (tx, ty) = (xi / M, yi / M);
+                if xi < 0 || yi < 0 || tx >= n || ty >= n {
+                    continue;
+                }
+                let shown = if keep { *explored.get((ty * n + tx) as usize)? } else { *seen.get(((ty / VCELL) * cells + tx / VCELL) as usize)? };
+                if shown != 1 {
+                    continue;
+                }
+            }
+            let (ux, uy) = (xi as f64 / m, yi as f64 / m);
+            let kx = ((ox + (ux - uy) * sx) / unit_px) as i64;
+            let ky = ((oy + (ux + uy) * sy) / unit_px) as i64;
+            if taken.insert((kx, ky)) {
+                dots.push((kx, ky, o));
+            }
+        }
+    }
+    let mut s = Shapes::default();
+    for (x, y, r, _) in &blds {
+        s.rect(x - r - 1.0, y - r / 2.0 - 1.0, r * 2.0 + 2.0, r + 2.0, edge);
+    }
+    for (x, y, r, o) in &blds {
+        s.rect(x - r, y - r / 2.0, r * 2.0, *r, *cols.get(*o)?);
+    }
+    for (x, y, o) in &dots {
+        s.rect(*x as f64 * unit_px, *y as f64 * unit_px, unit_px, unit_px, *light.get(*o)?);
+    }
+    job.set(key!("n_dots"), &(dots.len() as i64).to_variant());
+    job.set(key!("n_blds"), &(blds.len() as i64).to_variant());
+    job.set(key!("pts"), &PackedVector2Array::from(s.pts.as_slice()).to_variant());
+    job.set(key!("colors"), &PackedColorArray::from(s.cols.as_slice()).to_variant());
+    job.set(key!("idx"), &PackedInt32Array::from(s.idx.as_slice()).to_variant());
+    Some(())
+}
+
+pub(crate) fn near(job: &Ent) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let grid = job.dict(key!("grid"))?.0;
+    let view = job.get(key!("view")).try_to::<Rect2>().ok()?;
+    let last = job.int_or(key!("last"), 0);
+    let (vcos, vsin) = (job.float_or(key!("vcos"), 1.0), job.float_or(key!("vsin"), 0.0));
+    let mid = job.float_or(key!("mid"), 0.0);
+    let m = M as f64;
+    let mut on: Vec<i64> = Vec::new();
+    let mut acts: Vec<i64> = Vec::new(); // id, 1 struck / 2 worked, ...
+    for gy in job.int_or(key!("gy0"), 0)..=job.int_or(key!("gy1"), -1) {
+        for gx in job.int_or(key!("gx0"), 0)..=job.int_or(key!("gx1"), -1) {
+            let ul = grid.get_or_nil(&Vector2i::new(gx as i32, gy as i32).to_variant());
+            if ul.is_nil() {
+                continue;
+            }
+            for id in list(ul)? {
+                let Some(e) = ent_in(&ents, id) else { continue };
+                if !e.is_unit() {
+                    continue;
+                }
+                let (dx, dy) = (e.x() as f64 / m - mid, e.y() as f64 / m - mid);
+                let (tx, ty) = (mid + dx * vcos - dy * vsin, mid + dx * vsin + dy * vcos);
+                if !within(&view, ((tx - ty) * HALF_W) as f32, ((tx + ty) * HALF_H) as f32) {
+                    continue;
+                }
+                on.push(id);
+                if e.int_or(key!("act_tick"), 0) <= last {
+                    continue;
+                }
+                match st_of(&e) {
+                    St::Attack => acts.extend_from_slice(&[id, 1]),
+                    St::Gather | St::Build | St::Craft => acts.extend_from_slice(&[id, 2]),
+                    _ => {}
                 }
             }
         }
     }
-    varray![&sig.to_variant(), &vis.to_variant(), &fog.to_variant(), &PackedInt32Array::from(lit).to_variant()]
+    job.set(key!("on"), &PackedInt64Array::from(on.as_slice()).to_variant());
+    job.set(key!("acts"), &PackedInt64Array::from(acts.as_slice()).to_variant());
+    Some(())
+}
+
+fn census(job: &Ent) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let mine = job.int_or(key!("mine"), 0);
+    let kinds = job.dict(key!("kinds"))?; // unit type -> 1 a villager + 2 a soldier
+    let gives = job.dict(key!("gives"))?; // building type -> the material worked there
+    let mut names = Names::default();
+    let mut groups: Vec<(Variant, i64, i64)> = Vec::new(); // (type, kind, how many), as met
+    let mut gi: Map<u32, usize> = Map::default();
+    let mut on: Vec<(Variant, i64)> = Vec::new();
+    let mut idle: Vec<Variant> = Vec::new();
+    let (mut vills, mut soldiers, mut cold) = (0i64, 0i64, 0i64);
+    for id in list(job.get(key!("ids")))? {
+        let Some(e) = ent_in(&ents, id) else { continue };
+        if e.owner() != mine || !e.is_unit() {
+            continue;
+        }
+        let tv = e.get(key!("type"));
+        let g = *gi.entry(names.of(&tv)).or_insert_with(|| {
+            groups.push((tv.clone(), kinds.int_or(&tv, 0), 0));
+            groups.len() - 1
+        });
+        groups[g].2 += 1;
+        let kind = groups[g].1;
+        if kind & 1 != 0 {
+            vills += 1;
+            if e.is(key!("st"), key!("idle")) {
+                idle.push(id.to_variant());
+            } else if e.is(key!("st"), key!("gather")) || e.is(key!("st"), key!("return")) {
+                let r = match ent_in(&ents, e.int_or(key!("tgt"), 0)) {
+                    Some(t) if t.is_empty() => e.get(key!("carry_t")),
+                    Some(t) if t.is_resource() => t.get(key!("rtype")),
+                    Some(t) => gives.get(&t.get(key!("type"))),
+                    None => e.get(key!("carry_t")),
+                };
+                match on.iter_mut().find(|x| x.0 == r) {
+                    Some(x) => x.1 += 1,
+                    None => on.push((r, 1)),
+                }
+            }
+        }
+        soldiers += (kind >> 1) & 1;
+        cold += e.flag(key!("cold")) as i64;
+    }
+    let mut gd = VarDictionary::new();
+    for (t, _, k) in &groups {
+        gd.set(t, *k);
+    }
+    let mut od = VarDictionary::new();
+    for (r, k) in &on {
+        od.set(r, *k);
+    }
+    job.set(key!("groups"), &gd.to_variant());
+    job.set(key!("on"), &od.to_variant());
+    job.set(key!("idle"), &idle.into_iter().collect::<VarArray>().to_variant());
+    job.set(key!("vills"), &vills.to_variant());
+    job.set(key!("soldiers"), &soldiers.to_variant());
+    job.set(key!("cold"), &cold.to_variant());
+    Some(())
+}
+
+fn bar_lists(job: &Ent) -> Option<()> {
+    let ents = job.dict(key!("ents"))?.0;
+    let tick = job.int_or(key!("tick"), 0);
+    let recent = job.int_or(key!("recent"), 0);
+    let my_slot = job.int_or(key!("my_slot"), 0);
+    let owned = job.dict(key!("owned"))?;
+    let mut bars: Vec<Variant> = Vec::new();
+    let mut hurt: Vec<Variant> = Vec::new();
+    for p in job.get(key!("players")).try_to::<AnyArray>().ok()?.iter_shared() {
+        let p = Ent::from_variant(&p)?;
+        let slot = p.int_or(key!("slot"), 0);
+        let l = owned.get(&slot.to_variant());
+        if l.is_nil() {
+            continue;
+        }
+        let cache = p.dict(key!("cache"))?;
+        let mut names = Names::default();
+        let mut full: Map<u32, i64> = Map::default();
+        for id in list(l)? {
+            let Some(e) = ent_in(&ents, id) else { continue };
+            if e.is_empty() {
+                continue;
+            }
+            let done = e.flag(key!("done"));
+            let o = e.owner();
+            if !done || (o == my_slot && e.len_of(key!("queue")) > 0) {
+                bars.push(id.to_variant());
+            }
+            if !done {
+                continue;
+            }
+            let tv = e.get(key!("type"));
+            // (Sim.max_hp)
+            let mhp = if o != slot {
+                return None; // (a list out of step with its owner: the GDScript sorts it out)
+            } else {
+                *full.entry(names.of(&tv)).or_insert_with(|| {
+                    let k = GString::from(format!("building:{}", tv.stringify()).as_str()).to_variant();
+                    cache.dict_or_empty(&k).float_or(key!("hp"), 1.0).round() as i64
+                })
+            };
+            if tick - e.int_or(key!("hurt"), -100000) < recent || e.int(key!("hp")) < mhp {
+                hurt.push(id.to_variant());
+            }
+        }
+    }
+    job.set(key!("bars"), &bars.into_iter().collect::<VarArray>().to_variant());
+    job.set(key!("hurts"), &hurt.into_iter().collect::<VarArray>().to_variant());
+    Some(())
 }

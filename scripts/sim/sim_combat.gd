@@ -436,7 +436,10 @@ func can_garrison(slot: int, b: Dictionary) -> bool:
 
 func unit_fits(b: Dictionary, u: Dictionary) -> bool:
 	var tag := str(bdef(b).get("garrison_tag", ""))
-	return u["k"] == "u" and u["owner"] == b["owner"] and (tag == "" or tag in udef(u).get("tags", []))
+	var k: String = u["k"]      # (declared types only: see stat() in sim_base.gd)
+	var uo: int = u["owner"]
+	var bo: int = b["owner"]
+	return k == "u" and uo == bo and (tag == "" or tags_of(u).has(tag))
 
 
 func _do_garrison(e: Dictionary) -> void:

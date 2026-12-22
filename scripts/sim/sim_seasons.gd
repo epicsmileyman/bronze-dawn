@@ -831,7 +831,7 @@ func _burn_firewood(p: Dictionary) -> void:
 
 ## Wood a minute this player's homes burn in winter.
 func firewood_per_min(slot: int) -> float:
-	if _n_seasons != null: return _n_seasons.firewood_per_min(self, slot)
+	if _n_seasons is RefCounted: return _n_seasons.firewood_per_min(self, slot)
 	var t := 0.0
 	for id in buildings_of(slot):
 		var b: Dictionary = ents[id]

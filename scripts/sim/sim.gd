@@ -360,9 +360,13 @@ func is_enemy(a: int, b: int) -> bool:
 	if a < 0 or b < 0 or a == b or a >= players.size() or b >= players.size():
 		return false
 	# a beaten player's people have gone AWOL: they attack anyone, and everyone fights them
-	if not players[a]["alive"] or not players[b]["alive"]:
+	var pa: Dictionary = players[a]      # (declared types only: see stat() in sim_base.gd)
+	var pb: Dictionary = players[b]
+	var la: bool = pa["alive"]
+	var lb: bool = pb["alive"]
+	if not la or not lb:
 		return true
-	var ta: int = players[a]["team"]
+	var ta: int = pa["team"]
 	return ta == 0 or ta != int(players[b]["team"])
 
 

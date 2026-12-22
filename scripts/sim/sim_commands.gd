@@ -511,7 +511,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 
 ## Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
 func rule_allows(ud: Dictionary) -> bool:
-	if _n_commands != null: return _n_commands.rule_allows(self, ud)
+	if _n_commands is RefCounted: return _n_commands.rule_allows(self, ud)
 	match str(ud.get("rule", "")):
 		"":
 			return true
@@ -592,10 +592,12 @@ func _research_anywhere(slot: int, tech: String) -> void:
 
 
 func _tech_queued(slot: int, tech: String) -> bool:
-	if _n_commands != null: return _n_commands.tech_queued(self, slot, tech)
+	if _n_commands is RefCounted: return _n_commands.tech_queued(self, slot, tech)      # (declared types only: see stat() in sim_base.gd)
 	for id in buildings_of(slot):
 		for q in ents[id]["queue"]:
-			if q["k"] == "t" and q["id"] == tech:
+			var k: String = q["k"]
+			var what: String = q["id"]
+			if k == "t" and what == tech:
 				return true
 	return false
 

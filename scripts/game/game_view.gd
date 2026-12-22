@@ -54,24 +54,27 @@ const TARGET_DX := 6.4
 ## or right of an unturned view, so on a turned one it can't tell. Static, tables only: the worker of
 ## "view_threads" asks too. Called for units standing at work or in a fight, with the view turned.
 static func _target_dx(e: Dictionary, ents: Dictionary, sizes: Dictionary, vcos: float, vsin: float) -> float:
-	var t = ents.get(e.get("tgt", 0))
-	if t == null:
+	# (declared types only: a helper core and this one may both be in here, see stat() in sim_base.gd)
+	var tv = ents.get(e.get("tgt", 0))
+	if not (tv is Dictionary):
 		return 0.0
+	var t: Dictionary = tv
+	var tk: String = t["k"]
 	var m := float(Sim.M)
 	var dx: float
 	var dy: float
-	if t["k"] == "u":
-		dx = t["x"] / m
-		dy = t["y"] / m
+	if tk == "u":
+		dx = float(t["x"]) / m
+		dy = float(t["y"]) / m
 	elif t.has("ax"):
-		dx = t["ax"] / m
-		dy = t["ay"] / m
+		dx = float(t["ax"]) / m
+		dy = float(t["ay"]) / m
 	else:
-		var half: float = sizes.get(t["type"], 1) * 0.5
-		dx = t["tx"] + half
-		dy = t["ty"] + half
-	dx -= e["x"] / m
-	dy -= e["y"] / m
+		var half := float(sizes.get(t["type"], 1)) * 0.5
+		dx = float(t["tx"]) + half
+		dy = float(t["ty"]) + half
+	dx -= float(e["x"]) / m
+	dy -= float(e["y"]) / m
 	return ((dx * vcos - dy * vsin) - (dx * vsin + dy * vcos)) * HALF_W
 
 

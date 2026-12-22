@@ -591,6 +591,10 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	var slow := []                # [ms, seconds in, {part: us}] for every frame over STUTTER_MS (the first 300)
 	var worst_ms := 0.0
 	var worst_parts := {}
+	var flog = null
+	if not quiet:
+		flog = preload("res://scripts/bench/frame_log.gd").new()
+		flog.start(g)
 	var t_begin := Time.get_ticks_usec()
 	var ms_begin := SysMon.now_ms()
 	var last := t_begin
@@ -635,6 +639,10 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 			waited += 1
 		draws = maxi(draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 		prims = maxi(prims, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	var split: Array = []
+	if flog != null:
+		split = flog.report(4)
+		flog.stop()
 	var n := frames.size()
 	if n == 0:
 		return {}
@@ -684,6 +692,9 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		parts.append("%s %.2f" % [k, g.perf_us[k] / 1000.0 / n])
 	_out("     script ms per frame: " + ", ".join(parts))
 	_out("     the slowest frame (%.2f ms) spent: %s" % [worst_ms, _top_parts(worst_parts, 8)])
+	_out("     every frame, cut in three (game: scripts and drawing calls; engine: the graphics card's orders and the wait; between: window and input):")
+	for l in split:
+		_out("       " + l)
 	# stutters: frames that took at least STUTTER_MS and twice as long as the usual frame here
 	_out("     window: focused in %d%% of the frames%s" % [roundi(100.0 * focus_frames / maxi(1, frames.size())), " (kept on top)" if front else ""])
 	var bar := maxf(STUTTER_MS, median * 2.0)

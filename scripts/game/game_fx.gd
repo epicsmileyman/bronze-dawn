@@ -638,6 +638,8 @@ func _stand_update() -> void:
 	var bver: int = buildings_ver()
 	if bver == _stand_bver and _stand_sim == sim and _stand.size() == sim.N * sim.N:
 		return
+	if just_landed() and _stand_sim == sim and _stand.size() == sim.N * sim.N:
+		return                    # (next frame)
 	_stand_bver = bver
 	var n: int = sim.N
 	if _stand_sim != sim or _stand.size() != n * n:

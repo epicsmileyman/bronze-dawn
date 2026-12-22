@@ -748,6 +748,10 @@ func _gu_prepare() -> bool:
 		_perf("gpu:take", _tw)
 	if not want:
 		return false
+	if not _gu_lead_job.is_empty() and _gu_lead_task < 0:
+		var _tl := Time.get_ticks_usec()
+		_gu_lead_take()
+		_perf("gpu:build", _tl)
 	var threaded: bool = back != null and Settings.get_v("view_threads")
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
@@ -845,6 +849,7 @@ func _gu_plain(e: Dictionary, kind: Array) -> bool:
 
 
 func _gu_build(area: Rect2, view: Rect2) -> void:
+	_gu_lead_same = false
 	if _n_draw != null and _gu_build_native(area, view):
 		return
 	_gu_tick = sim.tick
@@ -1314,6 +1319,11 @@ var _gu_reps: Dictionary = {}                 # "owner:type" -> a unit of that k
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		_gu_lead_end()
+		for name in _readers:
+			WorkerThreadPool.wait_for_task_completion(_readers[name])
+		_readers.clear()
 	if what == NOTIFICATION_EXIT_TREE and _gu_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_gu_task)
 		_gu_task = -1
@@ -1345,13 +1355,7 @@ func _gu_btab(gx0: int, gx1: int, gy0: int, gy1: int) -> Dictionary:
 	var fog := vision != null and not vision.reveal_all
 	var ents: Dictionary = sim.ents
 	if _n_draw != null:
-		var friends: Array = []
-		if fog:
-			for pl in sim.players:
-				friends.append(vision.is_friend(pl["slot"]))
-		var got = _n_draw.gu_btab({"bgrid": bgrid, "ents": ents, "defs": sim.D["buildings"], "fog": fog, "friends": friends,
-			"explored": vision.explored if fog else PackedByteArray(), "N": sim.N, "vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5,
-			"gx0": gx0, "gx1": gx1, "gy0": gy0, "gy1": gy1})
+		var got = _n_draw.gu_btab(_gu_btab_of(bgrid, ents, gx0, gx1, gy0, gy1))
 		if got != null:
 			return got
 	for gy in range(gy0, gy1 + 1):
@@ -1383,6 +1387,139 @@ func _gu_btab(gx0: int, gx1: int, gy0: int, gy1: int) -> Dictionary:
 	return out
 
 
+## What the library's gu_btab is handed.
+func _gu_btab_of(bgrid: Dictionary, ents: Dictionary, gx0: int, gx1: int, gy0: int, gy1: int) -> Dictionary:
+	var fog := vision != null and not vision.reveal_all
+	var friends: Array = []
+	if fog:
+		for pl in sim.players:
+			friends.append(vision.is_friend(pl["slot"]))
+	return {"bgrid": bgrid, "ents": ents, "defs": sim.D["buildings"], "fog": fog, "friends": friends,
+		"explored": vision.explored if fog else PackedByteArray(), "N": sim.N, "vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5,
+		"gx0": gx0, "gx1": gx1, "gy0": gy0, "gy1": gy1}
+
+
+# ---- Ahead of the step (multi-core, gpu_units, the library there): a step that is made is not shown at
+# once. First another core fills the units' batches from the snapshot nobody reads yet; a frame or two
+# later the copy for drawing takes the snapshot over and the batches go into the meshes, in the same frame:
+# nothing on screen is ever of two steps at once, and the frame the step arrives in doesn't have to go through
+# every unit round the view (4-6 ms on a cold cache). The step shows a frame later than it could; it eases on
+# from there over a step's time as always. What the filling notes (hits, flashes, facings) it keeps
+# in tables of its own and hands back, so no table is ever touched by two cores.
+var _gu_lead_task := -1
+var _gu_lead_job: Dictionary = {}             # under way, or done and not yet in the meshes
+var _gu_lead_t := 0
+var _gu_lead_last: Dictionary = {}            # its own: unit id -> hp, unit id -> when its flash ends (as _last_hp, _hit_until)
+var _gu_lead_hit: Dictionary = {}
+var _gu_lead_same := false                    # they say what the view's own tables say (not after a filling on this core)
+var gu_leads := [0, 0]                        # (for the tests) steps shown with batches made ahead; ahead but filled again
+
+
+## A step is made and waits in `snap`: may it be taken over this frame? (No: its batches are being made.)
+func _gu_lead(snap: Dictionary, busy: bool) -> bool:
+	if _gu_lead_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_gu_lead_task) and Time.get_ticks_usec() - _gu_lead_t < 40000:
+			return false
+		_gu_lead_end()
+		return true
+	if busy or _n_draw == null or not _gu_on or not _gu_ready or _gu_sim != sim or warming or _gu_task >= 0 or cam == null \
+			or Settings.get_v("view_threads"):
+		return true
+	var _t := Time.get_ticks_usec()
+	var tick: int = snap["tick"]
+	if _gu_wkind_at != sim.tick / Sim.TPS:
+		# (once a second the kinds are looked up again, as _gu_build_native)
+		_u_kind_at = sim.tick / Sim.TPS
+		_u_kind.clear()
+		_gu_wkind_at = _u_kind_at
+		_gu_wkind = _gu_wkind.duplicate()     # (a kind whose example has died keeps its entry: see _gu_start)
+		for key in _gu_reps:
+			var e = sim.ents.get(_gu_reps[key])
+			if e != null and e["k"] == "u":
+				_gu_wkind_of(e)
+	var vp := get_viewport_rect().size / cam.zoom
+	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
+	var job := _gu_job_of(view.grow(maxf(300.0, vp.x * 0.25)), view, snap)
+	if not _gu_lead_same:
+		_gu_lead_last = _last_hp.duplicate()
+		_gu_lead_hit = _hit_until.duplicate()
+		_gu_lead_same = true
+	# (the selection as it will be then: without those who fell in this step, see _process_inner)
+	var ents: Dictionary = snap["ents"]
+	var left: Array = selected.filter(func(id): return ents.has(id))
+	var sel := {}
+	for sid in left:
+		sel[sid] = true
+	job["near"] = _near_job(snap["ents"], snap["_grid"])
+	job.merge({"now_main": true, "lead": true, "sel": sel, "selh": left.hash(), "tick": tick, "reps": {},
+		"last": _gu_lead_last, "hit": _gu_lead_hit}, true)
+	_gu_lead_job = job
+	_gu_lead_t = _t
+	_gu_lead_task = WorkerThreadPool.add_task(_gu_lead_run.bind(job, _n_draw), true, "gpu_units ahead")
+	_perf("gpu:ahead", _t)
+	return false
+
+
+static func _gu_lead_run(job: Dictionary, nat) -> void:
+	job["ok"] = nat.gu_lead(job)
+
+
+func _gu_lead_end() -> void:
+	if _gu_lead_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_gu_lead_task)
+		_gu_lead_task = -1
+
+
+## In the frame the step was taken over in (from _gu_prepare): its batches into the meshes. If they can't be used
+## nothing happens, and _gu_prepare fills them as usual.
+func _gu_lead_take() -> void:
+	var job := _gu_lead_job
+	_gu_lead_job = {}
+	if not is_same(job["ents"], sim.ents) or job.get("ok", false) != true or not job.has("bands"):
+		_gu_lead_same = false
+		gu_leads[1] += 1
+		_drop_later([job])
+		return
+	gu_leads[0] += 1
+	_gu_tick = sim.tick
+	_gu_ms = int(job["now"])
+	_gu_sim = sim
+	_gu_area = job["area"]
+	_gu_selh = job["selh"]
+	_gu_sel = job["sel"]
+	_gu_lod = job["lod"]
+	_gu_shown = sim.tick
+	_gu_ready = true
+	_gu_va = float(job["va"])
+	_gu_va_fill = _gu_va
+	_gu_reps.merge(job["reps"], true)
+	var d: PackedInt64Array = job["d_hp"]
+	for i in range(0, d.size(), 2):
+		_last_hp[d[i]] = d[i + 1]
+	d = job["d_flash"]
+	for i in range(0, d.size(), 2):
+		if d[i + 1] > 0:
+			_hit_until[d[i]] = d[i + 1]
+		else:
+			_hit_until.erase(d[i])
+	if _gu_va == view_angle:       # (turned since: those facings were for another view)
+		d = job["d_face"]
+		for i in range(0, d.size(), 2):
+			_sface[d[i]] = d[i + 1]
+	for h in job["hits"]:
+		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+	_starving.assign(job["starving"])
+	_near = job["near"]
+	_near["tick"] = sim.tick
+	_near.erase("ents")
+	_near.erase("grid")
+	_gu_learn(job)                  # (kinds of units and of targets met for the first time: drawn the old way this once)
+	var _tp := Time.get_ticks_usec()
+	_gu_put(job)
+	_perf("gpu:put", _tp)
+	_drop_later([job])
+
+
 func _gu_start(area: Rect2, view: Rect2) -> void:
 	_gu_tick = sim.tick
 	_gu_va_fill = view_angle
@@ -1404,11 +1541,11 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 	_gu_task = WorkerThreadPool.add_task(_gu_run.bind(_gu_job, _n_draw), false, "gpu_units bands")
 
 
-## Everything the filling needs to know, in one table (see _gu_work).
-func _gu_job_of(area: Rect2, view: Rect2) -> Dictionary:
+## Everything the filling needs to know, in one table (see _gu_work). `snap`: of a step not taken over yet (see _gu_lead).
+func _gu_job_of(area: Rect2, view: Rect2, snap = null) -> Dictionary:
 	var starving: Array = []
 	var friends: Array = []
-	for pl in sim.players:
+	for pl in (sim.players if snap == null else snap["players"]):
 		starving.append(bool(pl.get("starving", false)))
 		friends.append(vision == null or vision.is_friend(pl["slot"]))
 	var cols: Array = []                  # bar colour per owner + 1
@@ -1441,6 +1578,14 @@ func _gu_job_of(area: Rect2, view: Rect2) -> Dictionary:
 		"vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5, "face_mul": _face_mul, "va": view_angle,
 		"sface": _sface.duplicate() if view_angle != 0.0 else {}, "sizes": _tgt_sizes(),
 	}
+	if snap != null:
+		g["ents"] = snap["ents"]
+		g["grid"] = snap["_grid"]
+		g["prev"] = snap["moved"]
+		g["at_begin"] = snap["moved"]
+		g["stepping"] = false
+		g["btab_of"] = _gu_btab_of(snap["_bgrid"], snap["ents"], g["gx0"], g["gx1"], g["gy0"], g["gy1"])
+		return g
 	g["btab"] = _gu_btab(g["gx0"], g["gx1"], g["gy0"], g["gy1"])
 	return g
 
@@ -1448,7 +1593,7 @@ func _gu_job_of(area: Rect2, view: Rect2) -> Dictionary:
 # The filling in Rust (native/bd_sim/src/draw.rs): the whole loop in one call, the tables of _gu_job_of in and
 # packed arrays out. The GDScript below and in _gu_build stays as the fallback (no library, or one of
 # another version) and as the reference: tests/suite/draw_native_qa compares the two.
-const DRAW_ABI := 1
+const DRAW_ABI := 2
 var _n_draw = null                            # (untyped: the class doesn't exist where the library didn't load)
 var _gu_native_runs := 0                      # fills made by it on the main thread (the test looks)
 
@@ -1489,7 +1634,9 @@ func _gu_build_native(area: Rect2, view: Rect2) -> bool:
 			var e = sim.ents.get(_gu_reps[key])
 			if e != null and e["k"] == "u":
 				_gu_wkind_of(e)
+	var _tj := Time.get_ticks_usec()
 	var job := _gu_job_of(area, view)
+	_perf("gpu:job", _tj)
 	job["now_main"] = true
 	# (the view's own tables, written to at the end)
 	job["last"] = _last_hp
@@ -1512,7 +1659,9 @@ func _gu_build_native(area: Rect2, view: Rect2) -> bool:
 	for h in job["hits"]:
 		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
 	_starving.assign(job["starving"])
+	var _tp := Time.get_ticks_usec()
 	_gu_put(job)
+	_perf("gpu:put", _tp)
 	if _gu_stats and sim.tick % Sim.TPS == 0:
 		print("gpu_units: tick %d plain %d special %d (native)" % [sim.tick, int(job["n_plain"]), _gu_special.size()])
 	return true
@@ -1865,6 +2014,11 @@ static func _gu_work(job: Dictionary) -> void:
 
 ## The kinds and targets a filling met that weren't in the tables yet, looked up.
 func _gu_learn(job: Dictionary) -> void:
+	if _gu_lead_task >= 0:        # (another core is reading these very tables: new ones)
+		_gu_wkind = _gu_wkind.duplicate()
+		_gu_acts = _gu_acts.duplicate()
+		job["kinds"] = _gu_wkind
+		job["acts"] = _gu_acts
 	for key in job["missing_k"]:
 		var e = sim.ents.get(job["missing_k"][key])
 		if e != null:

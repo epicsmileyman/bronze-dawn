@@ -463,6 +463,8 @@ func _after_tick() -> void:
 		# multi-core: the core that steps has already listed my things and who was hurt or went idle
 		# since the last step (the same as comparing with what each had after the last step, below)
 		_mine = owned.get(my_slot, [])
+		if vision != null:
+			vision.owned = owned
 		_mine_at = sim.tick
 		if sim.tick / 10 != last / 10:
 			_builder_types.clear()
@@ -563,6 +565,27 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 	# (who struck or worked in any of the steps since this last ran: one step, or those taken over together)
 	var last: int = _snd_tick if _snd_tick >= 0 and _snd_tick < tick else tick - 1
 	_snd_tick = tick
+	var near := _near
+	_near = {}
+	if near.get("tick", -1) != tick and vision != null and vision._nv != null:
+		near = _near_job(sim.ents, sim._grid)
+		if vision._nv.near(near) == true:
+			near["tick"] = tick
+	if near.get("tick", -1) == tick:
+		# (the library went through them, on another core when the step was made there)
+		for id in near["on"]:
+			_on_screen[id] = true
+		var acts: PackedInt64Array = near["acts"]
+		for i in range(0, acts.size(), 2):
+			if acts[i + 1] == 1:
+				if not combat or (_snd_done.has("arrow") and _snd_done.has("melee" if (acts[i] + tick) % 2 == 0 else "melee2")):
+					continue
+			elif not work or _snd_done.size() >= 4 and _snd_done.has("chop") and _snd_done.has("mine") and _snd_done.has("hammer") and _snd_done.has("farm"):
+				continue
+			var e = sim.ents.get(acts[i])
+			if e != null and e["act_tick"] > last:
+				_unit_sound(e, combat, work)
+		return
 	for gy in range(floori(float(vt.position.y - 2) / cl), floori(float(vt.end.y + 2) / cl) + 1):
 		for gx in range(floori(float(vt.position.x - 2) / cl), floori(float(vt.end.x + 2) / cl) + 1):
 			var ul = sim._grid.get(Vector2i(gx, gy))
@@ -575,29 +598,47 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 				if not view.has_point(unit_screen(e)):
 					continue
 				_on_screen[id] = true
-				if e["act_tick"] <= last:
-					continue
-				var st: String = e["st"]
-				if st == "attack":
-					if combat:
-						# (a sound that already played in this pass is held back by its minimum gap for far
-						# longer than the pass takes: no need to work out which one this unit would make)
-						var mel := "melee" if (id + tick) % 2 == 0 else "melee2"
-						if _snd_done.has("arrow") and _snd_done.has(mel):
-							continue
-						if sim.stat(e, "range", 1) > 2.0:
-							_snd_play("arrow", -6.0)
-						else:
-							_snd_play(mel, -5.0)
-				elif work and (st == "gather" or st == "build" or st == "craft"):
-					if _snd_done.size() >= 4 and _snd_done.has("chop") and _snd_done.has("mine") \
-							and _snd_done.has("hammer") and _snd_done.has("farm"):
-						continue
-					match _work_action(e):
-						"chop", "butcher": _snd_play("chop", -12.0)
-						"mine", "dig": _snd_play("mine", -13.0)
-						"build": _snd_play("hammer", -11.0)
-						"farm", "pick": _snd_play("farm", -14.0)
+				if e["act_tick"] > last:
+					_unit_sound(e, combat, work)
+
+
+var _near := {}                # who is on screen after a step, found by the library: see _near_job
+
+
+## What the library's `near` is handed: it adds `on`, the units on screen, and `acts`, [id, 1 struck / 2 worked, ...]
+## of those who did something since the sounds were last seen to.
+func _near_job(ents: Dictionary, grid: Dictionary) -> Dictionary:
+	var vt := _view_tiles()
+	var cl: int = Sim.CELL
+	return {"ents": ents, "grid": grid, "view": _view_rect().grow(40), "last": _snd_tick if _snd_tick >= 0 and _snd_tick < sim.tick + 1 else sim.tick - 1,
+		"vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5,
+		"gx0": floori(float(vt.position.x - 2) / cl), "gx1": floori(float(vt.end.x + 2) / cl),
+		"gy0": floori(float(vt.position.y - 2) / cl), "gy1": floori(float(vt.end.y + 2) / cl)}
+
+
+## The sound of one unit that struck or worked.
+func _unit_sound(e: Dictionary, combat: bool, work: bool) -> void:
+	var st: String = e["st"]
+	if st == "attack":
+		if combat:
+			# (a sound that already played in this pass is held back by its minimum gap for far
+			# longer than the pass takes: no need to work out which one this unit would make)
+			var mel := "melee" if (int(e["id"]) + sim.tick) % 2 == 0 else "melee2"
+			if _snd_done.has("arrow") and _snd_done.has(mel):
+				return
+			if sim.stat(e, "range", 1) > 2.0:
+				_snd_play("arrow", -6.0)
+			else:
+				_snd_play(mel, -5.0)
+	elif work and (st == "gather" or st == "build" or st == "craft"):
+		if _snd_done.size() >= 4 and _snd_done.has("chop") and _snd_done.has("mine") \
+				and _snd_done.has("hammer") and _snd_done.has("farm"):
+			return
+		match _work_action(e):
+			"chop", "butcher": _snd_play("chop", -12.0)
+			"mine", "dig": _snd_play("mine", -13.0)
+			"build": _snd_play("hammer", -11.0)
+			"farm", "pick": _snd_play("farm", -14.0)
 
 
 ## The sounds of units on screen that really played in this pass of _after_tick (Sfx counts each one

@@ -85,11 +85,37 @@ func _overlay_lists() -> void:
 	var key := [sim.tick, sim.get_instance_id(), my_slot, sim.ents.size()]
 	if key == _ov_key:
 		return
+	var known: bool = not _ov_key.is_empty() and _ov_key[1] == key[1] and _ov_key[2] == my_slot      # (the last lists are of this game)
+	var aside := aside_state("bars")
+	if aside == 1:
+		var done := _ov_job
+		_ov_job = {}
+		if done.get("ok", false) == true and known:
+			_ov_bars = done["bars"]
+			_ov_hurt = done["hurts"]
+		_drop_later([done])
+	if known and (just_landed() or aside == 0):
+		return                    # (the frame a step is taken over in has enough to do: next frame)
+	if known and can_read_aside():
+		_ov_key = key
+		_ov_job = _ov_job_of()
+		read_aside("bars", _ov_run.bind(_ov_job, vision._nv_aside))
+		return
+	if known and not may_run("bars"):
+		return
+	var _t0 := Time.get_ticks_usec()
 	_ov_key = key
 	_ov_bars = []
 	_ov_hurt = []
 	var recent := 15 * Sim.TPS
 	var ents: Dictionary = sim.ents
+	if vision != null and vision._nv != null:
+		var job := _ov_job_of()
+		if vision._nv.bar_lists(job) == true:
+			_ov_bars = job["bars"]
+			_ov_hurt = job["hurts"]
+			_perf("overlay:lists", _t0)
+			return
 	for p in sim.players:
 		for id in sim.buildings_of(p.slot):
 			var e: Dictionary = ents.get(id, {})
@@ -99,6 +125,18 @@ func _overlay_lists() -> void:
 				_ov_bars.append(id)
 			if e["done"] and (sim.tick - int(e.get("hurt", -100000)) < recent or e["hp"] < sim.max_hp(e)):
 				_ov_hurt.append(id)
+	_perf("overlay:lists", _t0)
+
+
+var _ov_job := {}
+
+
+func _ov_job_of() -> Dictionary:
+	return {"ents": sim.ents, "tick": sim.tick, "recent": 15 * Sim.TPS, "my_slot": my_slot, "owned": sim._owned_b, "players": sim.players}
+
+
+static func _ov_run(job: Dictionary, nat) -> void:
+	job["ok"] = nat.bar_lists(job)
 
 
 ## Placing a farm: show the soil under it and what that means for output.

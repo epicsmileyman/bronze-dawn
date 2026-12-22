@@ -55,13 +55,14 @@ func _process(delta: float) -> void:
 	var n: int = game.sim.active.size()
 	# view_threads (only with multi_core: see vision.gd): the going-through on a worker thread, taken
 	# a frame or a few later; the drawing then uses the last result taken
-	_threaded = game.back != null and game.vision != null and Settings.get_v("view_threads")
-	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
+	# (and always with multi_core when the library is there: it only reads, and the units' tables come from another core)
+	_threaded = game.back != null and game.vision != null and (Settings.get_v("view_threads") or _nat_can())
+	if _job >= 0 and not game.just_landed() and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
 		_take_job()
 	if _threaded or _job >= 0:
-		if _job < 0 and _accum > (minf(every, 0.12) if big else every):
+		if _job < 0 and _accum > (minf(every, 0.12) if big else every) and game.may_run("minimap"):
 			_accum = 0.0
 			var _t0 := Time.get_ticks_usec()
 			_start_job()
@@ -69,6 +70,8 @@ func _process(delta: float) -> void:
 				game._perf("minimap", _t0)
 		return
 	if _pre_phase == 1:
+		if not game.may_run("minimap"):
+			return
 		# (the second half of a big map's things, the frame after the first; then it is drawn)
 		var _t1 := Time.get_ticks_usec()
 		_gather(n / 2, n, _pre_dots, _pre_blds)
@@ -77,9 +80,14 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		if not big:
 			game._perf("minimap", _t1)
-	elif _accum > (minf(every, 0.12) if big else every):
+	elif _accum > (minf(every, 0.12) if big else every) and game.may_run("minimap"):
 		_accum = 0.0
-		if n >= SPLIT_AT and game.vision != null:
+		var _tn := Time.get_ticks_usec()
+		if game.vision != null and _nat_shapes():
+			queue_redraw()
+			if not big:
+				game._perf("minimap", _tn)
+		elif n >= SPLIT_AT and game.vision != null:
 			var _t0 := Time.get_ticks_usec()
 			_pre_dots = {}
 			_pre_blds = []
@@ -92,6 +100,54 @@ func _process(delta: float) -> void:
 				game._perf("minimap", _t0)
 		else:
 			queue_redraw()
+
+
+## The buildings and dots of the whole map worked out in one go by the library (native/bd_sim/src/view.rs), as the
+## triangles of the very rectangles _draw_inner would draw one by one: one order to the graphics card.
+## (Not with gpu_minimap_fog, which has a picture of its own.) False: it can't.
+var _shapes: Array = []            # [points, colours, corners, the frame they are for]
+var _shape_in := {}                # what a helper core is making them from
+
+
+func _nat_can() -> bool:
+	return game.vision != null and game.vision._nv != null and not Settings.get_v("gpu_minimap_fog")
+
+
+func _nat_shapes() -> bool:
+	_shapes = []
+	if not _nat_can():
+		return false
+	var job := _shape_job()
+	if game.vision._nv.map_shapes(job) != true:
+		return false
+	_shapes = [job["pts"], job["colors"], job["idx"], job["f"]]
+	_pre_ready = true
+	return true
+
+
+static func _shape_run(job: Dictionary, nat) -> void:
+	job["ok"] = nat.map_shapes(job)
+
+
+func _shape_job() -> Dictionary:
+	var v: Vision = game.vision
+	var sim: Sim = game.sim
+	var f := _frame()
+	var cols := PackedColorArray()
+	var light := PackedColorArray()
+	var friends: Array = []
+	for o in sim.players.size():
+		var c: Color = Mods.team_color(o)
+		cols.append(c)
+		light.append(c.lightened(0.2))
+		friends.append(v.is_friend(o))
+	var bsize := {}
+	var bdefs: Dictionary = sim.D["buildings"]
+	for ty in bdefs:
+		bsize[ty] = int(bdefs[ty].get("size", 1))
+	return {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9),
+		"cols": cols, "light": light, "edge": Color8(30, 20, 14), "friends": friends, "bsize": bsize, "n": sim.N,
+		"all": v.reveal_all, "keep": v.keep_units, "explored": v.explored, "seen": v.seen, "cells": v.cells}
 
 
 ## The units and buildings in sim.active[i0..i1) as the map shows them: one dot a spot for units
@@ -216,6 +272,10 @@ func _exit_tree() -> void:
 ## (main thread) Everything the worker reads, taken now: the drawing copy's ents/active (replaced, never
 ## changed, by Sim.adopt), copies of the fog arrays, and the sums of where things go on this control.
 func _start_job() -> void:
+	if _nat_can():
+		_shape_in = _shape_job()
+		_job = WorkerThreadPool.add_task(_shape_run.bind(_shape_in, game.vision._nv_aside), false, "minimap")
+		return
 	var sim: Sim = game.sim
 	var v: Vision = game.vision
 	var gpu: bool = Settings.get_v("gpu_minimap_fog")
@@ -241,6 +301,15 @@ func _start_job() -> void:
 
 ## (main thread) The worker's result becomes what is drawn.
 func _take_job() -> void:
+	if not _shape_in.is_empty():
+		var job := _shape_in
+		_shape_in = {}
+		if job.get("ok", false) == true:
+			_shapes = [job["pts"], job["colors"], job["idx"], job["f"]]
+			_pre_ready = true
+			queue_redraw()
+		game._drop_later([job])
+		return
 	var out := _job_out
 	_job_out = {}
 	if not out.has("dots"):
@@ -295,16 +364,20 @@ static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 	var oy := f.position.y
 	var tile_px := f.size.x / nf
 	var np := friends.size()
+	# (declared types only: the small map's worker and the big one's may both be in here, see _copy_ents in sim.gd)
 	for id in act:
-		var e = ents.get(id)
-		if e == null:
+		var ev = ents.get(id)
+		if not (ev is Dictionary):
 			continue
+		var e: Dictionary = ev
+		var ek: String = e["k"]
 		var o: int = e["owner"]
 		if o < 0 or o >= np:
 			continue
-		if e["k"] == "b":
+		var friend: bool = friends[o]
+		if ek == "b":
 			var n: int = bsize.get(e["type"], 1)
-			if not all and not friends[o]:
+			if not all and not friend:
 				# (Vision.building_known: its middle or a corner explored)
 				# (no shared array literal looped over here: each corner checked by hand)
 				var k := n - 1
@@ -313,13 +386,13 @@ static func _gather_job(job: Dictionary, out: Dictionary) -> void:
 				if not (_expl(explored, n_map, x0 + k / 2, y0 + k / 2) or _expl(explored, n_map, x0, y0) \
 						or _expl(explored, n_map, x0 + k, y0) or _expl(explored, n_map, x0, y0 + k) or _expl(explored, n_map, x0 + k, y0 + k)):
 					continue
-			var bx: float = e["tx"] + n / 2.0
-			var by: float = e["ty"] + n / 2.0
+			var bx := float(e["tx"]) + n / 2.0
+			var by := float(e["ty"]) + n / 2.0
 			blds.append([ox + (bx - by) * sx, oy + (bx + by) * sy, tile_px * n * 0.5 + 1.0, o])
-		elif e["k"] == "u":
-			var ux: float = e["x"] / m
-			var uy: float = e["y"] / m
-			if not all and not friends[o]:
+		elif ek == "u":
+			var ux := float(e["x"]) / m
+			var uy := float(e["y"]) / m
+			if not all and not friend:
 				var tx := int(ux)
 				var ty := int(uy)
 				if tx < 0 or ty < 0 or tx >= n_map or ty >= n_map:
@@ -381,7 +454,18 @@ func _draw_inner() -> void:
 	# overlapping dots otherwise)
 	# With thousands of things the going-through is done ahead of the drawing, half one frame and half
 	# the next (_process), so no single frame carries all of it; otherwise it is done here.
-	if not _pre_ready and not _threaded:
+	if _nat_can():
+		if _shapes.is_empty() or _shapes[3] != f or (not _threaded and not _pre_ready):
+			_nat_shapes()
+	else:
+		_shapes = []
+	if not _shapes.is_empty():
+		_pre_dots = {}
+		_pre_blds = []
+		_gpu = false
+		if not (_shapes[2] as PackedInt32Array).is_empty():
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _shapes[2], _shapes[0], _shapes[1])
+	elif not _pre_ready and not _threaded:
 		_pre_dots = {}
 		_pre_blds = []
 		_gpu = Settings.get_v("gpu_minimap_fog")

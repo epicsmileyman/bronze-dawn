@@ -43,10 +43,24 @@ func _res_text(r: String) -> String:
 ## Everything the top bar counts across your people, in ONE pass over the game's units (there were five,
 ## each walking all 8,000 at the population cap, landing together as a 40-60 ms pause twice a second):
 ## how many of each kind, villagers and what they're gathering, soldiers, idle villagers, the cold.
-## (In Rust when the library is there: native/bd_sim/src/view.rs. `nat_census` false: the GDScript, for tests.)
 var _cs := {}
-var nat_census := true
-func _census(sim: Sim) -> void:
+var _cs_kinds := {}      # (for the library, native/bd_sim/src/view.rs) unit type -> 1 a villager + 2 a soldier
+var _cs_gives := {}      # building type -> the material worked there
+var _cs_job := {}
+static func _census_run(job: Dictionary, nat) -> void:
+	job["ok"] = nat.census(job)
+
+
+func _census_take(job: Dictionary) -> void:
+	_cs = {}
+	for k in ["groups", "on", "idle", "vills", "soldiers", "cold"]:
+		_cs[k] = job[k]
+	if job["own_list"]:
+		_cs.idle.sort()
+
+
+## `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
+func _census(sim: Sim, aside := false) -> void:
 	var mine: int = game.my_slot
 	var groups := {}
 	var on := {}
@@ -62,11 +76,21 @@ func _census(sim: Sim) -> void:
 	var own_list: bool = game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10
 	if own_list:
 		ids = game._mine
-	if nat_census and sim._n_core is Object and sim._n_core.has_method("census"):
-		_cs = sim._n_core.census(sim, ids, mine)
-		if own_list:
-			_cs["idle"].sort()
-		return
+	if game.vision != null and game.vision._nv != null:
+		if _cs_kinds.is_empty():
+			for ty in sim.D["units"]:
+				var one := {"k": "u", "type": ty}
+				_cs_kinds[ty] = (1 if int(sim.udef(one).get("carry", 0)) > 0 else 0) + (2 if sim.is_military(one) else 0)
+			for ty in sim.D["buildings"]:
+				_cs_gives[ty] = str(sim.D["buildings"][ty].get("resource", {}).get("type", "food"))
+		var job := {"ents": ents, "ids": ids, "mine": mine, "kinds": _cs_kinds, "gives": _cs_gives, "own_list": own_list}
+		if aside:
+			_cs_job = job
+			game.read_aside("census", _census_run.bind(job, game.vision._nv_aside))
+			return
+		if game.vision._nv.census(job) == true:
+			_census_take(job)
+			return
 	for id in ids:
 		var e = ents.get(id)
 		if e == null or e["owner"] != mine or e["k"] != "u":
@@ -346,8 +370,9 @@ func _disaster_show_me() -> void:
 
 
 ## Count the villagers with no job and light the box up when there are any.
-func _update_idle(sim: Sim) -> void:
-	_census(sim)
+func _update_idle(sim: Sim, counted := false) -> void:
+	if not counted:
+		_census(sim)
 	_idle_ids = _cs.idle
 	var n := _idle_ids.size()
 	if idle_label.text == str(n) and idle_panel.tooltip_text != "":

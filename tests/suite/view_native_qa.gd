@@ -1,114 +1,145 @@
-extends Node
-## The screen's loops in Rust (native/bd_sim/src/view.rs: the top bar's head count, the fog of war) and the sync
-## checksum (copy.rs checksum_things) must give exactly what the GDScript gives: a game goes on for a while, and
-## at each of many moments both are asked, as every player, over several parts of the map, with and without a blizzard.
-var passes := 0
-var fails := 0
+extends "res://tests/kit.gd"
+## The view's now-and-then jobs in Rust (native/bd_sim/src/view.rs) must give exactly what the GDScript gives: the
+## fog's look round and what is in sight on screen (scripts/game/vision.gd), the small map's buildings and dots
+## (minimap.gd), the top bar's counting (hud_top.gd) and the lists of buildings with a bar (game_overlay.gd):
+## over a few minutes of a four-player game with fighting, as each player, with a blizzard, on several views.
+
+var checked := 0
 
 
-func check(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails += 1
-		if fails < 30:
-			print("FAIL: ", what)
+func _vision(slot: int, native: bool) -> Vision:
+	var was: String = Sim.nat_want
+	Sim.nat_want = "" if native else "off"
+	var v := Vision.new(s, slot, func(_x): return Color.WHITE)
+	Sim.nat_want = was
+	check((v._nv != null) == native, "the right one looks round (native %s)" % native)
+	return v
+
+
+func _same_vision(a: Vision, b: Vision, tag: String) -> void:
+	for f in ["explored", "seen", "cell_left", "vis", "vis_rect", "fog_bytes", "_vis_list"]:
+		checked += 1
+		check(var_to_bytes(a.get(f)) == var_to_bytes(b.get(f)), "%s: %s differs" % [tag, f])
+	check(a.fog_img.get_data() == b.fog_img.get_data(), tag + ": the map's fog differs")
+	check(a.fog_main_img.get_data() == b.fog_main_img.get_data(), tag + ": the world's fog differs")
+
+
+## The rectangles minimap.gd draws one by one, as the library's triangles would have them.
+func _shapes_of(mm) -> Array:
+	var dots := {}
+	var blds: Array = []
+	mm._gpu = false
+	mm._gather(0, s.active.size(), dots, blds)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var add := func(r: Rect2, c: Color):
+		pts.append_array(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]))
+		cols.append_array(PackedColorArray([c, c, c, c]))
+	for b in blds:
+		add.call(Rect2(b[0] - b[2] - 1, b[1] - b[2] / 2.0 - 1, b[2] * 2 + 2, b[2] + 2), Color8(30, 20, 14))
+	for b in blds:
+		add.call(Rect2(b[0] - b[2], b[1] - b[2] / 2.0, b[2] * 2, b[2]), Mods.team_color(b[3]))
+	var px: float = 3.0 if not mm.big else maxf(3.0, mm._frame().size.x / s.N * 0.9)
+	for key in dots:
+		add.call(Rect2(Vector2((key / 8192) * px, (key % 8192) * px), Vector2(px, px)), Mods.team_color(dots[key]).lightened(0.2))
+	return [pts, cols, blds.size(), dots.size()]
 
 
 func _ready() -> void:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(0.5).timeout
-	Settings.values["multi_core"] = false
-	Net.single_player("View")
-	for i in 3:
-		Net.add_ai()
-	Net.set_setting("size", "medium")
-	Net.set_setting("seed", 77)
-	Net.set_setting("bench", "small")
-	Net.start_game()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var g = main.game
-	g.set_process(false)
-	var s: Sim = g.sim
-	if s._n_core == null or not s._n_core.has_method("fog_pass"):
-		print("view_native_qa: no native library, nothing to compare: all passed")
-		get_tree().quit(0)
+	await start({"seed": 11, "size": "medium"}, 3)
+	if not ClassDB.class_exists("BdView"):
+		check(g.vision._nv == null, "without the library the GDScript does it")
+		finish("view_native_qa")
 		return
-	s.players[1]["team"] = 1         # (two on one side: they share what they see)
-	s.players[2]["team"] = 1
-	var core = s._n_core
-	var a := []                      # [player, by GDScript, by Rust]
-	for slot in 4:
-		var va := Vision.new(s, slot, g.grass_tint)
-		var vb := Vision.new(s, slot, g.grass_tint)
-		va.nat_ok = false
-		a.append([slot, va, vb])
-	var was_slot: int = g.my_slot
-	var found := {"idle": 0, "on": 0, "cold": 0, "lit": 0, "new": 0}
-	for m in 60:
-		for i in 7:
+	g.set_process(false)
+	var mid := Vector2i(s.N / 2, s.N / 2)
+	for p in s.players:
+		for r in s.resources():
+			p.res[r] = 50000
+		var c: Vector2i = s.start_tiles[p.slot]
+		for bt in ["house", "barracks", "storehouse", "house", "farm", "town_center"]:
+			for q in 200:
+				var at := c + Vector2i(q * 7 % 25 - 12, q * 11 % 25 - 12)
+				if s.area_free(at.x - 1, at.y - 1, int(Mods.data.buildings[bt].get("size", 1)) + 2):
+					s.spawn_building(p.slot, bt, at.x, at.y, bt != "house" or q % 2 == 0)
+					break
+		var ids := []
+		for u in Mods.data.units:
+			for q in 3:
+				var t := s.nearest_free(c, 30)
+				ids.append(s.spawn_unit(p.slot, u, t.x, t.y).id)
+		for q in 24:
+			var t := s.nearest_free(c + Vector2i(q % 5, q / 5), 30)
+			var v := s.spawn_unit(p.slot, "villager", t.x, t.y)
+			var res := s.nearest_resource(Vector2i(v.x, v.y), ["wood", "food", "clay", "metal"][q % 4], 60)
+			if q % 6 != 5 and not res.is_empty():
+				s.apply_cmd(p.peer, {"t": "gather", "ids": [v.id], "tgt": res.id})
+		s.apply_cmd(p.peer, {"t": "move", "ids": ids, "x": mid.x, "y": mid.y})
+	s._update_pop()
+	var pairs := []
+	for slot in s.players.size():
+		pairs.append([_vision(slot, false), _vision(slot, true)])
+	var nat = g.vision._nv
+	var sizes := [0, 0, 0, 0, 0]
+	for moment in 14:
+		for i in 40:
 			s.step()
-		if m == 20:                  # some stop work, some are cold, a few walk off to new ground
-			for id in s.active.slice(0, 60):
-				if s.ents[id]["k"] == "u":
-					s.ents[id]["st"] = "idle"
-					s.ents[id]["cold"] = id % 2 == 0
-			for id in s.active.filter(func(q): return s.ents[q]["k"] == "u").slice(-40):
-				s.ents[id]["x"] = (5 + id % (s.N - 10)) * Sim.M
-				s.ents[id]["y"] = (5 + (id * 7) % (s.N - 10)) * Sim.M
-			s._build_grid()
-		var storm := m >= 30 and m < 40
-		var dis: Dictionary = s.disaster
-		if storm:
-			s.disaster = {"id": "blizzard", "active": true, "season": 0, "start": s.tick, "end": s.tick + 100}
-		# the checksum: in the library both ways, and in GDScript
-		var c1: int = core.checksum(s)
-		check(c1 == core.checksum_by_name(s), "step %d: the checksum, walked and by name" % s.tick)
-		s._n_core = null
-		check(c1 == s.checksum(), "step %d: the checksum, Rust and GDScript" % s.tick)
-		s._n_core = core
-		for t in a:
-			var va: Vision = t[1]
-			var vb: Vision = t[2]
-			var tag := "step %d, player %d" % [s.tick, t[0]]
-			var before := vb.explored.count(1)
-			for v in [va, vb]:
-				v._start_pass(false)
-				v._run_pass(-1)
-			check(va.seen == vb.seen, tag + ": in sight, coarse")
-			check(va.explored == vb.explored, tag + ": explored")
-			check(va.cell_left == vb.cell_left, tag + ": left to explore")
-			found["new"] += vb.explored.count(1) - before
-			var x0: int = (m * 13) % (s.N - 20)
-			var y0: int = (m * 29) % (s.N - 20)
-			for v in [va, vb]:
-				v.update_view(x0, y0, x0 + 20 + m, y0 + 30)
-			check(va.vis == vb.vis, tag + ": in sight, by the tile")
-			check(va.vis_rect == vb.vis_rect, tag + ": the part looked at")
-			check(va.fog_bytes == vb.fog_bytes, tag + ": the fog")
-			check(va.fog_img.get_data() == vb.fog_img.get_data(), tag + ": the map's fog")
-			found["lit"] += vb.vis.count(1)
-			g.my_slot = t[0]
-			g._mine_at = -1
-			if m % 2 == 1:           # (from the game's list of my things, or from everyone)
-				g._mine_at = s.tick
-				g._mine = s.active.filter(func(q): return s.ents[q]["owner"] == t[0])
-			g.hud.nat_census = false
-			g.hud._census(s)
-			var x: Dictionary = g.hud._cs
-			g.hud.nat_census = true
-			g.hud._census(s)
-			var y: Dictionary = g.hud._cs
-			check(str(x) == str(y), "%s: the head count: %s / %s" % [tag, x, y])
-			found["idle"] += x.idle.size()
-			found["on"] += x.on.size()
-			found["cold"] += int(x.cold)
-		s.disaster = dis
-	g.my_slot = was_slot
-	for w in found:
-		check(found[w] > 0, "there was something to compare: %s (%d)" % [w, found[w]])
-	print("view_native_qa: %d passed, %d failed (met: %s)" % [passes, fails, found])
-	print("ALL PASSED" if fails == 0 else "FAILED")
-	get_tree().quit(1 if fails > 0 else 0)
+		if moment == 9:
+			s.disaster = {"active": true, "id": "blizzard", "season": "winter", "start": s.tick, "end": s.tick + 100000}
+		# (a few hurt, so that there are bars)
+		for slot in s.players.size():
+			for id in s.buildings_of(slot).slice(0, moment % 4):
+				s.ents[id]["hp"] = maxi(1, int(s.ents[id]["hp"]) - 5)
+		var act: Dictionary = s.disaster.duplicate()
+		for slot in s.players.size():
+			var tag := "moment %d, player %d" % [moment, slot]
+			var a: Vision = pairs[slot][0]
+			var b: Vision = pairs[slot][1]
+			# (with the lists by owner of a multi-core game, every other time)
+			b.owned = null
+			if moment % 2 == 1:
+				b.owned = {}
+				for id in s.active:
+					b.owned.get_or_add(s.ents[id]["owner"], []).append(id)
+			for v in [a, b]:
+				v.keep_units = moment % 3 != 0
+				v._base_t = 0.0
+				v.update(0.3)
+				var at: Vector2i = mid if moment % 2 == 0 else s.start_tiles[slot]
+				v.update_view(at.x - 20, at.y - 15, at.x + 22, at.y + 18)
+				if moment % 4 == 0:
+					v.update_view(at.x - 20, at.y - 15, at.x + 22, at.y + 18)      # (nothing changed)
+			_same_vision(a, b, tag)
+			sizes[0] += b._vis_list.size()
+			g.my_slot = slot
+			g.vision = b
+			var mm = g.hud.minimap
+			var want := _shapes_of(mm)
+			mm._shapes = []
+			check(mm._nat_shapes(), tag + ": the map's shapes")
+			check(var_to_bytes(mm._shapes[0]) == var_to_bytes(want[0]), "%s: the map's %d buildings and %d dots stand elsewhere" % [tag, want[2], want[3]])
+			check(mm._shapes[1] == want[1], tag + ": the map's colours differ")
+			check(mm._shapes[2].size() == want[0].size() / 4 * 6, tag + ": the map's corners")
+			sizes[1] += want[2]
+			sizes[2] += want[3]
+			var cs := []
+			var bars := []
+			for native in [false, true]:
+				b._nv = nat if native else null
+				g._mine_at = -1
+				g.hud._cs = {}
+				g.hud._census(s)
+				cs.append(var_to_str(g.hud._cs))
+				g._ov_key = []
+				g._overlay_lists()
+				bars.append([g._ov_bars, g._ov_hurt])
+			check(cs[0] == cs[1], "%s: counting people: %s / %s" % [tag, cs[0].left(300), cs[1].left(300)])
+			check(bars[0] == bars[1], "%s: buildings with bars: %s / %s" % [tag, bars[0], bars[1]])
+			sizes[3] += g.hud._cs.idle.size()
+			sizes[4] += bars[0][0].size() + bars[0][1].size()
+		s.disaster = act
+	g.my_slot = me
+	print("compared: %d tables; %d tiles in sight, %d buildings and %d dots on the map, %d idle, %d with bars" % ([checked] + sizes))
+	for n in sizes:
+		check(n > 50, "enough to compare: %s" % str(sizes))
+	finish("view_native_qa")

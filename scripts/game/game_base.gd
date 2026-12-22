@@ -516,6 +516,8 @@ var _detail_layer: Node2D
 ## One chunk of the baked seasonal specks: draws its list once (Godot keeps the drawing until it changes).
 class DetailChunk extends Node2D:
 	var items: Array = []
+	var cx := 0             # its first tile
+	var cy := 0
 
 	func _draw() -> void:
 		for it in items:
@@ -581,6 +583,81 @@ const _WALL_DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0
 ## (or the view turns), so they aren't looked up from the 4 neighbours for every piece every frame.
 var _wmask := {}
 var _wmask_key := -1
+
+# ================================================================ one heavy job a frame
+## The work that comes round a few times a second (the fog, the map in the corner, counting people, sounds,
+## the panel) and the work a new step brings with it are each a millisecond or more; what a player
+## feels is the frame in which several of them meet. So a job that can wait asks here first: not in
+## the frame a step is taken over in, and no two of them in one frame. A job that has waited WAIT_MAX_US
+## goes ahead whatever else there is (a slow PC with a step in every other frame must not starve it).
+const WAIT_MAX_US := 100000
+var _land_frame := -10            # the last frame a step was taken over in (or, stepping on this core, finished)...
+var _land_before := -10           # ...and the one before it
+var _heavy_frame := -10           # the last frame one of these jobs was done in
+var _asked := {}                  # job -> when it first asked and had to wait (us)
+## For the test (tests/suite/frames_qa) and the benchmark: jobs done; those that went ahead because they
+## had waited too long; frames with two jobs, or a job and a step, in them.
+var heavy_n := {"jobs": 0, "forced": 0, "shared": 0}
+
+
+func may_run(job: String) -> bool:
+	var f := Engine.get_process_frames()
+	# (the frame after a step's is the still things' (gs:): what the step changed among them shows first)
+	if f == _land_frame or f == _heavy_frame or (f == _land_frame + 1 and _gs_first):
+		var now := Time.get_ticks_usec()
+		if now - int(_asked.get_or_add(job, now)) < WAIT_MAX_US:
+			return false
+		heavy_n["forced"] += 1
+	_heavy_ran(job)
+	return true
+
+
+## A job that had to be done now, asked or not (new ground come into view).
+func _heavy_ran(job: String) -> void:
+	var f := Engine.get_process_frames()
+	heavy_n["jobs"] += 1
+	if f == _land_frame or f == _heavy_frame:
+		heavy_n["shared"] += 1
+	_heavy_frame = f
+	_asked.erase(job)
+
+
+var _gs_first := false            # the still things are drawn from cached meshes (game_static.gd)
+
+
+## Multi-core: going through thousands of units' tables that another core has just written costs this core
+## several times what the sums do (each is fetched from the other core's cache), so what counts them only reads
+## them on a helper core, and this one takes the answer in a later frame. `run` must touch nothing but what is
+## bound to it. A reader still at work when the next copy for drawing is made is asked about there (game_net.gd
+## _copy_read_elsewhere).
+var _readers := {}                # name -> its task
+
+
+func can_read_aside() -> bool:
+	return back != null and vision != null and vision._nv != null
+
+
+func read_aside(name: String, run: Callable) -> void:
+	_readers[name] = WorkerThreadPool.add_task(run, false, name)
+
+
+## -1: not under way. 0: under way. 1: done (told once).
+func aside_state(name: String, wait := false) -> int:
+	var t: int = _readers.get(name, -1)
+	if t < 0:
+		return -1
+	if not wait and not WorkerThreadPool.is_task_completed(t):
+		return 0
+	WorkerThreadPool.wait_for_task_completion(t)
+	_readers.erase(name)
+	return 1
+
+
+## A step was taken over this frame: what only follows it on screen a frame later unnoticed (the still
+## meshes, the bars' lists, worn ground) waits for the next one. (Not two frames running.)
+func just_landed() -> bool:
+	return _land_frame == Engine.get_process_frames() and _land_before != _land_frame - 1
+
 
 # ================================================================ drawing
 var perf_us: Dictionary = {}
@@ -716,8 +793,6 @@ func _camera_input(delta: float) -> void:   # -> game_view.gd
 	pass
 func _update_view_turn(delta: float) -> void:   # -> game_view.gd
 	pass
-func is_turning() -> bool:   # -> game_view.gd
-	return false
 func iso(x: float, y: float) -> Vector2:   # -> game_view.gd
 	return Vector2()
 func world_to_tile(p: Vector2) -> Vector2:   # -> game_view.gd
@@ -785,6 +860,10 @@ func _graze_frame(id: int, frames: int) -> int:   # -> game_units.gd
 func _gu_emit(bi: int, view: Rect2) -> void:   # -> game_units.gd
 	pass
 func _gu_fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:   # -> game_units.gd
+	pass
+func _gu_lead(snap: Dictionary, busy: bool) -> bool:   # -> game_units.gd
+	return false
+func _gu_lead_end() -> void:   # -> game_units.gd
 	pass
 func _gu_new_mm() -> MultiMesh:   # -> game_units.gd
 	return null

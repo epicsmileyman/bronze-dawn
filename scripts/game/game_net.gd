@@ -123,21 +123,13 @@ func _ground_detail() -> Array:
 	return []
 
 
-func _draw_ground_details() -> void:
-	# (normally the baked layer below shows them; only while the view is turning are they drawn here)
-	var gd := _ground_detail() if _f_ground and zoom_level >= _ground_min_zoom else []
-	if gd.is_empty() or float(gd[1]) <= 0.0 or not is_turning():
-		return
-	var kind: String = gd[0]
-	if _detail_tex.has(kind):
-		_draw_details_now(_detail_tex[kind], int(int(gd[2]) * minf(1.3, maxf(_fxm, 0.5))), gd[3], float(gd[1]))
-
-
-## Keeps the baked seasonal layer up to date (called from _process, never while drawing).
+## Keeps the baked seasonal layer up to date (called from _process, never while drawing). The view's angle is not
+## baked in: a shader places the tiles, as in static_layer.gd, so a turn costs only the few numbers of
+## _place_details (it used to draw every speck in view afresh in each frame of a turn, and to bake the whole map
+## again at the end of it).
 func _update_details() -> void:
 	var gd := _ground_detail() if Settings.get_v("ground_details") and zoom_level >= _ground_min_zoom else []
-	var turning := is_turning()
-	if gd.is_empty() or float(gd[1]) <= 0.0 or turning:
+	if gd.is_empty() or float(gd[1]) <= 0.0:
 		if _detail_layer != null:
 			_detail_layer.visible = false
 		if not gd.is_empty() and not _detail_tex.has(gd[0]):
@@ -146,12 +138,38 @@ func _update_details() -> void:
 	var kind: String = gd[0]
 	_load_details(kind)
 	var dens := int(int(gd[2]) * minf(1.3, maxf(_fxm, 0.5)))
-	var key := "%s|%d|%d|%.4f" % [kind, dens, int(gd[3]), view_angle]
+	var key := "%s|%d|%d|%d" % [kind, dens, int(gd[3]), sim.N]
 	if key != _detail_key:
 		_detail_key = key
-		_bake_details(_detail_tex[kind], dens, gd[3])
+		_bake_details()
+	if not _detail_todo.is_empty():
+		# (a season begins with none of its specks showing: they are laid out one stretch of the map a frame while
+		# they fade in; otherwise, a game loaded or an option changed, all at once)
+		for i in (1 if float(gd[1]) < 0.1 else _detail_todo.size()):
+			_bake_chunk(_detail_todo.pop_back(), _detail_tex[kind], dens, gd[3])
+			if _detail_todo.is_empty():
+				break
+		_detail_va = INF
 	_detail_layer.visible = true
 	_detail_layer.modulate = Color(1, 1, 1, float(gd[1]))
+	if view_angle != _detail_va:
+		_detail_va = view_angle
+		_place_details()
+
+
+var _detail_va := INF
+var _detail_mat: ShaderMaterial
+## The angle of the moment to the shader, and each chunk's box on screen (Godot leaves out what is off it).
+func _place_details() -> void:
+	_detail_mat.set_shader_parameter("vrot", Vector2(_vcos, _vsin))
+	_detail_mat.set_shader_parameter("mid", sim.N * 0.5)
+	var o := iso(0, 0)
+	var ax := (iso(sim.N, 0) - o) / sim.N         # (one tile along each side of the map, on screen)
+	var ay := (iso(0, sim.N) - o) / sim.N
+	var half := (ax.abs() + ay.abs()) * DETAIL_CHUNK * 0.5 + Vector2(2 * HALF_W, 2 * HALF_H)
+	for c in _detail_chunks:
+		var m: Vector2 = o + ax * (c.cx + DETAIL_CHUNK * 0.5) + ay * (c.cy + DETAIL_CHUNK * 0.5)
+		RenderingServer.canvas_item_set_custom_rect(c.get_canvas_item(), true, Rect2(m - half, half * 2.0))
 
 
 func _load_details(kind: String) -> void:
@@ -162,8 +180,15 @@ func _load_details(kind: String) -> void:
 		_detail_tex[kind] = arr
 
 
-func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
+var _detail_todo: Array = []         # the first tiles of the chunks still to be made
+func _bake_details() -> void:
+	const SL := preload("res://scripts/game/static_layer.gd")
 	if _detail_layer == null:
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;\n" + SL.PLACE.replace("HALF_W", "%.1f" % HALF_W).replace("HALF_H", "%.1f" % HALF_H) \
+			+ "void vertex() {\n\tVERTEX = place(VERTEX);\n}\n"
+		_detail_mat = ShaderMaterial.new()
+		_detail_mat.shader = sh
 		_detail_layer = Node2D.new()
 		_detail_layer.show_behind_parent = true
 		add_child(_detail_layer)
@@ -172,52 +197,39 @@ func _bake_details(texs: Array, dens: int, grass_only: bool) -> void:
 	for c in _detail_chunks:
 		c.queue_free()
 	_detail_chunks.clear()
+	_detail_todo.clear()
+	for cy in range(0, sim.N, DETAIL_CHUNK):
+		for cx in range(0, sim.N, DETAIL_CHUNK):
+			_detail_todo.append(Vector2i(cx, cy))
+
+
+func _bake_chunk(at: Vector2i, texs: Array, dens: int, grass_only: bool) -> void:
 	var n := sim.N
-	for cy in range(0, n, DETAIL_CHUNK):
-		for cx in range(0, n, DETAIL_CHUNK):
-			var chunk := DetailChunk.new()
-			# (the four pictures each in a run of their own: the graphics card takes a run of one picture
-			# as one order, and tile after tile of mixed pictures was thousands of orders a frame)
-			var by_tex := [[], [], [], []]
-			for ty in range(cy, mini(n, cy + DETAIL_CHUNK)):
-				var row: int = ty * n
-				for tx in range(cx, mini(n, cx + DETAIL_CHUNK)):
-					var tr: int = sim.terrain[row + tx]
-					if tr == 3 or (grass_only and tr != 0):
-						continue
-					var h := ((tx * 73856093) ^ (ty * 19349663)) & 0xffff
-					if h % 100 >= dens:
-						continue
-					var v := (h >> 7) % 4
-					by_tex[v].append([texs[v], iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H)])
-			var items: Array = by_tex[0] + by_tex[1] + by_tex[2] + by_tex[3]
-			if items.is_empty():
-				chunk.free()
-				continue
-			chunk.items = items
-			_detail_layer.add_child(chunk)
-			_detail_chunks.append(chunk)
-
-
-func _draw_details_now(texs: Array, dens: int, grass_only: bool, amount: float) -> void:
-	var box := visible_tiles(_view_rect().grow(64))
-	if (box[1] - box[0]) * (box[3] - box[2]) > 9000:
-		dens = dens / 2
-	var mod := Color(1, 1, 1, amount)
-	var by_tex := [PackedVector2Array(), PackedVector2Array(), PackedVector2Array(), PackedVector2Array()]
-	for ty in range(box[2], box[3] + 1):
-		var row: int = ty * sim.N
-		for tx in range(box[0], box[1] + 1):
+	var chunk := DetailChunk.new()
+	# (the four pictures each in a run of their own: the graphics card takes a run of one picture
+	# as one order, and tile after tile of mixed pictures was thousands of orders a frame)
+	var by_tex := [[], [], [], []]
+	for ty in range(at.y, mini(n, at.y + DETAIL_CHUNK)):
+		var row: int = ty * n
+		for tx in range(at.x, mini(n, at.x + DETAIL_CHUNK)):
 			var tr: int = sim.terrain[row + tx]
 			if tr == 3 or (grass_only and tr != 0):
 				continue
 			var h := ((tx * 73856093) ^ (ty * 19349663)) & 0xffff
 			if h % 100 >= dens:
 				continue
-			by_tex[(h >> 7) % 4].append(iso(tx + 0.5, ty + 0.5) - Vector2(HALF_W, HALF_H))
-	for v in 4:
-		for at in by_tex[v]:
-			draw_texture(texs[v], at, mod)
+			var v := (h >> 7) % 4
+			by_tex[v].append([texs[v], Vector2(tx, ty) * preload("res://scripts/game/static_layer.gd").FAKE - Vector2(HALF_W, HALF_H)])
+	var items: Array = by_tex[0] + by_tex[1] + by_tex[2] + by_tex[3]
+	if items.is_empty():
+		chunk.free()
+		return
+	chunk.items = items
+	chunk.cx = at.x
+	chunk.cy = at.y
+	chunk.material = _detail_mat
+	_detail_layer.add_child(chunk)
+	_detail_chunks.append(chunk)
 
 
 ## The tile range covering a rectangle of the world (clamped to the map).
@@ -295,15 +307,8 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var _tp := Time.get_ticks_usec()
-	if _screen_due:
-		# (multi-core: the sounds of the units on screen after the step that came in last frame)
-		var _ts := Time.get_ticks_usec()
-		_screen_sounds(_view_rect().grow(40), Settings.get_v("combat_sounds"), Settings.get_v("work_sounds"))
-		if _short_due:
-			_short_due = false
-			_shortage_alerts(Time.get_ticks_msec())
-		_perf("tick:sounds and alerts", _ts)
 	_process_inner(delta)
+	_waiting_jobs(delta)
 	_cursor_t += delta
 	if _cursor_t > 0.05:
 		_cursor_t = 0.0
@@ -313,23 +318,55 @@ func _process(delta: float) -> void:
 	_perf("process(sim)", _tp)
 
 
+## What comes round a few times a second, after the step's own work, one job a frame (see may_run).
+var _fog_dt := 0.0                # time the fog has not been told of yet (while its turn hasn't come)
+func _waiting_jobs(delta: float) -> void:
+	if _screen_due and may_run("sounds"):
+		# (multi-core: the sounds of the units on screen after the step that came in a frame or two ago)
+		var _ts := Time.get_ticks_usec()
+		_screen_sounds(_view_rect().grow(40), Settings.get_v("combat_sounds"), Settings.get_v("work_sounds"))
+		if _short_due:
+			_short_due = false
+			_shortage_alerts(Time.get_ticks_msec())
+		_perf("tick:sounds and alerts", _ts)
+	if vision == null:
+		return
+	var _tv := Time.get_ticks_usec()
+	_view_t += delta
+	var vt := _view_tiles()
+	# (multi-core: both looks on a helper core, one after the other; the answer a frame or two later. Without
+	# it, and where the camera has come to new ground, here and now)
+	vision.reader = self
+	vision.aside = can_read_aside()
+	var busy: bool = vision.take_aside()
+	if not vision.reveal_all:
+		# what's in sight on screen, tile by tile: at once where the camera has moved on to new ground
+		var out := not _view_last.encloses(vt)
+		if out or (_view_t > 0.2 and not busy and may_run("fog on screen")):
+			if out:
+				_heavy_ran("fog on screen")
+				vision.aside = false
+			_view_t = 0.0
+			_view_last = vt.grow(4)
+			vision.update_view(_view_last.position.x, _view_last.position.y, _view_last.end.x, _view_last.end.y)
+			vision.aside = can_read_aside()
+			busy = vision.take_aside()
+	_fog_dt += delta
+	if not vision.has_work(_fog_dt) or (not busy and may_run("fog")):
+		vision.one_job = true
+		vision.update(_fog_dt)
+		vision.one_job = false
+		_fog_dt = 0.0
+	vision.aside = false            # (a test calling update() itself has its answer at once)
+	if sim.winner != -2 or not sim.players[my_slot].alive:
+		vision.reveal_all = true     # game over (or out of it): show the whole map
+	_perf("vision", _tv)
+
+
 func _process_inner(delta: float) -> void:
 	var gdt := _clock_delta(delta)     # (also while paused: the time paused is not made up for after)
 	_update_view_turn(delta)
 	_update_details()
-	if vision:
-		var _tv := Time.get_ticks_usec()
-		vision.update(delta)
-		# what's in sight on screen, tile by tile (more often while the camera is moving)
-		_view_t += delta
-		var vt := _view_tiles()
-		if not vision.reveal_all and (_view_t > 0.2 or not _view_last.encloses(vt)):
-			_view_t = 0.0
-			_view_last = vt.grow(4)
-			vision.update_view(_view_last.position.x, _view_last.position.y, _view_last.end.x, _view_last.end.y)
-		if sim.winner != -2 or not sim.players[my_slot].alive:
-			vision.reveal_all = true     # game over (or out of it): show the whole map
-		_perf("vision", _tv)
 	if sim and sim.season_ticks > 0 and Engine.get_process_frames() % 15 == 0:
 		_apply_brightness()       # the season's colour, easing between seasons
 	if is_paused():
@@ -353,8 +390,15 @@ func _process_inner(delta: float) -> void:
 		_tick_end()
 		steps += 1
 	# multi-core: the steps under way on the second core are taken over once they are done
+	# (first the units' batches of the new step are made on another core, a frame or two: see _gu_lead. Not
+	# when frames are long or the game is behind: there every frame counts)
 	if back != null and _job >= 0 and (_job_waited or _step_done.try_wait()):
-		steps += _thread_finish()
+		_job_waited = true
+		if _job_asked:
+			_gu_lead_end()          # (authority() was called since: whoever did goes by the game as it now is, on screen too)
+			steps += _thread_finish()
+		elif _gu_lead(_job_out["snap"], _frame_base > (0.008 if acc > dt * 1.5 else 0.03)):
+			steps += _thread_finish()
 	# multi-core: turned on or off between two steps. (After taking over and before handing over: with
 	# a step due every frame there is otherwise always one under way. While it is wanted off and steps
 	# are still under way nothing new is handed over; the orders waiting go to the next step either way.)
@@ -571,7 +615,8 @@ func _tick_begin(t: int) -> void:
 # are done, the thread says so and this core takes the copy over between two frames.
 const STEPS_A_FRAME := 2      # the most steps made in one frame, or handed to the second core at once
 var _job := -1                # the steps under way on the second core (the number of the first), or -1
-var _job_waited := false      # ...known to be done (authority() waited for it)
+var _job_waited := false      # ...known to be done
+var _job_asked := false       # ...someone waited for it: authority()
 var _job_t := 0
 var _job_out := {}            # what it hands back: the snapshot, checksum, the computer players' orders, its timings
 var _trash: Array = []        # what the copy held before the last snapshot: dropped on another core
@@ -615,6 +660,7 @@ func _set_multi_core(on: bool) -> void:
 		_trash = []
 	if vision != null:
 		vision.sim = sim
+		vision.owned = null
 	_at_begin = {}
 	_disp_span = 1.0
 	_since_shown = 0.0
@@ -655,10 +701,14 @@ static func _bin_loop(go: Semaphore, lock: Mutex, bin: Array) -> void:
 	while true:
 		go.wait()
 		lock.lock()
-		var things = bin.pop_front()
+		var got = bin.pop_front()
 		lock.unlock()
-		if things == null or things.is_empty():
+		if not (got is Array):        # (declared types only, on every core but the first: see _copy_ents in sim.gd)
 			return
+		var things: Array = got
+		if things.is_empty():
+			return
+		got = null
 		things.clear()
 
 
@@ -687,6 +737,7 @@ func _stop_step_thread() -> void:
 func authority() -> Sim:
 	if back == null:
 		return sim
+	_job_asked = _job >= 0
 	if _job >= 0 and not _job_waited:
 		_step_done.wait()
 		_job_waited = true
@@ -738,6 +789,15 @@ func _copy_read_elsewhere() -> bool:
 	var g: int = get("_gu_task")
 	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
 		return true
+	if not "_gu_lead_task" in self:
+		_copy_guard_broken("_gu_lead_task (game_units.gd)")
+		return true
+	g = get("_gu_lead_task")
+	if g >= 0 and not WorkerThreadPool.is_task_completed(g):
+		return true
+	for name in _readers:
+		if not WorkerThreadPool.is_task_completed(_readers[name]):
+			return true
 	if hud != null:
 		for mm in [hud.minimap, hud.big_minimap]:
 			if mm != null and is_instance_valid(mm):
@@ -833,6 +893,7 @@ func buildings_ver() -> int:
 func _thread_finish() -> int:
 	_job = -1
 	_job_waited = false
+	_job_asked = false
 	var out := _job_out
 	_job_out = {}
 	var made: Array = out.steps
@@ -888,6 +949,11 @@ func _tick_end() -> void:
 func _tick_shown() -> void:
 	# what's drawn eases from where units stood before this step to where they stand now, starting
 	# now (straight on from the last step if this one was done within its frame)
+	if _land_frame != Engine.get_process_frames():
+		_land_before = _land_frame
+		_land_frame = Engine.get_process_frames()
+	if back != null:
+		_trash.append(prev_pos)       # (thousands of places, and nobody else's: cleared away on another core)
 	prev_pos = _at_begin
 	_disp_acc = acc if _step_frames <= 1 else 0.0
 	_disp_tick = sim.tick

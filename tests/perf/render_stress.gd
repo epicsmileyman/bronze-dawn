@@ -197,6 +197,11 @@ func _ready() -> void:
 		var turn := OS.get_environment("TURN") == "1"
 		# WORST=<n>: the n slowest frames, and what in them took over 2 ms
 		var log := []
+		# (LOG=<n>: where every frame went, by the engine's own signals, and the n slowest: scripts/bench/frame_log.gd)
+		var flog = null
+		if OS.get_environment("LOG") != "":
+			flog = load("res://scripts/bench/frame_log.gd").new()
+			flog.start(g)
 		for i in frames:
 			var a := Time.get_ticks_usec()
 			var before: Dictionary = g.perf_us.duplicate()
@@ -213,6 +218,10 @@ func _ready() -> void:
 					if d > 2000:
 						big.append("%s %.1f" % [k, d / 1000.0])
 				log.append([Time.get_ticks_usec() - a, i, ", ".join(big)])
+		if flog != null:
+			for l in flog.report(int(OS.get_environment("LOG"))):
+				print("   log: ", l)
+			flog.stop()
 		print("   game steps: %d in %d frames; a whole step costs %.0f ms; the most step work in one frame %.0f ms" % [s.tick - tick0, frames, g._step_cost / 1000.0, sim_worst / 1000.0])
 		var ms := (Time.get_ticks_usec() - t0) / 1000.0 / frames
 		log.sort_custom(func(x, y): return x[0] > y[0])
