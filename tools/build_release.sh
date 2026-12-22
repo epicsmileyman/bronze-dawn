@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Windows release zip from a clean checkout:  tools/build_release.sh [godot-binary]
-# Makes the building angle sheets if they're missing (~7 min), imports, exports the .exe, and packs
+# Makes the building angle sheets if they're missing or old (~7 min), imports, exports the .exe, and packs
 # dist/BronzeDawn-Windows-v<version>.zip (the version from project.godot), ready to attach to a GitHub
 # release (tag v<version>, description from release-notes/<version>.md).
 set -euo pipefail
@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 G="${1:-${G:-godot}}"   # Godot 4.8 (export templates 4.8.stable installed)
 VER=$(grep -oP 'config/version="\K[^"]+' project.godot)
 echo "== Bronze Dawn v$VER"
-if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
+if ! python3 tools/art/angles.py; then      # (missing, or made with another number of angles)
   echo "== making the building angle sheets (~7 min)"
   python3 tools/art/gen_buildings_all.py
 fi

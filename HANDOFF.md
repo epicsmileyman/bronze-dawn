@@ -34,10 +34,10 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   disasters; plunder; bridges and gated bridges; AWOL after losing the Village Center; Romans; fog-of-war lobby
   option; no-villagers defeat rule; adaptive command delay; big bug audit and performance pass.
 - **Dec 5, after the merge:** Matt didn't like buildings sliding off their tiles and snapping every 90
-  degrees while the view spins, so every building is now drawn from 128 angles (first 16, then 64; Matt found those still jerky) (`tools/art/views16.py`: a real
+  degrees while the view spins, so every building is now drawn from 256 angles (first 16, 64, then 128, each time still not smooth enough for Matt; 256 since Dec 22) (`tools/art/views16.py`: a real
   3D draw of views3d's recording: textured walls in their own coordinates, features as rectangles on their
-  walls, 3D shapes shaded by facing). Files `<name>_a1.._a127.png` (`views16.ANGLES`, game.gd `VIEW_ANGLES`); the game picks
-  `view_art(path, rot * 32 + _va)` (`_va` = nearest 128th of the view angle). The old `_v1-_v3` files
+  walls, 3D shapes shaded by facing). Files `<name>_turn.png` (`tools/art/angles.py` ANGLES, game.gd `VIEW_ANGLES`); the game picks
+  `view_art(path, rot * VIEW_ANGLES / 4 + _va)` (`_va` = nearest picture to the view angle). The old `_v1-_v3` files
   are gone (mods may still use them; view_art falls back). Buildings with these pictures are drawn
   untinted with the team colour in the draw colour (alpha `TEAM_ALPHA`), and `TEAM_SHADER` on the game
   node paints the magenta: the CPU recolour (`Mods.team_tex`) per new picture made turning stutter.
@@ -56,7 +56,7 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   panning and turning (entity drawing ~17 ms still, ~21 ms turning on this sandbox's CPU).
   Blending the two nearest angles: a soft fade looked blurry; now `BLEND_ANGLES` (on) mixes them as a
   dot pattern on the art's pixels (TEAM_SHADER discards by a Bayer threshold when the draw colour's
-  alpha < 1) for the middle half of each 128th; Matt liked that. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
+  alpha < 1) for the middle half of each step; Matt liked that. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
   colour is now rgb + 2.0 (so alpha is free for the fade).
 - **Branch B (Dec 5, this session's base)**: dev tooling (match recording + F9 bug reports, F10 debug view,
   replay viewer, rule checks, desync reports with entity fingerprints, `tools/check.sh`, `CODEMAP.md`, test kit,
@@ -98,7 +98,7 @@ scripts/
                 Also here: techtree.gd, settings_panel.gd, market.gd, minimap.gd, menu_bg.gd,
                 ui_theme.gd, cursors.gd, scaled_frame.gd (one picture of a half-size sheet, drawn 2x)
   bench/        benchmark.gd, sysmon.gd (system load during a benchmark), core_probe.gd (--core-probe)
-mods/core/      JSON data + sprites (buildings: <name>.png, plus <name>_turn.png: all 128 angles, 16x8
+mods/core/      JSON data + sprites (buildings: <name>.png, plus <name>_turn.png: all 256 angles, 16x16
                 half-size frames; GENERATED, not in git or the source zip: tools/check.sh remakes them)
 tools/          check.sh, codemap.py, sim_stubs.py, build_release.sh, dot_to_index.py, fake_release_server.py
 tools/art/      art/audio generators; gen_buildings_all.py (+ light3d.py, views3d.py, views16.py) redraws

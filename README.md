@@ -92,7 +92,7 @@ nothing that close they stand idle.
 
 **Turning the view.** Settings > Gameplay > View rotation:
 * **Quarter turns** (the default): **Q** / **E** turn the map 90 degrees left or right (eased, about a quarter
-  second). Every building is drawn from 128 angles, so you see its real back and sides (not a mirror
+  second). Every building is drawn from 256 angles, so you see its real back and sides (not a mirror
   image); walls rejoin the way they now run on screen, fields turn with the ground, and people face the way they
   walk on screen.
 * **Free**: hold the same keys to turn the map smoothly to any angle.
@@ -768,13 +768,14 @@ resources spawn and how many, tile art and team colours.
 * `python3 tools/art/gen_art.py` regenerates all core art (needs Pillow). Change the
   palette or shapes there to restyle everything. **Then run `python3 tools/art/gen_buildings_all.py`**:
   it redraws every building (base + each civilization, all stages, walls) in the lit, detailed 3D
-  style, from 128 angles, without the old ground pad (the natural ground draws dirt round buildings).
+  style, from 256 angles, without the old ground pad (the natural ground draws dirt round buildings).
   Without it the buildings go back to the old flat look. `python3 tools/art/gen_elite.py` makes the Elite troops.
-* **128 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_turn.png` is a sheet of all 128
-  angles (16 across, 8 down, a 128th of a turn = 2.8 degrees apart), each at half size: the art is made
+* **256 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_turn.png` is a sheet of all 256
+  angles (16 across, 16 down, a 256th of a turn = 1.4 degrees apart), each at half size: the art is made
   of 2x2 pixel blocks, so the game draws them twice as big (`tools/art/views16.py` draws them from a
-  recording of the generator). The sheets are made by `python3 tools/art/gen_buildings_all.py`, not stored
-  in the source (tools/check.sh makes them if they're missing). Loose `<sprite>_a1.png` .. `_a127.png`
+  recording of the generator; `tools/art/angles.py` holds the number of angles and, run alone, checks
+  the sheets on disk). The sheets are made by `python3 tools/art/gen_buildings_all.py`, not stored
+  in the source (tools/check.sh makes them if they're missing or old). Loose `<sprite>_a1.png` .. `_a255.png`
   files work too (for mods). Mod art can instead give just the quarter turns (`_v1`-`_v3.png`),
   or one picture, which is shown mirrored on two of the sides.
   Walls are put together from parts so they turn too: `<wall>_<stage>_post.png` (the middle of the tile)
@@ -890,8 +891,8 @@ Run any of these from the project folder (`godot` = your Godot 4.8 executable):
 | `godot --path . res://tests/suite/invariants_qa.tscn` | an AI-only match with the rule checks (sim_checks.gd) after every tick; reports the first tick each rule broke |
 | `godot --path . res://tests/suite/elite_qa.tscn` | Elite troops: upgrade costs, existing units converted (hurt ones stay hurt), Elites trained after, AI buys them |
 | `godot --path . res://tests/suite/regen_qa.tscn` | fed units heal (villagers and soldiers, every player, in towers too), not while starving or just hit |
-| `godot --path . res://tests/suite/view_qa.tscn` | every building of every civilization has all 128 angles; turning the view shows the nearest one; R turns 4 ways (gates 2); SHOTS=<dir> saves a town from all four sides |
-| `godot --path . res://tests/suite/art_qa.tscn` | every building picture (base and each civilization, every stage) has its other 127 angles, the same size, and the game finds them |
+| `godot --path . res://tests/suite/view_qa.tscn` | every building of every civilization has all 256 angles; turning the view shows the nearest one; R turns 4 ways (gates 2); SHOTS=<dir> saves a town from all four sides |
+| `godot --path . res://tests/suite/art_qa.tscn` | every building picture (base and each civilization, every stage) has its other 255 angles, the same size, and the game finds them |
 | `BIG=1 PERF=1 godot --path . res://tests/shots/village_spin.tscn` | times a 200-building, 1,000-person town standing still, panning and turning (OUT=<dir> instead saves a full turn as frames) |
 | `OUT=<dir> godot --path . res://tests/suite/turn_all_shot.tscn` | walls, a gate, both bridges and a ruin from 8 angles (grids walls.png, bridges.png, ruin.png); SPIN=<dir> SPIN_AT=walls/bridges saves a full turn |
 | `MAP=river OUT=<dir> godot --path . res://tests/shots/spin_shot.tscn` | a full 360-degree turn round a town, one PNG per frame (FRAMES=, ZOOM=, NEAR_WATER=1, LERP=); make a video with ffmpeg |
