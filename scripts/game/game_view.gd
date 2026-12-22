@@ -127,6 +127,39 @@ func _face(e: Dictionary) -> int:
 	return int(_sface.get(e["id"], f * _face_mul))
 
 
+## Which way archer number i inside a tower faces on screen. It keeps no target (the tower looks for it),
+## so on a turned view this goes by its last arrow: the arrows in the air know where from and where to.
+## All from one tower start at its middle: its own first, then its archers', in the order they stand in.
+func _tower_face(garrison: Array, i: int) -> int:
+	var u: Dictionary = garrison[i]
+	var id: int = u["id"]
+	var at := int(u.get("act_tick", -100))
+	var known: Array = _aim.get(id, [-1000, 0, 0])
+	if known[0] != at and sim.tick - at <= 6:
+		var later := 0            # (archers after this one who shot in the same step)
+		for j in range(i + 1, garrison.size()):
+			if int(garrison[j].get("act_tick", -100)) == at:
+				later += 1
+		for k in range(sim.shots.size() - 1, -1, -1):
+			var sh: Array = sim.shots[k]
+			if sh[2] < at:
+				break
+			if sh[2] == at and sh[0].x == u["x"] and sh[0].y == u["y"]:
+				if later == 0:
+					known = [at, sh[1].x - sh[0].x, sh[1].y - sh[0].y]
+					_aim[id] = known
+					break
+				later -= 1
+	if _vsin == 0.0 and _vcos == 1.0:      # (its aim is kept all the same: the view may be turned next)
+		return int(u.get("face", 1))
+	if known[0] == at:
+		var m := float(Sim.M)
+		var dx := (iso(known[1] / m, known[2] / m) - iso(0, 0)).x
+		if absf(dx) > TARGET_DX:
+			_sface[id] = 1 if dx > 0 else -1
+	return int(_sface.get(id, int(u.get("face", 1)) * _face_mul))
+
+
 ## Turn the view to this angle (radians), keeping the spot in the middle of the screen where it is.
 func set_view_angle(a: float) -> void:
 	var mid := world_to_tile(cam.position) if cam != null else Vector2(sim.N / 2.0, sim.N / 2.0)

@@ -123,6 +123,7 @@ var row_anchor := Vector2i(-1, -1)   # dragging out a row of houses: where the d
 var _cam_vel := Vector2.ZERO  # edge / key panning speed (eased)
 var _mouse_in_window := true
 var _sface := {}             # unit id -> which way it last faced on screen: walking, or to what it works on or fights (when the view is turned)
+var _aim := {}               # archer inside a tower -> [the step it last shot in, how far that way on the map (x, y)] (see _tower_face)
 var _tgt_size := {}          # building / resource type -> its size in tiles (see _tgt_sizes)
 var _hover_since := {"id": 0, "ms": 0}    # how long the mouse has rested on it (for the info card)
 var _cursor_t := 0.0

@@ -634,7 +634,7 @@ func _draw_garrison(e: Dictionary, tower_tex: Texture2D, img_pos: Vector2) -> vo
 		var dx: float = sp[0] * hw
 		var feet := Vector2(img_pos.x + cx + dx, img_pos.y + side_row + sp[1] * hw + sink)
 		var region := Rect2(f * fw, 0, fw, fh)
-		if _face(u) < 0:
+		if _tower_face(g, i) < 0:
 			# from the mirrored sheet (no transform switch, which breaks up the sprite batch)
 			var mregion := Rect2(tex.get_width() - (f + 1) * fw, 0, fw, fh)
 			draw_texture_rect_region(_flipped(tex), Rect2(feet.x - fw / 2.0, feet.y - fh, fw, fh), mregion)
