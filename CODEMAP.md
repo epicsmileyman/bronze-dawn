@@ -438,7 +438,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_hp_bar(e)` 922
   - `to_screen(world)` 924
 
-## game/game_net.gd (1150 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
+## game/game_net.gd (1152 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
   - `_on_cmds(peer, t, cmds)` 11
   - `_on_checksum(peer, t, v)` 17
@@ -490,12 +490,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_run_checks(deep, part, parts, found)` 1016 - Rule checks during a real game: the first time each rule breaks it's printed (so it's in the log
   - `save_bug_report(prefix, open_folder, note, shot, base, on_screen)` 1028 - F9: replay + screenshot + a text summary in a new folder, which then opens. Matt sends the folder.
   - `notes_dir()` 1060 - Where F1 notes go: Downloads/BronzeDawn-notes (easy to find and to send), or the game's own folder
-  - `open_bug_note()` 1069 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
-  - `save_bug_note(text, shot, on_screen)` 1080 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
-  - `_session_log()` 1100 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
-  - `_error_summary(log_text)` 1111 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
-  - `bug_info()` 1126 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
-  - `_snapshot_positions()` 1144
+  - `open_bug_note()` 1071 - F1: take the picture now (the note window isn't up yet, so it isn't in it), then ask what's wrong.
+  - `save_bug_note(text, shot, on_screen)` 1082 - Send in the note window: a new folder with the picture (marks drawn in), the note, the replay, the
+  - `_session_log()` 1102 - This session's Godot log (user://logs/godot.log, written automatically): script errors land here
+  - `_error_summary(log_text)` 1113 - Error lines from the log, for the top of info.txt (harmless engine noise left out).
+  - `bug_info()` 1128 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
+  - `_snapshot_positions()` 1146
 
 ## game/game_view.gd (331 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
@@ -831,12 +831,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_upgrade_button(sim, parts)` 697
   - `_add_button(icon_path, tip, enabled, cb, parent)` 736
 
-## ui/hud.gd (261 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (273 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
-  - `_job_now()` 39 - Whether one of the bigger jobs may be done in this update.
-  - `_process_inner(delta)` 48
-  - `_make_hover_tip()` 202
-  - `_update_hover_tip(delta)` 215
+  - `_job_now(job)` 45 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
+  - `_process_inner(delta)` 60
+  - `_make_hover_tip()` 214
+  - `_update_hover_tip(delta)` 227
 
 ## sim/ai.gd (1186 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27

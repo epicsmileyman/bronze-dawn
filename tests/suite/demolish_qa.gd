@@ -8,6 +8,7 @@ var peer := 0
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start({}, 1)
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -128,12 +129,9 @@ func _ready() -> void:
 	var h2 := s.ent(s.occ[s.idx(spot.x, spot.y)])
 	h2.done = true
 	h2.hp = s.max_hp(h2)
-	sync_view()     # (multi-core: the selection is of what is on screen)
-	g.selected = [h2.id]
 	g.cam.position = g.iso(h2.tx + 1, h2.ty + 1)
-	g.hud._sig = ""
-	for i in 6:
-		await frame(g)
+	await show_panel(g, [h2.id])
+	real(g)     # (multi-core: the real game is safe to touch again)
 	var btn: Button = g.hud.buttons.find_child("Demolish", true, false)
 	check(btn != null, "the house's panel has a Demolish button")
 	if btn != null:
@@ -171,4 +169,4 @@ func _shot(name: String) -> void:
 		return
 	await frame(g)
 	await frame(g)
-	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
+	stage.get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])

@@ -21,7 +21,10 @@ func _process(delta: float) -> void:
 	# (its four bigger jobs, one a frame: the ones left over come with the next update, a moment later)
 	_one_job = true
 	_job_done = false
+	_job_asked.clear()
 	_process_inner(_hud_acc)
+	if not _job_wait.is_empty() and not _job_wait[0] in _job_asked:
+		_job_wait.pop_front()          # (no longer wanted: it doesn't hold up the others)
 	_one_job = false
 	_new_sel = false
 	_hud_acc = 0.05 if _job_left else 0.0
@@ -35,11 +38,20 @@ var _one_job := false       # (the game's own frames; a test calling _process_in
 var _job_done := false
 var _job_left := false
 var _hud_said := 0.0        # (time already counted in the last update, brought forward to have the next one sooner)
-## Whether one of the bigger jobs may be done in this update.
-func _job_now() -> bool:
-	if _one_job and (_job_done or _new_sel):
+var _job_wait: Array = []   # the jobs that had to wait, the one waiting longest first
+var _job_asked: Array = []  # the jobs that came up in this update
+## Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in a
+## fixed order, at under ten frames a second the first two were due again in every update and the panel's turn never came.
+func _job_now(job: String) -> bool:
+	if not _one_job:
+		return true
+	_job_asked.append(job)
+	if _job_done or _new_sel or (not _job_wait.is_empty() and _job_wait[0] != job):
+		if not job in _job_wait:
+			_job_wait.append(job)
 		_job_left = true
 		return false
+	_job_wait.erase(job)
 	_job_done = true
 	return true
 
@@ -61,7 +73,7 @@ func _process_inner(delta: float) -> void:
 		res_labels.food.add_theme_color_override("font_color", Color8(240, 90, 70) if starving else UITheme.GOLD)
 	_food_t += delta
 	var _tq := Time.get_ticks_usec()
-	if _food_t > 0.5 and _job_now():
+	if _food_t > 0.5 and _job_now("food"):
 		_food_t = 0.0
 		_update_food(sim, p)
 		_update_res_tips(sim, p)
@@ -109,7 +121,7 @@ func _process_inner(delta: float) -> void:
 					_update_idle(sim, true)
 					_update_season(sim)
 				game._drop_later([job])
-	elif _census_t > 0.3 and _job_now():
+	elif _census_t > 0.3 and _job_now("census"):
 		_census_t = 0.0
 		_update_idle(sim)
 		_update_season(sim)
@@ -155,7 +167,7 @@ func _process_inner(delta: float) -> void:
 		ct = "Paused (%s to continue)" % Settings.key_name("toggle_pause")
 	center_label.text = ct if not score_panel.visible else ""
 	# an open scoreboard during the match: fresh numbers once a second
-	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000 and _job_now():
+	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000 and _job_now("scoreboard"):
 		_score_ms = Time.get_ticks_msec()
 		show_scoreboard()
 	if sim.winner != -2 and not _score_shown:
@@ -180,7 +192,7 @@ func _process_inner(delta: float) -> void:
 	game._perf("hud:messages and texts", _tq)
 	_accum += delta
 	# a big selection (a whole army) is a lot to look over: refresh it less often
-	if _new_sel or (_accum > (0.15 if game.selected.size() <= 25 else 0.5) and _job_now()):
+	if _new_sel or (_accum > (0.15 if game.selected.size() <= 25 else 0.5) and _job_now("panel")):
 		_accum = 0
 		_tq = Time.get_ticks_usec()
 		_refresh_selection()

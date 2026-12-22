@@ -6,6 +6,7 @@ var peer := 0
 
 
 func _ready() -> void:
+	own_pointer = true          # (the real mouse may be moving about, or resting on the panel)
 	await start()
 	for p in s.peer_slot:
 		if s.peer_slot[p] == me:
@@ -29,11 +30,7 @@ func _ready() -> void:
 	check(btn != null and not btn.disabled and "10 people" in str(btn.get_meta("tip")), "now the button works (tip: %s)" % [str(btn.get_meta("tip")).replace("\n", " | ") if btn else "none"])
 	s.apply_cmd(peer, {"t": "upgrade", "ids": [h1.id, h2.id]})
 	check(h1.queue.size() == 1 and h2.queue.is_empty() and int(s.players[me].res.bricks) == 75, "two houses sent together: only one upgraded, 25 bricks paid (%d left)" % int(s.players[me].res.bricks))
-	sync_view()     # (multi-core: the selection is of what is on screen)
-	g.selected = [h1.id, h2.id]
-	g.hud._sig = ""
-	for i in 3:
-		await frame(g)
+	await show_panel(g, [h1.id, h2.id])
 	run(Sim.TPS * 13)
 	s._update_pop()
 	check(h1.type == "stone_house" and h2.type == "house", "the first house is now stone, the other still mud brick")
@@ -51,16 +48,30 @@ func _ready() -> void:
 	s._update_pop()
 	check(h2.type == "stone_house" and s.players[me].pop_cap == cap0 + 10, "the second house next (cap %d)" % s.players[me].pop_cap)
 	if OS.get_environment("OUT") != "":
-		sync_view()     # (multi-core: the selection is of what is on screen)
-		g.selected = [h1.id]
-		g.hud._sig = ""
+		await show_panel(g, [h1.id])
 		g.cam.position = g.iso(h1.tx + 1, h1.ty + 1)
 		g.zoom_level = 2.2
 		g._apply_zoom()
 		for i in 5:
 			await frame(g)
-		get_viewport().get_texture().get_image().save_png("%s_stone.png" % OS.get_environment("OUT"))
+		stage.get_texture().get_image().save_png("%s_stone.png" % OS.get_environment("OUT"))
+	await _slow_pc(h2)
 	finish("housing_qa")
+
+
+## At two or three updates a second (a slow PC) the top bar's jobs are due every time: the panel must still get its turn.
+func _slow_pc(b: Dictionary) -> void:
+	await show_panel(g, [b.id])
+	g.hud.set_process(false)
+	var made := 0
+	for i in 24:
+		g.hud._sig = ""
+		await pause(g, 0.04)
+		g.hud._process(0.4)          # (0.4 s since the last one, as the HUD sees it)
+		if g.hud._sig != "":
+			made += 1
+	g.hud.set_process(true)
+	check(made >= 2, "at 2-3 updates a second the panel still follows the game (made %d times in 24 updates)" % made)
 
 
 func _has_type(t: String, n: int) -> bool:
@@ -72,16 +83,11 @@ func _has_type(t: String, n: int) -> bool:
 
 
 func _button(b: Dictionary) -> Button:
-	sync_view()     # (multi-core: the selection is of what is on screen)
-	g.selected = [b.id]
-	g.hud._sig = ""
 	g.cam.position = g.iso(b.tx + 1, b.ty + 1)
-	for i in 6:
-		await frame(g)
-	await get_tree().create_timer(0.6).timeout      # (the same house picked again: its panel follows a few times a second)
+	await show_panel(g, [b.id])
 	for c in g.hud.buttons.get_children():
 		if c is Button and not c.is_queued_for_deletion() and "Stone House" in str(c.get_meta("tip", "")):
 			if OS.get_environment("OUT") != "" and not c.disabled:
-				get_viewport().get_texture().get_image().save_png("%s_panel.png" % OS.get_environment("OUT"))
+				stage.get_texture().get_image().save_png("%s_panel.png" % OS.get_environment("OUT"))
 			return c
 	return null
