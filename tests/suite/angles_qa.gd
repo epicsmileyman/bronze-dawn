@@ -193,14 +193,21 @@ func _town() -> void:
 				picked += 1 if it[2][13] == -8192.0 else 0
 	check(picked >= walls, "the shader turns the wall's parts (%d for %d pieces)" % [picked, walls])
 	var cells: int = g._gs_bcells.size()
-	g._gs_nbuilt = 0
-	g._gs_nquick = 0
+	var filled := 0
+	var at := {}
+	for ck in g._gs_bcells:
+		at[ck] = g._gs_cell[ck][6]
 	var steps := 360
 	for i in steps:
 		g.set_view_angle(TAU * (i + 1) / steps)
 		g.view_target = g.view_angle
 		g.cam.position = g.iso(o.x, o.y)
 		await frame(g)
-	# (new ground coming into view at the corners is filled too: twice the 16 the walls and shadows need)
-	check(cells > 0 and g._gs_nbuilt <= cells * 32, "a full turn filled %d buckets again, %d with buildings (%d turned in place)" % [g._gs_nbuilt, cells, g._gs_nquick])
-	print("a full turn in %d frames: %d buckets filled again, %d with buildings" % [steps, g._gs_nbuilt, cells])
+		for ck in g._gs_bcells:
+			var a: float = g._gs_cell[ck][6]
+			if at.get(ck, INF) != a:
+				at[ck] = a
+				filled += 1
+	# (8 times for the shadows, 8 for the order of the walls' parts, and once when a bucket comes back into view)
+	check(cells > 0 and filled <= cells * 20, "a full turn filled the %d buckets with buildings %d times" % [cells, filled])
+	print("a full turn in %d frames: the %d buckets with buildings were filled again %d times" % [steps, cells, filled])

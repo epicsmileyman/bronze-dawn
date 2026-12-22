@@ -129,7 +129,7 @@ old renderer. The step still costs more on the second thread (24-30 ms) than on 
   per-unit functions one by one is SLOWER; port whole loops.
 - `Ent::arr` on typed arrays (e["path"] is Array[Vector2i]) — use AnyArray.
 - Fresh clones lack the .godot import cache and the generated *_turn.png sprites; copy them (check.sh otherwise
-  spends ~7 min generating sprites).
+  spends ~12 min generating sprites).
 - Godot 4.8 wants .uid files tracked; check.sh syntax ignores 4.8's "Failed to compile depended scripts" follow-on line.
 - The benchmark's 10 fps background cap and window-focus cap are disabled during benchmarks (fixed v1.36); a stray
   key/click can't pause it (v1.36).

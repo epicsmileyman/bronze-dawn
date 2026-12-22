@@ -12,6 +12,8 @@ import sys
 
 from PIL import Image
 
+import angles
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPR = os.path.join(HERE, "..", "..", "mods", "core", "sprites")
 STONE = (0.09, 0.07)          # hue (a warm grey), saturation
@@ -44,7 +46,8 @@ def _shade(r, g, b, n):
     return round(rr * 255), round(gg * 255), round(bb * 255)
 
 
-def stone(img: Image.Image, block: int) -> Image.Image:
+def stone(img: Image.Image, block: int, dx=0, dy=0) -> Image.Image:
+    """The picture in stone; dx, dy (blocks) shift the pattern of light and dark blocks."""
     img = img.convert("RGBA")
     px = img.load()
     w, h = img.size
@@ -52,9 +55,22 @@ def stone(img: Image.Image, block: int) -> Image.Image:
         for x in range(w):
             r, g, b, a = px[x, y]
             if a:
-                n = (((x // block) * 73856093) ^ ((y // block) * 19349663)) % 7
+                n = (((x // block + dx) * 73856093) ^ ((y // block + dy) * 19349663)) % 7
                 px[x, y] = _shade(r, g, b, n) + (a,)
     return img
+
+
+def stone_sheet(img):
+    """A sheet of angles in stone. The blocks' pattern hangs on where a picture lies on the sheet; each two
+    neighbouring angles share one (the one they had when there were 128), so it changes no more often."""
+    cols = angles.SHEET_COLS
+    w, h = img.width // cols, img.height // angles.SHEET_ROWS
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    for a in range(angles.ANGLES):
+        x, y = a % cols * w, a // cols * h
+        k = a * 128 // angles.ANGLES
+        out.paste(stone(img.crop((x, y, x + w, y + h)), 1, k % 16 * w, k // 16 * h), (x, y))
+    return out
 
 
 def main():
@@ -63,11 +79,12 @@ def main():
     for root in roots:
         folder = os.path.join(SPR, root, "buildings")
         for st in range(3):
-            for suffix, block in (("", 2), ("_turn", 1)):
+            for suffix in ("", "_turn"):
                 src = os.path.join(folder, f"house_{st}{suffix}.png")
                 if not os.path.exists(src):
                     continue
-                stone(Image.open(src), block).save(os.path.join(folder, f"stone_house_{st}{suffix}.png"))
+                img = Image.open(src)
+                (stone_sheet(img) if suffix else stone(img, 2)).save(os.path.join(folder, f"stone_house_{st}{suffix}.png"))
                 n += 1
     print(f"stone houses: {n} images", file=sys.stderr)
 

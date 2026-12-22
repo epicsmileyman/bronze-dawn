@@ -56,7 +56,7 @@ Both grew from the same handoff. Matt sent them in separate sessions and merged 
   panning and turning (entity drawing ~17 ms still, ~21 ms turning on this sandbox's CPU).
   Blending the two nearest angles: a soft fade looked blurry; now `BLEND_ANGLES` (on) mixes them as a
   dot pattern on the art's pixels (TEAM_SHADER discards by a Bayer threshold when the draw colour's
-  alpha < 1) for the middle half of each step; Matt liked that. Sprites are ~330 MB now; regenerating takes ~7 min, importing ~3 min. The team-colour mark in the draw
+  alpha < 1) for the middle half of each step; Matt liked that. Sprites are ~330 MB now; regenerating takes ~12 min, importing ~3 min. The team-colour mark in the draw
   colour is now rgb + 2.0 (so alpha is free for the fade).
 - **Branch B (Dec 5, this session's base)**: dev tooling (match recording + F9 bug reports, F10 debug view,
   replay viewer, rule checks, desync reports with entity fingerprints, `tools/check.sh`, `CODEMAP.md`, test kit,
@@ -170,7 +170,7 @@ curl -sSL -o t.tpz https://github.com/godotengine/godot/releases/download/4.8-st
 D=~/.local/share/godot/export_templates/4.8.stable; mkdir -p $D; unzip -q t.tpz 'templates/windows_*' 'templates/version.txt'; mv templates/* $D/
 cd /home/claude/bronze_dawn && mkdir -p build && timeout 300 $G --headless --path . --import
 pip install --break-system-packages numpy pillow   # if missing (the art tools need them)
-tools/check.sh      # first run makes the buildings' angle sheets (~7 min), imports them, then tests
+tools/check.sh      # first run makes the buildings' angle sheets (~12 min), imports them, then tests
 ```
 (`build/` must exist before exporting.) A new `class_name` script also needs `--import` before it's found.
 
