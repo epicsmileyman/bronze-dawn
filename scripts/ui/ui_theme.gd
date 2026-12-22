@@ -13,6 +13,8 @@ const GOLD_TEXT := Color8(240, 196, 100)   # gold for plain text on the marble
 const MUTED := Color8(190, 168, 130)
 
 static var _font: Font
+static var _title_font: Font
+static var _bold_font: Font
 static var _theme: Theme
 
 
@@ -20,8 +22,6 @@ static func get_theme() -> Theme:
 	if _theme == null:
 		_theme = build()
 	return _theme
-static var _title_font: Font
-static var _bold_font: Font
 
 
 ## Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
@@ -61,10 +61,7 @@ static func _load_font(path: String) -> FontFile:
 static func tex_box(name: String, margin: int, content: Vector4 = Vector4(-1, -1, -1, -1), tint := Color.WHITE) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
 	s.texture = load(UI + name + ".png")
-	s.texture_margin_left = margin
-	s.texture_margin_top = margin
-	s.texture_margin_right = margin
-	s.texture_margin_bottom = margin
+	s.set_texture_margin_all(margin)
 	if content.x >= 0:
 		s.content_margin_left = content.x
 		s.content_margin_top = content.y
@@ -94,7 +91,7 @@ static func build() -> Theme:
 	t.set_stylebox("panel", "Panel", panel_style())
 
 	var bpad := Vector4(12, 6, 12, 8)
-	for cls in ["Button", "OptionButton", "MenuButton"]:
+	for cls in ["Button", "OptionButton"]:
 		t.set_stylebox("normal", cls, tex_box("button_normal", 8, bpad))
 		t.set_stylebox("hover", cls, tex_box("button_hover", 8, bpad))
 		t.set_stylebox("pressed", cls, tex_box("button_pressed", 8, Vector4(12, 8, 12, 6)))
@@ -127,9 +124,6 @@ static func build() -> Theme:
 	t.set_color("font_placeholder_color", "LineEdit", Color8(150, 128, 100))
 	t.set_color("caret_color", "LineEdit", GOLD_TEXT)
 	t.set_color("selection_color", "LineEdit", Color8(150, 100, 40, 160))
-
-	t.set_stylebox("panel", "ItemList", tex_box("field", 6, Vector4(6, 6, 6, 6)))
-	t.set_color("font_color", "ItemList", TEXT)
 
 	t.set_stylebox("panel", "PopupMenu", panel_style())
 	t.set_stylebox("hover", "PopupMenu", tex_box("button_hover", 8, Vector4(6, 2, 6, 2)))

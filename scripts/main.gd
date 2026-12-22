@@ -24,7 +24,7 @@ var civ_desc: Label
 var start_btn: Button
 var status_label: Label
 var civ_ids: Array = []
-var ai_buttons: Array = []
+var ai_button: Button
 var code_box: VBoxContainer
 var main_panel: PanelContainer
 var players_scroll: ScrollContainer
@@ -40,14 +40,8 @@ var version_text: Label
 var version_update: Button
 
 
-## The game's version (project.godot application/config/version): raised with every build Matt gets,
-## shown in the window title and under the menu title.
-static func version() -> String:
-	return str(ProjectSettings.get_setting("application/config/version", "?"))
-
-
 func _ready() -> void:
-	get_window().title = "Bronze Dawn v%s" % version()
+	get_window().title = "Bronze Dawn v%s" % Updater.current()
 	get_tree().root.theme = UITheme.get_theme()
 	UITheme.apply_cursor()
 	Net.game_started.connect(_on_game_started)
@@ -116,7 +110,7 @@ func _build_menu() -> void:
 	v.add_child(orn)
 	v.add_child(UITheme.title("BRONZE DAWN", 44))
 	var sub := Label.new()
-	sub.text = "~ a moddable Bronze Age RTS ~   v%s" % version()
+	sub.text = "~ a moddable Bronze Age RTS ~   v%s" % Updater.current()
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", UITheme.MUTED)
 	v.add_child(sub)
@@ -210,11 +204,10 @@ func _build_menu() -> void:
 	players_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	players_scroll.add_child(players_box)
 	left.add_child(players_scroll)
-	var aib := Button.new()
-	aib.text = "+ Add Computer Opponent"
-	aib.pressed.connect(func(): Net.add_ai())
-	left.add_child(aib)
-	ai_buttons = [aib]
+	ai_button = Button.new()
+	ai_button.text = "+ Add Computer Opponent"
+	ai_button.pressed.connect(func(): Net.add_ai())
+	left.add_child(ai_button)
 	var h3 := HBoxContainer.new()
 	left.add_child(h3)
 	var cl := Label.new()
@@ -439,8 +432,6 @@ func _team_picker(pid: int, host: bool) -> Control:
 	return ob
 
 
-## The "Color" button at the start of a lobby row: framed like the team picker, filled with the player's colour.
-## Click your own (or, as host, a computer's) to change it.
 var _grey_btn := {}
 
 
@@ -462,6 +453,8 @@ func _grey_button_tex(name: String) -> Texture2D:
 	return tex
 
 
+## The "Color" button at the start of a lobby row: framed like the team picker, filled with the player's colour.
+## Click your own (or, as host, a computer's) to change it.
 func _color_button(pid: int, host: bool) -> Control:
 	var b := Button.new()
 	b.text = "Color"
@@ -707,8 +700,7 @@ func _refresh_lobby() -> void:
 	if not seed_edit.has_focus():
 		seed_edit.text = str(Net.settings.get("seed", ""))
 	start_btn.visible = host and in_lobby
-	for b in ai_buttons:
-		b.visible = host
+	ai_button.visible = host
 	_refresh_codes()
 	_update_preview()
 
@@ -773,16 +765,7 @@ func _update_preview() -> void:
 
 
 func _on_game_started(seed_value: int) -> void:
-	if menu != null:
-		menu.queue_free()
-	menu = null
-	if game != null and is_instance_valid(game):
-		game.queue_free()        # (a new game straight after another: the old one goes)
-	lobby_box = null
-	game = preload("res://scripts/game/game.gd").new()
-	add_child(game)
-	game.setup(seed_value)
-	game.quit_requested.connect(_back_to_menu)
+	_open_game(seed_value)
 	# a benchmark's mock game: filled as it starts (on every computer in it), and not recorded
 	var bench_level := str(Net.settings.get("bench", ""))
 	if bench_level != "":
@@ -794,13 +777,20 @@ func _on_game_started(seed_value: int) -> void:
 func start_replay(rep: Dictionary) -> void:
 	Net.settings = rep.settings.duplicate(true)
 	Net.players = rep.players.duplicate(true)
-	if menu:
+	_open_game(0, rep)
+
+
+## From the menu into a game (`rep`: a recording to play back).
+func _open_game(seed_value: int, rep := {}) -> void:
+	if menu != null:
 		menu.queue_free()
-		menu = null
+	menu = null
+	if game != null and is_instance_valid(game):
+		game.queue_free()        # (a new game straight after another: the old one goes)
 	lobby_box = null
 	game = preload("res://scripts/game/game.gd").new()
 	add_child(game)
-	game.setup(0, rep)
+	game.setup(seed_value, rep)
 	game.quit_requested.connect(_back_to_menu)
 
 
@@ -821,7 +811,7 @@ func _bench_client() -> void:
 ## saves the report and closes. (For testing a build on a PC from afar.)
 ##   BronzeDawn.exe -- --bench=all|small|medium|large|extreme [--bench-full] [--bench-secs=5]
 ##       [--bench-out=<file to save the report to as well>] [--set=key=value,key=value]
-##       [--bench-shots=<folder for a picture of each view>] [--bench-front (window kept on top and focused)]
+##       [--bench-shots=<folder for a picture of each view>] [--bench-back (window not kept on top and focused)]
 ## --set changes settings for this run only (nothing is saved): --set=multi_core=true
 func _auto_bench() -> void:
 	var which := ""
@@ -841,8 +831,6 @@ func _auto_bench() -> void:
 			secs = maxf(0.2, a.get_slice("=", 1).to_float())
 		elif a.begins_with("--bench-shots="):
 			Benchmark.shots_dir = a.substr(14)
-		elif a == "--bench-front":
-			Benchmark.front = true
 		elif a == "--bench-back":
 			Benchmark.front = false
 		elif a.begins_with("--bench-out="):
@@ -853,11 +841,7 @@ func _auto_bench() -> void:
 		await get_tree().create_timer(1.0).timeout
 		var text := CoreProbe.report()
 		print(text)
-		if out != "":
-			var pf := FileAccess.open(out, FileAccess.WRITE)
-			if pf != null:
-				pf.store_string(text)
-				pf.close()
+		_save_text(out, text)
 		get_tree().quit()
 		return
 	if which == "":
@@ -872,12 +856,17 @@ func _auto_bench() -> void:
 		get_tree().quit(1)
 		return
 	bench.finished.connect(func(report: String, _path: String):
-		if out != "":
-			var f := FileAccess.open(out, FileAccess.WRITE)
-			if f != null:
-				f.store_string(report)
-				f.close()
+		_save_text(out, report)
 		get_tree().quit())
+
+
+func _save_text(path: String, text: String) -> void:
+	if path == "":
+		return
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
 
 
 ## The benchmark (Settings > Benchmark): mock games played by the game itself, then its report.

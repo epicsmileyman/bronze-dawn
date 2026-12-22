@@ -19,9 +19,8 @@ func _ready() -> void:
 	tooltip_text = "" if big else "Click: open the full map (%s)\nRight-click: send the selected units there" % Settings.key_name("toggle_map")
 
 
-## Map tile (x, y) -> point on this control (the diamond fits the control, centred).
+## Where the map's diamond is on this control: centred, its 2:1 shape kept however the control is sized.
 func _frame() -> Rect2:
-	# keep the map's 2:1 shape however the control is sized
 	var w := size.x
 	var h := size.y
 	if w > h * 2.0:
@@ -29,6 +28,11 @@ func _frame() -> Rect2:
 	else:
 		h = w / 2.0
 	return Rect2((size - Vector2(w, h)) / 2.0, Vector2(w, h))
+
+
+## How big a unit's dot is.
+func _unit_px(f: Rect2) -> float:
+	return maxf(3.0, f.size.x / game.sim.N * 0.9) if big else 3.0
 
 
 func tile_to_local(x: float, y: float) -> Vector2:
@@ -52,6 +56,8 @@ func _process(delta: float) -> void:
 		return
 	_accum += delta
 	var every: float = [1.0, 0.3, 0.1][clampi(int(Settings.get_v("minimap_rate")), 0, 2)]
+	if big:
+		every = minf(every, 0.12)
 	var n: int = game.sim.active.size()
 	# view_threads (only with multi_core: see vision.gd): the going-through on a worker thread, taken
 	# a frame or a few later; the drawing then uses the last result taken
@@ -62,7 +68,7 @@ func _process(delta: float) -> void:
 		_job = -1
 		_take_job()
 	if _threaded or _job >= 0:
-		if _job < 0 and _accum > (minf(every, 0.12) if big else every) and game.may_run("minimap"):
+		if _job < 0 and _accum > every and game.may_run("minimap"):
 			_accum = 0.0
 			var _t0 := Time.get_ticks_usec()
 			_start_job()
@@ -80,7 +86,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		if not big:
 			game._perf("minimap", _t1)
-	elif _accum > (minf(every, 0.12) if big else every) and game.may_run("minimap"):
+	elif _accum > every and game.may_run("minimap"):
 		_accum = 0.0
 		var _tn := Time.get_ticks_usec()
 		if game.vision != null and _nat_shapes():
@@ -145,7 +151,7 @@ func _shape_job() -> Dictionary:
 	var bdefs: Dictionary = sim.D["buildings"]
 	for ty in bdefs:
 		bsize[ty] = int(bdefs[ty].get("size", 1))
-	return {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9),
+	return {"ents": sim.ents, "active": sim.active, "f": f, "unit_px": _unit_px(f),
 		"cols": cols, "light": light, "edge": Color8(30, 20, 14), "friends": friends, "bsize": bsize, "n": sim.N,
 		"all": v.reveal_all, "keep": v.keep_units, "explored": v.explored, "seen": v.seen, "cells": v.cells}
 
@@ -168,7 +174,7 @@ var _px_tex: ImageTexture
 var _px_cols := PackedInt32Array()
 func _px_begin() -> void:
 	var f := _frame()
-	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / game.sim.N * 0.9)
+	var unit_px := _unit_px(f)
 	var w := int(size.x / unit_px) + 2
 	var h := int(size.y / unit_px) + 2
 	if w != _px_w or h != _px_h:
@@ -193,7 +199,7 @@ func _gather(i0: int, i1: int, dots: Dictionary, blds: Array) -> void:
 	var ph := _px_h
 	var v: Vision = game.vision
 	var f := _frame()
-	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
+	var unit_px := _unit_px(f)
 	var np: int = sim.players.size()
 	var friends: Array = []
 	for o in np:
@@ -280,7 +286,7 @@ func _start_job() -> void:
 	var v: Vision = game.vision
 	var gpu: bool = Settings.get_v("gpu_minimap_fog")
 	var f := _frame()
-	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
+	var unit_px := _unit_px(f)
 	var cols := PackedInt32Array()
 	var friends: Array = []
 	for o in sim.players.size():
@@ -437,7 +443,7 @@ func _draw_inner() -> void:
 	if big:
 		draw_rect(Rect2(Vector2.ZERO, size), Color8(22, 16, 12))
 	draw_texture_rect(v.base_tex, f, false)
-	var unit_px := 3.0 if not big else maxf(3.0, f.size.x / sim.N * 0.9)
+	var unit_px := _unit_px(f)
 	# ruins: a stone-grey diamond, ringed in the colour of whoever holds it (once explored)
 	for id in sim.ruins:
 		var r: Dictionary = sim.ents.get(id, {})

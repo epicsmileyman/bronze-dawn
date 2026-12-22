@@ -300,8 +300,7 @@ func _undo(moved: Array) -> void:
 
 ## Deletes the .old files the last update left behind (and a half-unpacked update). Only those of the game's own
 ## files: the .exe may lie straight in someone's Downloads folder, and everything else there is none of its
-## business. (Until v1.44 this went through every folder below the .exe, 6 deep, 3 s after the start: with many
-## folders there the game stood still for up to half a minute, and it deleted anybody's *.old files.)
+## business (and going through many folders there would stop the game for up to half a minute).
 func cleanup() -> void:
 	var dir := install_dir()
 	_remove_tree(dir.path_join(STAGE))

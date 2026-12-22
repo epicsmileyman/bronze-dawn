@@ -56,7 +56,6 @@ func _job_now(job: String) -> bool:
 	return true
 
 
-var _civ_tip_key := []
 func _process_inner(delta: float) -> void:
 	delta = maxf(0.0, delta - _hud_said)
 	_hud_said = 0.0
@@ -82,25 +81,6 @@ func _process_inner(delta: float) -> void:
 	var pop_txt := "%d/%d" % [p["pop"], p["pop_cap"]]
 	if pop_label.text != pop_txt:
 		pop_label.text = pop_txt
-	var civ_name: String = Mods.data.civs.get(p["civ"], {}).get("name", p["civ"])
-	if civ_label.text != civ_name:
-		civ_label.text = civ_name
-	var wand: bool = sim.is_wanderer(game.my_slot)
-	# civilization points: no limit, the real total is always shown
-	civ_bar.visible = false     # (no progress bar: just the number)
-	civ_pts.visible = true
-	var pts_txt := str(int(p["tech_points"]))
-	if civ_pts.text != pts_txt:
-		civ_pts.text = pts_txt
-	var need: int = sim.civ_points_needed() if wand else -1
-	var tip_key := [p["name"], civ_name, p["tech_points"], need]
-	if tip_key != _civ_tip_key:
-		_civ_tip_key = tip_key
-		if wand:
-			civ_panel.tooltip_text = "%s - %s\nCivilization points: %d (no limit).\nEvery research point you spend on upgrades earns one. With %d or more, found a civilization at your Village Center or in the Upgrades window.\n(These are not research points: research is the blue clay-tablet count.)" % [
-				p.name, civ_label.text, p.tech_points, need]
-		else:
-			civ_panel.tooltip_text = "%s - %s\nCivilization points: %d (no limit): every research point you spend on upgrades earns one." % [p.name, civ_label.text, p.tech_points]
 	var full: bool = p.pop >= p.pop_cap
 	if full != _shown_full:
 		_shown_full = full
@@ -128,7 +108,6 @@ func _process_inner(delta: float) -> void:
 	_check_disaster(sim, delta)
 	_tq = Time.get_ticks_usec()
 
-	# messages fade after 6 s
 	var now := Time.get_ticks_msec()
 	var keep := int(float(Settings.get_v("message_time")) * 1000)
 	game.messages = game.messages.filter(func(m): return now - m[1] < keep)

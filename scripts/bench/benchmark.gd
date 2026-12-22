@@ -63,7 +63,9 @@ var _s: Sim:
 ## A folder to save a half-size picture of each view into as it is measured (--bench-shots=<folder>),
 ## for checking by eye what a setting drew on this PC. Empty: no pictures.
 static var shots_dir := ""
-static var front := true       # the window is kept on top and focused for the whole run (an unfocused window is shown late by Windows: 40 stutters a view instead of 3 on the player's PC); --bench-back turns it off
+## The window is kept on top and focused for the whole run (an unfocused window is shown late by Windows:
+## 40 stutters a view instead of 3 on the player's PC); --bench-back turns it off.
+static var front := true
 
 
 ## `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -145,7 +147,6 @@ func _out(line := "") -> void:
 func run() -> void:
 	var t_start := Time.get_ticks_msec()
 	# what the PC can do, not what the frame cap allows
-	var was_fps := Engine.max_fps
 	Engine.max_fps = 0
 	Settings.benchmarking = true       # (and it stays off if the window loses focus: no 10 fps background cap)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -170,7 +171,6 @@ func run() -> void:
 	Settings.benchmarking = false
 	if front:
 		get_window().always_on_top = false
-	Engine.max_fps = was_fps
 	Settings.apply()
 	if main.game != null:
 		main._back_to_menu()
@@ -580,7 +580,6 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	var cost_sum := 0.0
 	var draws := 0
 	var prims := 0
-	var code_ms := 0.0            # the game's code (everything in _process)
 	var draw_cpu_ms := 0.0        # the engine turning the frame into orders for the graphics card
 	var gpu_ms := 0.0             # the graphics card carrying them out
 	var waited := 0               # frames spent waiting for the other computer's orders
@@ -660,8 +659,8 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	var script_us := 0
 	for k in ["process(sim)", "entities", "ground", "overlay", "hud", "minimap", "rest"]:
 		script_us += int(g.perf_us.get(k, 0))
-	code_ms = script_us / 1000.0          # (the timers that don't sit inside one another: together, the game's code)
-	var result := {"fps": 1000.0 / avg_ms, "low": 1000.0 / maxf(p99, 0.001), "script_ms": script_us / 1000.0 / n}
+	var code_ms := script_us / 1000.0 / n     # a frame (the timers that don't sit inside one another: together, the game's code)
+	var result := {"fps": 1000.0 / avg_ms, "low": 1000.0 / maxf(p99, 0.001), "script_ms": code_ms}
 	if quiet:
 		return result
 	summary.append([level_name, view.name, result.fps, result.low, minf(speed, 100.0)])
@@ -676,9 +675,9 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 		_out("     waiting for the other computer's orders: %d of %d frames (%.0f%%)" % [waited, n, 100.0 * waited / n])
 	# where a frame goes: the game's code and the engine's drawing run on the processor, one after the
 	# other; the graphics card works alongside (it is the limit only when its time is near the frame's)
-	var other := maxf(0.0, avg_ms - code_ms / n - draw_cpu_ms / n)
+	var other := maxf(0.0, avg_ms - code_ms - draw_cpu_ms / n)
 	_out("     a frame's %.2f ms: game code %.2f, drawing (processor) %.2f, other / waiting for the graphics card %.2f; graphics card busy %s" % [
-		avg_ms, code_ms / n, draw_cpu_ms / n, other,
+		avg_ms, code_ms, draw_cpu_ms / n, other,
 		("%.2f ms (%.0f%% of the frame)" % [gpu_ms / n, 100.0 * gpu_ms / n / avg_ms]) if gpu_ms > 0.0 else "not reported by this renderer"])
 	# (the engine only counts its own memory in debug builds: the game as shipped reports the video memory alone)
 	var mem := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
@@ -695,8 +694,8 @@ func _measure(g, level_name: String, view: Dictionary) -> Dictionary:
 	_out("     every frame, cut in three (game: scripts and drawing calls; engine: the graphics card's orders and the wait; between: window and input):")
 	for l in split:
 		_out("       " + l)
+	_out("     window: focused in %d%% of the frames%s" % [roundi(100.0 * focus_frames / n), " (kept on top)" if front else ""])
 	# stutters: frames that took at least STUTTER_MS and twice as long as the usual frame here
-	_out("     window: focused in %d%% of the frames%s" % [roundi(100.0 * focus_frames / maxi(1, frames.size())), " (kept on top)" if front else ""])
 	var bar := maxf(STUTTER_MS, median * 2.0)
 	var stut := slow.filter(func(f): return f[0] >= bar)
 	if stut.is_empty():
@@ -745,7 +744,7 @@ static func second_core_during(marks: Array, t0: int, t1: int) -> String:
 	return "copying" if copy >= idle else "idle"
 
 
-## The game's files and saved data on disk, and the room left there.
+## A half-size picture of the view just measured, into shots_dir.
 func _save_shot(level_name: String, view_name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	if img == null:
@@ -756,6 +755,7 @@ func _save_shot(level_name: String, view_name: String) -> void:
 	img.save_jpg(shots_dir.path_join(name + ".jpg"), 0.8)
 
 
+## The game's files and saved data on disk, and the room left there.
 func _storage_line() -> String:
 	var parts := []
 	var game_dir := OS.get_executable_path().get_base_dir()

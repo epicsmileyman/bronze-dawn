@@ -114,21 +114,15 @@ var values: Dictionary = {}
 var player_name := ""
 var last_code := ""
 
-# Old code reads these as plain properties; keep them working.
-var fullscreen: bool:
-	get: return int(get_v("window_mode")) != 0
-var ui_scale: float:
-	get: return effective_ui_scale()
+# A few options as plain properties, for code that reads them often.
 var _applied_scale := -1.0
 var scroll_speed: float:
 	get: return float(get_v("scroll_speed"))
 	set(v): values["scroll_speed"] = v
 var edge_scroll: bool:
 	get: return bool(get_v("edge_scroll"))
-	set(v): values["edge_scroll"] = v
 var default_zoom: float:
 	get: return float(get_v("default_zoom"))
-	set(v): values["default_zoom"] = v
 var always_show_health: bool:
 	get: return bool(get_v("always_show_health"))
 	set(v): values["always_show_health"] = v
@@ -154,18 +148,12 @@ const QUALITY_PRESETS := [
 	{"unit_animations": true, "weather": true, "ground_details": true, "chimney_smoke": true,
 		"detail_level": 2, "minimap_rate": 2, "fps_cap": 1, "bg_fps": false, "shadow_quality": 3, "post_quality": 3, "fx_quality": 3},
 ]
-const QUALITY_KEYS := ["unit_animations", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "fps_cap", "bg_fps", "shadow_quality", "post_quality", "fx_quality"]
 
 
 ## Pick a preset: sets all its options at once.
 func set_quality(i: int) -> void:
-	values["quality"] = i
-	if i >= 0 and i < QUALITY_PRESETS.size():
-		for k in QUALITY_PRESETS[i]:
-			values[k] = QUALITY_PRESETS[i][k]
-	apply()
-	save_settings()
-	changed.emit()
+	stage_quality(i)
+	apply_pending()
 
 
 var _focused := true
@@ -195,14 +183,12 @@ func get_v(key: String):
 	return values.get(key, default_of(key))
 
 
-## An option's default on THIS computer. The same as DEFAULTS but for multi_core and view_threads: on
+## An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
 ## with 6 or more processor threads (whatever the make of processor), off below that, where the game's
 ## own thread would only take time from the drawing. (BD_CORES=<n>: tests pretend to have n threads.)
 ## (The native sim makes no difference: v1.38 on the player's 16-thread PC at the population cap has
 ## 470/397/338 frames a second with it on, the slowest 1% at 127-148.)
 func default_of(key: String):
-	if key == "view_threads":
-		return false       # (v1.39 on the player's PC: every stutter of the multi-core runs came from it, see below)
 	if key == "multi_core":
 		var n := OS.get_processor_count()
 		if OS.get_environment("BD_CORES") != "":
@@ -214,16 +200,8 @@ func default_of(key: String):
 ## Change one option, apply it right away and save.
 func set_v(key: String, v) -> void:
 	values[key] = v
-	if key in QUALITY_KEYS:
-		# changed by hand: no longer exactly a preset (unless it happens to match one again)
-		values["quality"] = 3
-		for i in QUALITY_PRESETS.size():
-			var same := true
-			for k in QUALITY_PRESETS[i]:
-				if get_v(k) != QUALITY_PRESETS[i][k]:
-					same = false
-			if same:
-				values["quality"] = i
+	if QUALITY_PRESETS[0].has(key):
+		values["quality"] = _quality_of(get_v)
 	if key in ["window_mode", "resolution", "vsync", "fps_cap", "ui_scale", "ui_auto", "bg_fps"]:
 		apply()
 	save_settings()
@@ -260,8 +238,8 @@ func pending_count() -> int:
 
 func stage(key: String, v) -> void:
 	pending[key] = v
-	if key in QUALITY_KEYS:
-		pending["quality"] = _quality_of(func(k): return peek(k))
+	if QUALITY_PRESETS[0].has(key):
+		pending["quality"] = _quality_of(peek)
 	pending_changed.emit()
 
 
@@ -303,7 +281,7 @@ func stage_reset(keys: Array) -> void:
 	for k in keys:
 		pending[k] = default_of(k) if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
 	if "quality" in keys:
-		pending["quality"] = _quality_of(func(k): return peek(k))
+		pending["quality"] = _quality_of(peek)
 	pending_changed.emit()
 
 
@@ -312,7 +290,7 @@ func apply_pending() -> void:
 		return
 	for k in pending:
 		values[k] = pending[k]
-	values["quality"] = _quality_of(func(k): return get_v(k))
+	values["quality"] = _quality_of(get_v)
 	if pending_name != null:
 		player_name = str(pending_name)
 	pending.clear()
@@ -333,11 +311,7 @@ func discard_pending() -> void:
 ## Which preset these options match (3 = Custom).
 func _quality_of(read: Callable) -> int:
 	for i in QUALITY_PRESETS.size():
-		var same := true
-		for k in QUALITY_PRESETS[i]:
-			if read.call(k) != QUALITY_PRESETS[i][k]:
-				same = false
-		if same:
+		if QUALITY_PRESETS[i].keys().all(func(k): return read.call(k) == QUALITY_PRESETS[i][k]):
 			return i
 	return 3
 
@@ -441,25 +415,18 @@ func _apply_env_overrides() -> void:
 
 
 func reset_section(keys: Array) -> void:
-	for k in keys:
-		values[k] = default_of(k) if typeof(DEFAULTS[k]) != TYPE_DICTIONARY else {}
-	apply_keys()
-	apply()
-	save_settings()
-	changed.emit()
+	stage_reset(keys)
+	apply_pending()
 
 
 ## How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
 func effective_ui_scale() -> float:
-	var h := BASE_HEIGHT
+	var win := Vector2(BASE_WIDTH, BASE_HEIGHT)
 	if DisplayServer.get_name() != "headless":
-		h = float(DisplayServer.window_get_size().y)
-	var w := BASE_HEIGHT * 16.0 / 9.0
-	if DisplayServer.get_name() != "headless":
-		w = float(DisplayServer.window_get_size().x)
+		win = Vector2(DisplayServer.window_get_size())
 	# auto: as big as fits both ways (a 16:10 or 4:3 screen is narrower than the 1280x720 layout)
-	var s: float = minf(h / BASE_HEIGHT, w / BASE_WIDTH) if get_v("ui_auto") else float(get_v("ui_scale"))
-	s = minf(s, minf(h / MIN_HEIGHT, w / MIN_WIDTH))
+	var s: float = minf(win.y / BASE_HEIGHT, win.x / BASE_WIDTH) if get_v("ui_auto") else float(get_v("ui_scale"))
+	s = minf(s, minf(win.y / MIN_HEIGHT, win.x / MIN_WIDTH))
 	return maxf(0.5, floorf(s * 20.0 + 0.001) / 20.0)   # (rounded down: rounding up could stop it fitting)
 
 
@@ -503,16 +470,8 @@ func key_for(action: String) -> int:
 
 
 func bind_key(action: String, keycode: int) -> void:
-	var k: Dictionary = (get_v("keys") as Dictionary).duplicate()
-	# a key can only do one thing: whoever had it before gets its old key back
-	for other in KEY_ACTIONS:
-		if other != action and key_for(other) == keycode:
-			k[other] = key_for(action)
-	k[action] = keycode
-	values["keys"] = k
-	apply_keys()
-	save_settings()
-	changed.emit()
+	stage_key(action, keycode)
+	apply_pending()
 
 
 func apply_keys() -> void:
