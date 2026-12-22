@@ -1,21 +1,10 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshot: your axemen bring down an enemy storehouse and carry off its share of their stockpile.
+## OUT=<folder>.
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.set_setting("map", "plains")
-	Net.start_game()
-	await get_tree().create_timer(1.5).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({"map": "plains"}, 1)
 	g.vision.reveal_all = true
-	var me: int = g.my_slot
 	var foe: int = 1 - me
 	var c: Vector2i = s.start_tiles[me] + Vector2i(8, 6)
 	var sp := s.nearest_free(c)
@@ -42,7 +31,6 @@ func _ready() -> void:
 		await get_tree().process_frame
 		w += 1
 	await get_tree().create_timer(0.7).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/plunder.png")
+	save_shot(get_viewport().get_texture().get_image(), "plunder")
 	print("plunder: ", s.players[me].res)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("plunder_shot")

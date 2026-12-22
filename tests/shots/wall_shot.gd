@@ -1,5 +1,5 @@
-extends Node
-## Screenshots: wall preview following the cursor, the Defenses page, built walls, wall panel.
+extends "res://tests/kit.gd"
+## Screenshots: wall preview following the cursor, the Defenses page, built walls, wall panel. OUT=<folder>.
 
 func _mouse(p: Vector2) -> void:
 	Input.warp_mouse(p)
@@ -55,13 +55,13 @@ func _ready() -> void:
 	g.hud._set_page("defense")
 	_mouse(Vector2(1260, 300))
 	await get_tree().create_timer(0.8).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/wall_menu.png")
+	save_shot(get_viewport().get_texture().get_image(), "wall_menu")
 	# preview: first click at one corner, cursor somewhere along a diagonal-ish line
 	g.start_placing("palisade")
 	g.wall_anchor = o
 	_mouse(g.to_screen(g.iso(o.x + 7.5, o.y + 2.5)))
 	await get_tree().create_timer(0.8).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/wall_preview_game.png")
+	save_shot(get_viewport().get_texture().get_image(), "wall_preview_game")
 	# build a yard: palisade on three sides, brick on one, a gate and towers
 	var GameS = load("res://scripts/game/game.gd")
 	var sides := [[o, o + Vector2i(8, 0), "palisade"], [o + Vector2i(8, 0), o + Vector2i(8, 8), "palisade"],
@@ -84,14 +84,14 @@ func _ready() -> void:
 	g.cam.position = g.iso(o.x + 4, o.y + 4)
 	_mouse(Vector2(5, 360))
 	await get_tree().create_timer(0.8).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/walls_built.png")
+	save_shot(get_viewport().get_texture().get_image(), "walls_built")
 	# double-click selection of the whole wall
 	var piece := s.ent(s.occ[s.idx(o.x + 3, o.y)])
 	if not piece.is_empty():
 		g.selected = g.connected_wall(piece)
 	g.cam.position = g.iso(o.x + 4, o.y + 4)
 	await get_tree().create_timer(0.8).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/wall_selected.png")
+	save_shot(get_viewport().get_texture().get_image(), "wall_selected")
 	print("selected ", g.selected.size(), " pieces")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("wall_shot")

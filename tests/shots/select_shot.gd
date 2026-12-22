@@ -1,27 +1,10 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Mixed army selected: one button per unit type with counts; clicking one keeps only that type.
-
-var fails := 0
-
-
-func ok(c: bool, what: String) -> void:
-	if not c:
-		fails += 1
-		print("FAIL: ", what)
+## OUT=<folder>.
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	g.ais.clear()
 	var st: Vector2i = s.start_tiles[g.my_slot]
 	var ids := []
@@ -39,26 +22,26 @@ func _ready() -> void:
 	Input.warp_mouse(mm.position)
 	Input.parse_input_event(mm)
 	await get_tree().create_timer(1.0).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/select_types.png")
+	save_shot(get_viewport().get_texture().get_image(), "select_types")
 	var btns: Array = g.hud.buttons.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())
-	ok(btns.filter(func(b): return b.tooltip_text.contains("select only these")).size() == 5, "five type buttons")
-	ok(btns.any(func(b): return b.tooltip_text.begins_with("To arms")), "a call-to-arms button for the villagers")
-	ok(g.hud.info_detail.text.contains("8 Archers") and g.hud.info_detail.text.contains("10 Spearmen"), "counts listed: " + g.hud.info_detail.text)
+	check(btns.filter(func(b): return _tip(b).contains("select only these")).size() == 5, "five type buttons")
+	check(btns.any(func(b): return _tip(b).begins_with("To arms")), "a call-to-arms button for the villagers")
+	check(g.hud.info_detail.text.contains("8 Archers") and g.hud.info_detail.text.contains("10 Spearmen"), "counts listed: " + g.hud.info_detail.text)
 	# click the archer button
 	var arch: Button = null
 	for b in btns:
-		if b.tooltip_text.begins_with("8 Archers"):
+		if _tip(b).begins_with("8 Archers"):
 			arch = b
-	ok(arch != null, "archer button")
+	check(arch != null, "archer button")
 	if arch:
 		arch.pressed.emit()
 	await get_tree().create_timer(0.5).timeout
-	ok(g.selected.size() == 8 and g.selected.all(func(id): return s.ents[id].type == "archer"), "only archers selected")
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/select_archers.png")
+	check(g.selected.size() == 8 and g.selected.all(func(id): return s.ents[id].type == "archer"), "only archers selected")
+	save_shot(get_viewport().get_texture().get_image(), "select_archers")
 	# move them
 	g.send({"t": "move", "ids": g.selected, "x": st.x + 14, "y": st.y + 2})
 	await get_tree().create_timer(0.5).timeout
-	ok(ids.filter(func(id): return s.ents[id].st == "move").size() == 8, "only the archers walk off")
+	check(ids.filter(func(id): return s.ents[id].st == "move").size() == 8, "only the archers walk off")
 	# shift-click drops a type
 	g.selected = ids
 	await get_tree().create_timer(0.5).timeout
@@ -67,13 +50,11 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	for b in btns:
-		if b.tooltip_text.contains("Villager"):
+		if _tip(b).contains("Villager"):
 			b.pressed.emit()
 	Input.parse_input_event(_shift(false))
-	ok(g.selected.size() == 28 and g.selected.all(func(id): return s.ents[id].type != "villager"), "shift-click leaves the villagers out (%d)" % g.selected.size())
-	print("select_shot: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit(1 if fails else 0)
+	check(g.selected.size() == 28 and g.selected.all(func(id): return s.ents[id].type != "villager"), "shift-click leaves the villagers out (%d)" % g.selected.size())
+	finish("select_shot")
 
 
 func _shift(down: bool) -> InputEventKey:
@@ -82,3 +63,8 @@ func _shift(down: bool) -> InputEventKey:
 	e.physical_keycode = KEY_SHIFT
 	e.pressed = down
 	return e
+
+
+## What a panel button says (the HUD keeps its own hover text, not tooltip_text).
+func _tip(b: Node) -> String:
+	return str(b.get_meta("tip", ""))

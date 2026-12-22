@@ -1,11 +1,11 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshots: a Roman town (forum, temple, castrum, palace, houses, legionaries) and the Roman-style
-## interface (in-game panel, Upgrades window with Rome's card). Pictures go to /home/claude/art/roman_*.png.
+## interface (in-game panel, Upgrades window with Rome's card). Pictures go to $OUT/roman_*.png.
 
 func snap(name: String) -> void:
 	for i in 10:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/roman_%s.png" % name)
+	save_shot(get_viewport().get_texture().get_image(), "roman_%s" % name)
 
 
 func free_spot(s: Sim, slot: int, type: String, near: Vector2i, gap := 1) -> Vector2i:
@@ -23,19 +23,7 @@ func free_spot(s: Sim, slot: int, type: String, near: Vector2i, gap := 1) -> Vec
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.set_setting("map", "plains")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
-	var me: int = g.my_slot
+	await start({"map": "plains"}, 1)
 	var p: Dictionary = s.players[me]
 	p.tech_points = 12
 	g.send({"t": "choose_civ", "civ": "romans"})
@@ -97,5 +85,4 @@ func _ready() -> void:
 	g.hud.toggle_menu()
 	await snap("menu")
 	g.hud.toggle_menu()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("roman_shot")

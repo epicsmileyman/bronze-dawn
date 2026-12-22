@@ -1,21 +1,10 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshots: a famine - hunger meters over everyone, a villager mad with hunger chasing another, then eating.
+## OUT=<folder>.
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.set_setting("seasons", "off")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({"seasons": "off"}, 1)
 	g.ais.clear()
-	var me: int = g.my_slot
 	var p: Dictionary = s.players[me]
 	var st: Vector2i = s.start_tiles[me]
 	var group := []
@@ -37,7 +26,7 @@ func _ready() -> void:
 	await get_tree().create_timer(2.0).timeout
 	Engine.time_scale = 1.0
 	await get_tree().create_timer(0.5).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_hunger.png")
+	save_shot(get_viewport().get_texture().get_image(), "famine_hunger")
 	# skip ahead in the famine
 	p.starve_since = s.tick - 92 * Sim.TPS
 	p.next_hunt = 0
@@ -58,18 +47,18 @@ func _ready() -> void:
 		if hunter.st == "cannibal" and not shot_chase and hunter.path.is_empty() and s.tick - hunter.act_tick <= 1 and hunter.act_tick > 0:
 			Engine.time_scale = 1.0
 			await get_tree().create_timer(0.12).timeout
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_chase.png")
+			save_shot(get_viewport().get_texture().get_image(), "famine_chase")
 			print("attack shot")
 			shot_chase = true
 			Engine.time_scale = 2.0
 		if hunter.st == "feast":
 			Engine.time_scale = 1.0
 			await get_tree().create_timer(0.15).timeout
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_kill.png")
+			save_shot(get_viewport().get_texture().get_image(), "famine_kill")
 			await get_tree().create_timer(1.6).timeout
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_feast.png")
+			save_shot(get_viewport().get_texture().get_image(), "famine_feast")
 			await get_tree().create_timer(4.5).timeout
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_feast_late.png")
+			save_shot(get_viewport().get_texture().get_image(), "famine_feast_late")
 			print("feast shots")
 			# after the meal: the stain on the ground, blood on the villager
 			p.res.food = 3000
@@ -78,8 +67,7 @@ func _ready() -> void:
 			await get_tree().create_timer(1.0).timeout
 			g.cam.position = g.unit_screen(hunter)
 			await get_tree().create_timer(0.4).timeout
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/famine_after.png")
+			save_shot(get_viewport().get_texture().get_image(), "famine_after")
 			print("after shot, stains ", s.stains.size())
 			break
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("famine_shot")

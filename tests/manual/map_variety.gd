@@ -1,7 +1,8 @@
 extends Node
-## Each map type, six seeds (as if pressing "New Map" six times): pictures of the terrain, and a check
+## Each map type, six seeds (as if pressing "New Map" six times): pictures of the terrain (OUT=<folder>), and a check
 ## that every layout differs but keeps its type's character, everyone can reach everyone, and
 ## the start areas are dry.   godot --headless --path . res://tests/manual/map_variety.tscn
+const Kit = preload("res://tests/kit.gd")
 
 var fails := 0
 
@@ -62,6 +63,6 @@ func _ready() -> void:
 			img.resize(140, 140, Image.INTERPOLATE_NEAREST)
 			sheet.blit_rect(img, Rect2i(0, 0, 140, 140), Vector2i(5 + i * 150, 5))
 		ok(sigs.size() == seeds.size(), "%s: every seed gives a different map" % mp)
-		sheet.save_png("/home/claude/art/variety_%s.png" % mp)
+		Kit.save_shot(sheet, "variety_%s" % mp)
 	print("map_variety: %d failures" % fails)
 	get_tree().quit(1 if fails > 0 else 0)

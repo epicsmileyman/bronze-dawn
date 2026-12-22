@@ -19,7 +19,6 @@ func _ready() -> void:
 		p.res = {"food": 99999, "wood": 99999, "clay": 99999, "metal": 99999}
 		var st: Vector2i = s.start_tiles[0]
 		var blds := {}
-		var x := 2
 		for b in ["town_center", "storehouse", "barracks", "archery_range", "smithy", "temple"]:
 			var placed := {}
 			for yy in range(2, s.N - 6):

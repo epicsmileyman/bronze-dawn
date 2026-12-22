@@ -1,24 +1,12 @@
-extends Node
-const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
+extends "res://tests/kit.gd"
 ## Checks every settings tab and that the options really change the game.
 ## xvfb-run godot --path . res://tests/suite/settings_qa.tscn
-
-var fails := 0
-var passes := 0
-
-
-func ok(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails += 1
-		print("FAIL: ", what)
 
 
 func _snap(name: String) -> void:
 	for i in 8:
 		await get_tree().process_frame
-	Kit.save_shot(get_viewport().get_texture().get_image(), name)
+	save_shot(get_viewport().get_texture().get_image(), name)
 
 
 ## Multi-core's default (on with 6+ processor threads, native sim or not; view_threads off since 1.40) and what becomes of the values
@@ -34,7 +22,7 @@ func _mc_default_checks() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 			Settings._load_file()
 			var dflt: bool = big and k == "multi_core"      # (view_threads: off by default everywhere since 1.40)
-			ok(Settings.values[k] == dflt, "%d threads, no file: %s is %s" % [n, k, dflt])
+			check(Settings.values[k] == dflt, "%d threads, no file: %s is %s" % [n, k, dflt])
 			for rev in [0, 1, 2, 3, 4]:
 				for saved in [false, true]:
 					var c := ConfigFile.new()
@@ -47,7 +35,7 @@ func _mc_default_checks() -> void:
 					var want: bool = saved or (big and rev in [0, 2])
 					if k == "view_threads":
 						want = saved and rev == 4       # files from before 1.40 have it switched off once
-					ok(Settings.values[k] == want, "%d threads, file of kind %d with %s %s: now %s" % [n, rev, k, saved, want])
+					check(Settings.values[k] == want, "%d threads, file of kind %d with %s %s: now %s" % [n, rev, k, saved, want])
 					# chosen by hand after that, and the game started again (twice): kept
 					for pick in [false, true]:
 						Settings._forced.clear()
@@ -55,7 +43,7 @@ func _mc_default_checks() -> void:
 						for again in 2:
 							Settings.save_settings()
 							Settings._load_file()
-						ok(Settings.values[k] == pick, "... and %s chosen after that stays" % pick)
+						check(Settings.values[k] == pick, "... and %s chosen after that stays" % pick)
 	OS.set_environment("BD_CORES", cores)
 	var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
 	f.store_string(was)
@@ -76,52 +64,52 @@ func _ready() -> void:
 	for t in SettingsPanel.TABS:
 		sp.show_tab(t)
 		await _snap("settings_" + t.to_lower())
-		ok(sp.pages[t].visible, "tab %s visible" % t)
-		ok(sp.size.x <= 1280 and sp.size.y <= 720, "panel fits the screen on %s (%s)" % [t, sp.size])
+		check(sp.pages[t].visible, "tab %s visible" % t)
+		check(sp.size.x <= 1280 and sp.size.y <= 720, "panel fits the screen on %s (%s)" % [t, sp.size])
 
 	# audio buses and sounds
-	ok(AudioServer.get_bus_index("Music") > 0 and AudioServer.get_bus_index("Effects") > 0, "audio buses exist")
-	ok(Sfx.streams.size() >= 21, "sounds loaded (%d)" % Sfx.streams.size())
+	check(AudioServer.get_bus_index("Music") > 0 and AudioServer.get_bus_index("Effects") > 0, "audio buses exist")
+	check(Sfx.streams.size() >= 21, "sounds loaded (%d)" % Sfx.streams.size())
 	Settings.set_v("vol_music", 0.25)
-	ok(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) - linear_to_db(0.25)) < 0.01, "music volume applies")
+	check(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) - linear_to_db(0.25)) < 0.01, "music volume applies")
 	Settings.set_v("vol_effects", 0.0)
-	ok(AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")), "effects mute at 0")
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Effects")), "effects mute at 0")
 	Settings.set_v("vol_effects", 0.8)
-	ok(Sfx.music.playing, "music plays on the menu")
+	check(Sfx.music.playing, "music plays on the menu")
 
 	# graphics
 	Settings.set_v("fps_cap", 5)
-	ok(Engine.max_fps == 0, "fps unlimited")
+	check(Engine.max_fps == 0, "fps unlimited")
 	Settings.set_v("fps_cap", 1)
-	ok(Engine.max_fps == 60, "fps 60")
+	check(Engine.max_fps == 60, "fps 60")
 	await get_tree().process_frame
-	ok(absf(get_tree().root.content_scale_factor - 1.0) < 0.01, "auto ui scale is 100% at 720p")
+	check(absf(get_tree().root.content_scale_factor - 1.0) < 0.01, "auto ui scale is 100% at 720p")
 	Settings.set_v("ui_auto", false)
 	Settings.set_v("ui_scale", 1.15)
 	await get_tree().process_frame
-	ok(absf(get_tree().root.content_scale_factor - 1.15) < 0.01, "manual ui scale applies")
+	check(absf(get_tree().root.content_scale_factor - 1.15) < 0.01, "manual ui scale applies")
 	Settings.set_v("ui_scale", 2.0)
 	await get_tree().process_frame
-	ok(absf(get_tree().root.content_scale_factor - 1.2) < 0.01, "ui scale is capped so menus fit (%s)" % get_tree().root.content_scale_factor)
+	check(absf(get_tree().root.content_scale_factor - 1.2) < 0.01, "ui scale is capped so menus fit (%s)" % get_tree().root.content_scale_factor)
 	Settings.set_v("ui_scale", 1.0)
 	Settings.set_v("ui_auto", true)
 
 	# graphics quality presets
 	Settings.set_quality(0)
-	ok(Engine.max_fps == 30 and not Settings.get_v("weather") and not Settings.get_v("ground_details") and int(Settings.get_v("detail_level")) == 0, "Low preset turns effects off, 30 FPS")
+	check(Engine.max_fps == 30 and not Settings.get_v("weather") and not Settings.get_v("ground_details") and int(Settings.get_v("detail_level")) == 0, "Low preset turns effects off, 30 FPS")
 	Settings.set_v("weather", true)
-	ok(int(Settings.get_v("quality")) == 3, "changing an option by hand makes it Custom")
+	check(int(Settings.get_v("quality")) == 3, "changing an option by hand makes it Custom")
 	Settings.set_v("weather", false)
-	ok(int(Settings.get_v("quality")) == 0, "changing it back is Low again")
+	check(int(Settings.get_v("quality")) == 0, "changing it back is Low again")
 	Settings._focused = false
 	Settings._apply_fps()
-	ok(Engine.max_fps == 10, "10 FPS in the background")
+	check(Engine.max_fps == 10, "10 FPS in the background")
 	Settings._focused = true
 	Settings._apply_fps()
 	Settings.set_quality(2)
-	ok(int(Settings.get_v("detail_level")) == 2 and Settings.get_v("weather") and Engine.max_fps == 60, "High preset")
+	check(int(Settings.get_v("detail_level")) == 2 and Settings.get_v("weather") and Engine.max_fps == 60, "High preset")
 	Settings.set_quality(1)
-	ok(Settings.get_v("chimney_smoke") and int(Settings.get_v("minimap_rate")) == 1, "Medium preset")
+	check(Settings.get_v("chimney_smoke") and int(Settings.get_v("minimap_rate")) == 1, "Medium preset")
 	sp._build_pages()
 	sp.show_tab("Graphics")
 	await _snap("settings_graphics_top")
@@ -132,25 +120,25 @@ func _ready() -> void:
 
 	# key rebinding, including swapping a key that's already used
 	Settings.bind_key("open_upgrades", KEY_U)
-	ok(Settings.key_for("open_upgrades") == KEY_U, "rebind upgrades to U")
+	check(Settings.key_for("open_upgrades") == KEY_U, "rebind upgrades to U")
 	var ev := InputEventKey.new()
 	ev.keycode = KEY_U
-	ok(ev.is_action("open_upgrades"), "U triggers the upgrades action")
+	check(ev.is_action("open_upgrades"), "U triggers the upgrades action")
 	Settings.bind_key("open_upgrades", KEY_H)
-	ok(Settings.key_for("select_capital") == KEY_U, "the key that was taken swaps over")
+	check(Settings.key_for("select_capital") == KEY_U, "the key that was taken swaps over")
 	Settings.reset_section(SettingsPanel.TAB_KEYS["Controls"])
-	ok(Settings.key_for("open_upgrades") == KEY_T and Settings.key_for("select_capital") == KEY_H, "reset restores keys")
+	check(Settings.key_for("open_upgrades") == KEY_T and Settings.key_for("select_capital") == KEY_H, "reset restores keys")
 	ev.keycode = KEY_W
-	ok(ev.is_action("cam_up"), "W scrolls up")
+	check(ev.is_action("cam_up"), "W scrolls up")
 	ev.keycode = KEY_UP
-	ok(ev.is_action("cam_up"), "arrow up still scrolls")
+	check(ev.is_action("cam_up"), "arrow up still scrolls")
 
 	# settings survive a restart
 	Settings.set_v("brightness", 1.2)
 	Settings.set_v("game_speed", 2.0)
 	Settings.values = {}
 	Settings.load_settings()
-	ok(absf(float(Settings.get_v("brightness")) - 1.2) < 0.001 and float(Settings.get_v("game_speed")) == 2.0, "saved and loaded")
+	check(absf(float(Settings.get_v("brightness")) - 1.2) < 0.001 and float(Settings.get_v("game_speed")) == 2.0, "saved and loaded")
 
 	_mc_default_checks()
 
@@ -163,11 +151,11 @@ func _ready() -> void:
 	Input.parse_input_event(kev)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	ok(Settings.staged_key_for("jump_alert") == KEY_J and Settings.key_for("jump_alert") != KEY_J, "panel captures a new key (waiting for Apply)")
-	ok(sp.apply_btn.text == "Apply (1)" and not sp.apply_btn.disabled, "the Apply button counts the change (%s)" % sp.apply_btn.text)
+	check(Settings.staged_key_for("jump_alert") == KEY_J and Settings.key_for("jump_alert") != KEY_J, "panel captures a new key (waiting for Apply)")
+	check(sp.apply_btn.text == "Apply (1)" and not sp.apply_btn.disabled, "the Apply button counts the change (%s)" % sp.apply_btn.text)
 	sp.apply_btn.pressed.emit()
-	ok(Settings.key_for("jump_alert") == KEY_J, "Apply puts the new key in effect")
-	ok(sp.apply_btn.disabled, "nothing left to apply")
+	check(Settings.key_for("jump_alert") == KEY_J, "Apply puts the new key in effect")
+	check(sp.apply_btn.disabled, "nothing left to apply")
 
 	# changes wait for Apply; leaving asks; Discard throws them away; Apply keeps them
 	sp.show_tab("Gameplay")
@@ -175,32 +163,32 @@ func _ready() -> void:
 	for o in sp.pages["Gameplay"].find_children("*", "OptionButton", true, false):
 		if o.item_count == 3 and o.get_item_text(2) == "Free":
 			rot_opt = o
-	ok(rot_opt != null, "the View rotation option is there")
+	check(rot_opt != null, "the View rotation option is there")
 	var before_rot = Settings.get_v("view_rotation")
 	rot_opt.select(2)
 	rot_opt.item_selected.emit(2)
-	ok(Settings.get_v("view_rotation") == before_rot, "picking Free doesn't change anything yet")
-	ok(Settings.peek("view_rotation") == 2 and sp._pending_label.text.begins_with("1 change"), "... it waits (%s)" % sp._pending_label.text)
+	check(Settings.get_v("view_rotation") == before_rot, "picking Free doesn't change anything yet")
+	check(Settings.peek("view_rotation") == 2 and sp._pending_label.text.begins_with("1 change"), "... it waits (%s)" % sp._pending_label.text)
 	sp.close()
-	ok(sp.visible and sp._leave_row.visible, "Back with a change not applied asks first")
+	check(sp.visible and sp._leave_row.visible, "Back with a change not applied asks first")
 	await _snap("settings_apply_ask")
 	for b in sp._leave_row.get_children():
 		if b is Button and b.text == "Discard":
 			b.pressed.emit()
-	ok(not sp.visible and Settings.get_v("view_rotation") == before_rot and not Settings.has_pending(), "Discard leaves everything as it was")
+	check(not sp.visible and Settings.get_v("view_rotation") == before_rot and not Settings.has_pending(), "Discard leaves everything as it was")
 	main.show_settings(true)
 	sp.show_tab("Gameplay")
 	for o in sp.pages["Gameplay"].find_children("*", "OptionButton", true, false):
 		if o.item_count == 3 and o.get_item_text(2) == "Free":
 			rot_opt = o
-	ok(rot_opt.selected == int(before_rot), "the window shows the old choice again")
+	check(rot_opt.selected == int(before_rot), "the window shows the old choice again")
 	rot_opt.select(2)
 	rot_opt.item_selected.emit(2)
 	await _snap("settings_apply_pending")
 	sp.apply_btn.pressed.emit()
-	ok(Settings.get_v("view_rotation") == 2, "Apply puts Free rotation in effect")
+	check(Settings.get_v("view_rotation") == 2, "Apply puts Free rotation in effect")
 	sp.close()
-	ok(not sp.visible, "Back closes straight away when everything is applied")
+	check(not sp.visible, "Back closes straight away when everything is applied")
 	main.show_settings(true)
 	# a preset and a reset wait for Apply too
 	sp.show_tab("Graphics")
@@ -211,9 +199,9 @@ func _ready() -> void:
 			pi_ = i
 	var want_fx = Settings.QUALITY_PRESETS[pi_].get("fx_quality", fx0)
 	Settings.stage_quality(pi_)
-	ok(Settings.get_v("fx_quality") == fx0 and Settings.peek("fx_quality") == want_fx and want_fx != fx0, "a graphics preset waits for Apply (%s now, %s after)" % [fx0, want_fx])
+	check(Settings.get_v("fx_quality") == fx0 and Settings.peek("fx_quality") == want_fx and want_fx != fx0, "a graphics preset waits for Apply (%s now, %s after)" % [fx0, want_fx])
 	sp.discard_changes()
-	ok(Settings.peek("fx_quality") == fx0, "... and is thrown away by Discard")
+	check(Settings.peek("fx_quality") == fx0, "... and is thrown away by Discard")
 	Settings.reset_section(SettingsPanel.TAB_KEYS["Controls"])
 	main.show_settings(false)
 
@@ -223,69 +211,69 @@ func _ready() -> void:
 	Net.start_game()
 	await get_tree().create_timer(1.0).timeout
 	var g = main.game
-	ok(g != null, "game started")
+	check(g != null, "game started")
 	# free rotation: holding the turn key turns the view smoothly, to angles between the quarters
 	Settings.set_v("view_rotation", 2)
 	var a0: float = g.view_angle
 	Input.action_press("view_right")
 	for i in 3:
-		await Kit.frame(g)
+		await frame(g)
 	Input.action_release("view_right")
 	var turned: float = fposmod(g.view_angle - a0, TAU)      # (turning right only ever adds)
 	var off_quarter: float = absf(fmod(g.view_angle, PI / 2.0))
-	ok(turned > 0.005 and off_quarter > 0.01 and absf(off_quarter - PI / 2.0) > 0.01, "free rotation: holding the key turns the view smoothly (%.2f rad, now %.2f)" % [turned, g.view_angle])
+	check(turned > 0.005 and off_quarter > 0.01 and absf(off_quarter - PI / 2.0) > 0.01, "free rotation: holding the key turns the view smoothly (%.2f rad, now %.2f)" % [turned, g.view_angle])
 	var held: float = g.view_angle
 	for i in 10:
-		await Kit.frame(g)
-	ok(absf(g.view_angle - held) < 0.0001, "and it stays where it was let go")
+		await frame(g)
+	check(absf(g.view_angle - held) < 0.0001, "and it stays where it was let go")
 	Settings.set_v("view_rotation", 1)
 	g.set_view_angle(0.0)
 	g.view_target = 0.0
-	ok(absf(g.brightness.color.r - 1.2) < 0.001, "brightness applied in game")
+	check(absf(g.brightness.color.r - 1.2) < 0.001, "brightness applied in game")
 	var t0: int = g.sim.tick
 	var f0 := Engine.get_process_frames()
-	await Kit.pause(g, 2.0)
+	await pause(g, 2.0)
 	var fast: int = g.sim.tick - t0
 	var frames := Engine.get_process_frames() - f0
 	# (multi-core takes over one step a frame at most: on a machine drawing under 20 frames a second
 	# 2x cannot be reached, so there it must have made a step in every frame, give or take the ends)
-	ok(fast >= 30 or (Kit.mc_on(g) and fast >= frames - 3), "game speed 2x runs ~20 ticks/s (%d in 2s, %d frames)" % [fast, frames])
+	check(fast >= 30 or (mc_on(g) and fast >= frames - 3), "game speed 2x runs ~20 ticks/s (%d in 2s, %d frames)" % [fast, frames])
 	Settings.set_v("game_speed", 1.0)
 	g.hud.toggle_menu()
 	t0 = g.sim.tick
-	await Kit.pause(g, 1.0)
-	ok(g.sim.tick == t0, "paused while menu open")
+	await pause(g, 1.0)
+	check(g.sim.tick == t0, "paused while menu open")
 	await _snap("ingame_menu_sp")
-	Kit.real(g)     # (multi-core: the real game is safe to touch again)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	g.hud.menu_panel.visible = false
 	g.hud.settings_panel.visible = true
 	g.hud.settings_panel.show_tab("Gameplay")
 	await _snap("ingame_settings")
-	Kit.real(g)     # (multi-core: the real game is safe to touch again)
-	ok(g.is_paused(), "paused while settings open")
+	real(g)     # (multi-core: the real game is safe to touch again)
+	check(g.is_paused(), "paused while settings open")
 	g.hud.settings_panel.close()
-	ok(g.hud.menu_panel.visible, "closing settings returns to the menu")
+	check(g.hud.menu_panel.visible, "closing settings returns to the menu")
 	g.hud.toggle_menu()
 	g.paused = true
 	t0 = g.sim.tick
-	await Kit.pause(g, 0.6)
-	ok(g.sim.tick == t0, "pause key pauses")
+	await pause(g, 0.6)
+	check(g.sim.tick == t0, "pause key pauses")
 	await _snap("ingame_paused")
-	Kit.real(g)     # (multi-core: the real game is safe to touch again)
+	real(g)     # (multi-core: the real game is safe to touch again)
 	g.paused = false
 	# resign needs two clicks
 	g.hud.toggle_menu()
 	g.hud._on_resign()
-	ok(g.hud.menu_panel.visible and g.hud.resign_btn.text.begins_with("Click again"), "resign asks first")
+	check(g.hud.menu_panel.visible and g.hud.resign_btn.text.begins_with("Click again"), "resign asks first")
 	g.hud.toggle_menu()
 	Settings.set_v("show_fps", true)
-	await Kit.pause(g, 0.5)
-	ok(g.hud.fps_label.visible and g.hud.fps_label.text.ends_with("FPS"), "fps counter")
+	await pause(g, 0.5)
+	check(g.hud.fps_label.visible and g.hud.fps_label.text.ends_with("FPS"), "fps counter")
 	Settings.set_v("show_fps", false)
 
 	# attack alert: hurt one of my buildings while looking away
 	Settings.set_v("brightness", 1.0)
-	await Kit.pause(g, 3.0)
+	await pause(g, 3.0)
 	var mine := -1
 	for id in g.sim.order:
 		var e: Dictionary = g.sim.ents[id]
@@ -294,16 +282,16 @@ func _ready() -> void:
 			break
 	g.cam.position = g.iso(g.sim.N, g.sim.N)
 	g._last_alert_ms = -100000
-	var hit: Dictionary = Kit.ent(g, mine)     # (written into the real game: g.sim may be the copy for drawing)
+	var hit: Dictionary = ent(g, mine)     # (written into the real game: g.sim may be the copy for drawing)
 	hit["hp"] -= 1
-	hit["hurt"] = Kit.real(g).tick      # a blow from someone (hunger doesn't sound the alarm)
-	await Kit.pause(g, 0.4)
+	hit["hurt"] = real(g).tick      # a blow from someone (hunger doesn't sound the alarm)
+	await pause(g, 0.4)
 	var saw := false
 	for m in g.messages:
 		if str(m[0]).begins_with("You are under attack"):
 			saw = true
-	ok(saw, "under-attack alert shows")
-	ok(g.last_alert_pos != null, "alert remembers where")
+	check(saw, "under-attack alert shows")
+	check(g.last_alert_pos != null, "alert remembers where")
 
 	# sounds in a real game: send villagers to work on screen
 	var vills := []
@@ -329,17 +317,16 @@ func _ready() -> void:
 	g.send({"t": "gather", "ids": vills, "tgt": tree_id})
 	g.cam.position = g.unit_screen(v0)
 	for i in 12:
-		await Kit.pause(g, 1.0)
+		await pause(g, 1.0)
 		g.cam.position = g.unit_screen(g.sim.ents[vills[0]])
 	print("sound counts: ", Sfx.counts)
 	g.hud.settings_panel.tab_buttons["Audio"].pressed.emit()
-	ok(Sfx.counts.get("ui_click", 0) > 0, "buttons click")
-	ok(Sfx.counts.get("alert", 0) > 0, "alert horn played")
+	check(Sfx.counts.get("ui_click", 0) > 0, "buttons click")
+	check(Sfx.counts.get("alert", 0) > 0, "alert horn played")
 	var work := 0
 	for k in ["chop", "mine", "farm", "hammer"]:
 		work += int(Sfx.counts.get(k, 0))
-	ok(work > 0, "work sounds play on screen")
+	check(work > 0, "work sounds play on screen")
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	print("===== SETTINGS QA: %d passed, %d failed =====" % [passes, fails])
-	get_tree().quit()
+	finish("settings_qa")

@@ -1,5 +1,5 @@
-extends Node
-## Screenshots: placing an Outpost beside a ruin, and a claimed ruin selected.
+extends "res://tests/kit.gd"
+## Screenshots: placing an Outpost beside a ruin, and a claimed ruin selected. OUT=<folder>.
 
 func _mouse(p: Vector2) -> void:
 	Input.warp_mouse(p)
@@ -9,19 +9,8 @@ func _mouse(p: Vector2) -> void:
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	g.ais.clear()
-	var me: int = g.my_slot
 	for r in s.resources():
 		s.players[me].res[r] = 500
 	# the two ruins nearest my start
@@ -38,13 +27,12 @@ func _ready() -> void:
 	g.start_placing("outpost")
 	_mouse(g.to_screen(g.iso(r.tx - 0.5, r.ty + 1.5)))
 	await get_tree().create_timer(1.0).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/outpost_place.png")
+	save_shot(get_viewport().get_texture().get_image(), "outpost_place")
 	g.placing = ""
 	var op := s.spawn_building(me, "outpost", r.tx - 1, r.ty + 1, true)
 	print("claimed ", r.get("claim"))
 	g.selected = [r.id]
 	_mouse(Vector2(1000, 150))
 	await get_tree().create_timer(1.0).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/ruin_claimed.png")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	save_shot(get_viewport().get_texture().get_image(), "ruin_claimed")
+	finish("ruin_shot")

@@ -1,5 +1,6 @@
 extends Node
-## Screenshots of the Controls settings tab, scrolled top to bottom.
+## Screenshots of the Controls settings tab, scrolled top to bottom. OUT=<folder>.
+const Kit = preload("res://tests/kit.gd")
 
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
@@ -20,7 +21,7 @@ func _ready() -> void:
 	while k < 8:
 		for i in 6:
 			await get_tree().process_frame
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/controls_%d.png" % k)
+		Kit.save_shot(get_viewport().get_texture().get_image(), "controls_%d" % k)
 		k += 1
 		if sc == null or sc.scroll_vertical == last:
 			break

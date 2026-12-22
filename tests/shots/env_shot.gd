@@ -1,16 +1,32 @@
 extends "res://tests/kit.gd"
 ## A lived-in screenshot of one environment: computer players build for a while, then the camera
-## looks at one of their towns. MAP=<river|desert|plains|lakes> OUT=<png> TICKS=<n>
+## looks at one of their towns. MAP=<river|desert|plains|lakes> OUT=<png> TICKS=<n> [ZOOM=1.6]
+## NEAR_WATER=1: the town nearest a river, framed with it (LERP=0.8: how far towards the water).
+var best := 1          # the computer player with the most buildings
+var most := -1         # ... how many
+
+
 func _ready() -> void:
 	checks = false
-	var map := OS.get_environment("MAP")
-	await start({"seed": 17, "map": map, "size": "small"}, 2)
+	var c: Vector2 = await _town()
+	g.selected = []
+	g.zoom_level = float(OS.get_environment("ZOOM")) if OS.get_environment("ZOOM") != "" else 1.6
+	g._apply_zoom()
+	g.cam.position = g.iso(c.x, c.y)
+	for i in 30:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT"))
+	print("SHOT %s: %s, %d buildings, %d:%02d" % [OS.get_environment("MAP"), s.players[best].get("civ", ""), most, s.tick / 600, (s.tick / 10) % 60])
+	finish("env_shot")
+
+
+## Plays TICKS steps; where to look.
+func _town() -> Vector2:
+	await start({"seed": 17, "map": OS.get_environment("MAP"), "size": "small"}, 2)
 	var ticks := int(OS.get_environment("TICKS")) if OS.get_environment("TICKS") != "" else 6000
 	run(ticks)
 	g.vision.reveal_all = true
 	# the AI town with the most buildings
-	var best := 1
-	var most := -1
 	for p in s.players:
 		if p.slot == me:
 			continue
@@ -40,16 +56,8 @@ func _ready() -> void:
 					pickd = tcc.distance_to(w)
 					pick = tcc
 					pickw = w
-		c = pick.lerp(pickw, 0.8)
-	g.selected = []
-	g.zoom_level = float(OS.get_environment("ZOOM")) if OS.get_environment("ZOOM") != "" else 1.6
-	g._apply_zoom()
-	g.cam.position = g.iso(c.x, c.y)
-	for i in 30:
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT"))
-	print("SHOT %s: %s, %d buildings, %d:%02d" % [map, s.players[best].get("civ", ""), most, s.tick / 600, (s.tick / 10) % 60])
-	finish("env_shot")
+		c = pick.lerp(pickw, float(OS.get_environment("LERP")) if OS.get_environment("LERP") != "" else 0.8)
+	return c
 
 
 func _near_water(c: Vector2) -> Vector2:

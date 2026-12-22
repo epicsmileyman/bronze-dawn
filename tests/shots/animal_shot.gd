@@ -1,22 +1,13 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshots: the new wild animals grazing, an aurochs charging its hunter, and fishing off the bank.
+## OUT=<folder>.
 
 func vills(s: Sim, slot: int) -> Array:
 	return s.order.filter(func(id): return s.ents[id].k == "u" and s.ents[id].owner == slot and s.ents[id].type == "villager").map(func(id): return s.ents[id])
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	g.vision.reveal_all = true
 	var c: Vector2i = s.start_tiles[g.my_slot]
 	var vs := vills(s, g.my_slot)
@@ -32,7 +23,7 @@ func _ready() -> void:
 	g._apply_zoom()
 	g.cam.position = g.iso(base.x + 5.0, base.y + 0.5)
 	await get_tree().create_timer(1.5).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/animals.png")
+	save_shot(get_viewport().get_texture().get_image(), "animals")
 	# the hunt: two villagers spear an aurochs; it turns and charges
 	var au: Dictionary = spawned[10]
 	s.apply_cmd(Net.my_id(), {"t": "gather", "ids": [vs[0].id, vs[1].id], "tgt": au.id})
@@ -45,7 +36,7 @@ func _ready() -> void:
 	g.cam.position = g.iso(float(au.ax) / Sim.M, float(au.ay) / Sim.M) if au.has("ax") else g.iso(au.tx, au.ty)
 	for i in 8:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/aurochs_charge.png")
+	save_shot(get_viewport().get_texture().get_image(), "aurochs_charge")
 	Engine.time_scale = 1.0
 	print("charge: ax ", au.has("ax"), " hp ", au.hp, " hunter hp ", vs[0].hp, ",", vs[1].hp)
 	# fishing: the shoal nearest home, a villager on the bank
@@ -87,7 +78,6 @@ func _ready() -> void:
 		await get_tree().process_frame
 	g.cam.position = g.iso(best.tx + 0.0, best.ty + 0.0)
 	await get_tree().create_timer(2.0).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/fishing.png")
+	save_shot(get_viewport().get_texture().get_image(), "fishing")
 	print("fishing at ", best.tx, ",", best.ty, " ", bd, " tiles; st ", fishers.map(func(v): return v.st))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("animal_shot")

@@ -38,4 +38,6 @@ func _ready() -> void:
 			if s.ents[id].k == "r": tot += s.ents[id].amount
 		print("richness %-9s total map resources %d   start food %d" % [r, tot, s.players[0].res.food])
 	print("ALL CONNECTED: ", all_ok)
+	if not all_ok:
+		print("FAIL: a base can't reach another, or starts beside water (lines above)")
 	get_tree().quit()

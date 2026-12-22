@@ -1,13 +1,5 @@
-extends Node
-## The idle-villager box in the top bar: counts, click cycles, shift-click selects all.
-
-var fails := 0
-
-
-func ok(c: bool, what: String) -> void:
-	if not c:
-		fails += 1
-		print("FAIL: ", what)
+extends "res://tests/kit.gd"
+## The idle-villager box in the top bar: counts, click cycles, shift-click selects all. OUT=<folder>.
 
 
 func _click(ctrl: Control, shift := false) -> void:
@@ -19,17 +11,7 @@ func _click(ctrl: Control, shift := false) -> void:
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	g.ais.clear()
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	Engine.time_scale = 6.0
@@ -47,19 +29,19 @@ func _ready() -> void:
 		s.ents[id].path = []
 	g.selected = []
 	await get_tree().create_timer(0.6).timeout
-	ok(g.hud.idle_label.text == "3", "box shows 3 idle (%s)" % g.hud.idle_label.text)
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/idle_box.png")
+	check(g.hud.idle_label.text == "3", "box shows 3 idle (%s)" % g.hud.idle_label.text)
+	save_shot(get_viewport().get_texture().get_image(), "idle_box")
 	_click(g.hud.idle_panel)
-	ok(g.selected.size() == 3 and vils.slice(0, 3).all(func(id): return id in g.selected), "click selects every idle villager (%d)" % g.selected.size())
+	check(g.selected.size() == 3 and vils.slice(0, 3).all(func(id): return id in g.selected), "click selects every idle villager (%d)" % g.selected.size())
 	_click(g.hud.idle_panel)
-	ok(g.selected.size() == 3, "click again: still all of them")
+	check(g.selected.size() == 3, "click again: still all of them")
 	await get_tree().create_timer(0.5).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/idle_all.png")
+	save_shot(get_viewport().get_texture().get_image(), "idle_all")
 	_click(g.hud.idle_panel, true)
-	ok(g.selected.size() == 1 and g.selected[0] in vils.slice(0, 3), "shift-click: one at a time")
+	check(g.selected.size() == 1 and g.selected[0] in vils.slice(0, 3), "shift-click: one at a time")
 	var first: int = g.selected[0]
 	_click(g.hud.idle_panel, true)
-	ok(g.selected.size() == 1 and g.selected[0] != first, "shift-click again: the next one")
+	check(g.selected.size() == 1 and g.selected[0] != first, "shift-click again: the next one")
 	var far: Vector2i = s.start_tiles[g.my_slot] + Vector2i(20, 20)
 	s.apply_cmd(Net.my_id(), {"t": "move", "ids": vils.slice(0, 3), "x": far.x, "y": far.y})
 	await get_tree().create_timer(0.6).timeout
@@ -68,7 +50,5 @@ func _ready() -> void:
 		var e: Dictionary = s.ents[id]
 		if e.k == "u" and e.owner == g.my_slot and e.type == "villager" and e.st == "idle":
 			really += 1
-	ok(g.hud.idle_label.text == str(really) and vils.slice(0, 3).all(func(id): return s.ents[id].st != "idle"), "box keeps count as they get going (%s vs %d)" % [g.hud.idle_label.text, really])
-	print("idle_shot: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit(1 if fails else 0)
+	check(g.hud.idle_label.text == str(really) and vils.slice(0, 3).all(func(id): return s.ents[id].st != "idle"), "box keeps count as they get going (%s vs %d)" % [g.hud.idle_label.text, really])
+	finish("idle_shot")

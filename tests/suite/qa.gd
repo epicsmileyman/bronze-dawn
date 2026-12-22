@@ -1,26 +1,12 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Full QA pass:  godot --headless --path . res://tests/suite/qa.tscn
 ## Part 1: data integrity. Part 2: every gameplay mechanic, scripted.
-
-var fails: Array = []
-var passes := 0
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails.append(what)
-		print("  FAIL: ", what)
 
 
 func _ready() -> void:
 	data_checks()
 	gameplay_checks()
-	print("\n===== QA: %d passed, %d failed =====" % [passes, fails.size()])
-	for f in fails:
-		print("  - ", f)
-	get_tree().quit()
+	finish("qa")
 
 
 # ================================================================ 1. data
@@ -149,7 +135,7 @@ func fresh() -> Sim:
 	return s
 
 
-func run(s: Sim, ticks: int) -> void:
+func _steps(s: Sim, ticks: int) -> void:
 	for i in ticks:
 		s.step()
 
@@ -219,7 +205,7 @@ func gameplay_checks() -> void:
 			stuck += 1
 	check(stuck == 0, "no unit left inside a building")
 	# the Leader who founded it settles into it and leaves the map
-	run(s, 60)
+	_steps(s, 60)
 	check(not s.ents.has(leader.id), "the founding leader settles into the village center")
 	# a Leader trained later (for another Village Center): stand one in for the checks below
 	var lspot: Vector2i = s.nearest_free(Vector2i(vc.tx - 2, vc.ty - 2), 8, me)
@@ -241,7 +227,7 @@ func gameplay_checks() -> void:
 			continue
 		var before: int = s.players[me].res[rt]
 		s.apply_cmd(1, {"t": "gather", "ids": [vills[0].id], "tgt": node.id})
-		run(s, 900)
+		_steps(s, 900)
 		check(s.players[me].res[rt] > before, "gathered and dropped off %s (+%d in 90s)" % [rt, s.players[me].res[rt] - before])
 	# carrying by weight: 20 to start, light things come home in bigger loads than heavy ones
 	var cv: Dictionary = vills[0]
@@ -256,7 +242,7 @@ func gameplay_checks() -> void:
 		var fb: int = s.players[me].food_in      # (food brought in: the stockpile itself also gets eaten)
 		var lb: int = s.players[me].res.get("leather", 0)
 		s.apply_cmd(1, {"t": "gather", "ids": [vills[1].id], "tgt": gz.id})
-		run(s, 900)
+		_steps(s, 900)
 		check(not gz.get("alive", true) or not s.ents.has(gz.id), "gazelle was hunted down")
 		check(s.players[me].food_in > fb, "hunting brought food home")
 		check(s.players[me].res.get("leather", 0) > lb, "and its hides, as leather")
@@ -266,7 +252,7 @@ func gameplay_checks() -> void:
 		var bt := Vector2i(bush.tx, bush.ty)
 		bush.amount = 1
 		s.apply_cmd(1, {"t": "gather", "ids": [vills[2].id], "tgt": bush.id})
-		run(s, 400)
+		_steps(s, 400)
 		check(not s.ents.has(bush.id), "depleted resource disappears")
 		check(s.walkable(bt), "depleted resource frees its tile")
 
@@ -329,7 +315,7 @@ func gameplay_checks() -> void:
 	var room: int = p.pop_cap - p.pop
 	for i in room + 2:
 		s.apply_cmd(1, {"t": "train", "b": vc.id, "u": "villager"})
-	run(s, 1200)
+	_steps(s, 1200)
 	s._update_pop()
 	check(p.pop <= p.pop_cap, "training stops at the housing limit (%d/%d)" % [p.pop, p.pop_cap])
 	check(vc.queue.size() > 0, "extra villagers wait in the queue when housing is full")
@@ -368,7 +354,7 @@ func gameplay_checks() -> void:
 	s.apply_cmd(1, {"t": "rally", "b": vc.id, "x": tree.tx, "y": tree.ty})
 	var ids_before := s.order.duplicate()
 	s.apply_cmd(1, {"t": "train", "b": vc.id, "u": "villager"})
-	run(s, 120)
+	_steps(s, 120)
 	var newbie := find(s, func(e): return e.k == "u" and not (e.id in ids_before))
 	check(not newbie.is_empty() and newbie.st in ["gather", "return"] and newbie.tgt == tree.id, "rally on a tree sends new villagers to chop it")
 
@@ -378,7 +364,7 @@ func gameplay_checks() -> void:
 		check(s.has_food_left(farm), "finished farm has food")
 		var fin0: int = s.players[0].food_in
 		s.apply_cmd(1, {"t": "gather", "ids": [vills[4].id], "tgt": farm.id})
-		run(s, 600)
+		_steps(s, 600)
 		check(s.ents.has(farm.id) and s.has_food_left(farm), "a farm never runs out")
 		check(s.players[0].food_in > fin0, "farm food comes in")
 
@@ -391,11 +377,11 @@ func gameplay_checks() -> void:
 		check(built.smithy.queue.is_empty(), "can't research Bronze Weapons before the Bronze Age")
 	var atk0 := s.pstat(me, "unit:spearman", "attack")
 	s.apply_cmd(1, {"t": "research", "b": vc.id, "tech": "bronze_age"})
-	run(s, 450)
+	_steps(s, 450)
 	check(p2.techs.has("bronze_age"), "Bronze Age researched")
 	if built.has("smithy"):
 		s.apply_cmd(1, {"t": "research", "b": built.smithy.id, "tech": "bronze_weapons"})
-		run(s, 320)
+		_steps(s, 320)
 		check(s.pstat(me, "unit:spearman", "attack") == atk0 + 2, "Bronze Weapons gives spearmen +2 attack")
 		s.apply_cmd(1, {"t": "research", "b": built.smithy.id, "tech": "bronze_weapons"})
 		check(built.smithy.queue.is_empty(), "can't research the same upgrade twice")
@@ -411,7 +397,7 @@ func gameplay_checks() -> void:
 	var hp_b: int = vc.hp
 	s.apply_cmd(1, {"t": "research", "b": vc.id, "tech": "hattusa_walls"})
 	check(p2.techs.has("hattusa_walls") and vc.queue.is_empty(), "own civ's upgrade accepted (at once, no queue)")
-	run(s, 10)
+	_steps(s, 10)
 	check(vc.hp > hp_b, "Walls of Hattusa raised existing building HP (%d -> %d)" % [hp_b, vc.hp])
 
 	# combat with towers and village center
@@ -420,13 +406,13 @@ func gameplay_checks() -> void:
 	var near_t: Vector2i = Vector2i(vc.tx + 5, vc.ty + 1) if twr.is_empty() else s.nearest_free(Vector2i(s.ents[twr[0]].tx + 2, s.ents[twr[0]].ty))
 	var foe_sp := s.spawn_unit(1, "spearman", near_t.x, near_t.y)
 	var hp0: int = foe_sp.hp
-	run(s, 60)
+	_steps(s, 60)
 	check(not s.ents.has(foe_sp.id) or foe_sp.hp < hp0, "towers shoot enemies in range")
 	if built.has("watchtower"):
 		var wt: Dictionary = built.watchtower
 		var foe2 := s.spawn_unit(1, "villager", wt.tx + 3, wt.ty)
 		var h2: int = foe2.hp
-		run(s, 60)
+		_steps(s, 60)
 		check(not s.ents.has(foe2.id) or foe2.hp < h2, "watchtower shoots enemies in range")
 
 	# destroying a building frees its tiles
@@ -460,7 +446,7 @@ func gameplay_checks() -> void:
 	var mine := find(s, func(e): return e.owner == me and e.type == "villager")
 	var pos0 := Vector2i(mine.x, mine.y)
 	s.apply_cmd(-1, {"t": "move", "ids": [mine.id], "x": 1, "y": 1})
-	run(s, 30)
+	_steps(s, 30)
 	check(mine.st != "move" or Vector2i(mine.x, mine.y) == pos0, "a player can't move another player's units")
 
 	# defeat: losing the leader and every village center
@@ -471,7 +457,7 @@ func gameplay_checks() -> void:
 		var e: Dictionary = s2.ents.get(id, {})
 		if not e.is_empty() and e.owner == 1 and e.type == "leader":
 			s2.kill(e)
-	run(s2, 20)
+	_steps(s2, 20)
 	check(not s2.players[1].alive, "no leader and no village center = defeated")
 	check(s2.winner == 0, "the other player wins")
 	# leader dies but village center stands = still in
@@ -480,10 +466,10 @@ func gameplay_checks() -> void:
 	var sp3 := free_spot(s3, s3.start_tiles[1], 3)
 	s3.spawn_building(1, "town_center", sp3.x, sp3.y, true)
 	s3.kill(l3)
-	run(s3, 20)
+	_steps(s3, 20)
 	check(s3.players[1].alive, "a village center keeps you in the game without a leader")
 	# resign
 	s3.apply_cmd(1, {"t": "resign"})
-	run(s3, 20)
+	_steps(s3, 20)
 	check(not s3.players[0].alive and s3.winner == 1, "resigning ends your game")
 	print("gameplay checks done")

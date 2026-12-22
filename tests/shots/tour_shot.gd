@@ -1,9 +1,9 @@
 extends Node
 ## Screenshot tour of the whole game for Matt: menus, settings (every tab), towers and every button on
 ## them (with its description), the Upgrades window and the detail card of every upgrade and civilization.
-## Pictures go to /home/claude/art/tour/.   xvfb-run godot --path . res://tests/shots/tour_shot.tscn
+##   OUT=<folder> xvfb-run godot --path . res://tests/shots/tour_shot.tscn
 
-const OUT := "/home/claude/art/tour/"
+const Kit = preload("res://tests/kit.gd")
 var n := 0
 
 
@@ -11,11 +11,7 @@ func snap(name: String, frames := 10) -> void:
 	for i in frames:
 		await get_tree().process_frame
 	n += 1
-	print("snap> ", name)
-	var simg := get_viewport().get_texture().get_image()
-	print("snap got ", name)
-	simg.save_png(OUT + "%02d_%s.png" % [n, name])
-	print("snap< ", name)
+	Kit.save_shot(get_viewport().get_texture().get_image(), "%02d_%s" % [n, name])
 
 
 ## Save only part of the screen (the upgrade detail cards).
@@ -23,11 +19,10 @@ func snap_rect(name: String, r: Rect2) -> void:
 	for i in 6:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
-	img.get_region(Rect2i(r)).save_png(OUT + "cards/" + name + ".png")
+	Kit.save_shot(img.get_region(Rect2i(r)), "card_" + name)
 
 
 func hover(p: Vector2) -> void:
-	print("hover ", p)
 	Input.warp_mouse(p)
 	var mm := InputEventMouseMotion.new()
 	mm.position = p
@@ -75,11 +70,6 @@ func panel_buttons(g, prefix: String) -> void:
 
 
 func _ready() -> void:
-	DirAccess.make_dir_recursive_absolute(OUT + "cards")
-	for f in DirAccess.get_files_at(OUT):
-		DirAccess.remove_absolute(OUT + f)
-	for f in DirAccess.get_files_at(OUT + "cards"):
-		DirAccess.remove_absolute(OUT + "cards/" + f)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.player_name = "Matt"

@@ -1,14 +1,11 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshots of the civilization tree in the Upgrades window, and of hovering over a civilization
-## (as a Wanderer with enough civilization points to found one).
-
-const OUT := "/home/claude/art/"
-
+## (as a Wanderer with enough civilization points to found one). OUT=<folder>.
 
 func _snap(name: String) -> void:
 	for i in 8:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png(OUT + name + ".png")
+	save_shot(get_viewport().get_texture().get_image(), name)
 
 
 func _hover(p: Vector2) -> void:
@@ -20,17 +17,7 @@ func _hover(p: Vector2) -> void:
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	var p: Dictionary = s.players[g.my_slot]
 	p.techs["bronze_age"] = true
 	p.techs["tools"] = true
@@ -53,5 +40,4 @@ func _ready() -> void:
 	tree._select("civ:romans")
 	await get_tree().create_timer(2.8).timeout
 	await _snap("civ_hover_romans_selected")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("civ_shot")

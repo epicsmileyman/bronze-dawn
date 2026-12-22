@@ -81,7 +81,8 @@ func _advance(sc: String, s: Sim, ais: Array) -> void:
 	s.step()
 
 
-func _diff(a: Sim, b: Sim) -> String:
+## The first difference between the two games (a: native, b: GDScript), "" when they are the same.
+static func diff(a: Sim, b: Sim) -> String:
 	if a.checksum() != b.checksum():
 		return "checksum %d / %d" % [a.checksum(), b.checksum()]
 	if a.rng_state != b.rng_state:
@@ -130,13 +131,13 @@ func _run(sc: String) -> bool:
 		steps = int(OS.get_environment("STEPS"))
 	print("native_seasons_cmp %s: %d active; native side runs %s, the other %s; %d steps" % [sc, sa.active.size(), sa.nat_on, sb.nat_on, steps])
 	var seen := {}
-	var why := _diff(sa, sb)
+	var why := diff(sa, sb)
 	var i := 0
 	while why == "" and i < steps:
 		_advance(sc, sa, a[1])
 		_advance(sc, sb, b[1])
 		i += 1
-		why = _diff(sa, sb)
+		why = diff(sa, sb)
 		for ev in sb.events:
 			var m := str(ev["msg"]).substr(0, 28)
 			seen[m] = int(seen.get(m, 0)) + 1

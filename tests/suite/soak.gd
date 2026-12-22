@@ -257,18 +257,17 @@ func _match(k: int) -> void:
 		# as fast as it goes: two steps due in every frame, and with drawing the dearer part (no graphics card), more by hand
 		if speed <= 0.0:
 			g.acc = maxf(g.acc, 0.21)
-			if true:
-				var until := Time.get_ticks_usec() + 60000
-				var next_stop := mini(next_min, next_check)
-				while Time.get_ticks_usec() < until and g.sim.tick < next_stop and ms > 25.0:
-					var b := _step_counts()
-					g.authority()                # (multi-core: the steps under way first)
-					g._process(0.0)
-					var b2 := _step_counts()
-					if b2[1] > b[1]:
-						step_max = maxf(step_max, (b2[0] - b[0]) / 1000.0 / (b2[1] - b[1]))
-					g.acc = maxf(g.acc, 0.21)
-				was = _step_counts()
+			var until := Time.get_ticks_usec() + 60000
+			var next_stop := mini(next_min, next_check)
+			while Time.get_ticks_usec() < until and g.sim.tick < next_stop and ms > 25.0:
+				var b := _step_counts()
+				g.authority()                # (multi-core: the steps under way first)
+				g._process(0.0)
+				var b2 := _step_counts()
+				if b2[1] > b[1]:
+					step_max = maxf(step_max, (b2[0] - b[0]) / 1000.0 / (b2[1] - b[1]))
+				g.acc = maxf(g.acc, 0.21)
+			was = _step_counts()
 		own_us += Time.get_ticks_usec() - t0
 		last_us += own_us
 	await _twin_check()

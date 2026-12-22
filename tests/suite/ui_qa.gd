@@ -1,28 +1,17 @@
-extends Node
-const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
+extends "res://tests/kit.gd"
 ## UI QA (needs a display):  xvfb-run godot --path . res://tests/suite/ui_qa.tscn
-var fails: Array = []
-var passes := 0
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails.append(what)
-		print("  FAIL: ", what)
 
 
 func key(k: Key) -> void:
 	var e := InputEventKey.new()
 	e.keycode = k
 	e.pressed = true
-	Kit.stage.push_input(e, true)
+	stage.push_input(e, true)
 	await get_tree().process_frame
 	var r := InputEventKey.new()
 	r.keycode = k
 	r.pressed = false
-	Kit.stage.push_input(r, true)
+	stage.push_input(r, true)
 	await get_tree().process_frame
 
 
@@ -45,7 +34,7 @@ func _ready() -> void:
 	Settings.always_show_health = false
 
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	Kit.make_stage(get_tree()).add_child.call_deferred(main)     # (the test's own pointer: the real mouse may be moving about)
+	make_stage(get_tree()).add_child.call_deferred(main)     # (the test's own pointer: the real mouse may be moving about)
 	await frames(3)
 	check(main.menu != null and main.home_box.visible, "home screen shows")
 	check(main.name_edit.text == "QA Tester", "saved name fills the name box")
@@ -84,12 +73,12 @@ func _ready() -> void:
 	check(g != null and g.sim != null, "game starts")
 	check(g.sim.map_type == "desert" and g.sim.N == Sim.MAP_SIZES.medium, "game uses the lobby map settings")
 	check(g.ais.size() == 1 and g.ais[0].difficulty == "hard", "computer difficulty carried into the game")
-	await Kit.wait_for(g, func(): return g.sim.tick > 0)
+	await wait_for(g, func(): return g.sim.tick > 0)
 	check(g.sim.tick > 0, "simulation advances")
 	# H selects the leader before a village exists
 	await key(KEY_H)
 	check(g.selected.size() == 1 and g.sim.ents[g.selected[0]].type == "leader", "H selects your leader")
-	await Kit.show_panel(g, g.selected)
+	await show_panel(g, g.selected)
 	check(g.hud.buttons.get_child_count() == 1, "leader shows exactly one build button (Village Center)")
 	# place the village through the real placement path
 	g.start_placing("town_center")
@@ -101,11 +90,11 @@ func _ready() -> void:
 				spot = Vector2i(st.x + dx, st.y - r)
 	g.cam.position = g.iso(spot.x + 0.5, spot.y + 0.5)
 	await frames(2)
-	Kit.point(Kit.stage.get_visible_rect().size / 2)
+	point(stage.get_visible_rect().size / 2)
 	await frames(2)
 	var pt: Vector2i = g._placement_tile()
 	g._place_building(false)
-	await Kit.wait_for(g, func(): return g.sim.ents.values().any(func(e): return e.get("type", "") == "town_center" and e.owner == g.my_slot))
+	await wait_for(g, func(): return g.sim.ents.values().any(func(e): return e.get("type", "") == "town_center" and e.owner == g.my_slot))
 	var vc := {}
 	for id in g.sim.order:
 		if g.sim.ents[id].type == "town_center" and g.sim.ents[id].owner == g.my_slot:
@@ -117,16 +106,16 @@ func _ready() -> void:
 	g.cam.position = g.iso(st.x, st.y)
 	await frames(3)
 	g.drag_start = g.cam.position - Vector2(900, 600)
-	Kit.point(Kit.stage.get_visible_rect().size - Vector2(5, 5))
+	point(stage.get_visible_rect().size - Vector2(5, 5))
 	await frames(2)
 	g._finish_select(false)
 	var vsel: Array = g.selected.filter(func(id): return g.sim.ents[id].type == "villager")
 	check(vsel.size() >= 5, "drag box selects your villagers (%d)" % vsel.size())
-	await Kit.show_panel(g, g.selected)
+	await show_panel(g, g.selected)
 	check(g.hud.buttons.get_child_count() >= 8, "villagers show the building buttons (%d)" % g.hud.buttons.get_child_count())
 	# right-click on the construction site makes them help build
 	g.send({"t": "work", "ids": vsel, "tgt": vc.id})
-	await Kit.wait_for(g, func(): return vsel.any(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build"))
+	await wait_for(g, func(): return vsel.any(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build"))
 	var builders: Array = vsel.filter(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build")
 	check(builders.size() > 0, "villagers help build")
 	# upgrades window
@@ -149,16 +138,13 @@ func _ready() -> void:
 	g.hud.menu_panel.visible = false
 	# messages and overlay
 	g.messages.append(["QA message", Time.get_ticks_msec()])
-	await Kit.wait_for(g, func(): return g.hud.msg_frame.visible)
+	await wait_for(g, func(): return g.hud.msg_frame.visible)
 	check(g.hud.msg_frame.visible, "message box appears for events")
 	# leave to the main menu
 	g.quit_requested.emit()
 	await frames(5)
 	check(main.game == null and main.menu != null and is_instance_valid(main.menu), "leaving returns to the main menu")
 	check(Net.players.is_empty(), "leaving clears the lobby")
-	print("\n===== UI QA: %d passed, %d failed =====" % [passes, fails.size()])
-	for f in fails:
-		print("  - ", f)
 	Settings.player_name = ""
 	Settings.save_settings()
-	get_tree().quit()
+	finish("ui_qa")

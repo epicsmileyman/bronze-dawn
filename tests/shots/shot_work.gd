@@ -1,21 +1,7 @@
-extends Node
-## Puts villagers on every job and photographs them mid-animation.
+extends "res://tests/kit.gd"
+## Puts villagers on every job and photographs them mid-animation. OUT=<folder>.
 func _ready() -> void:
-	Settings.player_name = "Matt"
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.set_setting("map", "plains")
-	Net.set_setting("seed", 4242)
-	Net.start_game()
-	await get_tree().process_frame
-	var g = main.game
-	g.slice_steps = false        # (run by hand below: a step is always done in one go)
-	var s: Sim = g.sim
-	var me: int = g.my_slot
+	await start({"map": "plains", "seed": 4242}, 1)
 	var st: Vector2i = s.start_tiles[me]
 	s.players[me].res = {"food": 2000, "wood": 2000, "clay": 2000, "metal": 2000}
 	# a village center, a farm and a house under construction next to the start
@@ -80,7 +66,7 @@ func _ready() -> void:
 	g.cam.position = (g.iso(bsite.tx + 1.5, bsite.ty + 1.5) + g.iso(tc.tx + 1.5, tc.ty + 1.5)) / 2.0 + Vector2(0, -50)
 	for f in 4:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/progress_bars.png")
+	save_shot(get_viewport().get_texture().get_image(), "progress_bars")
 	print("site progress ", bsite.prog, " tc queue ", tc.queue.size(), " qprog ", tc.qprog)
 	g.cam.zoom = Vector2(2.6, 2.6)
 	var shots := 0
@@ -93,7 +79,7 @@ func _ready() -> void:
 		for f in 3:
 			await get_tree().process_frame
 		await get_tree().create_timer(0.07 * idx).timeout
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/work_%d.png" % idx)
+		save_shot(get_viewport().get_texture().get_image(), "work_%d" % idx)
 		print("job ", idx, " state ", v.st, " action ", g._work_action(v), " carry ", v.carry_n, v.carry_t)
 		shots += 1
-	get_tree().quit()
+	finish("shot_work")

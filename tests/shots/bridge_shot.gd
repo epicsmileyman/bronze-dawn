@@ -1,6 +1,6 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshots: a plank bridge and a gated bridge across the (now wide) river, people crossing, the
-## gated one selected (open / close button), and one being built.
+## gated one selected (open / close button), and one being built. OUT=<folder>.
 
 func crossings(s: Sim, near: Vector2i) -> Array:
 	var out := []
@@ -22,21 +22,8 @@ func crossings(s: Sim, near: Vector2i) -> Array:
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.set_setting("map", "river")
-	Net.set_setting("seed", 7)
-	Net.start_game()
-	await get_tree().create_timer(1.5).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({"map": "river", "seed": 7}, 1)
 	g.vision.reveal_all = true
-	var me: int = g.my_slot
 	var cs := crossings(s, s.start_tiles[me])
 	# two crossings 6+ rows apart: plank bridge on the first, gated on the second
 	var a: Array = cs[0]
@@ -67,17 +54,17 @@ func _ready() -> void:
 	await get_tree().create_timer(4.0).timeout
 	Engine.time_scale = 1.0
 	await get_tree().create_timer(0.3).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/bridges_open.png")
+	save_shot(get_viewport().get_texture().get_image(), "bridges_open")
 	# select the gated bridge and close it
 	var gid: int = s.occ[s.idx(b[1][0].x, b[1][0].y)]
 	g.selected = [gid]
 	await get_tree().create_timer(1.0).timeout
 	for bb in g.hud.buttons.get_children():
-		print("button icon ", bb.icon, " tip ", bb.tooltip_text.split("\n")[0])
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/bridge_selected.png")
+		print("button icon ", bb.icon, " tip ", str(bb.get_meta("tip", "")).split("\n")[0])
+	save_shot(get_viewport().get_texture().get_image(), "bridge_selected")
 	s.apply_cmd(Net.my_id(), {"t": "lock", "ids": [gid], "on": true})
 	await get_tree().create_timer(1.0).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/bridges_closed.png")
+	save_shot(get_viewport().get_texture().get_image(), "bridges_closed")
 	# placing a new bridge: the ghost across the river
 	var c: Array = []
 	for cc in cs:
@@ -100,13 +87,12 @@ func _ready() -> void:
 		mm.position = sp
 		Input.parse_input_event(mm)
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/bridge_placing.png")
+		save_shot(get_viewport().get_texture().get_image(), "bridge_placing")
 		# and build it
 		g._place_wall(false)
 		Engine.time_scale = 3.0
 		await get_tree().create_timer(5.0).timeout
 		Engine.time_scale = 1.0
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/bridge_building.png")
+		save_shot(get_viewport().get_texture().get_image(), "bridge_building")
 	print("bridges at ", a[0], " and ", b[0])
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("bridge_shot")

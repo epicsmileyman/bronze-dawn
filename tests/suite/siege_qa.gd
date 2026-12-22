@@ -1,17 +1,6 @@
-extends Node
-const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
+extends "res://tests/kit.gd"
 ## Troops attacking a building: melee troops walk right up to it, ranged troops shoot from range.
 ## Then the same on screen, screenshots to $OUT/siege_<SHOT>.png (SHOT env var, default "after").
-
-var fails := 0
-
-
-func ok(c: bool, what: String) -> void:
-	if not c:
-		fails += 1
-		print("FAIL: ", what)
-	else:
-		print("ok: ", what)
 
 
 func free_spot(s: Sim, slot: int, type: String, near: Vector2i) -> Vector2i:
@@ -59,33 +48,22 @@ func sim_checks() -> void:
 	for btype in ["house", "town_center", "barracks"]:
 		for type in ["spearman", "axeman", "villager", "scout"]:
 			var r := trial(type, 6, btype)
-			ok(r.hitting > 0 and r.worst <= 0.76, "%s hit a %s standing right against it (%d hitting, furthest %.2f tiles from the wall)" % [type, btype, r.hitting, r.worst])
+			check(r.hitting > 0 and r.worst <= 0.76, "%s hit a %s standing right against it (%d hitting, furthest %.2f tiles from the wall)" % [type, btype, r.hitting, r.worst])
 		for type in ["archer", "slinger"]:
 			var r := trial(type, 6, btype)
 			var rng := float(Mods.data.units[type].range)
-			ok(r.hitting == 6 and r.worst > 2.0 and r.worst <= rng + 0.01, "%s shoot a %s from range (all %d hitting, furthest %.2f tiles, range %.1f)" % [type, btype, r.hitting, r.worst, rng])
+			check(r.hitting == 6 and r.worst > 2.0 and r.worst <= rng + 0.01, "%s shoot a %s from range (all %d hitting, furthest %.2f tiles, range %.1f)" % [type, btype, r.hitting, r.worst, rng])
 	# wall pieces too (1 tile)
 	var w := trial("spearman", 4, "palisade")
-	ok(w.hitting > 0 and w.worst <= 0.76, "spearmen hit a wall standing against it (furthest %.2f tiles)" % w.worst)
+	check(w.hitting > 0 and w.worst <= 0.76, "spearmen hit a wall standing against it (furthest %.2f tiles)" % w.worst)
 
 
 func _ready() -> void:
 	sim_checks()
 	# ---- on screen
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = Kit.real(g)
+	await start({}, 1)
 	g.ais.clear()
 	g.vision.reveal_all = true
-	var me: int = g.my_slot
 	var foe := 1 - me
 	var st: Vector2i = s.start_tiles[foe]
 	var sp := free_spot(s, foe, "town_center", st)
@@ -99,21 +77,19 @@ func _ready() -> void:
 	g.zoom_level = 2.0
 	g._apply_zoom()
 	g.cam.position = g.iso(sp.x + 3, sp.y + 3)
-	await Kit.pause(g, 16.0)
+	await pause(g, 16.0)
 	var spots := {}
 	for id in ids:
 		if s.ents.has(id) and s.ents[id].type != "archer":
 			var tt: Vector2i = s.tile_of(s.ents[id])
 			spots[tt - Vector2i(sp.x, sp.y)] = int(spots.get(tt - Vector2i(sp.x, sp.y), 0)) + 1
 	print("melee spots around the Village Center (offset from its corner: count): ", spots)
-	ok(spots.size() >= 4, "melee troops spread out around the building (%d different spots for 7)" % spots.size())
-	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
+	check(spots.size() >= 4, "melee troops spread out around the building (%d different spots for 7)" % spots.size())
+	await shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = ids
-	await Kit.pause(g, 0.3)
+	await pause(g, 0.3)
 	var tag := OS.get_environment("SHOT")
 	if tag == "":
 		tag = "after"
-	Kit.save_shot(get_viewport().get_texture().get_image(), "siege_%s" % tag)
-	print("siege_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit(1 if fails else 0)
+	save_shot(get_viewport().get_texture().get_image(), "siege_%s" % tag)
+	finish("siege_qa")
