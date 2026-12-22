@@ -67,6 +67,8 @@ var _step_i := 0
 
 
 func step_begin() -> void:
+	if _slot_check:
+		_slots_verify("before")
 	tick += 1
 	quiet_gone.clear()
 	var ts0 := Time.get_ticks_usec() if profiling else 0
@@ -153,6 +155,8 @@ func step_units(deadline: int) -> bool:
 
 func step_finish() -> void:
 	stepping = false
+	if _slot_check:
+		_slots_verify("after the units of")
 	_step_ids = []
 	for id in dying:
 		var t: Dictionary = ents.get(id, {})

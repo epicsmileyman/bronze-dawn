@@ -17,6 +17,7 @@ pub const SRC_STAMP: &str = match option_env!("BD_SRC_STAMP") {
 pub mod store;
 pub mod core;
 pub mod step;
+pub mod slots;
 
 // The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs). An empty file = nothing ported yet.
 pub mod buildings;

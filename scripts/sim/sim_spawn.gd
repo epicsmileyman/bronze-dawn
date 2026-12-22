@@ -351,6 +351,7 @@ func kill(e: Dictionary) -> void:
 	if _n_spawn != null: return _n_spawn.kill(self, e)
 	if not ents.has(e["id"]):
 		return
+	_slot_drop(e["id"])
 	ents.erase(e["id"])
 	# half a gate can't stand on its own: the other half goes too, once this one is fully removed
 	# (killing it in the middle of this left a half-removed gate behind: in `active` but not `ents`)

@@ -5,6 +5,8 @@
 //! grid_for / walkable_for / walkable: Rust versions for the Rust callers only; from GDScript they were 2x slower
 //! (one engine call each, plus the call into Rust), so GDScript keeps its own.
 //! Not ported (engine-bound or rare): _occupy, _tile_solid, _new_side_grid, _span_done, the rule helpers.
+use crate::slots::{thing, Kind, F};
+use crate::step::St;
 use crate::store::*;
 use crate::{core, key, sn};
 use godot::prelude::*;
@@ -172,27 +174,26 @@ pub fn build_grid(cx: &mut Ctx) {
     let mut cl_index: std::collections::HashMap<i64, usize> = std::collections::HashMap::new();
     let mut cl_list: Vec<(Variant, VarArray)> = Vec::new();
     for idv in active.iter_shared() {
-        let e = Ent(ents.get_or_nil(&idv).to::<VarDictionary>());
-        if !is_str(&e.get(key!("k")).to::<GString>(), "u") {
+        let Some(e) = thing(cx, idv.to::<i64>()) else { continue };
+        if e.kind() != Kind::Unit {
             continue;
         }
-        let mv = e.get(key!("mil"));
-        let m = if mv.is_nil() {
-            let m = core::is_military(cx, &e);
-            e.set_bool(key!("mil"), m);
-            m
-        } else {
-            mv.booleanize()
+        let m = match e.yes(F::Mil) {
+            Some(m) => m,
+            None => {
+                let m = core::is_military(cx, &e);
+                e.set_bool(key!("mil"), m);
+                m
+            }
         };
-        let o = e.owner();
-        let stg = e.get(key!("st")).to::<GString>();
-        let st = stg.chars();
+        let o = e.n(F::Owner);
+        let st = e.state(cx);
         if m {
             match mil.iter_mut().find(|(k, _)| *k == o) {
                 Some((_, c)) => *c += 1,
                 None => mil.push((o, 1)),
             }
-            if is_chars(st, "attack") {
+            if st == St::Attack {
                 let at = e.get(key!("tgt"));
                 let ak = at.to::<i64>();
                 match att_index.get(&ak) {
@@ -204,7 +205,7 @@ pub fn build_grid(cx: &mut Ctx) {
                 }
             }
         }
-        if is_chars(st, "gather") || is_chars(st, "return") || is_chars(st, "craft") {
+        if matches!(st, St::Gather | St::Return | St::Craft) {
             let tid = e.get(key!("tgt"));
             if let Some(tg) = Ent::from_variant(&ents.get_or_nil(&tid)) {
                 if tg.is_building() {
@@ -221,7 +222,7 @@ pub fn build_grid(cx: &mut Ctx) {
                 }
             }
         }
-        let k = (e.x() / cm, e.y() / cm);
+        let k = (e.n(F::X) / cm, e.n(F::Y) / cm);
         match cells.get_mut(&k) {
             Some((a, mask)) => {
                 a.push(&idv);
@@ -284,16 +285,6 @@ pub fn build_grid(cx: &mut Ctx) {
         }
         claims.set(&tgt, &keep.to_variant());
     }
-}
-
-#[inline]
-fn is_chars(c: &[char], s: &str) -> bool {
-    c.len() == s.len() && c.iter().copied().eq(s.chars())
-}
-
-#[inline]
-fn is_str(g: &GString, s: &str) -> bool {
-    is_chars(g.chars(), s)
 }
 
 /// `units_near(c, r)`: ids of units within r milli-tiles (square, strict) of c, cell by cell.

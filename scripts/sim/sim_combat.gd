@@ -449,6 +449,7 @@ func _do_garrison(e: Dictionary) -> void:
 		_move_near(e, t)
 		return
 	# in they go: off the map, into the tower's list
+	_slot_drop(e["id"])
 	ents.erase(e["id"])
 	order.erase(e["id"])
 	active.erase(e["id"])
@@ -476,6 +477,7 @@ func _do_retire(e: Dictionary) -> void:
 	if dist_to(e, t) > REACH:
 		_move_near(e, t)
 		return
+	_slot_drop(e["id"])
 	ents.erase(e["id"])
 	order.erase(e["id"])
 	active.erase(e["id"])

@@ -247,4 +247,20 @@ Next:
    changed field) and GDScript writers are found by making those fields read-only views outside the step; or
    (b) all readers go through the snapshot the multi-core mode already makes. (a) can be done system by system.
    Only then can units be stepped on several cores (plain data, no Godot objects).
+   FIRST SLICE DONE, on trial, OFF by default: `BD_NATIVE_SLOTS=1` (or `Sim.nat_slots_want = "1"`; needs the loop; shows as
+   "slots" in `nat_on`), src/slots.rs. Before it, a step was ~80% finding fields in Dictionaries by name, ~2-3% rules
+   worked out in Rust and ~5-8% calls back into GDScript.
+   Not a copy: the library remembers the ADDRESS of each unit's 20 hot fields inside its Dictionary.
+   * Who owns a field: the Dictionary, always. Rust reads and writes the value GDScript sees, so there is no
+     write-back and nothing to go stale (UI, drawing, AI, checksums, replays, desync reports: unchanged).
+   * What must hold: whoever takes an id out of `ents`, or erases a key listed in slots.rs `F`, calls
+     `_slot_drop(id)` BEFORE it (done in kill, _do_garrison, _do_retire, _retype_unit). Forgetting it is a read of
+     freed memory, not a wrong number. BD_SLOT_CHECK=1 compares the whole table with the game before and after each step.
+   * It relies on Godot's Dictionary giving each key an element that never moves (HashMap, checked in the source of
+     the 4.8 release used here): look again at every Godot upgrade.
+   * It does not make units plain data: stepping them on several cores still needs the real move.
+   Measured, 2-core box, 4 alternated runs each, ms a step off -> on: large (2,500 units) 11.7 -> 5.9 and 10.2 -> 6.1;
+   extreme (8,040) 18.7 -> 10.5 and 19.1 -> 14.8; render_stress CAP=1 (8,048) 33.9 -> 17.7.
+   Not settled: with the switch OFF, render_stress was ~8% slower than the library before this slice (34.0 against 31.6 ms,
+   8 runs each, ranges overlap), while step_ref was ~10-14% quicker. Settle that before shipping it switched off.
 3. Not planned: ai.gd, sim_map.gd (once per game), sim_checks.gd.

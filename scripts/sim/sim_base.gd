@@ -232,6 +232,11 @@ var nat_on: Array = []           # the systems this Sim runs native (for reports
 ## BD_NATIVE_LOOP says (unset: yes, whenever the library is loaded; BD_NATIVE_LOOP=0 for the GDScript loop).
 static var nat_loop_want := ""
 var _nat_loop := false
+## The library remembers where units' hot fields are instead of looking each up by name (native/bd_sim/src/slots.rs;
+## needs the loop above)? "1" / "0"; "" = what BD_NATIVE_SLOTS says (unset: NO, a first slice still on trial).
+## Whoever takes an id out of `ents`, or erases a field that has a slot, calls _slot_drop(id) first.
+static var nat_slots_want := ""
+var _nat_slots := false
 # (untyped, and the classes never named in a script: they don't exist on a PC where the library didn't load)
 var _n_core = null
 var _n_space = null
@@ -282,10 +287,27 @@ func _nat_load() -> void:
 	_nat_loop = _n_core != null and (nat_loop_want if nat_loop_want != "" else OS.get_environment("BD_NATIVE_LOOP")) != "0"
 	if _nat_loop:
 		nat_on.append("loop")
+		_nat_slots = (nat_slots_want if nat_slots_want != "" else OS.get_environment("BD_NATIVE_SLOTS")) == "1" and _n_core.has_method("slots_on")
+		if _nat_slots:
+			_n_core.slots_on(true)
+			nat_on.append("slots")
+			_slot_check = OS.get_environment("BD_SLOT_CHECK") == "1"
 	for nm in names:
 		if by_name and not NAT_SYSTEMS.has(nm) and not nm in nat_missing:
 			nat_missing.append(nm)
 			printerr("FAIL: BD_NATIVE names '%s': no such system (%s)" % [nm, ", ".join(NAT_SYSTEMS.keys())])
+
+
+## See nat_slots_want.
+func _slot_drop(id: int) -> void:
+	if _nat_slots: _n_core.slot_drop(id)
+
+
+var _slot_check := false         # BD_SLOT_CHECK=1: the library's table is compared with the game before and after every step (tests)
+func _slots_verify(when: String) -> void:
+	var why: String = _n_core.slot_check(self)
+	if why != "":
+		printerr("FAIL: slots, %s step %d: %s" % [when, tick, why])
 
 
 var _bflags := {}

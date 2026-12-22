@@ -72,7 +72,7 @@ macro_rules! sn {
 /// place (the type in the first 4 bytes, the value at byte 8: the same in every Godot 4), which is checked
 /// once when the library starts (`layout_ok`); should a future Godot lay a Variant out otherwise, everything
 /// here quietly goes the slow, official way.
-mod raw {
+pub(crate) mod raw {
     use godot::prelude::*;
     use godot::sys;
     use godot::sys::GodotFfi;
@@ -174,6 +174,13 @@ mod raw {
             if back.get_or_nil(&7i64.to_variant()) != 41i64.to_variant() {
                 return None;
             }
+            // (a String's text address sits at byte 8, and copies share it: slots.rs)
+            let (s1, s2) = (GString::from("one").to_variant(), GString::from("two").to_variant());
+            let s1b = s1.clone();
+            let at = |v: &Variant| text_addr(v.var_sys() as *const u8);
+            if at(&s1).is_null() || at(&s1) != at(&s1b) || at(&s1) == at(&s2) || !same_dict(&outer, &outer.clone()) || same_dict(&outer, &probe) {
+                return None;
+            }
             Some(fns)
         }
     }
@@ -265,6 +272,19 @@ mod raw {
     }
 
     pub const DICTIONARY: u32 = 27;
+    pub const STRING: u32 = 4;
+
+    /// Are these two handles of the same Dictionary (not just equal ones)?
+    #[inline]
+    pub unsafe fn same_dict(a: &VarDictionary, b: &VarDictionary) -> bool {
+        // (a Dictionary is one pointer to what it shares)
+        *(a.sys() as *const usize) == *(b.sys() as *const usize)
+    }
+    /// Where the text of a String in a Variant is (shared by all its copies). Null: empty, or not a String.
+    #[inline]
+    pub unsafe fn text_addr(p: *const u8) -> *const u8 {
+        if ty(p) == STRING { *(p.add(8) as *const *const u8) } else { std::ptr::null() }
+    }
 
     /// An int as a Variant, made on the spot (nothing to clear up): a key for `ents`.
     #[inline]
@@ -590,10 +610,18 @@ pub fn ints(a: &VarArray) -> Vec<i64> {
 /// (`any_arr`), the quick way isn't to be had. Nothing is kept: ask again after anything may have replaced e["path"].
 #[inline]
 pub fn route_peek(e: &Ent, pi: i64) -> Option<(i64, Option<(i64, i64)>)> {
+    raw::fns()?;
+    // SAFETY: see mod raw
+    route_peek_at(unsafe { raw::slot(&e.0, key!("path")) }, pi)
+}
+
+/// The same for a route whose place is known (slots.rs). `p`: a Variant.
+#[inline]
+pub(crate) fn route_peek_at(p: *const u8, pi: i64) -> Option<(i64, Option<(i64, i64)>)> {
     let f = raw::fns()?;
     // SAFETY: see mod raw; the route is only read while nothing else runs
     unsafe {
-        let arr = raw::arr_in(raw::slot(&e.0, key!("path")));
+        let arr = raw::arr_in(p);
         if arr.is_null() {
             return None;
         }
@@ -652,6 +680,7 @@ pub struct Ctx {
     n: std::cell::Cell<i64>,
     nat: std::cell::Cell<u32>,
     routes: std::cell::OnceCell<Option<std::sync::Arc<crate::routes::Routes>>>,
+    slots: std::cell::OnceCell<Option<std::sync::Arc<crate::slots::Slots>>>,
 }
 
 /// The systems a Sim runs native (`cx.on(NAT_ECONOMY)`): read from its `_n_*` variables once per Ctx. A
@@ -683,6 +712,7 @@ impl Ctx {
             n: std::cell::Cell::new(i64::MIN),
             nat: std::cell::Cell::new(0),
             routes: Default::default(),
+            slots: Default::default(),
         }
     }
     /// The route finder of this Sim (kept by its BdMove; None: movement is not native).
@@ -690,6 +720,17 @@ impl Ctx {
     pub fn routes(&self) -> Option<&crate::routes::Routes> {
         self.routes
             .get_or_init(|| self.get(sn!("_n_movement")).try_to::<Gd<crate::movement::BdMove>>().ok().map(|m| m.bind().routes.clone()))
+            .as_deref()
+    }
+    /// Where this Sim's units keep their hot fields (slots.rs). None: the switch is off (the default).
+    #[inline]
+    pub fn slots(&self) -> Option<&crate::slots::Slots> {
+        self.slots
+            .get_or_init(|| {
+                let core = self.get(sn!("_n_core")).try_to::<Gd<crate::core::BdCore>>().ok()?;
+                let s = core.bind().slots.clone();
+                s.is_on().then_some(s)
+            })
             .as_deref()
     }
     /// Is this system native in this Sim (its `_n_*` variable set)? Read once per Ctx.

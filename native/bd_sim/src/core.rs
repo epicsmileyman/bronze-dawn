@@ -151,6 +151,7 @@ pub fn rand(cx: &mut Ctx, n: i64) -> i64 {
 #[derive(GodotClass)]
 #[class(base=RefCounted, init)]
 pub struct BdCore {
+    pub slots: std::sync::Arc<crate::slots::Slots>,
     base: Base<RefCounted>,
 }
 
@@ -167,6 +168,22 @@ impl BdCore {
     #[func]
     fn src_stamp(&self) -> GString {
         GString::from(crate::SRC_STAMP)
+    }
+
+    /// The hot fields' places remembered from now on, or not (src/slots.rs).
+    #[func]
+    fn slots_on(&self, on: bool) {
+        self.slots.set_on(on);
+    }
+    /// This entity is leaving `ents`, or is about to lose a field that has a slot.
+    #[func]
+    fn slot_drop(&self, id: i64) {
+        self.slots.drop_id(id);
+    }
+    /// "" or what is wrong with the table (tests).
+    #[func]
+    fn slot_check(&self, sim: Gd<RefCounted>) -> GString {
+        GString::from(&self.slots.check(Ctx::new(sim).ents()))
     }
 
     #[func]
