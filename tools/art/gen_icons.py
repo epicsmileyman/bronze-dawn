@@ -4,14 +4,14 @@ Bronze Dawn icon painter: full-colour 28x28 pixel-art icons, saved at 2x (56x56)
 Every icon = a coloured backing tile for its category + a hand-placed picture
 with a dark outline. Run through tools/art/gen_art.py (it calls make_icons()).
 """
-import math, os
+import math
 from PIL import Image, ImageDraw
 
 S = 28
 SCALE = 2
 
 OUT = (36, 22, 14)
-SKIN = (206, 146, 96); SKIN_D = (164, 106, 66); SKIN_L = (226, 176, 128)
+SKIN = (206, 146, 96); SKIN_D = (164, 106, 66)
 HAIR = (46, 32, 24); BEARD = (58, 40, 28)
 BRZ = (204, 144, 62); BRZ_L = (246, 202, 118); BRZ_D = (132, 86, 36)
 GOLD = (236, 190, 70); GOLD_L = (255, 230, 140)
@@ -551,10 +551,6 @@ def res_icon(kind):
         for i, (x, y) in enumerate([(2, 15), (12, 15), (7, 7)]):
             P.rect(x, y, x + 12, y + 7, WOOD); P.hline(x, x + 12, y, WOOD_L); P.hline(x, x + 12, y + 7, WOOD_D)
             P.ell(x + 10, y, x + 15, y + 7, (224, 184, 120)); P.ell(x + 12, y + 2, x + 13, y + 5, (190, 140, 84))
-    elif kind == "clay":
-        for i, (x, y) in enumerate([(2, 17), (14, 17), (8, 10), (5, 3)]):
-            P.rect(x, y, x + 11, y + 5, CLAYC); P.hline(x, x + 11, y, CLAYC_L); P.rect(x + 9, y, x + 11, y + 5, CLAYC_D)
-            P.p(x + 3, y + 2, CLAYC_D)
     elif kind == "metal":
         # oxhide copper ingot, the Bronze Age trade shape
         P.poly([(2, 7), (8, 9), (19, 9), (25, 7), (22, 14), (25, 21), (19, 19), (8, 19), (2, 21), (5, 14)], COPPER)
@@ -628,7 +624,7 @@ def make_icons(root, save):
               "royalguard", "law", "pyramid", "medjay", "ram", "roads", "paths", "gardens", "math",
               "legion", "testudo", "concrete", "aqueduct"]:
         save(tech_icon(t), f"icons/tech_{t}.png")
-    for r in ["food", "wood", "clay", "metal"]:
+    for r in ["food", "wood", "metal"]:         # (the others: gen_trade_art.py)
         save(res_icon(r), f"icons/res_{r}.png")
     for c in ["wanderers", "hittites", "egyptians", "assyrians", "babylonians", "romans"]:
         save(civ_icon(c), f"icons/civ_{c}.png")

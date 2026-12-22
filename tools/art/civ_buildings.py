@@ -17,7 +17,7 @@ from PIL import ImageDraw
 MAG, MAG_D, MAG_DD = A.MAG, A.MAG_D, A.MAG_DD
 GOLD = (232, 190, 84); GOLD_D = (178, 136, 52)
 BLUE = (46, 92, 182); BLUE_D = (32, 66, 140); BLUE_L = (80, 128, 206)
-GREY = (150, 146, 138); GREY_L = (188, 184, 176); GREY_D = (108, 104, 98); GREY_DD = (82, 78, 74)
+GREY = (150, 146, 138); GREY_L = (188, 184, 176); GREY_D = (108, 104, 98)
 TENT = (132, 104, 78); TENT_D = (100, 78, 60); TENT_L = (196, 168, 126)   # woven goat hair, with tan bands
 TENT_END = (86, 64, 40)      # a tent's shaded end: red and blue far enough apart, whatever the shading, not to
                              # count as team colour (Mods.team_tex, TEAM_SHADER: red > 76, green < 64, |red - blue| < 39)
@@ -486,7 +486,7 @@ def egyptians(kind, iso, d, n, img):
 def babylonians(kind, iso, d, n, img):
     a0, b0, a1, b1 = 0.15, 0.15, n - 0.15, n - 0.15
     P = iso.p
-    W, Wl, Wd, R = A.WALL, A.WALL_L, A.WALL_D, A.ROOF
+    Wl, Wd, R = A.WALL_L, A.WALL_D, A.ROOF
     if kind == "tc":
         # Ishtar Gate: two blue glazed towers with stepped battlements, an arched gate, a palace behind
         A.box(iso, d, a0, b0, a1, b1 - 0.8, 0, 32, top=R, left=Wl, right=Wd)
@@ -535,11 +535,7 @@ def babylonians(kind, iso, d, n, img):
     elif kind == "storehouse":
         # a granary with a vaulted mud-brick roof
         A.box(iso, d, a0, b0, a1, b1, 0, 16, top=R, left=Wl, right=Wd)
-        for k in range(6):
-            t = k / 5
-            z = 16 + 10 * math.sin(math.pi * (0.5 + t * 0.5)) if False else 16 + 10 * math.sin(math.pi * t / 2 + math.pi / 2)
         vault_l = [P(a0, b1, 16)]
-        vault_r = []
         steps = 8
         for k in range(steps + 1):
             t = k / steps
@@ -826,7 +822,7 @@ def romans(kind, iso, d, n, img):
         for k in range(6):
             column(iso, d, a0 + 0.2 + k * (a1 - a0 - 0.4) / 5, b1 - 0.12, 6, 32, TRAV_L, TRAV_D, 0.09)
         A.box(iso, d, a0 + 0.1, b0 + 0.05, a1 - 0.1, b1, 32, 36, top=TRAV, left=TRAV_L, right=TRAV_D)
-        tri = gable(iso, d, a0 + 0.1, b0 + 0.05, a1 - 0.1, b1, 36, 18, "v")
+        gable(iso, d, a0 + 0.1, b0 + 0.05, a1 - 0.1, b1, 36, 18, "v")
         x, y = P((a0 + a1) / 2, b1, 42)
         d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=L(MAG), outline=L(A.OUT))
         x, y = P((a0 + a1) / 2, b1, 54)
@@ -853,7 +849,7 @@ def romans(kind, iso, d, n, img):
         for k in range(4):
             column(iso, d, a1 - 0.15, b0 + 0.35 + k * (b1 - b0 - 0.9) / 3, 12, 40, TRAV_L, TRAV_D, 0.1)
         A.box(iso, d, a0 + 0.1, b0 + 0.1, a1 - 0.1, b1, 40, 45, top=TRAV, left=GOLD, right=GOLD_D)
-        tri = gable(iso, d, a0 + 0.1, b0 + 0.1, a1 - 0.1, b1, 45, 20, "v")
+        gable(iso, d, a0 + 0.1, b0 + 0.1, a1 - 0.1, b1, 45, 20, "v")
         x, y = P((a0 + a1) / 2, b1, 51)
         d.polygon([(x - 7, y + 3), (x + 7, y + 3), (x, y - 3)], fill=L(MAG))
         x, y = P((a0 + a1) / 2, b1, 65)

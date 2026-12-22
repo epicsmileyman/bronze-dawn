@@ -16,8 +16,6 @@ RENDERS the recording from side k (0-3), the footprint turned k quarter turns li
 
 Matches the game: side k shows the footprint turned like the game's rot_xy for view k.
 """
-import math
-
 from PIL import Image, ImageDraw
 
 import gen_art as A
@@ -174,11 +172,6 @@ def face_after(k, face):
         return None
     sd2 = rot_dir(k, *sd)
     return sf, sd2 != POS[sf]
-
-
-def plane_rect(face, a0, b0, a1, b1):
-    """For a mirrored feature: the box seen so its back wall is the 'face' wall (same rect)."""
-    return a0, b0, a1, b1
 
 
 def normal3(pts):

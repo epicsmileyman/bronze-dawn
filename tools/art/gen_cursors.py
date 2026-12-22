@@ -117,18 +117,6 @@ def hammer():
     return outline(img)
 
 
-def drop():
-    """Carrying a load to a storehouse: a basket."""
-    img, d = canvas()
-    d.polygon([(2, 6), (12, 6), (11, 13), (3, 13)], fill=WOOD)
-    for x in range(3, 12, 2):
-        d.line([(x, 7), (x, 12)], fill=WOOD_L)
-    d.arc([3, 1, 11, 10], 180, 360, fill=WOOD_L, width=1)
-    d.point([(5, 5), (8, 5), (6, 4)], fill=GREEN)
-    d.point([(1, 1)], fill=BRZ_L)   # the click point marker
-    return outline(img)
-
-
 if __name__ == "__main__":
     os.makedirs(OUT_DIR, exist_ok=True)
     sheet = Image.new("RGBA", (7 * 18 * 6, 18 * 6), (90, 120, 60, 255))

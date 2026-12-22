@@ -70,7 +70,7 @@ def make(mask, variant):
                 break
     # little wave glints out in the water
     for _ in range(3 if mask == 15 else 1):
-        for tries in range(20):
+        for _try in range(20):
             x, y = rng.randrange(3, W - 6), rng.randrange(2, H - 2)
             if all(vals.get((x + k, y), 0) > 0.8 for k in range(3)):
                 for k in range(3):

@@ -30,7 +30,6 @@ STONE = (150, 140, 126)
 STONE_J = (112, 104, 94)
 BRICK = (192, 134, 92)
 MORTAR = (164, 120, 84)
-GLAZE_J = (34, 62, 128)
 GLAZE_HI = (120, 160, 226)
 
 
@@ -163,10 +162,6 @@ def _mask(pts, size):
     m = Image.new("L", (x1 - x0, y1 - y0), 0)
     ImageDraw.Draw(m).polygon([(round(x - x0), round(y - y0)) for x, y in pts], fill=255)
     return x0, y0, m.load(), x1 - x0, y1 - y0
-
-
-def _line(d, a, b, col, w=1):
-    ORIG_LINE(d, a, b, col, w)
 
 
 def ORIG_LINE(d, a, b, col, w=1):

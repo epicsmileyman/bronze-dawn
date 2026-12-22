@@ -1,9 +1,9 @@
 """Marble look for the interface: dark brown marble panels (lighter brown and gold veins) with gold trim,
 gold-leaf buttons, dark veined-marble icon slots, marble tooltips, an egg-and-dart band, a laurel
-wreath ornament, gold coin slider. (Was Pompeian red: tools/art/gen_roman_ui.py in older versions.)
+wreath ornament, gold coin slider.
 
-Writes the same files (same sizes) that tools/art/gen_art.py's make_ui() writes, so every layout stays
-as it is; run this after gen_art.py.   python3 tools/art/gen_roman_ui.py
+Keep the sizes: every layout is built on them (only the mouse cursor, cursor.png, comes from gen_art.py).
+Run: python3 tools/art/gen_marble_ui.py
 """
 import math
 import os
@@ -15,11 +15,9 @@ PX = 2
 random.seed(7)
 
 INK = (34, 12, 10)
-RED = (132, 30, 26); RED_D = (98, 20, 18); RED_DD = (64, 14, 12); RED_L = (160, 46, 36)
 GOLD = (222, 174, 70); GOLD_L = (252, 224, 140); GOLD_D = (150, 100, 34); GOLD_DD = (100, 62, 22)
-MARBLE = (238, 232, 220); MARBLE_L = (252, 250, 244); MARBLE_V = (204, 196, 184); MARBLE_D = (176, 168, 156)
-STONE = (150, 144, 136); STONE_D = (112, 106, 100); STONE_V = (130, 124, 118)
-VELLUM = (244, 234, 208); VELLUM_D = (226, 212, 180)
+MARBLE = (238, 232, 220); MARBLE_L = (252, 250, 244); MARBLE_D = (176, 168, 156)
+STONE = (150, 144, 136); STONE_D = (112, 106, 100)
 
 
 def up(img):
@@ -149,44 +147,13 @@ def egg_and_dart(w=32, h=12, base=GOLD_DD, egg=MARBLE, egg_d=MARBLE_D):
     return img
 
 
-def ui_topbar(w=32, h=12):
-    """The top bar: a marble cornice with a gold edge and a row of small dentils (tiles across)."""
-    img = Image.new("RGBA", (w, h)); px = img.load()
-    tile = marble_tile(w, CALACATTA, VEIN_GOLD, seed=8)
-    for y in range(h):
-        for x in range(w):
-            px[x, y] = tile.getpixel((x, y))
-    for x in range(w):
-        px[x, 0] = a(MARBLE_L)
-        px[x, h - 1] = a(INK)
-        px[x, h - 2] = a(GOLD_D)
-        px[x, h - 3] = a(GOLD)
-        px[x, h - 4] = a(GOLD_L)
-    for x in range(0, w, 4):     # dentils
-        for y in (h - 6, h - 5):
-            px[x + 1, y] = a(MARBLE_D); px[x + 2, y] = a(MARBLE_D)
-    return img
-
-
-def marble(px, x0, y0, x1, y1, base, vein, light, seed):
+def marble(px, x0, y0, x1, y1, base, vein, light):
     """Polished stone: plain in the middle (that part of a button gets stretched, so no specks there),
     a light band along the top and a soft shadow along the bottom."""
     rect(px, x0, y0, x1, y1, base)
     for x in range(x0, x1 + 1):
         px[x, y0] = a(light)
         px[x, y1] = a(vein)
-    return
-    rnd = random.Random(seed)
-    # one soft meandering vein (just a shade darker than the stone)
-    for v in range(1):
-        y = rnd.randint(y0 + 1, y1 - 1)
-        for x in range(x0, x1 + 1):
-            if rnd.random() < 0.35:
-                y = max(y0, min(y1, y + rnd.choice((-1, 1))))
-            if rnd.random() < 0.8:
-                px[x, y] = a(vein)
-    for _ in range((x1 - x0) * (y1 - y0) // 14):
-        px[rnd.randint(x0, x1), rnd.randint(y0, y1)] = a(light)
 
 
 def ui_button(state):
@@ -195,7 +162,7 @@ def ui_button(state):
     W, H = 16, 12
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); px = img.load()
     if state == "disabled":
-        marble(px, 2, 2, W - 3, H - 3, STONE, (142, 136, 128), (160, 154, 146), 3)
+        marble(px, 2, 2, W - 3, H - 3, STONE, (142, 136, 128), (160, 154, 146))
         rim, rim_l, rim_d = STONE_D, (140, 134, 126), (86, 80, 76)
         bottom = STONE_D
     else:
@@ -204,7 +171,7 @@ def ui_button(state):
             "hover": ((244, 206, 112), (255, 238, 172), (218, 172, 80)),
             "pressed": ((196, 148, 58), (214, 170, 78), (170, 124, 44)),
         }[state]
-        marble(px, 2, 2, W - 3, H - 3, base, low, light, 5)
+        marble(px, 2, 2, W - 3, H - 3, base, low, light)
         rim, rim_l, rim_d = GOLD_D, GOLD, GOLD_DD
         bottom = low
     ring(px, 0, 0, W - 1, H - 1, INK)
@@ -335,7 +302,6 @@ def ui_bar(col, colL, edge=INK):
 if __name__ == "__main__":
     save(up(ui_panel()), "ui/panel.png")
     save(up(egg_and_dart()), "ui/band.png")
-    save(up(ui_topbar()), "ui/topbar.png")
     for st in ["normal", "hover", "pressed", "disabled"]:
         save(up(ui_button(st)), f"ui/button_{st}.png")
     save(up(ui_slot()), "ui/slot.png")
@@ -350,7 +316,7 @@ if __name__ == "__main__":
     save(up(ui_bar(GOLD, GOLD_L)), "ui/bar_fill.png")
     save(up(ui_bar((70, 64, 60), (54, 50, 46))), "ui/bar_bg.png")
     # preview sheet
-    names = ["panel", "band", "topbar", "button_normal", "button_hover", "button_pressed", "button_disabled",
+    names = ["panel", "band", "button_normal", "button_hover", "button_pressed", "button_disabled",
              "slot", "field", "papyrus", "sun", "grabber", "bar_fill", "bar_bg"]
     sheet = Image.new("RGBA", (700, 420), (60, 60, 60, 255))
     x, y = 6, 6

@@ -143,13 +143,10 @@ def set_style(civ):
         A.STYLE = cfg["style"]
 
 
-MODULES = None
-
-
 def four_views(make, rel_base, post=None):
     """Record a generator once and render it from every angle (angles.py), so it turns
     smoothly with the view: <base>.png (angle 0, full size) and <base>_turn.png, a sheet of all
-    the angles at half size. Old loose angle files (_a1.., _v1-_v3) are removed."""
+    the angles at half size."""
     mods = [A, CB, GW, GR, GB, sys.modules[__name__]]
     A.rng = random.Random(sum(map(ord, rel_base)))
     rec, img = V.record(make, mods)
@@ -168,13 +165,6 @@ def four_views(make, rel_base, post=None):
             save_same(full, f"{rel_base}.png")
         frames.append(full)
     A.save(angles.sheet(frames), f"{rel_base}_turn.png")
-    folder = os.path.dirname(os.path.join(SPR, rel_base))
-    stem = os.path.basename(rel_base)
-    for fn in os.listdir(folder):
-        if fn.startswith(stem + "_a") or fn.startswith(stem + "_v"):
-            rest = fn[len(stem) + 2:].split(".")[0]
-            if rest.isdigit():
-                os.remove(os.path.join(folder, fn))
     return 1
 
 
@@ -289,16 +279,16 @@ def walls(civ):
     count = 0
     for kind in kinds:
         for st in range(3):
-            for m in range(16):
+            # (walls: the joined pieces of the finished wall are for placing one; as it goes up it is drawn from its parts)
+            for m in range(16 if st == 2 or "gate" in kind else 1):
                 img = render(lambda: GW.wall_piece(kind, m, st), False, 5 + m, worn=False)
                 save_same(A.pixelate(img), f"{root}buildings/walls/{kind}_{st}_{m}.png")
                 count += 1
         if "gate" in kind:
-            for st in range(3):
-                for ax in range(2):
-                    img = render(lambda: GW.gate_wide(kind, ax, st), False, 7 + ax, worn=False)
-                    save_same(A.pixelate(img), f"{root}buildings/walls/{kind}_wide_{st}_{ax}.png")
-                    count += 1
+            for ax in range(2):             # (for placing one)
+                img = render(lambda: GW.gate_wide(kind, ax, 2), False, 7 + ax, worn=False)
+                save_same(A.pixelate(img), f"{root}buildings/walls/{kind}_wide_2_{ax}.png")
+                count += 1
     # parts for any view angle: a wall piece is its post plus an arm toward each neighbour; a gate is
     # one picture centred on its middle (gen_walls.wall_part / gate_centred)
     for kind in kinds:
@@ -334,17 +324,6 @@ def walls(civ):
             GR.rng.seed(sum(map(ord, kind)) * 7)
             count += four_views(lambda: GR.ruin(kind), f"buildings/ruins/ruin_{kind}")
     return count
-
-
-def hand_drawn(civ):
-    table = H.CIV_KINDS.get(civ) if civ else H.KINDS
-    if not table:
-        return 0
-    folder = f"civs/{civ}/buildings" if civ else "buildings"
-    for k, fn in table.items():
-        save_same(fn(False), f"{folder}/{k}_2.png")
-        save_same(fn(True), f"{folder}/{k}_2_turned.png")
-    return 2 * len(table)
 
 
 def one_style(s):

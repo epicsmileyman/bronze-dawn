@@ -4,7 +4,8 @@ Each kind of ruin gives a different +5% bonus to whoever has an Outpost right be
 looks like what it used to be: an old granary, a woodcutters' lodge, a potter's yard, a mine, a fort,
 a shrine. They are worn, cracked, half-collapsed and overgrown.
 
-Run: python3 tools/art/gen_ruins.py
+gen_buildings_all.py makes the pictures, from every angle. Run alone it draws only the icons:
+python3 tools/art/gen_ruins.py
 """
 import os, random, sys
 from PIL import Image, ImageDraw
@@ -177,7 +178,6 @@ def pottery(iso, d, n):
     # kiln ring, half fallen
     cu, cv = 0.85, 0.8
     for i in range(14):
-        t = i / 14
         r = 0.45
         c = iso.p(cu, cv, i)
         rx = r * A.TW / 2 * 1.2; ry = r * A.TH / 2 * 1.2
@@ -359,10 +359,6 @@ def icon_from(img):
 if __name__ == "__main__":
     for kind in RUINS:
         rng.seed(sum(map(ord, kind)) * 7)
-        im = ruin(kind)
-        A.save(A.pixelate(im), f"buildings/ruins/ruin_{kind}.png")
-        A.save(icon_from(im), f"icons/ruin_{kind}.png")
-    for st in range(3):
-        A.save(A.pixelate(outpost(st)), f"buildings/outpost_{st}.png")
+        A.save(icon_from(ruin(kind)), f"icons/ruin_{kind}.png")
     A.save(icon_from(outpost(2)), "icons/bld_outpost.png")
-    print("ruins done")
+    print("ruin icons done")

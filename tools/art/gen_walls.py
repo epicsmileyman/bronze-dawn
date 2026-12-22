@@ -5,8 +5,8 @@ neighbouring wall pieces), so a line of them joins up into one continuous wall:
     sprites/buildings/walls/<kind>_<stage>_<mask>.png
 mask bits: 1 = piece at y-1 (N), 2 = x+1 (E), 4 = y+1 (S), 8 = x-1 (W).
 
-Run: python3 tools/art/gen_walls.py          (default art)
-     python3 tools/art/gen_civs.py           (also makes each civilization's brick walls)
+gen_buildings_all.py makes the pictures (every civilization's too), from every angle.
+Run alone it draws only the icons: python3 tools/art/gen_walls.py
 """
 import os, random, sys
 from PIL import Image, ImageDraw
@@ -72,7 +72,6 @@ def _outline(img):
 def _stake(iso, d, u, v, z0, z1, band=False):
     r = 0.065
     A.box(iso, d, u - r, v - r, u + r, v + r, z0, z1, top=A.WOOD_L, left=A.WOOD, right=A.WOOD_D, outline=False)
-    tip = iso.p(u + r, v + r, z1)
     x, y = iso.p(u, v, z1)
     poly = [iso.p(u - r, v + r, z1), iso.p(u + r, v + r, z1), iso.p(u + r, v - r, z1), (x, y - 6)]
     A.poly(d, poly, A.WOOD_L + (255,))
@@ -269,40 +268,27 @@ def icon_from(img):
     return I.compose("building", canvas)
 
 
-def make(root="", kinds=KINDS, towers=True, icons=True):
-    for kind in kinds:
-        for st in range(3):
-            for m in range(16):
-                A.save(A.pixelate(wall_piece(kind, m, st)), f"{root}buildings/walls/{kind}_{st}_{m}.png")
-    for kind in kinds:
-        if "gate" in kind:
-            for st in range(3):
-                for ax in range(2):
-                    A.save(A.pixelate(gate_wide(kind, ax, st)), f"{root}buildings/walls/{kind}_wide_{st}_{ax}.png")
-    if towers:
-        for st in range(3):
-            A.save(A.pixelate(A.tower_big(wood_tower(st))), f"{root}buildings/wood_tower_{st}.png")
-    if icons:
-        for kind in kinds:
-            # a short straight run seen from the side makes the clearest icon
-            strip = Image.new("RGBA", (A.TW * 2, A.TH * 2 + H_IMG), (0, 0, 0, 0))
-            for k, m in enumerate((2, 10, 8)):
-                pc = wall_piece(kind if k == 1 or "gate" not in kind else ("brick_wall" if "brick" in kind else "palisade"), m, 2)
-                strip.alpha_composite(pc, (k * A.TW // 2, k * A.TH // 2))
-            A.save(icon_from(strip), f"{root}icons/bld_{kind}.png")
-        A.save(icon_from(wood_tower(2)), f"{root}icons/bld_wood_tower.png")
+def make_icons():
+    for kind in KINDS:
+        # a short straight run seen from the side makes the clearest icon
+        strip = Image.new("RGBA", (A.TW * 2, A.TH * 2 + H_IMG), (0, 0, 0, 0))
+        for k, m in enumerate((2, 10, 8)):
+            pc = wall_piece(kind if k == 1 or "gate" not in kind else ("brick_wall" if "brick" in kind else "palisade"), m, 2)
+            strip.alpha_composite(pc, (k * A.TW // 2, k * A.TH // 2))
+        A.save(icon_from(strip), f"icons/bld_{kind}.png")
+    A.save(icon_from(wood_tower(2)), "icons/bld_wood_tower.png")
 
 
 if __name__ == "__main__":
     A.rng = random.Random(5)
-    make()
-    print("walls done")
+    make_icons()
+    print("wall icons done")
 
 
 # ------------------------------------------------------------------ parts for any view angle
 def wall_part(kind, part, stage):
     """One part of a wall piece, so walls can be drawn from any angle (tools/art/gen_buildings_all.py
-    renders these from 64 angles; the game puts a piece together from its post and an arm toward each
+    renders these from every angle; the game puts a piece together from its post and an arm toward each
     neighbour): part "post" is the middle of the tile, "arm" runs from the middle to the +x (east)
     edge. Same look as wall_piece."""
     iso = A.Iso(1, H_IMG)

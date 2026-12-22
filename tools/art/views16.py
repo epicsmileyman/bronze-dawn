@@ -257,10 +257,6 @@ def draw_box(img, d, vw, op, z0_override=None):
         for nrm, pts, scr in faces:
             _outline(d, scr)
         _outline(d, tscr)
-        # the edge nearest the camera catches the light
-        if len(faces) >= 2:
-            near = max(faces, key=lambda f: vw.depth(*f[1][2][:2]))
-            pass
     if big and mat == "plaster" and hgt >= 18 and z0 == 0 and k == 0:
         for nrm, pts, scr in faces:
             (fa, fb) = (pts[3][:2], pts[2][:2])
@@ -311,7 +307,7 @@ def _face_pt(face, a0, b0, a1, b1, s, out):
 
 def feature_rects(op):
     """A wall feature as flat rectangles: [(s0, s1, z0, z1, colour, out, lit?)] (lit? = shade with the wall)."""
-    kind, face = op[1], op[2]
+    kind = op[1]
     prm = op[7]
     R = []
     if kind == "door":
@@ -423,7 +419,7 @@ def render(rec, size, n, h, a, steps=ANGLES):
         if it.kind != "box":
             continue
         a0, b0, a1, b1, z0, z1 = it.data[1:7]
-        top, left = it.data[7], it.data[8]
+        top = it.data[7]
         k = it.data[11] if len(it.data) > 11 else 0.0
         if k == 0 and (a1 - a0) >= 0.8 and (b1 - b0) >= 0.8 and z1 - z0 >= 12 and L.material(top) in ("plaster", "stone"):
             sunk.append((a0 + 0.12, b0 + 0.12, a1 - 0.12, b1 - 0.12, z1, 6))

@@ -244,11 +244,6 @@ def texture_walls(img):
             px[x, y] = tuple(min(255, int(v * f)) for v in c[:3]) + (255,)
 
 
-def brick_lines(iso, d, lf, rf):
-    # faint horizontal mortar lines on wall faces
-    pass
-
-
 def banner(iso, d, face, a0, b0, a1, b1, s, z0, z1):
     face_rect(iso, d, face, a0, b0, a1, b1, s, s + 0.14, z0, z1, MAG)
     face_rect(iso, d, face, a0, b0, a1, b1, s + 0.10, s + 0.14, z0, z1, MAG_D)
@@ -417,7 +412,6 @@ def building(kind, n, h, stage):
         rgt = [P(n - 0.15, n - 0.15), P(n - 0.15, 0.15), apex]
         poly(d, lft, WALL_L + (255,), OUT + (255,)); poly(d, rgt, WALL_D + (255,), OUT + (255,))
         if full:
-            cap = P(top, top, hgt - 12)
             for face in (lft, rgt):
                 a = face[0]; b = face[1]
                 f0 = (a[0] + (apex[0] - a[0]) * 0.77, a[1] + (apex[1] - a[1]) * 0.77)
@@ -743,68 +737,6 @@ def make_buildings():
 
 # ---------------------------------------------------------------- units
 UW, UH = 24, 32
-FX, FY = 12, 29  # feet
-
-
-def unit_frame(kind, frame):
-    img = Image.new("RGBA", (UW, UH), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse([FX - 6, FY - 2, FX + 6, FY + 2], fill=(0, 0, 0, 70))
-    walk = {0: (0, 0), 1: (-2, 2), 2: (2, -2), 3: (-1, 1), 4: (0, 0)}[frame]
-    # legs
-    d.line([(FX - 2, FY - 7), (FX - 2 + walk[0], FY)], fill=SKIN_D + (255,), width=2)
-    d.line([(FX + 1, FY - 7), (FX + 1 + walk[1], FY)], fill=SKIN + (255,), width=2)
-    bob = -1 if frame in (1, 2) else 0
-    by = FY - 8 + bob
-    lean = 1 if frame == 3 else (2 if frame == 4 else 0)
-    # body / tunic
-    tunic = {"villager": CLOTH, "spearman": CLOTH, "archer": (200, 180, 140), "axeman": (170, 120, 80),
-             "slinger": CLOTH, "chariot": CLOTH, "hero": (230, 210, 140)}.get(kind, CLOTH)
-    d.rectangle([FX - 3 + lean, by - 9, FX + 3 + lean, by], fill=tunic + (255,), outline=OUT + (255,))
-    d.line([(FX - 3 + lean, by - 3), (FX + 3 + lean, by - 3)], fill=MAG + (255,))  # team sash
-    if kind in ("axeman", "hero"):
-        d.rectangle([FX - 3 + lean, by - 9, FX + 3 + lean, by - 6], fill=BRONZE + (255,))  # bronze scale
-    # head
-    hx, hy = FX + lean, by - 13
-    d.ellipse([hx - 3, hy - 3, hx + 3, hy + 3], fill=SKIN + (255,), outline=OUT + (255,))
-    if kind in ("spearman", "axeman", "hero"):
-        d.chord([hx - 3, hy - 4, hx + 3, hy + 2], 180, 360, fill=BRONZE + (255,))  # helmet
-    else:
-        d.chord([hx - 3, hy - 4, hx + 3, hy + 2], 180, 360, fill=HAIR + (255,))
-    if kind == "hero":
-        d.line([(hx - 1, hy - 6), (hx + 1, hy - 6)], fill=MAG + (255,))
-    # arms + gear
-    ax, ay = FX + 4 + lean, by - 7
-    if kind == "villager":
-        if frame == 4:
-            d.line([(ax, ay), (ax + 4, ay + 5)], fill=WOOD_D + (255,), width=1)
-            d.line([(ax + 3, ay + 5), (ax + 6, ay + 4)], fill=STONE_D + (255,), width=2)
-        else:
-            d.ellipse([FX - 7, by - 9, FX - 2, by - 3], fill=(206, 170, 100, 255), outline=OUT + (255,))  # basket
-    elif kind == "spearman":
-        tip = (ax + 6, ay - 12) if frame != 3 else (ax + 10, ay - 4)
-        d.line([(ax - 2, ay + 6), tip], fill=WOOD_D + (255,))
-        d.point(tip, fill=BRONZE + (255,))
-        d.ellipse([FX - 8, by - 10, FX - 1, by - 2], fill=MAG + (255,), outline=MAG_DD + (255,))  # shield
-        d.point((FX - 5, by - 6), fill=BRONZE + (255,))
-    elif kind == "archer":
-        pull = 2 if frame == 3 else 0
-        d.arc([ax - 2, ay - 8, ax + 6, ay + 6], 280, 80, fill=WOOD + (255,))
-        d.line([(ax + 2, ay - 7), (ax + 2 - pull, ay - 1), (ax + 2, ay + 5)], fill=CLOTH_D + (255,))
-        d.rectangle([FX - 6, by - 10, FX - 4, by - 2], fill=MAG_D + (255,))  # quiver
-    elif kind == "axeman":
-        hx2, hy2 = (ax + 3, ay - 9) if frame != 3 else (ax + 7, ay - 2)
-        d.line([(ax, ay + 2), (hx2, hy2)], fill=WOOD_D + (255,))
-        d.polygon([(hx2 - 1, hy2 - 2), (hx2 + 3, hy2 - 1), (hx2 + 3, hy2 + 3), (hx2 - 1, hy2 + 2)], fill=BRONZE + (255,))
-        d.rectangle([FX - 7, by - 9, FX - 3, by - 2], fill=MAG + (255,), outline=MAG_DD + (255,))
-    elif kind == "slinger":
-        sx = ax + (5 if frame == 3 else 1)
-        d.line([(ax, ay), (sx, ay - 7)], fill=CLOTH_D + (255,))
-        d.point((sx, ay - 8), fill=STONE_D + (255,))
-    elif kind == "hero":
-        d.line([(ax, ay + 3), (ax + 5, ay - 8 if frame != 3 else ay - 1)], fill=BRONZE_D + (255,), width=2)
-        d.rectangle([FX - 8, by - 11, FX - 2, by - 1], fill=MAG + (255,), outline=BRONZE + (255,))
-    return img
 
 
 SW, SH = 14, 18          # unit frame in art pixels (shown at PX x)
@@ -871,13 +803,12 @@ def civ_figure(P, cx, top, sash_y, hx, hy, standing, kind):
         for y in range(hy + 2, hy + 6):
             P(hx - 3, y, HAIR)
     beard = st.get("beard")
-    if True:
-        if beard:
-            # along the jaw and under the chin, leaving the face showing
-            P(hx + 2, hy + 3, HAIR); P(hx - 1, hy + 3, HAIR)
-            P(hx, hy + 4, HAIR); P(hx + 1, hy + 4, HAIR)
-            if beard == "square":
-                P(hx, hy + 5, HAIR); P(hx + 1, hy + 5, HAIR); P(hx + 2, hy + 4, HAIR)
+    if beard:
+        # along the jaw and under the chin, leaving the face showing
+        P(hx + 2, hy + 3, HAIR); P(hx - 1, hy + 3, HAIR)
+        P(hx, hy + 4, HAIR); P(hx + 1, hy + 4, HAIR)
+        if beard == "square":
+            P(hx, hy + 5, HAIR); P(hx + 1, hy + 5, HAIR); P(hx + 2, hy + 4, HAIR)
     cap_col = st.get("CAP", (120, 70, 50))
     cap_d = tuple(int(c * 0.75) for c in cap_col)
     if kind == "leader":
@@ -1375,253 +1306,13 @@ def make_resources():
             save(pixelate(res_img(kind, v)), f"resources/{kind}_{v}.png")
 
 
-# ---------------------------------------------------------------- icons
-ICON_COLS = {"unit": (150, 168, 120), "building": (190, 160, 112), "tech": (176, 132, 96), "res": (160, 150, 140), "civ": (204, 170, 90)}
-
-
-def carved_icon(src, cat):
-    return _carved(src, cat).resize((40, 40), Image.NEAREST)
-
-
-def _carved(src, cat):
-    S = 20
-    base = ICON_COLS[cat]
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, S - 1, S - 1], fill=tuple(int(c * 0.6) for c in base) + (255,))
-    d.rectangle([1, 1, S - 2, S - 2], fill=base + (255,))
-    d.line([(2, S - 3), (S - 3, S - 3)], fill=tuple(int(c * 0.75) for c in base) + (255,))
-    s = src.copy()
-    bb = s.getbbox()
-    if bb: s = s.crop(bb)
-    s.thumbnail((16, 16), Image.NEAREST)
-    alpha = s.split()[3].point(lambda a: 255 if a > 100 else 0)
-    hi = Image.new("RGBA", s.size, tuple(min(255, int(c * 1.25)) for c in base) + (255,))
-    lo = Image.new("RGBA", s.size, tuple(int(c * 0.55) for c in base) + (255,))
-    ox, oy = (S - s.width) // 2, (S - s.height) // 2
-    img.paste(lo, (ox + 1, oy + 1), alpha)
-    img.paste(hi, (ox, oy - 1), alpha)
-    mid = Image.new("RGBA", s.size, tuple(int(c * 0.92) for c in base) + (255,))
-    img.paste(mid, (ox, oy), alpha)
-    return img
-
-
-def glyph(name):
-    g = Image.new("RGBA", (30, 30), (0, 0, 0, 0)); d = ImageDraw.Draw(g)
-    c = (255, 255, 255, 255)
-    if name == "bronze_weapons":
-        d.line([(6, 24), (24, 6)], fill=c, width=3); d.polygon([(20, 4), (26, 4), (26, 10)], fill=c)
-        d.line([(8, 18), (12, 22)], fill=c, width=3)
-    elif name == "bronze_armor":
-        d.polygon([(6, 6), (24, 6), (22, 24), (15, 27), (8, 24)], fill=c)
-    elif name == "fletching":
-        d.line([(5, 25), (25, 5)], fill=c, width=2); d.polygon([(21, 3), (27, 3), (27, 9)], fill=c)
-        d.line([(5, 25), (3, 19)], fill=c, width=2); d.line([(5, 25), (11, 27)], fill=c, width=2)
-    elif name == "irrigation":
-        for y in (8, 15, 22):
-            d.line([(3, y), (9, y - 3), (15, y), (21, y - 3), (27, y)], fill=c, width=2)
-    elif name == "masonry":
-        for r, y in enumerate((6, 13, 20)):
-            for x in range(2 + (r % 2) * 4, 28, 8):
-                d.rectangle([x, y, x + 6, y + 5], fill=c)
-    elif name == "bronze_age":
-        d.ellipse([5, 5, 25, 25], outline=c, width=3); d.ellipse([12, 12, 18, 18], fill=c)
-        for a in range(8):
-            import math
-            x, y = 15 + 13 * math.cos(a * math.pi / 4), 15 + 13 * math.sin(a * math.pi / 4)
-            d.line([(15, 15), (x, y)], fill=c)
-    elif name == "wheel":
-        d.ellipse([4, 4, 26, 26], outline=c, width=3)
-        d.line([(15, 4), (15, 26)], fill=c, width=2); d.line([(4, 15), (26, 15)], fill=c, width=2)
-    elif name == "tools":
-        d.line([(6, 26), (20, 8)], fill=c, width=3); d.rectangle([16, 4, 26, 9], fill=c)
-    elif name == "iron":
-        d.polygon([(4, 20), (10, 12), (26, 12), (20, 20)], fill=c); d.polygon([(4, 20), (20, 20), (20, 24), (4, 24)], fill=c)
-    elif name == "bow":
-        d.arc([4, 3, 22, 27], 270, 90, fill=c, width=3); d.line([(13, 4), (13, 26)], fill=c, width=1)
-        d.line([(6, 15), (27, 15)], fill=c, width=2); d.polygon([(24, 12), (28, 15), (24, 18)], fill=c)
-    elif name == "sheaf":
-        for x in (9, 15, 21):
-            d.line([(15, 26), (x, 6)], fill=c, width=2); d.ellipse([x - 2, 3, x + 2, 9], fill=c)
-        d.line([(10, 18), (20, 18)], fill=c, width=3)
-    elif name == "spears":
-        for x in (8, 15, 22):
-            d.line([(x, 27), (x, 6)], fill=c, width=2); d.polygon([(x - 2, 7), (x, 2), (x + 2, 7)], fill=c)
-    elif name == "tablet":
-        d.rectangle([7, 3, 23, 27], fill=c)
-        for y in range(7, 25, 4):
-            for x in range(10, 21, 4):
-                d.point((x, y), fill=(0, 0, 0, 0)); d.point((x + 1, y + 1), fill=(0, 0, 0, 0))
-    elif name == "civ_wanderers":
-        d.polygon([(3, 26), (15, 5), (27, 26)], fill=c); d.polygon([(12, 26), (15, 18), (18, 26)], fill=(0, 0, 0, 0))
-    elif name == "civ_hittites":
-        d.line([(15, 4), (15, 28)], fill=c, width=3)
-        d.polygon([(15, 8), (4, 4), (4, 16), (15, 12)], fill=c); d.polygon([(15, 8), (26, 4), (26, 16), (15, 12)], fill=c)
-    elif name == "civ_egyptians":
-        d.polygon([(2, 26), (15, 4), (28, 26)], fill=c); d.line([(15, 4), (22, 26)], fill=(0, 0, 0, 0))
-    elif name == "civ_assyrians":
-        d.ellipse([11, 9, 19, 17], fill=c)
-        d.polygon([(11, 13), (1, 8), (3, 13), (1, 17)], fill=c); d.polygon([(19, 13), (29, 8), (27, 13), (29, 17)], fill=c)
-        d.line([(15, 17), (15, 26)], fill=c, width=2)
-    elif name == "civ_babylonians":
-        for i, (w, y) in enumerate([(26, 22), (19, 16), (12, 10), (6, 5)]):
-            d.rectangle([15 - w // 2, y, 15 + w // 2, y + 5], fill=c)
-    else:
-        d.text((8, 8), name[:2].upper(), fill=c)
-    return g
-
-
-def make_icons():
-    for kind in ["villager", "spearman", "archer", "axeman", "slinger", "hero", "leader"]:
-        sheet = Image.open(os.path.join(ROOT, f"units/{kind}.png"))
-        save(carved_icon(sheet.crop((0, 0, UW, UH)), "unit"), f"icons/unit_{kind}.png")
-    for kind in BUILDINGS:
-        save(carved_icon(Image.open(os.path.join(ROOT, f"buildings/{kind}_2.png")), "building"), f"icons/bld_{kind}.png")
-    for t in ["bronze_weapons", "bronze_armor", "fletching", "irrigation", "masonry", "bronze_age", "wheel", "tools",
-              "iron", "bow", "sheaf", "spears", "tablet"]:
-        save(carved_icon(glyph(t), "tech"), f"icons/tech_{t}.png")
-    for c in ["wanderers", "hittites", "egyptians", "assyrians", "babylonians"]:
-        save(carved_icon(glyph("civ_" + c), "civ"), f"icons/civ_{c}.png")
-    for r in ["food", "wood", "clay", "metal"]:
-        src = {"food": "resources/bush_0.png", "wood": "resources/cedar_0.png", "clay": "resources/clay_0.png", "metal": "resources/metal_0.png"}[r]
-        save(carved_icon(Image.open(os.path.join(ROOT, src)), "res"), f"icons/res_{r}.png")
-
-
 # ---------------------------------------------------------------- UI
 UI_OUT = (40, 26, 18)
-CLAY_P = (92, 64, 42); CLAY_PL = (112, 80, 54); CLAY_PD = (70, 48, 32)
-BRZ = (196, 138, 60); BRZ_L = (238, 190, 104); BRZ_D = (122, 80, 34)
-SANDST = (214, 182, 130); SANDST_L = (236, 210, 160); SANDST_D = (168, 132, 88)
-TURQ = (70, 160, 150); TURQ_D = (40, 104, 100)
-PAPY = (232, 214, 170); PAPY_D = (200, 178, 130)
+BRZ = (196, 138, 60); BRZ_L = (238, 190, 104)
 
 
 def up(img):
     return img.resize((img.width * PX, img.height * PX), Image.NEAREST)
-
-
-def ui_panel():
-    S = 24
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0)); px = img.load()
-    for y in range(S):
-        for x in range(S):
-            px[x, y] = CLAY_P + (245,)
-    for _ in range(40):
-        x, y = rng.randrange(4, S - 4), rng.randrange(4, S - 4)
-        px[x, y] = rng.choice([CLAY_PL, CLAY_PD]) + (245,)
-    for i in range(S):
-        for (x, y) in [(i, 0), (i, S - 1), (0, i), (S - 1, i)]:
-            px[x, y] = UI_OUT + (255,)
-        for (x, y, c) in [(i, 1, BRZ_L), (1, i, BRZ_L), (i, S - 2, BRZ_D), (S - 2, i, BRZ_D),
-                          (i, 2, BRZ), (2, i, BRZ), (i, S - 3, BRZ), (S - 3, i, BRZ)]:
-            if 0 < x < S - 1 and 0 < y < S - 1:
-                px[x, y] = c + (255,)
-        for (x, y) in [(i, 3), (3, i), (i, S - 4), (S - 4, i)]:
-            if 2 < x < S - 3 and 2 < y < S - 3:
-                px[x, y] = UI_OUT + (255,)
-    # corner rivets
-    for (x, y) in [(2, 2), (S - 3, 2), (2, S - 3), (S - 3, S - 3)]:
-        px[x, y] = BRZ_L + (255,); px[x + (1 if x < 5 else -1), y] = BRZ_D + (255,)
-    return img
-
-
-def meander_band(w=32, h=12, base=CLAY_PD):
-    """Repeating Greek-key band: a classic ancient border."""
-    img = Image.new("RGBA", (w, h), base + (255,)); px = img.load()
-    for x in range(w):
-        px[x, 0] = UI_OUT + (255,); px[x, 1] = BRZ_L + (255,); px[x, h - 2] = BRZ_D + (255,); px[x, h - 1] = UI_OUT + (255,)
-    # 8-pixel meander unit
-    unit = ["########",
-            "#......#",
-            "#.####.#",
-            "#.#..#.#",
-            "#.#.##.#",
-            "#.#....#",
-            "#.######"]
-    for x in range(w):
-        for y in range(7):
-            if unit[y][x % 8] == "#":
-                px[x, 3 + y - 1] = BRZ + (255,)
-    return img
-
-
-def ui_button(state):
-    W, H = 16, 12
-    base, lt, dk, rim = {
-        "normal": (SANDST, SANDST_L, SANDST_D, UI_OUT),
-        "hover": ((232, 202, 150), (250, 232, 190), (186, 150, 100), BRZ_D),
-        "pressed": (SANDST_D, SANDST, (140, 106, 70), UI_OUT),
-        "disabled": ((128, 116, 100), (148, 136, 118), (104, 94, 80), (64, 54, 44)),
-    }[state]
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); px = img.load()
-    for y in range(H):
-        for x in range(W):
-            edge = x in (0, W - 1) or y in (0, H - 1)
-            corner = (x in (0, W - 1)) and (y in (0, H - 1))
-            if corner:
-                continue
-            if edge:
-                px[x, y] = rim + (255,)
-            elif (y == 1 or x == 1) and state != "pressed":
-                px[x, y] = lt + (255,)
-            elif (y == H - 2 or x == W - 2) and state != "pressed":
-                px[x, y] = dk + (255,)
-            elif state == "pressed" and (y == 1 or x == 1):
-                px[x, y] = dk + (255,)
-            else:
-                px[x, y] = base + (255,)
-    if state == "hover":   # bronze glint at the corners
-        for (x, y) in [(1, 1), (W - 2, 1), (1, H - 2), (W - 2, H - 2)]:
-            px[x, y] = BRZ_L + (255,)
-    return img
-
-
-def ui_slot():
-    S = 16
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0)); px = img.load()
-    for y in range(S):
-        for x in range(S):
-            if (x in (0, S - 1)) and (y in (0, S - 1)):
-                continue
-            if x in (0, S - 1) or y in (0, S - 1):
-                px[x, y] = UI_OUT + (255,)
-            elif x == 1 or y == 1:
-                px[x, y] = BRZ_D + (255,)
-            elif x == S - 2 or y == S - 2:
-                px[x, y] = BRZ_L + (255,)
-            else:
-                px[x, y] = (46, 32, 24, 255)
-    return img
-
-
-def ui_field():
-    S = 12
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0)); px = img.load()
-    for y in range(S):
-        for x in range(S):
-            if x in (0, S - 1) or y in (0, S - 1):
-                px[x, y] = UI_OUT + (255,)
-            elif x == 1 or y == 1:
-                px[x, y] = (30, 20, 14, 255)
-            elif x == S - 2 or y == S - 2:
-                px[x, y] = CLAY_PL + (255,)
-            else:
-                px[x, y] = (54, 38, 28, 255)
-    return img
-
-
-def ui_papyrus():
-    S = 16
-    img = Image.new("RGBA", (S, S), PAPY + (250,)); px = img.load()
-    for y in range(S):
-        for x in range(S):
-            if x in (0, S - 1) or y in (0, S - 1):
-                px[x, y] = UI_OUT + (255,)
-            elif y in (1, S - 2):
-                px[x, y] = PAPY_D + (255,)
-            elif (x + y * 3) % 7 == 0:
-                px[x, y] = (222, 202, 156, 250)   # papyrus fibres
-    return img
 
 
 def ui_cursor():
@@ -1650,59 +1341,8 @@ def ui_cursor():
     return img
 
 
-def ui_sun():
-    """Winged sun disk ornament for titles."""
-    W, H = 56, 16
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
-    cx, cy = W // 2, 8
-    for side in (-1, 1):
-        for k in range(5):
-            y = cy - 3 + k * 2
-            x0 = cx + side * 6
-            x1 = cx + side * (24 - k * 3)
-            d.line([(x0, y), (x1, y + (1 if k > 2 else 0))], fill=(TURQ if k % 2 == 0 else TURQ_D) + (255,), width=2)
-        d.line([(cx + side * 6, cy - 4), (cx + side * 25, cy - 4)], fill=BRZ_L + (255,))
-    d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=UI_OUT + (255,))
-    d.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=BRZ + (255,))
-    d.ellipse([cx - 3, cy - 4, cx + 2, cy + 1], fill=BRZ_L + (255,))
-    d.ellipse([cx - 3, cy + 6, cx + 3, cy + 9], fill=MAG_D + (255,))  # serpent tail hint, team colour
-    return img
-
-
-def ui_grabber():
-    img = Image.new("RGBA", (6, 8), (0, 0, 0, 0)); px = img.load()
-    for y in range(8):
-        for x in range(6):
-            if x in (0, 5) or y in (0, 7):
-                if not ((x in (0, 5)) and (y in (0, 7))):
-                    px[x, y] = UI_OUT + (255,)
-            else:
-                px[x, y] = (BRZ_L if x == 1 or y == 1 else BRZ) + (255,)
-    return img
-
-
-def ui_bar(col, colL):
-    img = Image.new("RGBA", (8, 6), (0, 0, 0, 0)); px = img.load()
-    for y in range(6):
-        for x in range(8):
-            px[x, y] = (colL if y < 2 else col) + (255,)
-    return img
-
-
 def make_ui():
-    save(up(ui_panel()), "ui/panel.png")
-    save(up(meander_band()), "ui/band.png")
-    save(up(meander_band(32, 12, (52, 36, 26))), "ui/topbar.png")
-    for st in ["normal", "hover", "pressed", "disabled"]:
-        save(up(ui_button(st)), f"ui/button_{st}.png")
-    save(up(ui_slot()), "ui/slot.png")
-    save(up(ui_field()), "ui/field.png")
-    save(up(ui_papyrus()), "ui/papyrus.png")
     save(up(ui_cursor()), "ui/cursor.png")
-    save(up(ui_sun()), "ui/sun.png")
-    save(up(ui_grabber()), "ui/grabber.png")
-    save(up(ui_bar(BRZ, BRZ_L)), "ui/bar_fill.png")
-    save(up(ui_bar((40, 28, 20), (30, 20, 14))), "ui/bar_bg.png")
 
 
 if __name__ == "__main__":
@@ -1710,5 +1350,5 @@ if __name__ == "__main__":
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import gen_icons
-    gen_icons.make_icons(ROOT, save)   # full-colour icons (replace the old carved ones)
+    gen_icons.make_icons(ROOT, save)   # (the rest of the interface: gen_marble_ui.py)
     print("art written to", os.path.abspath(ROOT))

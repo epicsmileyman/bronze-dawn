@@ -304,7 +304,6 @@ S["wake"] = [wake]
 
 # ---- the wind's (x2)
 def noise(seed):
-    r = random.Random(seed)
     g = {}
 
     def at(x, y):

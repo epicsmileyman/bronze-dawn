@@ -88,7 +88,6 @@ def mountain(n_tiles, seed):
     d = ImageDraw.Draw(img)
     top = H - foot_h                      # the footprint diamond's top corner y
     cx = W // 2
-    diamond = [(cx, top), (W - 1, top + foot_h // 2), (cx, H - 1), (0, top + foot_h // 2)]
     # grassy skirt, then the rocky base filling the footprint
     inner = [(cx, top + 2), (W - 4, top + foot_h // 2), (cx, H - 3), (3, top + foot_h // 2)]
     d.polygon(inner, fill=DEEP)

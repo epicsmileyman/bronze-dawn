@@ -1,19 +1,18 @@
-"""Buildings and people in each civilization's own style.
+"""The palette and style of each civilization, and its people in its own dress.
 
 The Wanderers keep the default art. Each civilization gets its own copies under
 mods/core/sprites/civs/<civ>/ (same file names as the default art); the game uses them
-for a player once they've founded that civilization. Magenta parts still become the
+for a player once they've founded that civilization. This makes the people; the
+buildings, in the styles below, come from gen_buildings_all.py. Magenta parts still become the
 player's colour (banners, shields, sashes, collars, fringes, plumes).
 
 Run: python3 tools/art/gen_civs.py
 """
 import os
-import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_art as A
-import civ_buildings as CB
 from PIL import Image
 
 DEFAULTS = {k: getattr(A, k) for k in ("WALL_L", "WALL", "WALL_D", "ROOF", "ROOF_D", "CLOTH", "CLOTH_D",
@@ -22,7 +21,7 @@ DEFAULTS = {k: getattr(A, k) for k in ("WALL_L", "WALL", "WALL_D", "ROOF", "ROOF
 CIVS = {
     # Wanderers: a nomad camp - goat-hair tents, hide huts, a lookout on poles, standing stones
     # (their people keep the default look)
-    "wanderers": {"pal": {}, "style": {"market_wall": "none", "AWNING": ((150, 110, 70), (210, 180, 130)), "_people_default": True}, "people": False},
+    "wanderers": {"pal": {}, "style": {"market_wall": "none", "AWNING": ((150, 110, 70), (210, 180, 130))}, "people": False},
     # Egypt: whitewashed limestone, painted cornices, obelisks and a pyramid;
     # white linen kilts, bare chests, broad collars, striped nemes headcloths
     "egyptians": {
@@ -82,26 +81,13 @@ CIVS = {
 UNITS = ["villager", "spearman", "archer", "axeman", "slinger", "hero", "leader", "scout"]
 
 
-def make(civ, cfg):
+def make_units(civ, cfg):
     for k, v in DEFAULTS.items():
         setattr(A, k, v)
     for k, v in cfg["pal"].items():
         setattr(A, k, v)
     A.STYLE = cfg["style"]
-    A.rng = random.Random(hash(civ) & 0xffff)
     root = f"civs/{civ}/"
-    for kind, (n, h) in list(A.BUILDINGS.items()) + [("market", (3, 44)), ("kiln", (2, 50))]:
-        if kind == "farm":
-            continue      # fields look the same everywhere (their colour shows the soil)
-        for st in range(3):
-            img = CB.build(civ, kind, n, h, st) or A.building(kind, n, h, st)
-            if kind == "tower":
-                img = A.tower_big(img)
-            A.save(A.pixelate(img), f"{root}buildings/{kind}_{st}.png")
-    import gen_walls
-    gen_walls.make(root, kinds=gen_walls.BRICK_KINDS, towers=False, icons=False)
-    if not cfg.get("people", True):
-        return
     A.UW, A.UH = A.SW * A.PX, A.SH * A.PX
     UW, UH = A.UW, A.UH
     for kind in UNITS:
@@ -119,9 +105,9 @@ def make(civ, cfg):
 if __name__ == "__main__":
     only = sys.argv[1:]          # e.g. python3 tools/art/gen_civs.py romans   (just that one)
     for civ, cfg in CIVS.items():
-        if only and civ not in only:
+        if (only and civ not in only) or not cfg.get("people", True):
             continue
-        make(civ, cfg)
+        make_units(civ, cfg)
         print("made", civ)
     # leave gen_art as it was
     for k, v in DEFAULTS.items():

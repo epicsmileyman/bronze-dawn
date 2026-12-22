@@ -1,14 +1,11 @@
-"""Art for the Market, the Brick Kiln, Leather, Bricks and the Bartering upgrade.
-
-Run: python3 tools/art/gen_trade_art.py
-(then python3 tools/art/gen_civs.py also makes each civilization's version of the two buildings)
+"""Icons: the Market, the Brick Kiln, the Palace, leather, bricks, clay, research, the Bartering and Palaces
+upgrades, the seasons.   Run (after gen_art.py): python3 tools/art/gen_trade_art.py
 """
-import os, random, sys
+import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_art as A
 import gen_icons as I
-
-TRADE_BUILDINGS = {"market": (3, 44), "kiln": (2, 50)}
+import gen_walls as W
 
 GOLD = (232, 190, 84); RED = (176, 60, 48)
 HIDE = (196, 156, 104); HIDE_D = (156, 116, 72); HIDE_L = (222, 190, 140)
@@ -72,19 +69,6 @@ def tech_bartering():
     return I.compose("tech", img)
 
 
-if __name__ == "__main__":
-    A.rng = random.Random(11)
-    for kind, (n, h) in TRADE_BUILDINGS.items():
-        for st in range(3):
-            A.save(A.pixelate(A.building(kind, n, h, st)), f"buildings/{kind}_{st}.png")
-    A.save(bld_market(), "icons/bld_market.png")
-    A.save(bld_kiln(), "icons/bld_kiln.png")
-    A.save(res_leather(), "icons/res_leather.png")
-    A.save(res_bricks(), "icons/res_bricks.png")
-    A.save(tech_bartering(), "icons/tech_bartering.png")
-    print("done")
-
-
 def res_clay():
     """A glistening lump of wet river clay with a scoop taken out of it."""
     img = I.new(); P = I.Pen(img)
@@ -99,10 +83,6 @@ def res_clay():
     for (x, y) in ((5, 19), (11, 21), (21, 20)):
         P.p(x, y, WET_L)
     return I.compose("res", img)
-
-
-if __name__ == "__main__":
-    A.save(res_clay(), "icons/res_clay.png")
 
 
 def res_research():
@@ -135,16 +115,6 @@ def tech_palaces():
     return I.compose("tech", img)
 
 
-if __name__ == "__main__":
-    A.save(res_research(), "icons/res_research.png")
-    A.save(tech_palaces(), "icons/tech_palaces.png")
-    A.rng = random.Random(13)
-    for st in range(3):
-        A.save(A.pixelate(A.building("palace", 4, 108, st)), f"buildings/palace_{st}.png")
-    import gen_walls as W
-    A.save(W.icon_from(A.building("palace", 4, 108, 2)), "icons/bld_palace.png")
-
-
 def season_icon(kind):
     img = I.new(); P = I.Pen(img)
     if kind == "spring":
@@ -157,7 +127,6 @@ def season_icon(kind):
         P.rect(6, 24, 21, 25, (120, 86, 54))
     elif kind == "summer":
         for k in range(8):
-            import math
             a = k * math.pi / 4
             P.line(13 + round(math.cos(a) * 7), 13 + round(math.sin(a) * 7), 13 + round(math.cos(a) * 12), 13 + round(math.sin(a) * 12), (250, 200, 60), 2)
         P.ell(7, 7, 19, 19, (250, 196, 60)); P.ell(9, 9, 16, 16, (255, 232, 130))
@@ -177,5 +146,19 @@ def season_icon(kind):
 
 
 if __name__ == "__main__":
+    A.rng = random.Random(11)
+    A.save(bld_market(), "icons/bld_market.png")
+    A.save(bld_kiln(), "icons/bld_kiln.png")
+    A.save(res_leather(), "icons/res_leather.png")
+    A.save(res_bricks(), "icons/res_bricks.png")
+    A.save(tech_bartering(), "icons/tech_bartering.png")
+    A.save(res_clay(), "icons/res_clay.png")
+    A.save(res_research(), "icons/res_research.png")
+    A.save(tech_palaces(), "icons/tech_palaces.png")
+    A.rng = random.Random(13)
+    for st in (0, 1, 2, 2):                 # (the random numbers the icon in the game was made with)
+        palace = A.building("palace", 4, 108, st)
+    A.save(W.icon_from(palace), "icons/bld_palace.png")
     for k in ("spring", "summer", "autumn", "winter"):
         A.save(season_icon(k), f"icons/season_{k}.png")
+    print("done")
