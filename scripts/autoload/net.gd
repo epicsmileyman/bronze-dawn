@@ -141,7 +141,8 @@ func single_player(name: String) -> void:
 
 # The benchmark's two-computer game: both copies are on this PC, so the port is opened for this PC
 # only (Windows Firewall then has nothing to ask about) and the router is left alone.
-var lan_only := false
+# The tests run with BD_THIS_PC_ONLY=1 (tools/check.sh, tools/testkit): the same for every game they host.
+var lan_only := OS.get_environment("BD_THIS_PC_ONLY") == "1"
 func host(name: String) -> int:
 	leave()
 	my_name = name

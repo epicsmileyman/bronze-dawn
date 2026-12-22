@@ -453,9 +453,10 @@ func _run_multiplayer(lv: Dictionary) -> void:
 	if main.game != null:
 		main._back_to_menu()
 	await get_tree().process_frame
+	var was := Net.lan_only
 	Net.lan_only = true
 	var err := Net.host("Benchmark")
-	Net.lan_only = false
+	Net.lan_only = was
 	if err != OK:
 		_out("\n%s: skipped, could not open the game's port (is another copy hosting?)." % title)
 		return

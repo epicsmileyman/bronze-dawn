@@ -163,3 +163,6 @@ r3_mc (multi-core priority/default, benchmark native line).
 - Slots (native slots.rs, BD_NATIVE_SLOTS=1, OFF by default): Rust keeps the addresses of 20 hot fields inside units' Dictionaries.
   Owner's PC: step 25-28 -> 19-21 ms, fps unchanged. Whoever erases one of those fields or takes a unit out of `ents` must call
   _slot_drop first, or it reads freed memory. Before turning it on by default: long real matches, and the cost when off (~8%, unproven).
+- Windows Firewall popup during tests: seed_qa/version_qa hosted a real online game (port open to all networks, UPnP on the router).
+  BD_THIS_PC_ONLY=1 (set by tools/check.sh and the test kit) keeps every hosted game on 127.0.0.1. Always put the kit in the same folder
+  on the owner's PC (Downloads\\BronzeDawn-TestKit): a new folder is a new program to Windows. Players still get the question once when they host.

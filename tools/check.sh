@@ -47,6 +47,7 @@ fi
 # (multi-core is the default on PCs with 6+ processor threads: the normal pass runs as a small PC would,
 # whatever machine the tests are on; the mc pass forces the option on)
 [ $MCMODE -eq 1 ] || export BD_CORES=${BD_CORES:-2}
+export BD_THIS_PC_ONLY=1          # games the tests host stay on this PC (scripts/autoload/net.gd)
 export XDG_DATA_HOME="$LOGS/_userdata"
 rm -rf "$XDG_DATA_HOME"
 JOBS=${JOBS:-$(nproc)}

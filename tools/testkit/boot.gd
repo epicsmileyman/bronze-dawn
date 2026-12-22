@@ -40,6 +40,7 @@ func _ready() -> void:
 		queue = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("run.json")))
 	total = queue.size()
 	DirAccess.make_dir_recursive_absolute(dir.path_join("logs"))
+	OS.set_environment("BD_THIS_PC_ONLY", "1")      # (no port open to the network: no question from Windows Firewall)
 	lines.append("Bronze Dawn tests v%s, %s, %d at once, started %s" % [ProjectSettings.get_setting("application/config/version"),
 		OS.get_processor_name(), jobs, Time.get_datetime_string_from_system()])
 	_save()
