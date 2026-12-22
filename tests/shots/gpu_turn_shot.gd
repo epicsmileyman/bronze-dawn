@@ -1,5 +1,5 @@
 extends Node
-## Screenshot pairs MID-TURN (gpu_units_shot's scene): the view at 20, 45 and 70 degrees while turning,
+## Screenshot pairs MID-TURN (units walking among buildings, some hurt, villagers carrying loads): the view at 20, 45 and 70 degrees while turning,
 ## "gpu_units" off, then on with the band meshes filled 15 degrees earlier (without multi_core they are
 ## filled once a step, and the game is frozen: the shader moves them the rest of the way; with MC=1 VT=1
 ## the worker fills them again at the new angle). OUT=<prefix> for the PNGs.

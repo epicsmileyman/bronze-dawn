@@ -1,18 +1,8 @@
-extends Node
-## Screenshot: an opponent's Village Center falls and their people go AWOL at your town.
+extends "res://tests/kit.gd"
+## Screenshot: an opponent's Village Center falls and their people go AWOL at your town. OUT=<folder>.
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	g.ais.clear()
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	Engine.time_scale = 8.0
@@ -47,7 +37,6 @@ func _ready() -> void:
 			b.pressed.emit()
 	g.cam.position = g.iso(c.x + 4.0, c.y + 3.0)
 	await get_tree().create_timer(1.5).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/awol.png")
+	save_shot(get_viewport().get_texture().get_image(), "awol")
 	print("awol shot, foe alive: ", s.players[foe].alive, " founded ", s.players[foe].get("founded"), " vc ", fvc.get("type"), " still there ", s.ents.has(fvc.get("id", -1)), " caps ", s.buildings_of(foe).filter(func(id): return s.bdef(s.ents[id]).get("is_capital", false)).map(func(id): return [s.ents[id].type, s.ents[id].done]))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("awol_shot")

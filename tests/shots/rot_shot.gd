@@ -1,22 +1,13 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Screenshots: placing a building, with the rotation preview card; turned (mid-swing and done).
+## OUT=<folder>.
 
 func _snap(name: String) -> void:
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/rot_%s.png" % name)
+	save_shot(get_viewport().get_texture().get_image(), "rot_%s" % name)
 
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
-	var s: Sim = g.sim
+	await start({}, 1)
 	g.ais.clear()
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	Engine.time_scale = 8.0
@@ -50,5 +41,4 @@ func _ready() -> void:
 	await get_tree().create_timer(0.5).timeout
 	_snap("facing_2")
 	print("rot shots, can rotate: ", g.can_rotate("barracks"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+	finish("rot_shot")

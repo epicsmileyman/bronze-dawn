@@ -1,19 +1,9 @@
-extends Node
-## Screenshots: market window, kiln panel, markets in the world.
+extends "res://tests/kit.gd"
+## Screenshots: market window, kiln panel, markets in the world. OUT=<folder>.
 
 func _ready() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_settings()
 	Settings.set_v("game_speed", 2.0)
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().create_timer(1.0).timeout
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.add_ai()
-	Net.start_game()
-	await get_tree().create_timer(1.0).timeout
-	var g = main.game
+	await start({}, 2)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	Engine.time_scale = 6.0
 	while g.sim.tick < 9000:
@@ -57,15 +47,14 @@ func _ready() -> void:
 		g.selected = [mk.id]
 		g.cam.position = g.iso(mk.tx + 1.5, mk.ty + 1.5)
 		await get_tree().create_timer(1.0).timeout
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/market_world.png")
+		save_shot(get_viewport().get_texture().get_image(), "market_world")
 		g.hud.market.open()
 		await get_tree().create_timer(1.0).timeout
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/market_window.png")
+		save_shot(get_viewport().get_texture().get_image(), "market_window")
 		g.hud.market.visible = false
 	if not kl.is_empty():
 		g.selected = [kl.id]
 		g.cam.position = g.iso(kl.tx + 1.0, kl.ty + 1.0)
 		await get_tree().create_timer(1.0).timeout
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/kiln_panel.png")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	get_tree().quit()
+		save_shot(get_viewport().get_texture().get_image(), "kiln_panel")
+	finish("market_shot")

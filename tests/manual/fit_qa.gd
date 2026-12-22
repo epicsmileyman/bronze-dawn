@@ -1,7 +1,8 @@
 extends Node
 ## Every menu button fits on screen at common window sizes (auto UI scale).
 ## One screen size per run, full screen:  SIZE=1920x1080 xvfb-run -s "-screen 0 1920x1080x24" godot --path . res://tests/manual/fit_qa.tscn
-## (tests/manual/fit_all.sh runs every size; SHOTS=1 saves pictures; UI=1.5 for a fixed UI scale instead of auto)
+## (tests/manual/fit_all.sh runs every size; OUT=<folder> saves pictures; UI=1.5 for a fixed UI scale instead of auto)
+const Kit = preload("res://tests/kit.gd")
 
 const SIZES := [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1366, 768), Vector2i(1440, 900), Vector2i(1536, 864),
 	Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(1920, 1200), Vector2i(1920, 1032), Vector2i(2560, 1440),
@@ -37,8 +38,7 @@ func check(where: String, sz: Vector2i) -> void:
 		print("FAIL %s at %s (scale %.2f, view %s): %d off screen, e.g. %s" % [where, sz, get_tree().root.content_scale_factor, vr.size, bad.size(), bad.slice(0, 3)])
 	else:
 		print("ok   %s at %s (scale %.2f, view %s)" % [where, sz, get_tree().root.content_scale_factor, vr.size])
-	if OS.get_environment("SHOTS") != "":
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/fit_%s_%dx%d.png" % [where, sz.x, sz.y])
+	Kit.save_shot(get_viewport().get_texture().get_image(), "fit_%s_%dx%d" % [where, sz.x, sz.y])
 
 
 func _ready() -> void:

@@ -1,6 +1,7 @@
 extends Node
 ## Screenshots of the landscape (the whole map revealed) on several map types and zooms.
-##   MAPS=river,lakes,desert,plains
+##   MAPS=river,lakes,desert,plains  OUT=<folder>
+const Kit = preload("res://tests/kit.gd")
 
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
@@ -32,7 +33,7 @@ func _ready() -> void:
 			g.cam.position = g.iso(sp[0].x, sp[0].y)
 			for i in 30:
 				await get_tree().process_frame
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/world_%s_%d.png" % [mp, k])
+			Kit.save_shot(get_viewport().get_texture().get_image(), "world_%s_%d" % [mp, k])
 			k += 1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit()

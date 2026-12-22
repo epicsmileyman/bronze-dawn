@@ -1,12 +1,13 @@
 extends Node
-## Big-window check: xvfb 2560x1440, window size 2560x1440, auto UI scale.
+## Big-window check: xvfb 2560x1440, window size 2560x1440, auto UI scale. OUT=<folder>.
+const Kit = preload("res://tests/kit.gd")
 
 func _snap(name: String) -> void:
 	for i in 10:
 		await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
 	print(name, " image ", img.get_size(), " scale ", get_tree().root.content_scale_factor)
-	img.save_png("/home/claude/art/" + name + ".png")
+	Kit.save_shot(img, name)
 
 
 func _ready() -> void:

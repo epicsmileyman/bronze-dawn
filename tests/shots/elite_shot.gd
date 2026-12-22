@@ -1,6 +1,6 @@
 extends "res://tests/kit.gd"
 ## Screenshots: base soldiers next to their Elite versions, and the Barracks offering the upgrade.
-## Saves /home/claude/art/elite_units.png and elite_barracks.png
+## Saves $OUT/elite_units.png and elite_barracks.png
 func _ready() -> void:
 	checks = false
 	await start({"seed": 5}, 0)
@@ -19,15 +19,14 @@ func _ready() -> void:
 			s.spawn_unit(me, "elite_" + types[i], x0 + i * 2 + 1, y0 + j)
 	run(2)
 	g.zoom_level = 3.0
-	g._apply_zoom() if g.has_method("_apply_zoom") else null
+	g._apply_zoom()
 	g.cam.position = g.iso(x0 + 4, y0 + 1)
 	for i in 20:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/elite_units.png")
+	save_shot(get_viewport().get_texture().get_image(), "elite_units")
 	g.selected = [bar.id]
-	g.hud.refresh() if g.hud.has_method("refresh") else null
 	g.cam.position = g.iso(bar.tx + 1, bar.ty + 1)
 	for i in 20:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/elite_barracks.png")
+	save_shot(get_viewport().get_texture().get_image(), "elite_barracks")
 	finish("elite_shot")

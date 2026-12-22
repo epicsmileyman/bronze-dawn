@@ -3,6 +3,7 @@ extends Node
 ##   ROLE=host   godot --headless --path . res://tests/manual/net_qa.tscn
 ##   ROLE=client godot --headless --path . res://tests/manual/net_qa.tscn
 ##   ROLE=badmods godot ...   (a client with different mods)
+const Kit = preload("res://tests/kit.gd")
 var role := ""
 var statuses := []
 
@@ -51,7 +52,7 @@ func _ready() -> void:
 			Input.parse_input_event(e)
 			await get_tree().create_timer(1.2).timeout
 			print("pingclient: menu open = ", g.hud.menu_panel.visible, "  ping table ", Net.pings)
-			get_viewport().get_texture().get_image().save_png("/home/claude/art/menu_pings.png")
+			Kit.save_shot(get_viewport().get_texture().get_image(), "menu_pings")
 		"host2":
 			Net.host("Host")
 			await wait_for(func(): return Net.players.size() == 2, 6000)
