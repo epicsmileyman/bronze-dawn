@@ -544,7 +544,6 @@ func _ensure_connected() -> void:
 					kill(ents[o])
 				if terrain[idx(t.x, t.y)] == 3:
 					terrain[idx(t.x, t.y)] = 2
-					_grid_ver += 1
 					_opened.append(t)
 					if _n_movement != null:
 						_n_movement.solid_set(astar, t, false)

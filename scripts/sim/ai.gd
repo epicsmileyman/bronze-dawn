@@ -30,8 +30,7 @@ func _init(s: int, p: int, diff: String = "normal") -> void:
 	difficulty = diff
 	match diff:
 		"easy":
-			every = 30; max_villagers = 14; first_attack = 6000; wave_base = 5; wave_growth = 2; army_buildings = 1; attack_ratio = 1.6; max_army = 14; upgrades = false; barracks_at = 10; guard = 0
-			first_attack = 9000     # (r7: easy beat normal and fielded 1.5x its army at 10 min)
+			every = 30; max_villagers = 14; first_attack = 9000; wave_base = 5; wave_growth = 2; army_buildings = 1; attack_ratio = 1.6; max_army = 14; upgrades = false; barracks_at = 10; guard = 0
 		"normal":
 			guard = 4
 		"hard":

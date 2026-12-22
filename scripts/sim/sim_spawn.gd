@@ -327,7 +327,7 @@ func _drown_on(b: Dictionary) -> void:
 	var lost := []
 	for id in active:
 		var u: Dictionary = ents[id]
-		if u["k"] == "u" and not u.get("garrisoned", false) and tile_of(u) == Vector2i(b["tx"], b["ty"]) and u["st"] != "drown":
+		if u["k"] == "u" and tile_of(u) == Vector2i(b["tx"], b["ty"]) and u["st"] != "drown":
 			lost.append(u)
 	var per := {}
 	for u in lost:
@@ -525,7 +525,7 @@ func _push_out(b: Dictionary) -> void:
 	var y1: int = (b["ty"] + n) * M
 	for id in near:
 		var u = ents.get(id)
-		if u == null or u["k"] != "u" or u.get("garrisoned", false):
+		if u == null or u["k"] != "u":
 			continue
 		if u["x"] < x0 or u["y"] < y0 or u["x"] >= x1 or u["y"] >= y1:
 			continue
@@ -596,7 +596,4 @@ func _update_pop() -> void:
 				pop[o] += int(stat(u, "pop", 1))
 	for p in players:
 		p["pop"] = pop[p["slot"]]
-		p["pop_cap"] = cap[p["slot"]]
-	var mx := max_pop
-	for p in players:
-		p["pop_cap"] = mini(p["pop_cap"], mx)
+		p["pop_cap"] = mini(cap[p["slot"]], max_pop)

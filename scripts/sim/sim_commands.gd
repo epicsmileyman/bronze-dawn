@@ -220,8 +220,7 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			var tw := ent(int(c.get("b", 0)))
 			if tw.is_empty() or tw["k"] != "b" or tw["owner"] != slot:
 				return
-			var who := int(c.get("u", 0))
-			eject(tw, who)
+			eject(tw, int(c.get("u", 0)))
 		"lock":
 			# close (on = true) or open the gates of a gated bridge or a wall gate: {ids, on}.
 			# A whole bridge (and both halves of a gate) open and close together.

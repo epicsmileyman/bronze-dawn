@@ -23,7 +23,6 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 			# on is found out in set_path)
 			var solid := _tile_solid(x, y, id)
 			if not solid and astar.is_point_solid(pt):
-				_grid_ver += 1
 				_opened.append(pt)
 			if not _pf_slots.is_empty() and astar.is_point_solid(pt) != solid:
 				_pf_changed.append(pt)          # (routes worked out ahead on other cores: sim_move._pf_ahead)
@@ -35,7 +34,6 @@ func _occupy(tx: int, ty: int, n: int, id: int) -> void:
 				var g: AStarGrid2D = side_grids[side]
 				solid = _solid_for(side, x, y, id)
 				if not solid and g.is_point_solid(pt):
-					_grid_ver += 1
 					_opened.append(pt)
 				if not _pf_slots.is_empty() and g.is_point_solid(pt) != solid:
 					_pf_changed.append(pt)
@@ -271,22 +269,20 @@ func gate_tiles(slot: int, type: String, tx: int, ty: int, rot := 0) -> Array:
 	var free_here := area_free(tx, ty, 1)
 	if not on_wall and not free_here:
 		return []
-	var axes := [Vector2i(1, 0), Vector2i(0, 1)]
+	var ax := Vector2i(1, 0)
 	if on_wall:
 		# the way the wall runs here
 		var along_y: bool = not wall_at_any(slot, tx + 1, ty) and not wall_at_any(slot, tx - 1, ty) \
 			and (wall_at_any(slot, tx, ty + 1) or wall_at_any(slot, tx, ty - 1))
-		axes = [Vector2i(0, 1)] if along_y else [Vector2i(1, 0)]
+		if along_y:
+			ax = Vector2i(0, 1)
 	elif rot == 1:
-		axes = [Vector2i(0, 1)]
-	else:
-		axes = [Vector2i(1, 0)]
-	for ax in axes:
-		for dir in [1, -1]:
-			var o: Vector2i = Vector2i(tx, ty) + ax * dir
-			var fits := (not wall_piece_at(slot, o.x, o.y).is_empty()) if on_wall else area_free(o.x, o.y, 1)
-			if fits:
-				return [Vector2i(tx, ty), o] if dir == 1 else [o, Vector2i(tx, ty)]
+		ax = Vector2i(0, 1)
+	for dir in [1, -1]:
+		var o: Vector2i = Vector2i(tx, ty) + ax * dir
+		var fits := (not wall_piece_at(slot, o.x, o.y).is_empty()) if on_wall else area_free(o.x, o.y, 1)
+		if fits:
+			return [Vector2i(tx, ty), o] if dir == 1 else [o, Vector2i(tx, ty)]
 	return []
 
 

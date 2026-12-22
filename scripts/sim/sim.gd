@@ -603,7 +603,7 @@ const SNAP_NO_ENT: Dictionary = {}     # (stands in for "no copy made before")
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_prev_es", "_last_vars", "_nat_copy", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_prev_es", "_last_vars", "_nat_copy", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
 
 
 ## With `reuse`, a unit that changed since the last snapshot is not given a new table each time: it has

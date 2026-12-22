@@ -120,9 +120,7 @@ var paved := {}           # tile index -> slot of the player who paved it: a bri
 # found (the nearest spot that can be reached) is kept, per pathing grid, until a blocked tile opens up
 # somewhere; the next unit just walks to that spot. Only set_path uses it, and every player's game makes
 # the same searches in the same order, so it is the same on every computer.
-var _grid_ver := 0             # goes up whenever a blocked tile becomes walkable
 var _dead_ends: Dictionary = {}    # pathing grid -> {goal tile -> nearest reachable tile}
-var _dead_ver := -1
 # a group sent across the map: each unit used to search out its own whole route in the same tick (2-3 ms
 # each on a huge map: a hitch for a big army). Now the first long route planned in a tick is kept for
 # that tick, and a unit starting near its start and going near its end only searches out a short way onto
