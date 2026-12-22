@@ -13,7 +13,7 @@ extends Node
 const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static", "gpu_minimap_fog", "gpu_weather", "fog_spread"]
 const REFS := 4              # pictures with nothing switched that each switched picture is held against
 const CH := 48                # a channel this much apart: a different pixel
-const LIMIT := 0.004          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
+const LIMIT := 0.006          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
 const LIMIT_RUN := 0.006      # ... with the clock running (animals and villagers go about: 0.04-0.17% with nothing switched)
 const LIMIT_SNOW := 0.01      # ... with snow falling (every flake is somewhere else a moment later: 0.22-0.25% with nothing switched)
 

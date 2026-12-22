@@ -595,6 +595,7 @@ func checksum() -> int:
 # takes it over between two frames (adopt). The copy is never stepped and never given orders.
 const SHELL := -999
 const SNAP_NONE: Array = []     # the empty list every copied unit with nothing queued shares (never changed)
+const SNAP_NO_ENT: Dictionary = {}     # (stands in for "no copy made before")
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
@@ -788,31 +789,46 @@ func _snapshot_script(out: Dictionary, helpers: int, reuse: bool) -> void:
 ## `moved`: filled with where each unit that has moved stood at the last snapshot (what's drawn eases on
 ## from there).
 ## `news`: [ids whose hp went down, ids that went from gathering, building or carrying to idle], since then.
+## EVERY comparison and sum in here is between values with a declared type, and must stay so: Godot 4.8 runs an
+## untyped one (`e["k"] == "u"`, `x != null`) through a note it writes into the script the first time, the kind of
+## values before what to do with them; another core on the same line at that moment jumps to nowhere and the game is
+## gone (gdscript_vm.cpp OPCODE_OPERATOR; seen about once in 200 starts of _pf_work). `x is Dictionary` is safe.
 func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Dictionary, news: Array) -> void:
 	var last: Dictionary = _last_es
+	var reuse: bool = _snap_reuse
 	for i in range(from, to):
-		var id = ids[i]
+		var id: int = ids[i]
 		var e: Dictionary = ents[id]
 		# (what hasn't changed since the last snapshot, most buildings, trees and anyone standing
 		# idle, keeps the copy made then: comparing is quicker than copying, and leaves nothing to clear away)
-		var was = last.get(id)
-		if was != null and was == e:
-			into[id] = was
-			continue
-		if was != null and (e["k"] == "u" or e["k"] == "b"):
-			if e["hp"] < was["hp"]:
+		var was_v = last.get(id)
+		var had: bool = was_v is Dictionary
+		var was: Dictionary = SNAP_NO_ENT
+		if had:
+			was = was_v
+			if was == e:
+				into[id] = was
+				continue
+		var k: String = e["k"]
+		if had and (k == "u" or k == "b"):
+			var hp: int = e["hp"]
+			var hp0: int = was["hp"]
+			if hp < hp0:
 				news[0].append(id)
-			if e["k"] == "u" and e["st"] == "idle" and (was["st"] == "gather" or was["st"] == "build" or was["st"] == "return"):
-				news[1].append(id)
-		if e["k"] == "b":
+			if k == "u":
+				var st: String = e["st"]
+				var st0: String = was["st"]
+				if st == "idle" and (st0 == "gather" or st0 == "build" or st0 == "return"):
+					news[1].append(id)
+		if k == "b":
 			into[id] = e.duplicate(true)
 			continue
-		if e["k"] != "u":
+		if k != "u":
 			into[id] = e.duplicate()
 			continue
 		var c: Dictionary
-		var sp = _spare.get(id) if was != null and _snap_reuse else null
-		if sp != null:
+		var sp = _spare.get(id) if had and reuse else null
+		if sp is Dictionary:
 			# (its other table, the one the last snapshot replaced: filled in again)
 			c = sp
 			c.merge(e, true)
@@ -821,19 +837,26 @@ func _copy_ents(ids: Array, from: int, to: int, into: Dictionary, moved: Diction
 				c.merge(e)
 		else:
 			c = e.duplicate()
-		if was != null:
+		if had:
 			news[2].append(id)
 			news[2].append(was)
-			if was["x"] != e["x"] or was["y"] != e["y"]:
-				moved[id] = Vector2(was["x"], was["y"])
+			var x: int = e["x"]
+			var y: int = e["y"]
+			var x0: int = was["x"]
+			var y0: int = was["y"]
+			if x0 != x or y0 != y:
+				moved[id] = Vector2(x0, y0)
 		# (a villager's list of sites still to build is added to in place, and an order set aside
 		# holds one too: those two are the unit's own in the copy)
 		var q = e.get("bq")
-		if q != null:
-			c["bq"] = SNAP_NONE if q.is_empty() else q.duplicate()
+		if q is Array:
+			var ql: Array = q
+			c["bq"] = SNAP_NONE if ql.is_empty() else ql.duplicate()
 		var pv = e.get("prev")
-		if pv != null and not pv.is_empty():
-			c["prev"] = pv.duplicate(true)
+		if pv is Dictionary:
+			var pd: Dictionary = pv
+			if not pd.is_empty():
+				c["prev"] = pd.duplicate(true)
 		into[id] = c
 
 

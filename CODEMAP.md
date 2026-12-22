@@ -179,28 +179,28 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_pop_cap(slot)` 544 - A building finished: its owner's house room, counted again from their buildings alone (who lives
   - `_update_pop()` 556
 
-## sim/sim_move.gd (567 lines) - Paths and moving along them.
+## sim/sim_move.gd (574 lines) - Paths and moving along them.
   - `set_path(e, goal)` 7
   - `_set_path_in(e, goal)` 16
-  - `_pf_k()` 105 - How many cores search ahead. By the PC: all but two (the screen's, and one to spare), 8 at most;
-  - `_pf_drop()` 117 - Everything worked out ahead is dropped, and the cores' own grids with it (the map changed wholesale).
-  - `_pf_ahead(ids)` 128 - Start of a step: the routes about to be asked for, worked out on several cores (see above).
-  - `_pf_work(wi)` 173 - One core's share of the batch. Reads the game, writes only its own slot and its own places in _pf_out.
-  - `_pf_copy_grid(grid)` 218
-  - `_pf_predict(e)` 238 - The search set_path will make for unit e when its turn comes this step, as far as can be told now:
-  - `_pf_key(grid, a, b)` 281
-  - `_pf_find(grid, start, goal)` 291 - The way from start to goal on this grid: the one worked out ahead if there is one and it still
-  - `_pf_still(p, start, goal)` 310 - Would a search from start to goal still find route p, tiles having changed (_pf_changed) since it was
-  - `_shared_route(grid, start, goal)` 331 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
-  - `step_move(e)` 354 - Moves one tick along the path. Returns true when the path is finished.
-  - `_unstick(e)` 408 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
-  - `_detour(e)` 429 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
-  - `_road_user(e)` 458 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
-  - `_paver(e)` 466 - A villager whose player has Paved Roads (they pave the roads they walk, and go faster on paving).
-  - `_tread(e, t)` 472 - A villager has stepped onto tile t: it gets a little more worn, and may become road (or, with Paved
-  - `_decay_roads()` 494 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
-  - `approach_tile(e, t)` 517 - The walkable tile next to t that is closest to unit e.
-  - `_move_near(e, t)` 560
+  - `_pf_k()` 105 - How many cores search ahead: none, unless asked for. With routes found in Rust (native routes.rs) all of a
+  - `_pf_drop()` 116 - Everything worked out ahead is dropped, and the cores' own grids with it (the map changed wholesale).
+  - `_pf_ahead(ids)` 127 - Start of a step: the routes about to be asked for, worked out on several cores (see above).
+  - `_pf_work(wi)` 180 - One core's share of the batch. Reads the game, writes only its own slot and its own places in _pf_out.
+  - `_pf_copy_grid(grid)` 225
+  - `_pf_predict(e)` 245 - The search set_path will make for unit e when its turn comes this step, as far as can be told now:
+  - `_pf_key(grid, a, b)` 288
+  - `_pf_find(grid, start, goal)` 298 - The way from start to goal on this grid: the one worked out ahead if there is one and it still
+  - `_pf_still(p, start, goal)` 317 - Would a search from start to goal still find route p, tiles having changed (_pf_changed) since it was
+  - `_shared_route(grid, start, goal)` 338 - A route for this unit made from one of this tick's long routes (see _routes): a short way onto it, its
+  - `step_move(e)` 361 - Moves one tick along the path. Returns true when the path is finished.
+  - `_unstick(e)` 415 - Once a second: a unit that has somewhere to go but hasn't got more than a tile from the same spot in
+  - `_detour(e)` 436 - Another way to e's goal: out to a free tile 3-6 tiles to one side of the way it was heading, then on.
+  - `_road_user(e)` 465 - A villager of a player with the road upgrade (they wear paths in, and go faster on roads).
+  - `_paver(e)` 473 - A villager whose player has Paved Roads (they pave the roads they walk, and go faster on paving).
+  - `_tread(e, t)` 479 - A villager has stepped onto tile t: it gets a little more worn, and may become road (or, with Paved
+  - `_decay_roads()` 501 - Every ROAD_DECAY seconds: all wear drops by an eighth (at least 1); roads worn below ROAD_KEEP go.
+  - `approach_tile(e, t)` 524 - The walkable tile next to t that is closest to unit e.
+  - `_move_near(e, t)` 567
 
 ## sim/sim_commands.gd (616 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5
@@ -307,7 +307,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `queue_refund(b, i)` 303 - What cancelling item i of b's queue gives back: all of it if it hasn't started; once under way, only
   - `_add_paid(b, cost)` 315
 
-## sim/sim.gd (840 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
+## sim/sim.gd (863 lines) - THE SIMULATION. This file is the end of the chain in scripts/sim/ (see sim_base.gd for the order);
   - `_init(data, plist, seed_value, game_settings)` 7
   - `step()` 57 - One step of the game. With thousands of units a step is tens of milliseconds, and doing it all in one
   - `step_begin()` 69
@@ -333,11 +333,11 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `entity_hashes()` 545 - Desync diagnosis (never feeds back into the game): a fingerprint per unit and building and per
   - `checksum()` 568
 - **a copy for drawing (the step on a second core)** (line 590)
-  - `snapshot(helpers, reuse)` 622 - Everything the copy needs, as of now. Called on the core that steps, between steps.
-  - `_copy_ents(ids, from, to, into, moved, news)` 708 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
-  - `_check_copy(es)` 759 - The self-check: `es`, the copy just made, against the game itself (a copy made in full is equal to
-  - `adopt(snap)` 796 - The copy takes over a snapshot. Called between two frames, on the core that draws.
-  - `make_front()` 825 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
+  - `snapshot(helpers, reuse)` 623 - Everything the copy needs, as of now. Called on the core that steps, between steps.
+  - `_copy_ents(ids, from, to, into, moved, news)` 713 - Copies ids[from..to) into `into`. (Reads the game only: several cores may each do a stretch at once.)
+  - `_check_copy(es)` 782 - The self-check: `es`, the copy just made, against the game itself (a copy made in full is equal to
+  - `adopt(snap)` 819 - The copy takes over a snapshot. Called between two frames, on the core that draws.
+  - `make_front()` 848 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
 ## game/game_base.gd (848 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 175
