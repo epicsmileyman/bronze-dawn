@@ -2,7 +2,7 @@ extends "res://tests/kit.gd"
 ## What a turn of the view costs: a walled town (houses, storehouses, long walls, gates, fields), the game
 ## standing still, the view turned at the speed of a held Q / E at 60 frames a second and at a quarter of it.
 ## Prints the work done (buckets of still things filled again, pictures made) and the script time a frame.
-##   TURNS=<n> full turns at each speed (2); SHOT=<file>: instead, a picture of the town at two angles 1.4
+##   TURNS=<n> full turns at the first speed (2; a quarter of that at the slow one); SHOT=<file>: instead, a picture of the town at two angles 1.4
 ##   degrees apart, side by side.
 const PARTS := ["gs:check", "gs:build", "gs:commit", "find:prep", "ent:find", "ent:draw", "draw:static"]
 
@@ -67,7 +67,11 @@ func _ready() -> void:
 	print("town: %d buildings, %d of them wall pieces; %d buckets, %d with buildings" % [s.buildings_of(me).size(), walls, g._gs_cell.size(), g._gs_bcells.size()])
 	var turns := maxi(1, int(OS.get_environment("TURNS")) if OS.get_environment("TURNS") != "" else 2)
 	for deg in [1.65, 0.4125]:
-		var frames := int(round(360.0 * turns / deg))
+		var frames := int(round(360.0 * turns / 1.65))
+		var filled := 0             # (buckets with buildings filled again; the rest is new ground coming into view)
+		var at := {}
+		for ck in g._gs_bcells:
+			at[ck] = g._gs_cell[ck][6]
 		var mem0 := OS.get_static_memory_usage()
 		var obj0 := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 		g._gs_nbuilt = 0
@@ -78,10 +82,15 @@ func _ready() -> void:
 			g.view_target = g.view_angle
 			g.cam.position = g.iso(o.x, o.y)
 			await frame(g)
+			for ck in g._gs_bcells:
+				var a: float = g._gs_cell[ck][6]
+				if at.get(ck, INF) != a:
+					at[ck] = a
+					filled += 1
 		var line := ""
 		for k in PARTS:
 			line += "  %s %.3f" % [k, (int(g.perf_us.get(k, 0)) - int(before.get(k, 0))) / 1000.0 / frames]
-		print("TURN %.2f deg a frame, %d frames: buckets filled again %.2f a frame, turned in place %.2f; new objects %d, memory %+.2f MB; ms a frame:%s" % [
-			deg, frames, float(g._gs_nbuilt) / frames, float(g._gs_nquick) / frames,
+		print("TURN %.2f deg a frame, %d frames: buckets filled again %.2f a frame, those with buildings %.2f, turned in place %.2f; new objects %d, memory %+.2f MB; ms a frame:%s" % [
+			deg, frames, float(g._gs_nbuilt) / frames, float(filled) / frames, float(g._gs_nquick) / frames,
 			int(Performance.get_monitor(Performance.OBJECT_COUNT)) - obj0, (OS.get_static_memory_usage() - mem0) / 1048576.0, line])
 	finish("turn_work")
