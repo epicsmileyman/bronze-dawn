@@ -98,16 +98,15 @@ func _set_path_in(e: Dictionary, goal: Vector2i) -> bool:
 # made ahead. Nothing else is done ahead: every decision is still made in order, on one core, so the
 # game is the same whatever the number of cores (tests/suite/path_qa). An answer is only used if the
 # map hasn't changed since in a place that search could have looked at (_pf_still).
-## How many cores search ahead. By the PC: all but two (the screen's, and one to spare), 8 at most;
-## none on a PC with fewer than 4 threads, and none when routes are found in Rust (native routes.rs): all of
-## a step's take 0.4 ms there at the population cap, less than sharing them out costs.
+## How many cores search ahead: none, unless asked for. With routes found in Rust (native routes.rs) all of a
+## step's take 0.4 ms at the population cap, less than sharing them out costs; and in GDScript the same script on
+## several cores at once can crash the game the first time through (see _copy_ents in sim.gd).
 ## PATH_THREADS in the environment says otherwise (tests).
 func _pf_k() -> int:
 	if path_threads > 0:
 		return path_threads
 	if _pf_auto < 0:
-		var n := OS.get_processor_count()
-		_pf_auto = clampi(n - 2, 1, 8) if n >= 4 and _n_movement == null else 1
+		_pf_auto = 1
 		if OS.get_environment("PATH_THREADS") != "":
 			_pf_auto = maxi(1, int(OS.get_environment("PATH_THREADS")))
 	return _pf_auto
@@ -159,14 +158,22 @@ func _pf_ahead(ids: Array) -> void:
 	_pf_out.resize(n)
 	_pf_next = 0
 	# (small lots of 4, taken by whichever core is free: fast and slow cores each do what they can)
-	var group := WorkerThreadPool.add_group_task(_pf_work, k, k, true, "routes ahead")
-	WorkerThreadPool.wait_for_group_task_completion(group)
+	if _pf_first < 40:                # (the first times on this core alone: see _copy_ents in sim.gd)
+		_pf_first += 1
+		for w in k:
+			_pf_work(w)
+	else:
+		var group := WorkerThreadPool.add_group_task(_pf_work, k, k, true, "routes ahead")
+		WorkerThreadPool.wait_for_group_task_completion(group)
 	for r in _pf_out:
 		if r != null:
 			_pf_cache[_pf_key(r[0], r[1], r[2])] = r
 			pf_made += 1
 	_pf_cands = []
 	_pf_out = []
+
+
+static var _pf_first := 0
 
 
 ## One core's share of the batch. Reads the game, writes only its own slot and its own places in _pf_out.
