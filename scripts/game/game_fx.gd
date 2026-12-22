@@ -520,22 +520,37 @@ func _build_decor() -> void:
 	for nm0 in _decor_names:
 		var nm: String = nm0
 		_decor_flower.append(nm.begins_with("flowers"))
-		_decor_tall.append(2 if nm.begins_with("boul") else (1 if ["bush", "reed", "rock", "scru"].has(nm.left(4)) else 0))
-		var dn := nm
-		if nm.begins_with("tuft_") and not nm.begins_with("tuft_dry"):
-			dn = "tuft_dry_" + nm.substr(5)
-		elif nm.begins_with("bush_") and not nm.begins_with("bush_dry"):
-			dn = "bush_dry_" + nm.substr(5)
+		var high: float = _decor_rects[nm][0].size.y
+		_decor_tall.append(2 if high > 48.0 else (1 if high > 26.0 else 0))
+		var cut := nm.rfind("_")
+		var dn := nm.left(cut) + "_dry" + nm.substr(cut)      # (its picture for autumn and winter, if it has one)
+		if not _decor_rects.has(dn):
+			dn = nm
 		_decor_frames.append(_decor_rects[nm])
 		_decor_dry.append(_decor_rects[dn])
-		_decor_small.append([nm.begins_with("tuft") or nm.begins_with("flowers") or nm.begins_with("lily"),
-			dn.begins_with("tuft") or dn.begins_with("flowers") or dn.begins_with("lily")])
+		_decor_small.append([_is_small(nm), _is_small(dn)])
 	var idx_of := {}
 	for i in _decor_names.size():
 		idx_of[_decor_names[i]] = i
+	var kinds := {}                # name without its number -> its pictures' places in the list
+	for nm0 in _decor_names:
+		var base := str(nm0).left(str(nm0).rfind("_"))
+		if not kinds.has(base):
+			kinds[base] = []
+		kinds[base].append(idx_of[nm0])
 	var n: int = sim.N
 	_decor.resize(n * n)
 	_decor.fill(-1)
+	_decor_off.resize(n * n)
+	# where things grow together: two soft patterns over the land, a few tiles across
+	var pa := FastNoiseLite.new()
+	pa.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	pa.fractal_type = FastNoiseLite.FRACTAL_NONE
+	pa.frequency = 0.075
+	pa.seed = sim.map_seed & 0xffff
+	var pb: FastNoiseLite = pa.duplicate()
+	pb.frequency = 0.06
+	pb.seed = (sim.map_seed & 0xffff) + 101
 	var pick := func(prefix: String, h: int, count: int) -> int:
 		return int(idx_of.get("%s_%d" % [prefix, h % count], -1))
 	for y in n:
@@ -585,7 +600,92 @@ func _build_decor() -> void:
 				if roll < 40: d = pick.call("rock", h2, 3)
 				elif roll < 55: d = pick.call("boulders", h2, 2)
 				elif roll < 95: d = pick.call("scrub", h2, 2)
+			# (a well mixed number: with a plain product of x and y, stands of bushes stood in rows like an orchard)
+			var hm := hash(Vector3i(x, y, sim.map_seed))
+			_decor_off[i] = Vector2((hm >> 10) % 27 - 13, (hm >> 15) % 15 - 7)
+			var own := _decor_own(tr, shore, i, (hm >> 20) % 1000, pa.get_noise_2d(x, y), pb.get_noise_2d(x, y), x < 1 or y < 1 or x > n - 2 or y > n - 2)
+			if own == "-":
+				d = -1
+			elif own != "":
+				var pics: Array = kinds[own]
+				d = pics[(hm & 0x3ff) % pics.size()]
 			_decor[i] = d
+
+
+## Left out when zoomed far out?
+static func _is_small(nm: String) -> bool:
+	for k in ["tuft", "flowers", "lily", "lotus", "stand", "sherds", "bones", "shroom", "anthill", "moss", "fern", "heather", "drift", "stump", "scree", "thorn"]:
+		if nm.begins_with(k):
+			return true
+	return false
+
+
+## The scenery that belongs to this map type (tools/art/gen_decor.py): the kind for a tile, "" for whatever grows on
+## every map, "-" for bare ground. roll 0-999; a, b: the two patterns (about -0.8 .. 0.8), so that things stand in
+## stands and meadows with open land between them.
+func _decor_own(tr: int, shore: bool, i: int, roll: int, a: float, b: float, rim: bool) -> String:
+	var wet: int = ground.near_water[i]
+	var rocky: int = ground.near_peak[i]
+	match sim.map_type:
+		"river":
+			if tr == 3:
+				return "lotus" if not rim and wet == 255 and a > 0.15 and roll < 260 and _by_land(i) else ""
+			if shore:
+				if a > -0.15:
+					return "papyrus" if roll < 560 else ("drift" if roll < 590 else "")
+				return "drift" if roll < 70 else ("papyrus" if roll < 120 else "")
+			if tr == 0 and wet >= 153 and a > 0.1:
+				return "papyrus" if roll < 260 else ""
+			if tr == 0 and b > 0.42 and sim.soil[i] >= 40:
+				return "flowers" if roll < 420 else ""
+		"desert":
+			if tr == 1 and not shore:
+				if a > 0.22:
+					return "dune" if roll < 230 else ("thorn" if roll < 245 else "-")
+				if b > 0.25:
+					return "thorn" if roll < 210 else ""
+				return "bones" if roll < 4 else ("sherds" if roll < 9 else ("thorn" if roll < 18 else ""))
+			if tr == 2:
+				return "sherds" if roll < 10 else ("bones" if roll < 15 else ("thorn" if roll < 30 else ""))
+			if shore and tr == 0:
+				return "papyrus" if roll < 180 else ""
+		"plains":
+			if tr == 0 and not shore:
+				if a > 0.26:
+					return "stand" if roll < 200 + int((a - 0.26) * 3000.0) else ""
+				if b > 0.30:
+					return ("flowers_poppy" if a < -0.12 else "flowers_flax") if roll < 150 + int((b - 0.30) * 1100.0) else ""
+				return "anthill" if roll < 5 else ("stand" if roll < 22 else "")
+		"lakes":
+			if tr == 3:
+				return "lily" if not rim and a > 0.0 and roll < 380 and _by_land(i) else ""
+			if shore:
+				return "cattail" if roll < (620 if a > -0.2 else 120) else ("moss" if roll < 680 else "")
+			if tr == 0:
+				if wet >= 102 and a > 0.15 and roll < 160:
+					return "cattail"
+				if b > 0.24:
+					return "fern" if roll < 330 else ("shroom" if roll < 380 else ("moss" if roll < 400 else ""))
+				return "moss" if roll < 9 else ("shroom" if roll < 24 else ("fern" if roll < 44 else ""))
+		"mountains":
+			if tr == 3 or shore:
+				return ""
+			if rocky >= 153:
+				return "scree" if roll < 170 else ("snowpatch" if roll < 240 and a > -0.1 else "")
+			if tr == 2 or rocky > 0:
+				return "scree" if roll < 90 else ("heather" if roll < 130 and tr == 0 else "")
+			if tr == 0:
+				if a > 0.26:
+					return "heather" if roll < 180 + int((a - 0.26) * 1300.0) else ""
+				if b > 0.30:
+					return "flowers_alpine" if roll < 420 else ""
+				return "stump" if roll < 6 else ""
+	return ""
+
+
+func _by_land(i: int) -> bool:
+	var n: int = sim.N
+	return sim.terrain[i - 1] != 3 or sim.terrain[i + 1] != 3 or sim.terrain[i - n] != 3 or sim.terrain[i + n] != 3
 
 
 func _draw_decor(view: Rect2) -> void:
@@ -605,6 +705,7 @@ func _draw_decor(view: Rect2) -> void:
 	var has_worn := not worn.is_empty()
 	var occ: PackedInt32Array = sim.occ
 	var stand := _stand
+	var off := _decor_off
 	var frames_of: Array = _decor_dry if dry else _decor_frames
 	var small_i := 1 if dry else 0
 	var tex := _decor_tex
@@ -627,8 +728,7 @@ func _draw_decor(view: Rect2) -> void:
 				# a gust of wind rolling across the land
 				fr = 1 if sin(t * 1.6 - (tx + ty) * 0.45) > 0.35 else 0
 			var r: Rect2 = frames[fr]
-			var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
-			var c := iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
+			var c := iso(tx + 0.5, ty + 0.5) + off[i]
 			draw_texture_rect_region(tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
 
 
@@ -797,8 +897,7 @@ func _draw_standing(i: int) -> void:
 	if frames.size() > 1:
 		fr = 1 if sin(Time.get_ticks_msec() / 1000.0 * 1.6 - (tx + ty) * 0.45) > 0.35 else 0
 	var r: Rect2 = frames[fr]
-	var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
-	var c := iso(tx + 0.5, ty + 0.5) + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
+	var c := iso(tx + 0.5, ty + 0.5) + _decor_off[i]
 	draw_texture_rect_region(_decor_tex, Rect2(c - Vector2(r.size.x / 2.0, r.size.y - 4.0), r.size), r)
 
 

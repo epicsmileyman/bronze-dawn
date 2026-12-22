@@ -122,6 +122,7 @@ class Chunk extends Node2D:
 		var has_worn := not worn.is_empty()
 		var occ: PackedInt32Array = sim.occ
 		var stand: PackedByteArray = game._stand
+		var off: PackedVector2Array = game._decor_off
 		var frames_of: Array = game._decor_dry if dry else game._decor_frames
 		var small_i := 1 if dry else 0
 		var small_ok: bool = not game._lod
@@ -140,9 +141,8 @@ class Chunk extends Node2D:
 				if has_worn and worn[i] != 0:
 					continue
 				var frames: Array = frames_of[di]
-				var h := ((tx * 2654435761) ^ (ty * 40503)) & 0xffff
 				# (the tile's number * FAKE + the offset from its middle on screen: the shader places it)
-				var c: Vector2 = Vector2(tx, ty) * FAKE + Vector2(float(h % 17) - 8.0, float((h >> 5) % 9) - 4.0)
+				var c: Vector2 = Vector2(tx, ty) * FAKE + off[i]
 				var r: Rect2 = frames[0]
 				if frames.size() > 1:
 					# the wind's gust: both frames drawn, the shader shows the one the old path would pick

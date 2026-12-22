@@ -463,6 +463,7 @@ func _build_water_layer(ts: TileSet, shore: Dictionary) -> void:
 			var ids: Array = shore[mask]
 			var cell: Array = ids[posmod(i * 7 + j * 13, ids.size())]
 			water.set_cell(Vector2i(i, j), cell[0], cell[1])
+	water.modulate = preload("res://scripts/game/land_look.gd").ground(sim.map_type, "water")
 	add_child(water)
 	water_layer = water
 	# cell (i, j) sits centred on the corner shared by map tiles (i-1, j-1) .. (i, j)
@@ -721,6 +722,7 @@ var _decor_small: Array = []          # per kind: [small?, small when dry?]
 var _decor_frames: Array = []         # per kind: its pictures
 var _decor_dry: Array = []            # per kind: its pictures in autumn and winter
 var _decor := PackedInt32Array()      # per tile: index into _decor_names, -1 for none
+var _decor_off := PackedVector2Array()  # per tile: how far from its middle the scenery stands (screen px)
 
 var _fish_layer: Node2D               # (scripts/game/fish_layer.gd)
 var _fish_types: Dictionary = {}      # the resource types that live in water

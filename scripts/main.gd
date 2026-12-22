@@ -746,6 +746,8 @@ func _update_preview() -> void:
 	var img := Image.create(n * 4, n * 2, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var cols := [Color8(170, 160, 92), Color8(222, 192, 134), Color8(176, 140, 100), Color8(66, 140, 168)]
+	for k in 4:
+		cols[k] = preload("res://scripts/game/land_look.gd").map_tone(sim.map_type, k, cols[k])
 	var rcol := {"wood": Color8(60, 100, 42), "food": Color8(176, 60, 50), "clay": Color8(150, 80, 54), "metal": Color8(150, 150, 150), "mountain": Color8(104, 84, 66)}
 	for y in n:
 		for x in n:

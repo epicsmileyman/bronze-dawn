@@ -244,6 +244,8 @@ func _build_terrain() -> void:
 	terrain_img = Image.create(n * 2, n, false, Image.FORMAT_RGBA8)
 	terrain_img.fill(Color(0, 0, 0, 0))
 	var cols := [Color8(150, 142, 82), Color8(206, 178, 124), Color8(160, 128, 92), Color8(58, 122, 150)]
+	for k in 4:
+		cols[k] = preload("res://scripts/game/land_look.gd").map_tone(sim.map_type, k, cols[k])
 	for y in n:
 		for x in n:
 			var c: Color = cols[sim.terrain[sim.idx(x, y)]]
