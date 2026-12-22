@@ -174,6 +174,10 @@ func _animals(deg: int) -> void:
 			list.append(b)
 	run(1)
 	await _drawn()
+	if g.back != null:
+		await shown(g)            # (put into the real game: on screen with the copy after next...)
+		for i in 4:
+			await _drawn()        # (...and the still things are drawn afresh a frame after that)
 	var img: Image = get_viewport().get_texture().get_image()
 	_snap("animals_%03d" % deg)
 	var k: float = img.get_width() / get_viewport().get_visible_rect().size.x
