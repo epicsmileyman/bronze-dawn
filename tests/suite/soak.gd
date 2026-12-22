@@ -161,6 +161,8 @@ func _match(k: int) -> void:
 		", ".join(g.authority().nat_on), Settings.get_v("multi_core")])
 	var frame_sum := 0.0
 	var frame_max := 0.0
+	var rest_sum := 0.0
+	var rest_max := 0.0
 	var frames := 0
 	var step_max := 0.0
 	var last_us := Time.get_ticks_usec()
@@ -179,6 +181,10 @@ func _match(k: int) -> void:
 		var ms := (now - last_us - own_us) / 1000.0
 		last_us = now
 		var c := _step_counts()
+		# (what is left of the frame without the steps and the computer players: drawing, the small map, the panels)
+		var rest := ms if g.back != null else maxf(0.0, ms - (c[0] - was[0] + c[2] - was[2]) / 1000.0)
+		rest_sum += rest
+		rest_max = maxf(rest_max, rest)
 		if c[1] > was[1]:
 			step_max = maxf(step_max, (c[0] - was[0]) / 1000.0 / (c[1] - was[1]))
 		was = c
@@ -208,7 +214,7 @@ func _match(k: int) -> void:
 			var c2 := _step_counts()
 			var steps := maxi(1, c2[1] - minute_was[1])
 			var row := {"m": last_tick / 600, "tick": last_tick, "step": (c2[0] - minute_was[0]) / 1000.0 / steps, "worst": step_max,
-				"ai": (c2[2] - minute_was[2]) / 1000.0 / steps, "frame": frame_sum / maxi(1, frames), "fworst": frame_max}
+				"ai": (c2[2] - minute_was[2]) / 1000.0 / steps, "frame": frame_sum / maxi(1, frames), "fworst": frame_max, "rest": rest_sum / maxi(1, frames), "rworst": rest_max}
 			_sample(row, a)
 			rows.append(row)
 			_line(k, row)
@@ -219,6 +225,8 @@ func _match(k: int) -> void:
 			minute_was = _step_counts()
 			frames = 0
 			frame_sum = 0.0
+			rest_sum = 0.0
+			rest_max = 0.0
 			frame_max = 0.0
 			step_max = 0.0
 		if last_tick >= TWIN_TICKS and last_tick / TWIN_TICKS > (twin.tick if twin != null else last_tick) / TWIN_TICKS:
@@ -549,7 +557,7 @@ func _count(out: Dictionary, tag: String, o: Object) -> void:
 			out[key] = int(out.get(key, 0)) + n
 
 
-## match, game minute, step | step ms average / worst, computer players' ms | frame ms average / worst | units, buildings, all
+## match, game minute, step | step ms average / worst, computer players' ms | frame ms average / worst, and without the steps | units, buildings, all
 ## things, order list, players left | memory MB (engine's static, the program's own as the system sees it), objects, nodes,
 ## nodes nobody holds, resources, textures / buffers / video MB, threads, handles | the ten tables that grew most since the start.
 func _line(k: int, r: Dictionary) -> void:
@@ -561,8 +569,8 @@ func _line(k: int, r: Dictionary) -> void:
 		if d > 0:
 			grew.append([d, t])
 	grew.sort_custom(func(x, y): return x[0] > y[0] if x[0] != y[0] else x[1] < y[1])
-	print("soak %d %3d min tick %d | step %.1f/%.1f ai %.1f | frame %.1f/%.0f | units %d blds %d ents %d order %d alive %d | mem %.1f sys %.0f obj %d nodes %d orphan %d res %d tex %.1f buf %.1f vid %.1f thr %d hnd %d | grew: %s" % [
-		k + 1, r.m, r.tick, r.step, r.worst, r.ai, r.frame, r.fworst, r.units, r.blds, r.ents, r.order, r.alive,
+	print("soak %d %3d min tick %d | step %.1f/%.1f ai %.1f | frame %.1f/%.0f without steps %.1f/%.0f | units %d blds %d ents %d order %d alive %d | mem %.1f sys %.0f obj %d nodes %d orphan %d res %d tex %.1f buf %.1f vid %.1f thr %d hnd %d | grew: %s" % [
+		k + 1, r.m, r.tick, r.step, r.worst, r.ai, r.frame, r.fworst, r.rest, r.rworst, r.units, r.blds, r.ents, r.order, r.alive,
 		r.mem, r.rss, r.obj, r.nodes, r.orphans, r.res, r.tex, r.buf, r.vid, r.threads, r.handles,
 		", ".join(grew.slice(0, 10).map(func(x): return "%s +%d" % [x[1], x[0]]))])
 
@@ -627,6 +635,10 @@ func _judge(k: int) -> void:
 	var sb: float = _nums(b, "step")[n / 2]
 	print("soak: match %d: armies full from minute %d; step %.1f -> %.1f ms (%.1f -> %.1f us a unit or building), memory %.0f -> %.0f MB, objects %d -> %d" % [
 		k + 1, late[0].m, sa, sb, ca, cb, a[0].mem, b[-1].mem, a[0].obj, b[-1].obj])
+	var fa: float = _nums(a, "rest")[n / 2]
+	var fb: float = _nums(b, "rest")[n / 2]
+	if fb > fa * 1.5 and fb > fa + 2.0:      # (said, not judged: a map full of roads and buildings is more to draw)
+		print("soak: match %d: frames get dearer (without the steps): %.1f -> %.1f ms" % [k + 1, fa, fb])
 	if sb > sa * 1.5 and sb > sa + 1.5 and cb > ca * 1.5:
 		why.append("steps get dearer without more units: %.1f -> %.1f ms" % [sa, sb])
 	if not small.is_empty():
