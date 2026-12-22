@@ -526,7 +526,6 @@ var _gu_sel := {}                             # the selection the bands were fil
 var _gu_selh := 0
 var _gu_lod := false
 var _gu_ms := 0                               # when the bands were filled (the hit flashes count from it)
-var _gu_stats := OS.get_environment("GU_STATS") != ""   # print plain / special counts once a second
 
 
 # The view turning: instances are placed for the angle they were filled at (_gu_va_fill); the shader
@@ -1013,6 +1012,15 @@ func _gu_wkind_of(e: Dictionary) -> void:
 		_gu_slot(tex), _gu_slot(ct)]
 
 
+## The kinds of unit seen so far looked up again (once a second, like _u_kind: an upgrade shows within that).
+func _gu_kinds_again() -> void:
+	_gu_wkind_at = sim.tick / Sim.TPS
+	for key in _gu_reps:
+		var e = sim.ents.get(_gu_reps[key])
+		if e != null:
+			_gu_wkind_of(e)
+
+
 ## The buildings in the buckets the bands are filled from, by depth row: [sort key's depth (1/256 tiles),
 ## id, across (x - y after the view's turn, tiles), how near across a unit must be to overlap it, ...].
 ## The units of a row are drawn as one mesh after everything further back; a unit that the sorted pass
@@ -1100,15 +1108,10 @@ func _gu_lead(snap: Dictionary, busy: bool) -> bool:
 	var _t := Time.get_ticks_usec()
 	var tick: int = snap["tick"]
 	if _gu_wkind_at != sim.tick / Sim.TPS:
-		# (once a second the kinds are looked up again, as _gu_build)
 		_u_kind_at = sim.tick / Sim.TPS
 		_u_kind.clear()
-		_gu_wkind_at = _u_kind_at
 		_gu_wkind = _gu_wkind.duplicate()     # (a kind whose example has died keeps its entry: see _gu_start)
-		for key in _gu_reps:
-			var e = sim.ents.get(_gu_reps[key])
-			if e != null and e["k"] == "u":
-				_gu_wkind_of(e)
+		_gu_kinds_again()
 	var vp := get_viewport_rect().size / cam.zoom
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
 	var job := _gu_job_of(view.grow(maxf(300.0, vp.x * 0.25)), view, snap)
@@ -1198,17 +1201,11 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 	_gu_sim = sim
 	_gu_area = area
 	if sim.tick / Sim.TPS != _gu_wkind_at:
-		# (once a second, like _u_kind: an upgrade shows within that) the kinds seen are looked up again,
-		# in place: a kind whose example unit has died since keeps its entry (dropping it sent every unit
-		# of that kind down the old path for a step: the slowest frames). The table is a new one, so a
-		# finished job's reference to the old one is never written to.
-		_gu_wkind_at = sim.tick / Sim.TPS
-		var reps: Dictionary = _gu_reps
+		# (a kind whose example unit has died since keeps its entry: dropping it would send every unit of that kind
+		# down the old path for a step, the slowest frames. The table is a new one, so a finished job's reference to
+		# the old one is never written to)
 		_gu_wkind = _gu_wkind.duplicate()
-		for key in reps:
-			var e = sim.ents.get(reps[key])
-			if e != null:
-				_gu_wkind_of(e)
+		_gu_kinds_again()
 	_gu_job = _gu_job_of(area, view)
 	_gu_task = WorkerThreadPool.add_task(_gu_run.bind(_gu_job, _n_draw), false, "gpu_units bands")
 
@@ -1301,13 +1298,8 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 		_u_kind_at = sim.tick / Sim.TPS
 		_u_kind.clear()
 	if _gu_wkind_at != _u_kind_at or _gu_sim != sim:
-		# (once a second the kinds are looked up again, as _u_kind)
-		_gu_wkind_at = _u_kind_at
 		_gu_wkind = {}
-		for key in _gu_reps:
-			var e = sim.ents.get(_gu_reps[key])
-			if e != null and e["k"] == "u":
-				_gu_wkind_of(e)
+		_gu_kinds_again()
 	var _tj := Time.get_ticks_usec()
 	var job := _gu_job_of(area, view)
 	_perf("gpu:job", _tj)
@@ -1338,8 +1330,6 @@ func _gu_build(area: Rect2, view: Rect2) -> void:
 	var _tp := Time.get_ticks_usec()
 	_gu_put(job)
 	_perf("gpu:put", _tp)
-	if _gu_stats and sim.tick % Sim.TPS == 0:
-		print("gpu_units: tick %d plain %d special %d%s" % [sim.tick, int(job["n_plain"]), _gu_special.size(), " (native)" if _n_draw != null else ""])
 
 
 ## Fills the band arrays from the job's tables only (see above). Writes its results into job. With "now_main" (see
@@ -1776,9 +1766,6 @@ func _gu_take(job: Dictionary) -> void:
 	_gu_ready = true
 	if not (job["missing_k"] as Dictionary).is_empty() or not (job["missing_a"] as Dictionary).is_empty():
 		_gu_tick = -1             # (filled again at once, now that the tables know them)
-	if _gu_stats and _gu_shown % Sim.TPS == 0:
-		print("gpu_units (thread): tick %d plain %d special %d kinds missed %d turned %s" % [_gu_shown, int(job["n_plain"]), _gu_special.size(),
-			(job["missing_k"] as Dictionary).size() + (job["missing_a"] as Dictionary).size(), str(_gu_va != view_angle)])
 	# the job may hold the last references to a step's tables the game has since replaced (thousands of
 	# entries: clearing them away takes ms), so it goes to the game's second core to drop, like those
 	_gu_reps = job["reps"]

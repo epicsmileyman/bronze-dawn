@@ -626,11 +626,10 @@ var _gs_brow: Dictionary = {}                 # row -> {bucket -> [[order key, t
 var _gs_browmm: Dictionary = {}               # row -> [[MultiMesh, texture, top y, bottom y], ...] in drawing order
 var _gs_dirty_brows: Dictionary = {}
 var _gs_bcap = null                           # while filling a bucket: a plain building's pictures, [texture, at, flip, colour]
-var _gs_nplain := 0                           # plain / special buildings in the area (GS_STATS, the shot)
+var _gs_nplain := 0                           # plain / special buildings in the area (counted with GS_COUNT, for tests/shots)
 var _gs_nspecial := 0
 var _gs_dirty_sh: Dictionary = {}
-var _gs_nbuilt := 0                           # buckets filled again (GS_STATS)
-var _gs_stats := OS.get_environment("GS_STATS") != ""
+var _gs_nbuilt := 0                           # buckets filled again (for tests/perf)
 const GS_PUT_OFF_S := 0.02                   # making again what a step changed waits this long at most (s)
 const GS_BUDGET_US := 1200                    # most time a frame spends filling buckets (the rest wait)
 var _gs_count := OS.get_environment("GS_COUNT") != ""
@@ -664,7 +663,7 @@ var _gs_sheets: Dictionary = {}               # picture path -> [its sheet of tu
 var _gs_blend := true                         # (blend_angles when gs_pic was set)
 var _gs_trec = null                           # while filling a bucket: its buildings whose picture comes straight from a turn sheet
 var _gs_noquick := false                      # ...and whether it holds one that needs the full fill as the view turns (FULL_FILLS)
-var _gs_nquick := 0                           # buckets whose building pictures were turned in place (GS_STATS)
+var _gs_nquick := 0                           # buckets whose building pictures were turned in place (for tests/perf)
 
 
 ## Which pictures the buildings show at this angle: the turn sheet's step, and how far the blend to the
@@ -1081,10 +1080,6 @@ func _gs_update(moved: bool, check: bool) -> void:
 	_gs_mixed = n < todo.size() or stale
 	_gs_nbuilt += n
 	_gs_commit()
-	if _gs_stats and sim.tick % Sim.TPS == 0:
-		print("gpu_statics: tick %d buckets %d refilled %d (pictures turned in place %d) rows %d buildings plain %d special %d" % [sim.tick, _gs_cell.size(), _gs_nbuilt, _gs_nquick, _gs_rowmm.size(), _gs_nplain, _gs_nspecial])
-		_gs_nbuilt = 0
-		_gs_nquick = 0
 	_perf("gs:build", _tb)
 
 
@@ -1326,7 +1321,7 @@ func _gs_commit() -> void:
 	for ck in _gs_cell:
 		_gs_special.append_array(_gs_cell[ck][3])
 	_perf("gs:commit", _tcm)      # (a part of gs:build)
-	if _gs_stats or _gs_count:
+	if _gs_count:
 		_gs_nspecial = 0
 		_gs_nplain = 0
 		for ck in _gs_cell:
