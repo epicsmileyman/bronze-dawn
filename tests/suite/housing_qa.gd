@@ -78,6 +78,7 @@ func _button(b: Dictionary) -> Button:
 	g.cam.position = g.iso(b.tx + 1, b.ty + 1)
 	for i in 6:
 		await frame(g)
+	await get_tree().create_timer(0.6).timeout      # (the same house picked again: its panel follows a few times a second)
 	for c in g.hud.buttons.get_children():
 		if c is Button and not c.is_queued_for_deletion() and "Stone House" in str(c.get_meta("tip", "")):
 			if OS.get_environment("OUT") != "" and not c.disabled:
