@@ -203,6 +203,7 @@ func _ready() -> void:
 	g = main.game
 	g.hud.msg_frame.modulate.a = 0.0           # (messages come and go: not in the pictures)
 	g._over_world = false                      # (nor what the pointer is on)
+	g._wildlife.off = true                     # (nor the ducks and butterflies: they go about on their own clock)
 	var s: Sim = g.sim
 	var me: int = g.my_slot
 	var st: Vector2i = s.start_tiles[me]

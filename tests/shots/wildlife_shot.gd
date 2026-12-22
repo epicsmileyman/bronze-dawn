@@ -40,15 +40,12 @@ func _ready() -> void:
 			var at: Vector2 = film._find(s, s.start_tiles[g.my_slot], shore)
 			g.cam.position = g.iso(at.x, at.y)
 			var most := 0
-			var us := 0
-			var worst := 0
+			var us: Array[int] = []
 			var n := int(float(_env("SECS", "8")) * 30.0)
 			for i in n:
 				var was: int = g.perf_us.get("wildlife", 0)
 				await get_tree().process_frame
-				var one: int = g.perf_us.get("wildlife", 0) - was
-				us += one
-				worst = maxi(worst, one)
+				us.append(int(g.perf_us.get("wildlife", 0)) - was)
 				most = maxi(most, g._wildlife.things.size())
 				if i % int(_env("EVERY", "30")) == 0 and i > 0:
 					await RenderingServer.frame_post_draw
@@ -56,6 +53,7 @@ func _ready() -> void:
 			var kinds := {}
 			for th in g._wildlife.things:
 				kinds[th.k] = kinds.get(th.k, 0) + 1
-			print("LIFE %s %s: at most %d things, %.3f ms a frame (worst %.2f), now %s" % [map, "shore" if shore else "wild", most, us / 1000.0 / n, worst / 1000.0, kinds])
+			us.sort()               # (the middle one: on a busy machine the mean is the other programs')
+			print("LIFE %s %s: at most %d things, %.3f ms a frame drawn (middle; nine in ten under %.3f), now %s" % [map, "shore" if shore else "wild", most, us[n / 2] / 1000.0, us[n * 9 / 10] / 1000.0, kinds])
 		film.free()
 	get_tree().quit()

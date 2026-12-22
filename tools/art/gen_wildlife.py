@@ -214,8 +214,8 @@ S["marmot_run"] = [art(r) for r in ([
     ".bbbbbbttt.",
     "..Bb..bb..."])]
 # (too small for a line round them)
-S["dragonfly"] = [art(r, False) for r in (["..i.i...", "...ii...", "CCCCcccn", "...ii...", "........"],
-                                             ["........", "..iiii..", "CCCCcccn", "........", "........"])]
+S["dragonfly"] = [art(r, False) for r in (["..iii.iii..", "...iiiii...", "nCcCcCcccNn", ".nnnnnnnnn.", "...iiiii...", "..ii...ii.."],
+                                             ["...........", "...iiiiii..", "nCcCcCcccNn", ".nnnnnnnnn.", "....iiii...", "..........."])]
 for i, (a, b) in enumerate([("w", "g"), ("y", "o"), ("o", "r"), ("i", "c")]):
     S["butterfly_%d" % i] = [art([r.replace("1", a).replace("2", b) for r in rows], False) for rows in (
         ["11.11", "11k11", ".2k2."], ["1..1.", ".1k1.", "..k.."])]
@@ -337,7 +337,24 @@ def soft(w, h, col, seed, scale, gain=1.6, edge=1.0):
 
 
 S["cloud"] = [soft(170, 84, (14, 22, 44), 3, 30.0), soft(130, 66, (14, 22, 44), 11, 24.0)]
-S["mist"] = [soft(92, 22, (232, 242, 246), 5, 16.0, 1.0), soft(70, 18, (232, 242, 246), 8, 14.0, 1.0)]
+
+
+def strip(w, h, col, seed):
+    """A long thin veil, thinner and thinner to its rim (in steps, dithered between them)."""
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    n = noise(seed)
+    for y in range(h):
+        for x in range(w):
+            dx, dy = (x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1
+            dy += math.sin(x / w * 5 + seed) * 0.25
+            v = max(0.0, 1 - dx * dx) * max(0.0, 1 - dy * dy * 1.9) * (0.35 + 0.95 * n(x / 26.0, y / 5.0))
+            lv = min(7, int(v * 8 + (BAYER[y % 4][x % 4] + 0.5) / 16))
+            if lv > 0:
+                im.putpixel((x, y), col + (int(lv / 7 * 255),))
+    return im
+
+
+S["mist"] = [strip(168, 24, (232, 242, 246), 5), strip(136, 20, (232, 242, 246), 8)]
 
 
 def wind(size, col, seed, across):

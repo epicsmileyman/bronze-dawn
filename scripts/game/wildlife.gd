@@ -26,10 +26,12 @@ const MAPS := {
 	"river": [[HERON, 3, 1, 0.0], [DUCK, 6, 3, 0.0], [DRAGONFLY, 5, 1, 0.0], [BUTTERFLY, 4, 1, 0.0]],
 	"desert": [[LIZARD, 6, 1, 0.0], [VULTURE, 1, 1, 14.0], [DEVIL, 1, 1, 16.0], [SAND, 7, 1, 0.35], [DRAGONFLY, 2, 1, 0.0]],
 	"plains": [[BUTTERFLY, 8, 1, 0.0], [SWALLOW, 5, 4, 9.0], [GUST, 12, 6, 4.0]],
-	"lakes": [[DUCK, 8, 4, 0.0], [FROG, 6, 1, 0.0], [DRAGONFLY, 5, 1, 0.0], [MIST, 4, 1, 1.5], [HERON, 1, 1, 0.0]],
+	"lakes": [[DUCK, 8, 4, 0.0], [FROG, 6, 1, 0.0], [DRAGONFLY, 5, 1, 0.0], [MIST, 4, 1, 1.5], [HERON, 1, 1, 0.0], [BUTTERFLY, 3, 1, 0.0]],
 	"mountains": [[CLOUD, 2, 1, 6.0], [EAGLE, 1, 1, 14.0], [MARMOT, 6, 1, 0.0], [DUCK, 3, 3, 0.0], [BUTTERFLY, 4, 1, 0.0]],
 }
 const NOT_IN_WINTER := [DRAGONFLY, BUTTERFLY, FROG, LIZARD, MARMOT, SWALLOW]
+
+const STILL := [-1, 2, -1, -1, 0, 0, 1]        # DUCK to MARMOT: up to which "st" it doesn't move from its place
 
 enum { LAND, BANK, SHORE, DEEP }           # places: dry tiles; dry by the water; the water's edge; open water
 
@@ -67,6 +69,8 @@ var _now := 0.0
 var _look_t := 0.0
 var _turn := 0
 var _was_empty := true
+var _wait := 0.0                  # time not yet told of
+var _drawn_at := INF              # the view's angle at the last drawing
 var _hw := 32.0
 var _hh := 16.0
 
@@ -115,7 +119,14 @@ func _process(delta: float) -> void:
 			_sky.queue_redraw()
 		return
 	_was_empty = false
-	var dt := minf(delta, 0.1)
+	# (some 30 times a second will do for things this small: every other frame at 60 a second, one in four at 120. Not
+	# while the view turns, or they would lag behind the land)
+	_wait += delta
+	if _wait < 0.03 and game.view_angle == _drawn_at:
+		return
+	_drawn_at = game.view_angle
+	var dt := minf(_wait, 0.1)
+	_wait = 0.0
 	_now += dt
 	_look_t -= dt
 	var view: Rect2 = game._view_rect()
@@ -148,6 +159,8 @@ func _look(view: Rect2, most: int) -> void:
 	var have := {}
 	for th in things:
 		have[th.k] = have.get(th.k, 0) + 1
+		if sn == "winter" and th.k in NOT_IN_WINTER:
+			th.life = minf(th.life, th.age)
 	var room := most - things.size()
 	var come := 0
 	for row in MAPS.get(sim.map_type, MAPS["river"]):
@@ -212,8 +225,11 @@ func _come(k: int, n: int, view: Rect2) -> int:
 			return 1
 		MIST:
 			var at := _place(DEEP, view, -1)
-			if at.x < 0:
+			if at.x < 0 or not _open_water(at):
 				return 0
+			for th in things:
+				if th.k == MIST and th.p.distance_squared_to(at) < 12.0:
+					return 0
 			var m := _new(k, at)
 			m.life = rng.randf_range(14.0, 24.0)
 			m.look = rng.randi() % 2
@@ -324,6 +340,15 @@ func _wet(p: Vector2) -> bool:
 	return x >= 0 and y >= 0 and x < sim.N and y < sim.N and sim.terrain[y * sim.N + x] == 3 and sim.occ[y * sim.N + x] == 0
 
 
+## Water all along a strip of mist lying here (it is long on the screen, whichever way the view is turned)?
+func _open_water(p: Vector2) -> bool:
+	var at: Vector2 = game.iso(p.x, p.y)
+	for d in [Vector2(-150, 0), Vector2(150, 0), Vector2(-75, 0), Vector2(75, 0), Vector2(0, -24), Vector2(0, 24)]:
+		if not _wet(game.world_to_tile(at + d)):
+			return false
+	return true
+
+
 func _dry(p: Vector2) -> bool:
 	var sim: Sim = game.sim
 	var x := floori(p.x)
@@ -374,6 +399,8 @@ func _check(th: Thing, view: Rect2) -> void:
 	var big := th.k == CLOUD or th.k == MIST
 	if not view.grow(330.0 if big else (480.0 if th.k >= VULTURE and th.k <= SWALLOW and th.age < 12.0 else 140.0)).has_point(at):
 		things.erase(th)
+		if _due.has(th.k) and th.age < th.life:      # (the player looked elsewhere: there it may come soon)
+			_due[th.k] = minf(_due[th.k], _now + rng.randf_range(0.5, 3.0))
 		return
 	if not _see(th):
 		return
@@ -415,7 +442,7 @@ func _see(th: Thing) -> bool:
 			match th.k:
 				SAND, DEVIL: ok = sim.terrain[th.tile] == 1 and sim.occ[th.tile] == 0
 				GUST: ok = sim.terrain[th.tile] == 0 and sim.occ[th.tile] == 0
-				MIST: ok = sim.terrain[th.tile] == 3
+				MIST: ok = _open_water(th.p)
 		th.shown = ok
 		return true
 	if ok and th.st < 8 and th.k != DRAGONFLY and th.k != BUTTERFLY:
@@ -434,8 +461,8 @@ func _ring(p: Vector2) -> void:
 
 
 func _move(dt: float) -> void:
-	var c: float = game._vcos
-	var s: float = game._vsin
+	var cs: float = game._vcos - game._vsin
+	var sc: float = game._vcos + game._vsin
 	var n: int = game.sim.N
 	for i in range(_rings.size() - 1, -1, -1):
 		_rings[i][1] += dt
@@ -445,129 +472,135 @@ func _move(dt: float) -> void:
 		var th := things[i]
 		th.age += dt
 		th.t -= dt
+		var k := th.k
+		if k <= MARMOT and th.t > 0.0 and th.st <= STILL[k] and th.al >= 1.0:
+			continue                 # (sits or stands still: nothing to work out)
 		var was := th.p
 		var fade := 2.5
 		var on := 1.0
-		match th.k:
-			DUCK: _duck(th, dt)
-			HERON:
-				if th.st == 9:
-					_fly_off(th, dt, 2.6)
-				elif th.t <= 0.0:
-					# standing, neck down, a stab at the water, or a few steps' rest
-					th.st = [1, 0, 0][th.st] if th.st != 1 or rng.randf() < 0.45 else 2
-					th.t = [rng.randf_range(2.0, 6.0), rng.randf_range(0.8, 2.6), 0.35][th.st]
-					if th.st == 2:
-						_ring(th.p - _shoreward(Vector2(floorf(th.p.x) + 0.5, floorf(th.p.y) + 0.5), true) * 0.35)
-					elif th.st == 0 and rng.randf() < 0.3:
-						th.f = -th.f
-			DRAGONFLY:
+		if k == GUST:
+			if th.age > 0.0:
+				th.p += WIND * dt * 2.0
+			on = 1.0 if th.age > 0.0 and th.age < th.life - 1.2 else 0.0
+			fade = 0.9
+		elif k == BUTTERFLY:
+			var ph := th.age * 0.9 + th.look
+			th.p = th.c + Vector2(sin(ph) + sin(ph * 0.37) * 1.6, cos(ph * 1.27) - cos(ph * 0.31) * 1.2) * 0.45
+			th.h = 9.0 + sin(ph * 2.7) * 4.0 + sin(th.age * 9.0) * 1.5
+		elif k == DUCK:
+			_duck(th, dt)
+		elif k == DRAGONFLY:
+			if th.t <= 0.0:
+				th.t = rng.randf_range(0.4, 1.7)
+				var d := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 1.3)
+				if (th.p + d).distance_squared_to(th.c) > 4.0:
+					d = (th.c - th.p) * 0.8
+				th.to = th.p + d
+			if th.to != Vector2.INF:
+				th.p = th.p.lerp(th.to, 1.0 - exp(-7.0 * dt))
+			th.h = 11.0 + sin(th.age * 3.1 + th.look) * 2.0
+		elif k == SAND:
+			th.p += WIND * dt * 2.9
+			on = 1.0 if th.age < th.life - 0.9 else 0.0
+			fade = 1.3
+		elif k == SWALLOW:
+			_sail(th, dt, 4.6 + sin(th.age * 1.7 + th.f) * 0.8, 2.5, 2.1)
+			th.h = 19.0 + sin(th.age * 1.9 + i) * 9.0
+		elif k == LIZARD:
+			if th.st == 0:
 				if th.t <= 0.0:
-					th.t = rng.randf_range(0.4, 1.7)
-					var d := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 1.3)
-					if (th.p + d).distance_squared_to(th.c) > 4.0:
-						d = (th.c - th.p) * 0.8
-					th.to = th.p + d
-				if th.to != Vector2.INF:
-					th.p = th.p.lerp(th.to, 1.0 - exp(-7.0 * dt))
-				th.h = 11.0 + sin(th.age * 3.1 + th.look) * 2.0
-			BUTTERFLY:
-				var ph := th.age * 0.9 + th.look
-				th.p = th.c + Vector2(sin(ph) + sin(ph * 0.37) * 1.6, cos(ph * 1.27) - cos(ph * 0.31) * 1.2) * 0.45
-				th.h = 9.0 + sin(ph * 2.7) * 4.0 + sin(th.age * 9.0) * 1.5
-			FROG:
-				if th.st == 0:
-					if th.t <= 0.0:
-						# a hop along the bank (sometimes only a turn)
-						th.st = 1
-						th.t = 0.36
-						var d := Vector2.from_angle(rng.randf() * TAU) * 1.3
-						var q := th.p + d * 0.36
-						th.c = d if _dry(q) and _shoreward(Vector2(floorf(q.x) + 0.5, floorf(q.y) + 0.5), false) != Vector2.ZERO else Vector2.ZERO
+					th.st = 1
+					th.t = rng.randf_range(0.15, 0.5)
+					th.a += rng.randf_range(-1.1, 1.1)
+			else:
+				var q := th.p + Vector2.from_angle(th.a) * dt * (4.6 if th.st == 9 else 2.7)
+				if _dry(q):
+					th.p = q
 				else:
-					th.p += th.c * dt
-					th.h = maxf(0.0, sin(clampf(1.0 - th.t / 0.36, 0.0, 1.0) * PI)) * (8.0 if th.c != Vector2.ZERO else 3.0)
+					th.a += 2.0
+				if th.st == 9:
+					on = 1.0 if th.t > 0.2 else 0.0
+					fade = 5.0
 					if th.t <= 0.0:
-						th.h = 0.0
-						if th.st == 9:
-							_ring(th.p)
-							things.remove_at(i)
-							continue
-						th.st = 0
-						th.t = rng.randf_range(0.2, 0.5) if rng.randf() < 0.4 else rng.randf_range(1.5, 6.0)
-			LIZARD:
-				if th.st == 0:
-					if th.t <= 0.0:
-						th.st = 1
-						th.t = rng.randf_range(0.15, 0.5)
-						th.a += rng.randf_range(-1.1, 1.1)
-				else:
-					var q := th.p + Vector2.from_angle(th.a) * dt * (4.6 if th.st == 9 else 2.7)
-					if _dry(q):
-						th.p = q
-					else:
-						th.a += 2.0
+						things.remove_at(i)
+						continue
+				elif th.t <= 0.0:
+					th.st = 0
+					th.t = rng.randf_range(0.15, 0.4) if rng.randf() < 0.5 else rng.randf_range(1.0, 4.5)
+		elif k == FROG:
+			if th.st == 0:
+				if th.t <= 0.0:
+					# a hop along the bank (sometimes only a turn)
+					th.st = 1
+					th.t = 0.36
+					var d := Vector2.from_angle(rng.randf() * TAU) * 1.3
+					var q := th.p + d * 0.36
+					th.c = d if _dry(q) and _shoreward(Vector2(floorf(q.x) + 0.5, floorf(q.y) + 0.5), false) != Vector2.ZERO else Vector2.ZERO
+			else:
+				th.p += th.c * dt
+				th.h = maxf(0.0, sin(clampf(1.0 - th.t / 0.36, 0.0, 1.0) * PI)) * (8.0 if th.c != Vector2.ZERO else 3.0)
+				if th.t <= 0.0:
+					th.h = 0.0
 					if th.st == 9:
-						on = 1.0 if th.t > 0.2 else 0.0
-						fade = 5.0
-						if th.t <= 0.0:
-							things.remove_at(i)
-							continue
-					elif th.t <= 0.0:
-						th.st = 0
-						th.t = rng.randf_range(0.15, 0.4) if rng.randf() < 0.5 else rng.randf_range(1.0, 4.5)
-			MARMOT: _marmot(th, dt)
-			VULTURE, EAGLE:
-				_sail(th, dt, 1.7, 0.75, 2.8)
-			SWALLOW:
-				_sail(th, dt, 4.6 + sin(th.age * 1.7 + th.f) * 0.8, 2.5, 2.1)
-				th.h = 19.0 + sin(th.age * 1.9 + i) * 9.0
-			DEVIL:
-				th.a += sin(th.age * 1.3) * dt * 1.6
-				th.p += (WIND * 0.55 + Vector2.from_angle(th.a) * 0.45) * dt
-				on = 1.0 if th.age < th.life - 1.6 else 0.0
-				fade = 0.7
-				if not th.shown:
-					th.life = minf(th.life, th.age + 1.6)
-			SAND:
-				th.p += WIND * dt * 2.9
-				on = 1.0 if th.age < th.life - 0.9 else 0.0
-				fade = 1.3
-			GUST:
-				if th.age > 0.0:
-					th.p += WIND * dt * 2.0
-				on = 1.0 if th.age > 0.0 and th.age < th.life - 1.2 else 0.0
-				fade = 0.9
-			MIST:
-				th.p += WIND * dt * 0.16
-				on = 1.0 if th.age < th.life - 4.0 else 0.0
-				fade = 0.28
-			CLOUD:
-				th.p += WIND * dt * 0.55
-				fade = 0.35
+						_ring(th.p)
+						things.remove_at(i)
+						continue
+					th.st = 0
+					th.t = rng.randf_range(0.2, 0.5) if rng.randf() < 0.4 else rng.randf_range(1.5, 6.0)
+		elif k == MARMOT:
+			_marmot(th, dt)
+		elif k == HERON:
+			if th.st == 9:
+				_fly_off(th, dt, 2.6)
+			elif th.t <= 0.0:
+				# standing, neck down, a stab at the water, or a few steps' rest
+				th.st = [1, 0, 0][th.st] if th.st != 1 or rng.randf() < 0.45 else 2
+				th.t = [rng.randf_range(2.0, 6.0), rng.randf_range(0.8, 2.6), 0.35][th.st]
+				if th.st == 2:
+					_ring(th.p - _shoreward(Vector2(floorf(th.p.x) + 0.5, floorf(th.p.y) + 0.5), true) * 0.35)
+				elif th.st == 0 and rng.randf() < 0.3:
+					th.f = -th.f
+		elif k == VULTURE or k == EAGLE:
+			_sail(th, dt, 1.7, 0.75, 2.8)
+		elif k == MIST:
+			th.p += WIND * dt * 0.16
+			on = 1.0 if th.age < th.life - 4.0 else 0.0
+			fade = 0.28
+		elif k == CLOUD:
+			th.p += WIND * dt * 0.55
+			fade = 0.35
+		elif k == DEVIL:
+			th.a += sin(th.age * 1.3) * dt * 1.6
+			th.p += (WIND * 0.55 + Vector2.from_angle(th.a) * 0.45) * dt
+			on = 1.0 if th.age < th.life - 1.6 else 0.0
+			fade = 0.7
+			if not th.shown:
+				th.life = minf(th.life, th.age + 1.6)
 		if th.age > th.life and (th.al <= 0.0 or th.k < VULTURE):
-			if th.k == DRAGONFLY or th.k == BUTTERFLY:
+			if th.k < VULTURE:
 				on = 0.0
 			if th.al <= 0.0:
 				things.remove_at(i)
 				continue
 		# which way it faces on screen, by how it moves there
-		var d := th.p - was
-		var dx := (d.x * c - d.y * s) - (d.x * s + d.y * c)
-		if th.k <= MARMOT and absf(dx) > 0.12 * dt:
-			th.f = 1.0 if dx > 0.0 else -1.0
+		if k <= MARMOT and k != BUTTERFLY:
+			var d := th.p - was
+			var dx := d.x * cs - d.y * sc
+			if absf(dx) > 0.12 * dt:
+				th.f = 1.0 if dx > 0.0 else -1.0
 		if th.st == 9 and th.h > 58.0:
 			on = 0.0
 			if th.al <= 0.0:
 				things.remove_at(i)
 				continue
-		if floori(th.p.y) * n + floori(th.p.x) != th.tile and not _see(th):
+		if int(th.p.y) * n + int(th.p.x) != th.tile and not _see(th):
 			continue
 		if not th.shown:
 			on = 0.0
 			if th.k >= VULTURE and th.k <= SWALLOW or th.k == CLOUD:
 				fade = 4.0
-		th.al = move_toward(th.al, on, fade * dt)
+		if th.al != on:
+			th.al = move_toward(th.al, on, fade * dt)
 
 
 func _duck(th: Thing, dt: float) -> void:
@@ -696,9 +729,11 @@ func _draw() -> void:
 	if things.is_empty() and _rings.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
+	var xf: Transform2D = game.tile_xform()       # (the same as iso(), without a call for each)
+	var wind := _heading(WIND.angle())
 	for rg in _rings:
 		var a: float = rg[1] / 0.9
-		_pic(self, game.iso(rg[0].x, rg[0].y), P_RING, mini(2, int(a * 3.0)), Color(1, 1, 1, 0.75 * (1.0 - a)), 1.0, false)
+		_pic(self, xf * (rg[0] as Vector2), P_RING, mini(2, int(a * 3.0)), Color(1, 1, 1, 0.75 * (1.0 - a)), 1.0, false)
 	var shade := Color(0, 0, 0, 0.2)
 	for th in things:
 		if th.al <= 0.0:
@@ -706,7 +741,7 @@ func _draw() -> void:
 		var k := th.k
 		if k == CLOUD:
 			continue
-		var at: Vector2 = game.iso(th.p.x, th.p.y)
+		var at := xf * th.p
 		var col := Color(1, 1, 1, th.al)
 		shade.a = 0.2 * th.al
 		if k == DUCK:
@@ -729,7 +764,7 @@ func _draw() -> void:
 			draw_rect(Rect2((at + Vector2(-3, -1)).round(), Vector2(8, 2)), shade)
 			_pic(self, at - Vector2(0, th.h), P_FROG, 1 if th.h > 1.0 else 0, col, th.f, true)
 		elif k == MARMOT:
-			_pic(self, game.iso(th.c.x, th.c.y) + Vector2(0, 1), P_BURROW, 0, Color(1, 1, 1, 0.85 * th.al), 1.0, true)
+			_pic(self, xf * th.c + Vector2(0, 1), P_BURROW, 0, Color(1, 1, 1, 0.85 * th.al), 1.0, true)
 			if th.st == 10:
 				if th.t < 1.2:            # (a look out before it comes)
 					_pic(self, at + Vector2(0, 4), P_MARMOT, 3, col, th.f, true)
@@ -740,15 +775,15 @@ func _draw() -> void:
 				draw_rect(Rect2((at + Vector2(-4, -1)).round(), Vector2(11, 2)), shade)
 				_pic(self, at, P_MARMOT, 2 if th.st == 1 else int(th.age * 0.7 + th.look) & 1, col, th.f, true)
 		elif k == GUST:
-			_pic(self, at, P_GUST, _heading(WIND.angle()), Color(1, 1, 1, 0.42 * th.al), 1.0, false, 2.0)
+			_pic(self, at, P_GUST, wind, Color(1, 1, 1, 0.42 * th.al), 1.0, false, 2.0)
 		elif k == SAND:
-			_pic(self, at, P_SAND, _heading(WIND.angle()) % 8, Color(1, 1, 1, 0.5 * th.al), 1.0, false, 2.0)
+			_pic(self, at, P_SAND, wind % 8, Color(1, 1, 1, 0.5 * th.al), 1.0, false, 2.0)
 		elif k == VULTURE or k == EAGLE:
 			_pic(self, at + Vector2(16, 0), P_VULTURE if k == VULTURE else P_EAGLE, _heading(th.a), Color(0, 0, 0, 0.24 * th.al), 1.0, false)
 		elif k == SWALLOW:
 			_pic(self, at + Vector2(4, 0), P_SWALLOW, _heading(th.a), Color(0, 0, 0, 0.2 * th.al), 1.0, false)
 		elif k == MIST:
-			_pic(self, at, P_MIST, th.look, Color(1, 1, 1, 0.3 * th.al), 1.0, false, 2.0)
+			_pic(self, at, P_MIST, th.look, Color(1, 1, 1, 0.2 * th.al), 1.0, false, 2.0)
 		elif k == DEVIL:
 			draw_rect(Rect2((at + Vector2(-5, -1)).round(), Vector2(14, 2)), shade)
 		else:
@@ -760,11 +795,12 @@ func _draw_sky() -> void:
 	if things.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
+	var xf: Transform2D = game.tile_xform()
 	for th in things:
 		var k := th.k
 		if th.al <= 0.0 or k == GUST or k == SAND or k == MIST or k == LIZARD or k == FROG or k == MARMOT or (th.st != 9 and k <= HERON):
 			continue
-		var at: Vector2 = game.iso(th.p.x, th.p.y)
+		var at := xf * th.p
 		at.y -= th.h
 		var col := Color(1, 1, 1, th.al)
 		if k == BUTTERFLY:
