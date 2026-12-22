@@ -60,30 +60,6 @@ void fragment() {
 	}
 }
 """
-## (timing: the cached layers' own script work in a frame, the worst frame printed when over 2 ms)
-static var _cost_frame := -1
-static var _cost_us := 0
-static var _cost_parts := {}
-static var worst_us := 0
-
-
-static func note(t0: int, what: String) -> void:
-	var f := Engine.get_process_frames()
-	if f != _cost_frame:
-		if _cost_us > worst_us:
-			worst_us = _cost_us
-			if worst_us > 2000:
-				var parts := ""
-				for k in _cost_parts:
-					parts += "%s %.2f  " % [k, _cost_parts[k] / 1000.0]
-				print("STATIC_LAYER worst frame so far: %.2f ms (%s)" % [worst_us / 1000.0, parts])
-		_cost_frame = f
-		_cost_us = 0
-		_cost_parts = {}
-	var us := Time.get_ticks_usec() - t0
-	if what != "step-check":      # (a part of "refresh")
-		_cost_us += us
-	_cost_parts[what] = _cost_parts.get(what, 0) + us
 
 
 ## The snow tint: exactly the old path's rect (the view grown by 300, colour and alpha in the drawing
@@ -105,11 +81,6 @@ class Chunk extends Node2D:
 	var cy := 0
 
 	func _draw() -> void:
-		var _t0 := Time.get_ticks_usec()
-		_draw_chunk()
-		get_parent().note(_t0, "chunk")
-
-	func _draw_chunk() -> void:
 		var sim = game.sim
 		if sim == null or game._decor.is_empty() or game._decor_tex == null:
 			return
@@ -178,13 +149,9 @@ func _place(force := false) -> void:
 		return
 	_placed_va = game.view_angle
 	_placed_n = sim.N
-	var rot := Vector2(game._vcos, game._vsin)
-	var mats := []
 	if _mat != null:
-		mats.append(_mat)
-	for m in mats:
-		m.set_shader_parameter("vrot", rot)
-		m.set_shader_parameter("mid", sim.N * 0.5)
+		_mat.set_shader_parameter("vrot", Vector2(game._vcos, game._vsin))
+		_mat.set_shader_parameter("mid", sim.N * 0.5)
 	for k in chunks:
 		RenderingServer.canvas_item_set_custom_rect(chunks[k].get_canvas_item(), true, _chunk_rect(k))
 
@@ -192,13 +159,6 @@ func _place(force := false) -> void:
 ## Called once a frame from the game's _draw (cheap unless something changed this step).
 ## Returns false while chunks on screen are still being redrawn (the game then draws the old way).
 func refresh(snow_amt: float) -> bool:
-	var _t0 := Time.get_ticks_usec()
-	var ok := _refresh(snow_amt)
-	note(_t0, "refresh")
-	return ok
-
-
-func _refresh(snow_amt: float) -> bool:
 	var sim = game.sim
 	# (snow_amt is already the tint's alpha: the old path draws Color(0.94, 0.97, 1.0, 0.34 * snow))
 	var sr: Rect2 = game._view_rect().grow(300) if snow_amt > 0.0 else Rect2()
@@ -222,14 +182,13 @@ func _refresh(snow_amt: float) -> bool:
 	var sn: String = sim.season() if sim.season_ticks > 0 else "summer"
 	var key := "%s|%s|%d" % [sn, game._lod, sim.N]      # (not the view angle: the shader places things)
 	var n: int = sim.N
+	var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
 	if key != _key:
 		_key = key
 		_tick = sim.tick
 		_rebuild_all()
 	elif sim.tick != _tick and not game.just_landed():      # (not in the frame a step is taken over in: the next)
-		var _th := Time.get_ticks_usec()
 		_tick = sim.tick
-		var worn: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
 		# (a plain compare with last step's copy; only the bands of 32 rows that differ are looked into)
 		var occ: PackedInt32Array = sim.occ
 		var st_new: bool = game._stand_ver != _stand_seen
@@ -250,12 +209,10 @@ func _refresh(snow_amt: float) -> bool:
 						chunks[k].queue_redraw()
 			_occ_copy = occ.duplicate()
 			_worn_copy = worn.duplicate()
-		note(_th, "step-check")
 	if _pending.is_empty():
 		return true
 	# catching up after a rebuild: the chunks on screen first, then a few more a frame
 	var view: Rect2 = game._view_rect().grow(96)
-	var worn2: PackedByteArray = game.ground.worn if game.ground != null else PackedByteArray()
 	var left := []
 	var done := 0
 	var on_screen_left := false
@@ -263,7 +220,7 @@ func _refresh(snow_amt: float) -> bool:
 	for k in _pending:
 		if view.intersects(_chunk_rect(k)):
 			if done < ON_SCREEN_PER_FRAME:
-				_redraw_chunk(k, n, worn2)
+				_redraw_chunk(k, n, worn)
 				done += 1
 			else:
 				on_screen_left = true
@@ -272,7 +229,7 @@ func _refresh(snow_amt: float) -> bool:
 			off_screen.append(k)
 	for k in off_screen:
 		if not on_screen_left and done < PER_FRAME:
-			_redraw_chunk(k, n, worn2)
+			_redraw_chunk(k, n, worn)
 			done += 1
 		else:
 			left.append(k)

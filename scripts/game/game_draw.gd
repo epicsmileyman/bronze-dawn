@@ -31,8 +31,8 @@ func _perf(key: String, t0: int) -> void:
 	perf_us[key] = perf_us.get(key, 0) + Time.get_ticks_usec() - t0
 
 
-## The cached bands (units' and statics') standing no nearer than a depth, drawn in their order: as the sorted
-## pass does it before each thing. Returns how far both lists got.
+## The cached bands (units' and statics') standing no nearer than a depth, drawn in their order (a band of units
+## before the statics' band at the same threshold). Returns how far both lists got.
 func _bands_to(kd: int, bi: int, si: int, nb: int, ns: int, view: Rect2) -> Vector2i:
 	while true:
 		var ub: bool = bi < nb and _gu_bands[bi][0] <= kd
@@ -53,7 +53,7 @@ func _draw() -> void:
 	_ground_min_zoom = [1.2, 0.8, 0.45][clampi(int(Settings.get_v("detail_level")), 0, 2)]
 	# winter: a layer of snow over the land (and ice on the water), easing in and out with the season
 	var snow := snow_amount()
-	# ("gpu_static": snow tint, roads and scenery come from cached layers under the world (also while the
+	# ("gpu_static": snow tint and scenery come from cached layers under the world (also while the
 	# view turns: their shader places them for the angle of the moment), unless the chunks on screen are
 	# still being redrawn after a change of season or zoom)
 	var _tg := Time.get_ticks_usec()
@@ -168,13 +168,12 @@ func _draw() -> void:
 		_sel_set[sid] = true
 	var keys := PackedInt64Array()
 	var big := view.grow(200)
-	# ("gpu_statics": trees, rocks and bushes come from cached band meshes; only the others are looked up)
-	# (also while the view turns: the shader places them for the angle of the moment, see game_static.gd)
+	# ("gpu_statics": trees, rocks and bushes come from cached band meshes, also while the view turns; only the
+	# others are looked up)
 	var gs: bool = gpu and Settings.get_v("gpu_statics") and _gs_prepare(big)
 	_gs_oldb.clear()
 	_perf("find:prep", _t0)      # (diagnostic: ent:find up to here, the band meshes' upkeep included)
 	# what's on screen: on a big map it's cheaper to look up the tiles in view than to check every tree
-	var cand: Array = sim.order
 	var c0: Vector2 = world_to_tile(big.position)
 	var c1: Vector2 = world_to_tile(big.position + Vector2(big.size.x, 0))
 	var c2: Vector2 = world_to_tile(big.end)
@@ -185,7 +184,7 @@ func _draw() -> void:
 	var y1 := clampi(ceili(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y))) + 2, 0, sim.N - 1)
 	# buildings, resources and units straight from the game's 8x8-tile buckets for the area in view:
 	# a couple of hundred buckets instead of reading every tile (which cost a lot when zoomed out)
-	cand = []
+	var cand: Array = []
 	var cellf := float(Sim.CELL)
 	var gx0 := floori(x0 / cellf) - 1
 	var gx1 := floori(x1 / cellf) + 1
@@ -256,21 +255,17 @@ func _draw() -> void:
 		# enemies you can't see right now (in the fog) aren't drawn
 		if fog and e["k"] != "r" and not vision.can_see(e):
 			continue
-		var depth: float
-		if e["k"] == "u":
-			pass
-		else:
-			var n := sim.size_of(e)
-			if not big.has_point(iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)):
-				continue
-			if e["k"] == "r" and _fish_types.has(e["type"]):
-				_draw_fish(e)         # (with the water, under everything)
-				continue
-			depth = dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
-			if e.has("ax"):
-				depth = dsum(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M)   # a charging animal: where it is now
-			elif e["k"] == "b" and sim.bdef(e).get("bridge", false):
-				depth = dsum(e["tx"] + 0.5, e["ty"] + 0.5) - BRIDGE_BACK      # a bridge is walked on: drawn under whoever's crossing
+		var n := sim.size_of(e)
+		if not big.has_point(iso(e["tx"] + n * 0.5, e["ty"] + n * 0.5)):
+			continue
+		if e["k"] == "r" and _fish_types.has(e["type"]):
+			_draw_fish(e)         # (with the water, under everything)
+			continue
+		var depth := dsum(e["tx"] + n * 0.5, e["ty"] + n * 0.5)
+		if e.has("ax"):
+			depth = dsum(float(e["ax"]) / Sim.M, float(e["ay"]) / Sim.M)   # a charging animal: where it is now
+		elif e["k"] == "b" and sim.bdef(e).get("bridge", false):
+			depth = dsum(e["tx"] + 0.5, e["ty"] + 0.5) - BRIDGE_BACK      # a bridge is walked on: drawn under whoever's crossing
 		# depth and id packed into one number (depth in 1/256 tile steps, then id): sorted natively,
 		# with no little arrays made and no script comparisons, every frame
 		keys.append(((int(floor(depth * 256.0)) + 0x40000000) << 32) | int(id))
@@ -328,21 +323,13 @@ func _draw() -> void:
 			sti += 1
 		var id := kk & 0xffffffff
 		var e: Dictionary = sim.ents[id]
-		if gs:
-			# the cached bands (units' and statics') standing further back than this thing, in their order
-			# (a band of units before the statics' band at the same threshold)
-			var kd0 := (kk >> 32) - 0x40000000
-			while true:
-				var ub: bool = bi < nb and _gu_bands[bi][0] <= kd0
-				var sb: bool = si < ns and _gs_bands[si][0] <= kd0
-				if ub and (not sb or _gu_bands[bi][0] <= _gs_bands[si][0]):
-					_gu_emit(bi, view)
-					bi += 1
-				elif sb:
-					_gs_emit(si, view)
-					si += 1
-				else:
-					break
+		if gs or e["k"] != "u":
+			# the cached bands (units' and statics') standing further back than this thing
+			var kd := (kk >> 32) - 0x40000000
+			if (bi < nb and _gu_bands[bi][0] <= kd) or (si < ns and _gs_bands[si][0] <= kd):
+				var bs := _bands_to(kd, bi, si, nb, ns, view)
+				bi = bs.x
+				si = bs.y
 		if e["k"] == "u":
 			ui += 1
 			var up: Vector2 = _u_pos[ui]
@@ -352,12 +339,6 @@ func _draw() -> void:
 			_draw_unit(e, up, _u_face[ui] - 1)
 			_tu += Time.get_ticks_usec() - _t2
 			continue
-		if bi < nb:
-			# the band meshes of plain units standing further back than this thing
-			var kd := (kk >> 32) - 0x40000000
-			while bi < nb and _gu_bands[bi][0] <= kd:
-				_gu_emit(bi, view)
-				bi += 1
 		if e["k"] == "r":
 			var rc = _rc.get(id)
 			if rc != null and not rc.is_empty():
@@ -372,13 +353,7 @@ func _draw() -> void:
 		si = bs.y
 		_draw_standing(stk[sti] & 0xffffffff)
 		sti += 1
-	while bi < nb or si < ns:
-		if bi < nb and (si >= ns or _gu_bands[bi][0] <= _gs_bands[si][0]):
-			_gu_emit(bi, view)
-			bi += 1
-		else:
-			_gs_emit(si, view)
-			si += 1
+	_bands_to(1 << 40, bi, si, nb, ns, view)      # (the rest)
 	perf_us["draw:units"] = perf_us.get("draw:units", 0) + _tu
 	perf_us["draw:static"] = perf_us.get("draw:static", 0) + Time.get_ticks_usec() - _t1 - _tu
 	_draw_sparks()
@@ -758,7 +733,6 @@ func _draw_claim_flag(e: Dictionary) -> void:
 	draw_polyline(PackedVector2Array([base + Vector2(1, -30), base + Vector2(14, -26), base + Vector2(1, -21)]), Color8(40, 26, 16), 1.0)
 
 
-## The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
 ## Spawn points: the flag of each selected building of ours, with a dotted line from the building.
 func _draw_spawn_points() -> void:
 	var flag := Mods.team_tex("res://mods/core/sprites/ui/rally_flag.png", Mods.team_color(my_slot))
@@ -789,6 +763,7 @@ func _dotted(a: Vector2, b: Vector2, col: Color) -> void:
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), col)
 
 
+## The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
 func _range_ring(c: Vector2, r: float, col: Color) -> void:
 	var pts := PackedVector2Array()
 	for k in 64:
