@@ -93,7 +93,9 @@ func _draw() -> void:
 	var view := Rect2(cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
 	_perf("tiles", _t0)
 	_t0 = Time.get_ticks_usec()
-	# selection rings under everything standing
+	# selection rings under everything standing (a big army is often half off screen: those are left out, and
+	# their health bars below)
+	var sel_off := {}
 	for id in selected:
 		var e: Dictionary = sim.ents.get(id, {})
 		if e.is_empty():
@@ -101,8 +103,11 @@ func _draw() -> void:
 		var col := Color(0.4, 1, 0.4) if e["owner"] == my_slot else (Color(1, 1, 0.6) if e["owner"] < 0 \
 			else (Color(1, 0.4, 0.4) if sim.is_enemy(my_slot, e["owner"]) else Color(0.45, 0.75, 1.0)))
 		if e["k"] == "u":
-			if not in_kiln(e):
-				_ellipse(unit_screen(e), 9, col)
+			var up := unit_screen(e)
+			if not view.has_point(up):
+				sel_off[id] = true
+			elif not in_kiln(e):
+				_ellipse(up, 9, col)
 		else:
 			var n := sim.size_of(e)
 			var pts := PackedVector2Array([iso(e["tx"], e["ty"]), iso(e["tx"] + n, e["ty"]), iso(e["tx"] + n, e["ty"] + n), iso(e["tx"], e["ty"] + n), iso(e["tx"], e["ty"])])
@@ -423,6 +428,8 @@ func _draw() -> void:
 			var n := sim.size_of(e)
 			_range_ring(Vector2(e["tx"] + n / 2.0, e["ty"] + n / 2.0), sim.stat(e, "range", 5), Mods.team_color(e["owner"]))
 	for id in selected:
+		if sel_off.has(id):
+			continue
 		var e: Dictionary = sim.ents.get(id, {})
 		if not e.is_empty() and e["k"] != "r" and e["owner"] >= 0:
 			_hp_bar(e)

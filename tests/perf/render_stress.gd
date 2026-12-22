@@ -3,6 +3,7 @@ extends Node
 ##   xvfb-run godot --path . res://tests/perf/render_stress.tscn
 ## CAP=1: everyone at the 1000 population cap (8,000 units: 600 villagers at work and 400 soldiers each,
 ## the armies meeting in the middle) with 880 buildings.
+## FILL=<n>: instead of drawing, time the filling of the units' meshes in GDScript and in Rust.
 ## SIMTICKS=<n>: instead of drawing, time n steps of the simulation and print where the time goes.
 var s: Sim
 
@@ -14,6 +15,40 @@ func free_spot(near: Vector2i, n: int) -> Vector2i:
 				if s.area_free(near.x + dx - 1, near.y + dy - 1, n + 2):
 					return Vector2i(near.x + dx, near.y + dy)
 	return Vector2i(-1, -1)
+
+
+func _fill_bench(g, n: int) -> void:
+	for i in 60:
+		await get_tree().process_frame
+	g.paused = true
+	g._gu_prepare()
+	var nat = g._n_draw
+	print("native drawing part: %s, tick %d" % [nat != null, s.tick])
+	var home: Vector2 = s.start_tiles[g.my_slot]
+	for at in [["still", 0.0], ["turned", 0.6]]:
+		for zoom in [1.0, 0.6]:
+			g.zoom_level = zoom
+			g._apply_zoom()
+			g.set_view_angle(at[1])
+			g.cam.position = g.iso(home.x, home.y)
+			var vp: Vector2 = g.get_viewport_rect().size / g.cam.zoom
+			var view := Rect2(g.cam.position - vp / 2 - Vector2(140, 140), vp + Vector2(280, 280))
+			var area := view.grow(maxf(300.0, vp.x * 0.25))
+			var ms := [[], [], [], []]        # the whole fill in GDScript, in Rust; the worker's job likewise
+			for i in n:
+				for k in 2:
+					g._n_draw = nat if k == 1 else null
+					var a := Time.get_ticks_usec()
+					g._gu_build(area, view)
+					ms[k].append((Time.get_ticks_usec() - a) / 1000.0)
+					var job: Dictionary = g._gu_job_of(area, view)
+					a = Time.get_ticks_usec()
+					g._gu_run(job, g._n_draw)
+					ms[2 + k].append((Time.get_ticks_usec() - a) / 1000.0)
+			for m in ms:
+				m.sort()
+			print("%-6s zoom %.1f: %4d plain, %3d special | fill: GDScript %.2f ms, Rust %.2f ms | loop only: GDScript %.2f, Rust %.2f  (medians of %d)" % [
+				at[0], zoom, g._gu_shadow_n, g._gu_special.size(), ms[0][n / 2], ms[1][n / 2], ms[2][n / 2], ms[3][n / 2], n])
 
 
 func _ready() -> void:
@@ -135,6 +170,12 @@ func _ready() -> void:
 				jobs[name].call()
 				best = mini(best, Time.get_ticks_usec() - a)
 			print("  %-22s %6.1f ms" % [name, best / 1000.0])
+		get_tree().quit()
+		return
+	# FILL=<n>: how long filling the units' meshes takes (once a game step), n times in GDScript and n times in
+	# Rust, taking turns, on the same moment of the game after a few steps of it
+	if OS.get_environment("FILL") != "":
+		await _fill_bench(g, int(OS.get_environment("FILL")))
 		get_tree().quit()
 		return
 	# ZOOMS=2.0,1.0 / FRAMES=n: fewer zoom levels or frames (quicker runs on a slow box)

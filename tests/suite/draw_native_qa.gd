@@ -189,6 +189,16 @@ func _ready() -> void:
 			s.step()
 		moment += 1
 		g.vision.update(1.0)
+		check(not g.vision.reveal_all, "there is fog")
+		# (one moment as in the middle of a step, everyone drawn where the step found them; one with the fog
+		# option that hides enemies out of sight)
+		s.stepping = moment == 2
+		g._at_begin = {}
+		if s.stepping:
+			for id in s.active:
+				if s.ents[id]["k"] == "u" and id % 3 != 0:
+					g._at_begin[id] = Vector2(s.ents[id]["x"] - 70, s.ents[id]["y"] + 40)
+		g.vision.keep_units = moment != 3
 		for slot in ([0, 1] if moment < 4 else [2, 3]):
 			var home: Vector2i = mid if moment != 3 else s.start_tiles[slot]
 			var was_slot: int = g.my_slot
@@ -205,6 +215,7 @@ func _ready() -> void:
 						g._gu_sel[id] = true
 					_compare("moment %d, player %d, angle %.1f, zoom %.1f%s" % [moment, slot, a, z, "*" if z == 2.0 and a == 2.2 else ""])
 			g.my_slot = was_slot
+		s.stepping = false
 	print("compared: %d instances, with %s" % [n_units, ", ".join(n_kinds.keys())])
 	check(n_units > 5000, "enough units were on screen (%d)" % n_units)
 	check(n_kinds.size() == 6, "bars, dust, sparks, special units and facings were all met: %s" % str(n_kinds.keys()))
