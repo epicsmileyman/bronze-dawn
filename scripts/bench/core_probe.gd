@@ -10,9 +10,7 @@ const RUNS := 5
 
 ## Game-like work with nothing made or thrown away: reading and writing fields of a set of things.
 static func work(n: int) -> int:
-	var things: Array = []
-	for i in 64:
-		things.append({"x": i * 7, "y": i * 3, "hp": 100, "state": "idle", "t": 0})
+	var things := _mk()
 	var t0 := Time.get_ticks_usec()
 	var sum := 0
 	for i in n:
