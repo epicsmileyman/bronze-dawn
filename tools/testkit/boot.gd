@@ -20,6 +20,9 @@ func _ready() -> void:
 	# fixes too small for a new exe: patch.pck beside it is laid over the built-in files
 	if FileAccess.file_exists(dir.path_join("patch.pck")):
 		ProjectSettings.load_resource_pack(dir.path_join("patch.pck"))
+	if "--bench-client" in OS.get_cmdline_user_args():      # (the benchmark's second copy: the game itself, not a test)
+		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
+		return
 	if t != "":
 		get_tree().change_scene_to_file.call_deferred(t)
 		return
