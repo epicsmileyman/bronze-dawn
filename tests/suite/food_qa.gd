@@ -1,53 +1,22 @@
-extends Node
+extends "res://tests/kit.gd"
 ## Food economy: how much a farm really brings in, a gazelle's food and hides, and whether the
 ## computer players keep themselves fed.   godot --headless --path . res://tests/suite/food_qa.tscn
 
-var fails := 0
-
-
-func ok(c: bool, what: String) -> void:
-	if not c:
-		fails += 1
-		print("FAIL: ", what)
-	else:
-		print("ok: ", what)
-
-
-func free_spot(s: Sim, slot: int, type: String, near: Vector2i) -> Vector2i:
-	var n := int(s.D.buildings[type].get("size", 1))
-	for r in range(3, 40):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dy)) != r:
-					continue
-				var x := near.x + dx
-				var y := near.y + dy
-				if s.can_place(slot, type, x, y) and s.area_free(x - 1, y - 1, n + 2):
-					return Vector2i(x, y)
-	return Vector2i(-1, -1)
-
-
 ## One villager farming a field 2 tiles from the Village Center for `minutes` (spring, no upgrades).
 func farm_rate(soil: int, minutes: int) -> float:
-	var s := Sim.new(Mods.data, [{"peer": 1, "name": "a", "civ": "wanderers"}, {"peer": -1, "name": "b", "civ": "wanderers"}], 5)
+	var s := two_sides(5)
 	s.season_ticks = 0      # seasons off: plain farm speed
 	var st: Vector2i = s.start_tiles[0]
-	var tc := s.spawn_building(0, "town_center", st.x, st.y, true)
-	var fp := free_spot(s, 0, "farm", Vector2i(st.x + 4, st.y))
+	s.spawn_building(0, "town_center", st.x, st.y, true)
+	var fp := find_spot(s, 0, "farm", Vector2i(st.x + 4, st.y))
 	var f := s.spawn_building(0, "farm", fp.x, fp.y, true)
 	f.soil = soil
-	var v := {}
-	for id in s.order:
-		if s.ents[id].k == "u" and s.ents[id].type == "villager" and s.ents[id].owner == 0:
-			v = s.ents[id]
-			break
+	var v: Dictionary = units_of(s, 0, "villager")[0]
 	s.apply_cmd(1, {"t": "gather", "ids": [v.id], "tgt": f.id})
-	for i in 300:
-		s.step()
+	sim_steps(s, 300)
 	var f0: int = s.players[0].res.food
 	var eaten0: int = s.players[0].get("food_eaten", 0)
-	for i in minutes * 60 * Sim.TPS:
-		s.step()
+	sim_steps(s, minutes * 60 * Sim.TPS)
 	var got: int = s.players[0].res.food - f0 + int(s.players[0].get("food_eaten", 0)) - eaten0
 	return float(got) / minutes
 
@@ -57,28 +26,23 @@ func _ready() -> void:
 	var rich := farm_rate(100, 5)
 	var poor := farm_rate(0, 5)
 	print("one farmer, food a minute: poor soil %.0f, average %.0f, rich %.0f" % [poor, avg, rich])
-	ok(avg >= 14 and avg <= 24, "a farm on average soil brings in about 20 food a minute (%.0f; it was about 50)" % avg)
-	ok(rich > avg and avg > poor and poor > 0, "soil still matters")
+	check(avg >= 14 and avg <= 24, "a farm on average soil brings in about 20 food a minute (%.0f)" % avg)
+	check(rich > avg and avg > poor and poor > 0, "soil still matters")
 	var vil_upkeep := float(Mods.data.units.villager.get("upkeep", 3))
 	print("  -> one average farm feeds about %.1f villagers (they eat %d a minute)" % [avg / vil_upkeep, int(vil_upkeep)])
-	ok(int(Mods.data.resources.gazelle.amount) == 15, "a gazelle is 15 food")
+	check(int(Mods.data.resources.gazelle.amount) == 15, "a gazelle is 15 food")
 
 	# a hunter brings a whole gazelle home: 15 food and 8 leather (1 leather per 2 food, rounded up each load)
-	var s := Sim.new(Mods.data, [{"peer": 1, "name": "a", "civ": "wanderers"}, {"peer": -1, "name": "b", "civ": "wanderers"}], 9)
+	var s := two_sides(9)
 	var st: Vector2i = s.start_tiles[0]
 	s.spawn_building(0, "town_center", st.x, st.y, true)
 	for id in s.order.duplicate():     # no other food: just the one gazelle (a hunter moves on to the next food)
 		if s.ents.has(id) and s.ents[id].k == "r" and s.ents[id].rtype == "food":
 			s.kill(s.ents[id])
-	for i in 2:
-		s.step()
+	sim_steps(s, 2)
 	var gp := s.nearest_free(Vector2i(st.x + 6, st.y + 1))
 	var gz := s.spawn_resource("gazelle", gp.x, gp.y)
-	var hunter := {}
-	for id in s.order:
-		if s.ents[id].k == "u" and s.ents[id].type == "villager" and s.ents[id].owner == 0:
-			hunter = s.ents[id]
-			break
+	var hunter: Dictionary = units_of(s, 0, "villager")[0]
 	var food0: int = s.players[0].res.food
 	var ate0: int = s.players[0].get("food_eaten", 0)
 	var leather0: int = s.players[0].res.get("leather", 0)
@@ -89,9 +53,9 @@ func _ready() -> void:
 			break
 	var gained: int = s.players[0].res.food - food0 + int(s.players[0].get("food_eaten", 0)) - ate0
 	var hides: int = s.players[0].res.get("leather", 0) - leather0
-	ok(not s.ents.has(gz.id), "the gazelle is used up")
-	ok(gained == 15, "a gazelle brings in 15 food (%d)" % gained)
-	ok(int(Mods.data.game.leather_per_food) == 2 and hides == 8, "...and 8 leather (%d)" % hides)
+	check(not s.ents.has(gz.id), "the gazelle is used up")
+	check(gained == 15, "a gazelle brings in 15 food (%d)" % gained)
+	check(int(Mods.data.game.leather_per_food) == 2 and hides == 8, "...and 8 leather (%d)" % hides)
 	# a load that's part gazelle, part berries still brings its hides home
 	var bp := s.nearest_free(Vector2i(gp.x + 2, gp.y))
 	var bush := s.spawn_resource("bush", bp.x, bp.y)
@@ -102,7 +66,7 @@ func _ready() -> void:
 		s.step()
 		if not s.ents.has(gz2.id) and hunter.carry_n == 0 and hunter.get("tgt", 0) == bush.id:
 			break
-	ok(s.players[0].res.get("leather", 0) - leather0 == 8, "a load topped up with berries still brings the gazelle's hides (%d leather)" % (s.players[0].res.get("leather", 0) - leather0))
+	check(s.players[0].res.get("leather", 0) - leather0 == 8, "a load topped up with berries still brings the gazelle's hides (%d leather)" % (s.players[0].res.get("leather", 0) - leather0))
 
 	# the computer players feed themselves
 	var plist := [{"peer": -2, "name": "AI A", "civ": "hittites"}, {"peer": -1, "name": "AI B", "civ": "egyptians"}]
@@ -142,10 +106,9 @@ func _ready() -> void:
 		print("  P%d: civilization %s, %d upgrades: %s  (research left %d)" % [p, pl.civ, pl.techs.size(), ", ".join(pl.techs.keys()), int(pl.res.get("research", 0))])
 		# (a match won early gives neither side the full 25 minutes to earn research)
 		var early: bool = pl.pop <= 0 or m.tick < 20 * 600
-		ok(pl.techs.size() >= (3 if early else 5), "computer player %d buys upgrades with research points (%d%s)" % [p, pl.techs.size(), ", match over at minute %d" % (m.tick / 600) if early else ""])
-		ok(pl.civ != str(Mods.data.game.get("start_civ", "")) or not pl.alive, "computer player %d founds a civilization (%s)" % [p, pl.civ])
+		check(pl.techs.size() >= (3 if early else 5), "computer player %d buys upgrades with research points (%d%s)" % [p, pl.techs.size(), ", match over at minute %d" % (m.tick / 600) if early else ""])
+		check(pl.civ != str(Mods.data.game.get("start_civ", "")) or not pl.alive, "computer player %d founds a civilization (%s)" % [p, pl.civ])
 	for p in 2:
-		ok(starved[p] < 120, "computer player %d is never starving for long over 25 min (%d s in total)" % [p, starved[p]])
-		ok(peak[p] >= 25, "computer player %d grows past 25 people (peak %d)" % [p, peak[p]])
-	print("food_qa: %s" % ("all passed" if fails == 0 else "%d failed" % fails))
-	get_tree().quit(1 if fails else 0)
+		check(starved[p] < 120, "computer player %d is never starving for long over 25 min (%d s in total)" % [p, starved[p]])
+		check(peak[p] >= 25, "computer player %d grows past 25 people (peak %d)" % [p, peak[p]])
+	finish("food_qa")
