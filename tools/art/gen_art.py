@@ -14,6 +14,7 @@ Run:  python3 tools/art/gen_art.py      (needs Pillow)
 """
 import contextlib
 import os, random
+import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "mods", "core", "sprites")
@@ -46,29 +47,21 @@ def pixelate(img):
         return img
     w, h = img.size
     w2, h2 = (w + 1) // 2, (h + 1) // 2
-    src = img.load()
-    out = Image.new("RGBA", (w2, h2), (0, 0, 0, 0))
-    op = out.load()
-    for y in range(h2):
-        for x in range(w2):
-            cols = []
-            for dy in (0, 1):
-                for dx in (0, 1):
-                    if x * 2 + dx < w and y * 2 + dy < h:
-                        c = src[x * 2 + dx, y * 2 + dy]
-                        if c[3] > 40:
-                            cols.append(c)
-            if len(cols) < 2:
-                continue
-            dark = [c for c in cols if c[3] == 255 and (c[0] + c[1] + c[2]) < 200]
-            if dark:
-                op[x, y] = min(dark, key=lambda c: c[0] + c[1] + c[2])
-                continue
-            counts = {}
-            for c in cols:
-                counts[c] = counts.get(c, 0) + 1
-            op[x, y] = max(cols, key=lambda c: counts[c])
-    return out.resize((w2 * 2, h2 * 2), Image.NEAREST).crop((0, 0, w, h))
+    px = np.zeros((h2 * 2, w2 * 2, 4), np.uint8)
+    px[:h, :w] = np.asarray(img)
+    c = px.reshape(h2, 2, w2, 2, 4).transpose(0, 2, 1, 3, 4).reshape(h2, w2, 4, 4)     # each block's 4 pixels
+    alpha = c[..., 3]
+    seen = alpha > 40
+    # the darkest of the solid dark pixels, if any; else the commonest colour (the first of equals)
+    light = c[..., :3].sum(axis=-1, dtype=np.int32)
+    light[(alpha != 255) | (light >= 200)] = 9999
+    code = c.astype(np.uint32) @ np.array([1 << 24, 1 << 16, 1 << 8, 1], np.uint32)
+    count = ((code[..., :, None] == code[..., None, :]) & seen[..., None, :]).sum(axis=-1)
+    count[~seen] = -1
+    pick = np.where(light.min(axis=-1) < 9999, light.argmin(axis=-1), count.argmax(axis=-1))
+    out = np.take_along_axis(c, pick[..., None, None], axis=2)[:, :, 0]
+    out[seen.sum(axis=-1) < 2] = 0
+    return Image.fromarray(out.repeat(2, axis=0).repeat(2, axis=1)[:h, :w].copy())
 
 
 TOWER_SCALE = 1.5

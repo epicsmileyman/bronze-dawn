@@ -7,11 +7,12 @@ Run: python3 tools/art/gen_farms.py  -> mods/core/sprites/buildings/farm_soil<0-
 For a turned view every field picture (farm_0-2 too) also comes in two parts, so the soil can lie on the
 ground while what grows and stands on it stays upright (scripts/game/game_static.gd _draw_field):
   <name>_flat.png     the bare field: the game turns this with the ground
-  <name>_up.png       crops, posts and flag alone, and <name>_up_turn.png: the same from 128 angles
-                      (a sheet like the buildings', gen_buildings_all.py; not in git, made with those)
+  <name>_up.png       crops, posts and flag alone, and <name>_up_turn.png: the same from every angle
+                      (angles.py; a sheet like the buildings', gen_buildings_all.py; not in git, made with those)
 """
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import angles
 import gen_art as A
 import light3d as L
 import views3d as V
@@ -89,22 +90,16 @@ def flag(img, n, h, p=None):
 
 # ------------------------------------------------------------------ the parts for a turned view
 def _sheet(name, frames):
-    """The 128 angles as gen_buildings_all.four_views saves them: angle 0 full size, a half-size sheet."""
+    """The angles as gen_buildings_all.four_views saves them: angle 0 full size, a half-size sheet."""
     A.save(frames[0], f"{name}_up.png")
-    w, h = frames[0].size
-    w, h = (w + 1) // 2, (h + 1) // 2
-    cols = 16
-    sheet = Image.new("RGBA", (w * cols, h * (len(frames) // cols)), (0, 0, 0, 0))
-    for i, f in enumerate(frames):
-        sheet.paste(f.resize((w, h), Image.NEAREST), (i % cols * w, i // cols * h))
-    A.save(sheet, f"{name}_up_turn.png")
+    A.save(angles.sheet(frames), f"{name}_up_turn.png")
 
 
 def _upright(n, h, size, things):
     """Pictures from every angle of things standing at points of the field: [(u, v, draw(d, x, y))]."""
     out = []
-    for a in range(V16.ANGLES):
-        vw = V16.View(n, h, size, a * math.tau / V16.ANGLES)
+    for a in range(angles.ANGLES):
+        vw = V16.View(n, h, size, a * math.tau / angles.ANGLES)
         img = Image.new("RGBA", size, (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         for u, v, draw in sorted(things, key=lambda t: vw.depth(t[0], t[1])):
@@ -168,7 +163,7 @@ def parts():
     if not installed:
         L.install()
     rec, img = V.record(lambda: A.building("farm", n, h, 0), [A])
-    _sheet("buildings/farm_0", [A.pixelate(V16.render(rec, img.size, n, h, a)) for a in range(V16.ANGLES)])
+    _sheet("buildings/farm_0", [A.pixelate(V16.render(rec, img.size, n, h, a)) for a in range(angles.ANGLES)])
     if not installed:
         L.uninstall()
 

@@ -83,8 +83,8 @@ fi
 
 # --- 1. syntax: a parse error makes Godot hang instead of exiting, so check every script with a timeout
 # the buildings' turning pictures are made, not stored (git and the source zip leave them out)
-if [ ! -f mods/core/sprites/buildings/tc_2_turn.png ]; then
-  echo "== building angle sheets missing: making them (python3 tools/art/gen_buildings_all.py, ~7 min)"
+if ! python3 tools/art/angles.py; then      # (missing, or made with another number of angles)
+  echo "== building angle sheets missing or old: making them (python3 tools/art/gen_buildings_all.py, ~7 min)"
   python3 tools/art/gen_buildings_all.py || exit 1
   timeout 600 "$G" --headless --path . --import >/dev/null 2>&1
 fi

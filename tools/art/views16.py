@@ -1,6 +1,6 @@
 """Any-angle views of a building, for smooth view turning: the recording views3d.py makes of a generator
-(boxes, wall features, 3D shapes, props) drawn as real 3D faces seen from angle a (in 128ths of a
-turn, the footprint turned about its centre like the game's view), lit from the camera's upper left
+(boxes, wall features, 3D shapes, props) drawn as real 3D faces seen from angle a (0 .. ANGLES-1 of a
+full turn, angles.py; the footprint turned about its centre like the game's view), lit from the camera's upper left
 whatever way the walls face.
 
   * a box is 4 walls + its top (sunk behind a parapet on big flat roofs); every wall faces some way
@@ -12,7 +12,7 @@ whatever way the walls face.
     way they face now
   * props drawn flat (pots, braziers) move with the 3D point they stand on
 
-Angles 0, 32, 64, 96 match views3d's sides 0-3 closely (same geometry, a little different texture).
+The quarter turns (0, ANGLES / 4 ..) match views3d's sides 0-3 closely (same geometry, a little different texture).
 """
 import math
 import random
@@ -21,11 +21,11 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import gen_art as A
+from angles import ANGLES
 import light3d as L
 import views3d as V
 
 VIEW = V.VIEW
-ANGLES = 128         # pictures per full turn (the game picks the nearest)
 
 
 class View:
@@ -92,13 +92,11 @@ def _poly_mask(pts, size):
 
 def _put(img, x0, y0, mask, rgb):
     """rgb: (h, w, 3) array; write where mask, fully opaque."""
-    arr = np.array(img)
     h, w = mask.shape
-    sub = arr[y0:y0 + h, x0:x0 + w]
+    sub = np.array(img.crop((x0, y0, x0 + w, y0 + h)))
     sub[mask, :3] = np.clip(rgb[mask], 0, 255).astype(np.uint8)
     sub[mask, 3] = 255
-    arr[y0:y0 + h, x0:x0 + w] = sub
-    img.paste(Image.fromarray(arr), (0, 0))
+    img.paste(Image.fromarray(sub), (x0, y0))
 
 
 def wall_face(img, vw, pts3, col_lit, col_dark, nrm, z0, seed, worn=0.0, footing=False, ground=False,
