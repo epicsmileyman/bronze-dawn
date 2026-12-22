@@ -38,7 +38,7 @@ var tick := 0
 var rng_state := 1
 var shots: Array = []              # [from_px, to_px, tick] for drawing arrows
 var events: Array = []             # {slot, msg}
-var claims: Dictionary = {}         # building id -> unit ids gathering there (rebuilt every tick)
+var claims: Dictionary = {}         # building id -> unit ids gathering there (made again with the grid)
 var winner := -2                   # -2 still playing, -1 draw, else slot (a member of the winning side)
 var winners: Array = []            # every slot on the winning side (teammates win together)
 var start_tiles: Array = []
@@ -50,7 +50,7 @@ var quiet_gone: Dictionary = {}  # ids that left the map this tick without dying
 var profiling := false           # tests turn this on to time each part of step()
 var prof: Dictionary = {}
 const CELL := 8                  # spatial grid cell size in tiles, for fast searches
-var _grid: Dictionary = {}       # cell -> unit ids (rebuilt every tick)
+var _grid: Dictionary = {}       # cell -> unit ids (refilled every 4th tick)
 var _bgrid: Dictionary = {}      # cell -> building ids (kept up to date as buildings appear/vanish)
 var _rgrid: Dictionary = {}      # resource type -> {cell -> resource ids}
 var _owned_b: Dictionary = {}    # player slot -> Array of building ids
@@ -62,7 +62,7 @@ var amount_mul := 1.0
 const MAP_TYPES := {
 	"river": "River Valley", "desert": "Desert Oasis", "plains": "Fertile Plains", "lakes": "Twin Lakes",
 	"mountains": "Mountain Ranges", "random": "Random"}
-const MAP_SIZES := {"small": 108, "medium": 144, "large": 216, "huge": 288}   # about 5x the area they used to be
+const MAP_SIZES := {"small": 108, "medium": 144, "large": 216, "huge": 288}   # tiles a side
 const RICHNESS := {   # [how many resource spots, how much each holds]
 	"scarce": [0.6, 0.7], "normal": [1.0, 1.0], "rich": [1.4, 1.3], "very_rich": [1.9, 1.6]}
 const START_RES := {"low": 0.5, "standard": 1.0, "high": 2.0, "very_high": 4.0}
@@ -105,27 +105,24 @@ var disaster: Dictionary = {}    # the coming or current disaster: {id, season, 
 var disaster_n := 0              # how many have started this game (the HUD pops a box up for each new one)
 var flood_mask := PackedByteArray()   # 1 on tiles under the flood (empty when there's no flood)
 # ---- roads worn by feet: once a player has the road upgrade, every tile their villagers walk onto gets
-# a little more worn; a well-worn tile becomes road (villagers of players with the upgrade walk 10%
+# a little more worn; a well-worn tile becomes road (villagers of players with the upgrade walk 20%
 # faster on it), and roads nobody uses grass over again
 var wear := {}            # tile index -> how worn (only tiles that have any)
 var roads := {}           # tile index -> true: a road
 var roads_ver := 0        # goes up whenever a road appears or goes (for drawing)
 # Paved Roads (needs Beaten Paths): a road a villager of a player with it walks on is paved with brick
-# (1 brick a tile from that player; none left = it stays dirt).
+# (1 brick for 2 tiles from that player; none left = it stays dirt).
 # Paving never grows over (until a building stands on it), and that player's (and teammates') villagers
-# with Paved Roads walk 20% faster on it (10% on a dirt road; an enemy's paving counts as dirt)
-var paved := {}           # tile index -> slot of the player who paved it: a brick road (their side's villagers get the 20%)
+# with Paved Roads walk 50% faster on it (an enemy's paving counts as dirt)
+var paved := {}           # tile index -> slot of the player who paved it: a brick road (their side's villagers get the 50%)
 # places that can't be reached (walled in, across water): the first search for a way there walks the
 # whole map (20-30 ms on a huge one), and a unit sent there tries again every second. So what that search
 # found (the nearest spot that can be reached) is kept, per pathing grid, until a blocked tile opens up
-# somewhere; the next unit just walks to that spot. Only set_path uses it, and every player's game makes
+# near it or it gets old (sim_move._set_path_in); the next unit just walks to that spot. Only set_path uses it, and every player's game makes
 # the same searches in the same order, so it is the same on every computer.
-var _grid_ver := 0             # goes up whenever a blocked tile becomes walkable
-var _dead_ends: Dictionary = {}    # pathing grid -> {goal tile -> nearest reachable tile}
-var _dead_ver := -1
-# a group sent across the map: each unit used to search out its own whole route in the same tick (2-3 ms
-# each on a huge map: a hitch for a big army). Now the first long route planned in a tick is kept for
-# that tick, and a unit starting near its start and going near its end only searches out a short way onto
+var _dead_ends: Dictionary = {}    # pathing grid -> {goal tile -> [nearest reachable tile, step it was looked at]}
+# a group sent across the map: a whole route of its own for each unit in the same tick (2-3 ms each on a
+# huge map) is a hitch for a big army. So the first long route planned in a tick is kept for that tick, and a unit starting near its start and going near its end only searches out a short way onto
 # it and a short way off it at the far end, walking the long middle with the others.
 var _routes: Array = []            # this tick's long routes: [pathing grid, route]
 var _routes_tick := -1
@@ -134,7 +131,7 @@ const SHARE_NEAR := 6              # ...with units starting and ending within th
 const SHARE_JOIN := 10             # where a unit joins: this many tiles along (and leaves that many from the end)
 # routes worked out ahead on several cores (sim_move.gd: _pf_ahead)
 const PF_LOG_MAX := 20000
-var path_threads := 0          # cores searching ahead: 0 = by the PC (_pf_k), 1 = none (all as before)
+var path_threads := 0          # cores searching ahead: 0 = as PATH_THREADS says (none without it: _pf_k), 1 = none
 var pf_hits := 0               # routes taken from those worked out ahead (for tests and reports)
 var pf_made := 0               # ...routes worked out ahead
 var _pf_auto := -1
@@ -151,8 +148,8 @@ var _pf_out: Array = []
 var _pf_next := 0
 var _pf_mx := Mutex.new()
 var _pf_on := false            # cores are searching ahead (the units to look at are noted in _pf_want)
-# with thousands of villagers, "where do I take this / where's the next tree" was most of a step: every
-# ask walked the player's whole building list and searched the resource grid from each drop-off. Those
+# with thousands of villagers, "where do I take this / where's the next tree" would be most of a step (the
+# player's whole building list and a search of the resource grid from each drop-off, every time). The
 # answers only change when a building is added, finished, upgraded or lost (_bver), or a resource of
 # that kind appears or moves (_rver; one being used up is seen by its id being gone), so they are kept
 # until then. What is kept is exactly what a fresh search would find: asking twice, or from the computer
@@ -186,7 +183,7 @@ func _base_price(r: String) -> int:
 
 
 ## (Read-only: the market window asks for prices on one player's machine only, so asking must never
-## change the game state; that made the players' games drift apart (MP-1). A price is stored the first
+## change the game state, or the players' games drift apart. A price is stored the first
 ## time a trade moves it.)
 func _price(r: String) -> int:
 	return int(prices[r]) if prices.has(r) else _base_price(r)
@@ -197,8 +194,8 @@ const SOIL_MAX_OUTPUT := 1.5
 # in which its own gates are open. Everyone else's grid has them as solid as any wall.
 var side_grids := {}
 var mil_count := {}          # player -> soldiers they have (refreshed with the grid)
-var attackers := {}          # unit id -> how many soldiers are on it right now (refreshed with the grid; CMB-2)
-const GUARD_RADIUS := 8      # Guard Area: enemies this close to the spot are taken on (tiles; CMB-1)
+var attackers := {}          # unit id -> how many soldiers are on it right now (refreshed with the grid)
+const GUARD_RADIUS := 8      # Guard Area: enemies this close to the spot are taken on (tiles)
 const GUARD_LEASH := 13      # ...and chased no further than this from it
 const AGGRO_RADIUS := 40     # Aggressive: how far they look for the closest enemy
 const SPREAD := 1300         # targets: each soldier already on an enemy makes it count as this much further off
@@ -211,8 +208,6 @@ const ARMS_RADIUS := 14
 const RETARGET_RADIUS := 20
 const GATHER_GIVE_UP := 30   # seconds a gatherer stands unable to reach its target before taking another
 const GATHER_SKIP := 120     # seconds a target given up stays out of that villager's choices
-## What a kind of building does each tick, worked out once per type: 1 shoots, 2 writes research,
-## 4 generates something. Most buildings (houses, walls, farms...) do none of these.
 # ---- the native (Rust) simulation: native/README.md. Each system's GDScript functions hand over to its
 # native object when there is one (`if _n_economy != null: return _n_economy.do_gather(self, e)`); when
 # the library is missing, doesn't load or was built for another boundary, they are all null and the
@@ -312,6 +307,8 @@ func _slots_verify(when: String) -> void:
 		printerr("FAIL: slots, %s step %d: %s" % [when, tick, why])
 
 
+## What a kind of building does each tick, worked out once per type: 1 shoots, 2 writes research,
+## 4 generates something. Most buildings (houses, walls, farms...) do none of these.
 var _bflags := {}
 ## The unit types that are villagers (they gather and build): "villager", plus any a mod adds.
 var _vtypes: Array = []
@@ -441,13 +438,13 @@ func dist_to(e: Dictionary, t: Dictionary) -> int:
 	return isqrt(ex * ex + ey * ey)
 
 
-## Every material in the game (game.json "resources"), in display order.
 ## Materials the market deals in (research can't be bought, sold or given away).
 func tradeable() -> Array:
 	var vals: Dictionary = D["game"].get("market", {}).get("values", {})
 	return resources().filter(func(r): return vals.has(r))
 
 
+## Every material in the game (game.json "resources"), in display order.
 func resources() -> Array:
 	return D["game"].get("resources", ["food", "wood", "clay", "metal"])
 
@@ -489,7 +486,7 @@ func _trade_run(give_r: String, get_r: String, n: int) -> Array:
 		var sl := mini(left, maxi(1, 100000 / pg))
 		acc += sl * pg * keep * 1000 / pr
 		# rounded up, and the bought price rounded up too, so no trade is too small to move the prices
-		# (tiny trades used to move nothing: 333 trades of 3 food got 666 wood where one of 1000 got 595)
+		# (else many tiny trades get more than one big one)
 		var step := mini(900, (shift * sl * pg + 99999) / 100000)
 		# (never moved the wrong way by the limits, should a price already be outside them)
 		pg = mini(pg, maxi(lo, pg * (1000 - step) / 1000))
@@ -672,9 +669,6 @@ func _matches(target: String, key: String) -> bool:
 		str(D["units"].get(key.substr(5), {}).get("upgraded_from", "")) == target.substr(5)
 
 
-## Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases
-## and gets poorer the further you go from water, with gentle natural variation on top.
-## Built from a hash of the map seed (no random numbers drawn), so it's the same on every computer.
 ## exp(-k / 13) in millionths, by repeated whole-number multiplying (not exp(), whose last digits can
 ## differ between computers): the same soil on every machine.
 var _fall: PackedInt32Array
@@ -705,6 +699,8 @@ static func new_stats() -> Dictionary:
 # ---- generated stubs (tools/sim_stubs.py) - real versions are further down the chain ----
 func ruins_of(slot: int) -> Array:   # -> sim_map.gd
 	return []
+func _set_solid(g: AStarGrid2D, pt: Vector2i, solid: bool) -> void:   # -> sim_space.gd
+	pass
 func area_free(tx: int, ty: int, n: int) -> bool:   # -> sim_space.gd
 	return false
 func nearest_free(from: Vector2i, max_r := 20, slot := -1) -> Vector2i:   # -> sim_space.gd

@@ -10,7 +10,6 @@ func _init(data: Dictionary, plist: Array, seed_value: int, game_settings: Dicti
 	settings = game_settings
 	if seed_value == SHELL and plist.is_empty():
 		return               # (a copy for drawing: everything else comes from the first snapshot)
-	# (it was `| 1`: seeds 2 and 3, 4 and 5, ... made exactly the same map)
 	rng_state = seed_value & 0x7fffffff
 	map_seed = seed_value & 0x7fffffff
 	N = int(MAP_SIZES.get(str(settings.get("size", "")), int(D["game"].get("map_size", 64))))
@@ -603,7 +602,7 @@ const SNAP_NO_ENT: Dictionary = {}     # (stands in for "no copy made before")
 ## Not copied: tools of the step itself (the route grids are objects and are kept up from the log of
 ## changed tiles; the rest are things worked out along the way and worked out again when asked for).
 const SNAP_SKIP := ["astar", "side_grids", "D", "settings", "prof", "profiling", "stepping", "_dead_ends", "_routes", "_near_cache",
-	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "_dead_ver", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_prev_es", "_last_vars", "_nat_copy", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
+	"_drop_cache", "_field_cache", "_fine", "_fine_tick", "_fine_at", "_moved", "_step_ids", "_solid_log", "_snap_names", "_last_es", "_opened", "snap_split_min", "path_threads", "pf_hits", "pf_made", "_pf_auto", "_pf_on", "_pf_full", "_pf_want", "_pf_cache", "_pf_gids", "_pf_changed", "_pf_log", "_pf_epoch", "_pf_slots", "_pf_cands", "_pf_out", "_pf_next", "ents", "events", "_spare", "_prev_es", "_last_vars", "_nat_copy", "_snap_reuse", "_snap_n", "_snap_check", "snap_checked", "snap_diffs"]
 
 
 ## With `reuse`, a unit that changed since the last snapshot is not given a new table each time: it has
@@ -922,7 +921,7 @@ func adopt(snap: Dictionary) -> Dictionary:
 		var pt := Vector2i(x, y)
 		astar.set_point_solid(pt, _tile_solid(x, y, occ[i]))
 		for side in side_grids:
-			side_grids[side].set_point_solid(pt, _solid_for(side, x, y, occ[i]))
+			side_grids[side].set_point_solid(pt, _tile_solid(x, y, occ[i], side))
 	# and what it had worked out from the old state is dropped
 	_pf_drop()
 	_near_cache.clear()
@@ -940,14 +939,5 @@ func make_front() -> Sim:
 	var f := Sim.new(D, [], SHELL, settings)
 	_solid_log = []
 	f.adopt(snapshot())
-	f.astar.region = astar.region
-	f.astar.cell_size = astar.cell_size
-	f.astar.diagonal_mode = astar.diagonal_mode
-	f.astar.default_compute_heuristic = astar.default_compute_heuristic
-	f.astar.default_estimate_heuristic = astar.default_estimate_heuristic
-	f.astar.update()
-	for y in N:
-		for x in N:
-			if astar.is_point_solid(Vector2i(x, y)):
-				f.astar.set_point_solid(Vector2i(x, y), true)
+	f.astar = _copy_grid(astar)
 	return f

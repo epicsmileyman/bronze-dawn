@@ -30,12 +30,11 @@ func _init(s: int, p: int, diff: String = "normal") -> void:
 	difficulty = diff
 	match diff:
 		"easy":
-			every = 30; max_villagers = 14; first_attack = 6000; wave_base = 5; wave_growth = 2; army_buildings = 1; attack_ratio = 1.6; max_army = 14; upgrades = false; barracks_at = 10; guard = 0
-			first_attack = 9000     # (r7: easy beat normal and fielded 1.5x its army at 10 min)
+			every = 30; max_villagers = 14; first_attack = 9000; wave_base = 5; wave_growth = 2; army_buildings = 1; attack_ratio = 1.6; max_army = 14; upgrades = false; barracks_at = 10; guard = 0
 		"normal":
 			guard = 4
 		"hard":
-			# (r7: a first attack at minute 3 at ratio 1.15 threw hard's army away: normal beat hard 3-0)
+			# (a first attack at minute 3 at ratio 1.15 throws hard's army away: normal beat it 3-0)
 			every = 8; max_villagers = 30; first_attack = 3000; wave_base = 8; wave_growth = 4; army_buildings = 3; attack_ratio = 1.3; boom_guard = 5; guard = 4
 
 
@@ -43,7 +42,7 @@ var _scaled := false
 var _open_fields: Array = []
 # which decision this is: think() runs once every `every` ticks (on tick t with (t + slot) % every == 5),
 # so this goes up by exactly one per call. Things done "every so often" test _n, not sim.tick (a
-# `sim.tick % 20 == 0` test inside think() never came true for most seats: no AI ever fired a brick).
+# `sim.tick % 20 == 0` test inside think() never comes true for most seats).
 # Worked out from the tick rather than counted, so it's the same on every machine, also for an AI that
 # takes over a player mid-game.
 var _n := 0
@@ -103,8 +102,8 @@ func think(sim: Sim) -> Array:
 		_food_mark = got
 		_food_tick = sim.tick
 	# saving up for the first barracks: past ten villagers, every other building waits until we can
-	# also pay for it (otherwise houses and fields ate every bit of wood and clay, and some towns never
-	# got a barracks or a single soldier)
+	# also pay for it (otherwise houses and fields eat every bit of wood and clay, and some towns never
+	# get a barracks or a single soldier)
 	_reserve = {}
 	if villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).is_empty():
 		_reserve = sim.build_cost(slot, "barracks")
@@ -126,9 +125,8 @@ func think(sim: Sim) -> Array:
 	if me.techs.has("bronze_age") or villagers.size() > 14:
 		want = {"food": 0.36, "wood": 0.32, "clay": 0.13, "metal": 0.19}
 	# everyone eats: put enough extra hands on food to feed the whole population
-	# (one farmer brings in roughly 35 food a minute at the farm's normal rate)
 	if villagers.size() > 0:
-		# (about 20 a minute on average soil since farms were slowed down; a bit less allows for winter)
+		# (about 20 a minute on average soil; a bit less allows for winter)
 		var per_farmer := maxf(4.0, 17.0 * float(sim.D.buildings.get("farm", {}).get("resource", {}).get("rate", 1.0)))
 		want.food += clampf(float(me.get("upkeep_rate", 0.0)) / per_farmer / villagers.size(), 0.0, 0.5)
 	if me.get("starving", false):
@@ -169,7 +167,8 @@ func think(sim: Sim) -> Array:
 			if res.get(r, 0) < int(sim.build_cost(slot, "house")[r]) * 2 and want.has(r):
 				want[r] += 0.15
 	# no barracks yet and can't pay for one: get hands on what it still needs (clay, usually)
-	if villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).size() < (army_buildings if villagers.size() >= mini(10, max_villagers - 2) else 1):
+	var wants_barracks: bool = villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).size() < (army_buildings if villagers.size() >= mini(10, max_villagers - 2) else 1)
+	if wants_barracks:
 		var bc: Dictionary = sim.build_cost(slot, "barracks")
 		for r in bc:
 			if res.get(r, 0) < int(bc[r]) and want.has(r):
@@ -325,7 +324,7 @@ func think(sim: Sim) -> Array:
 			free_farms += 1
 	if villagers.size() >= 7 and farms < need_farms and free_farms == 0 and (farms < 2 or wild_food.is_empty() or food_short or farms * 2 < need_farms):
 		_build_farm(sim, cmds, villagers, tc, bld)
-	if villagers.size() >= mini(barracks_at, max_villagers - 2) and bld.get("barracks", []).size() < (army_buildings if villagers.size() >= mini(10, max_villagers - 2) else 1):
+	if wants_barracks:
 		_build(sim, cmds, villagers, tc, "barracks", 5)
 	# (sooner when enemy archers have come: slingers are the answer to them)
 	if villagers.size() >= (8 if _saw_archers else 14) and bld.has("barracks") and not bld.has("archery_range"):
@@ -351,8 +350,7 @@ func think(sim: Sim) -> Array:
 	# a kiln to fire bricks (smithy, temple and watchtower need them)
 	if villagers.size() >= 13 and not bld.has("kiln"):
 		_build(sim, cmds, villagers, tc, "kiln", 5)
-	# (the kiln leaves enough clay for the barracks and a house: it used to burn every lump into
-	# bricks, and an AI with no barracks never got one)
+	# (the kiln leaves enough clay for the barracks and a house: else it burns every lump into bricks)
 	var clay_keep := 20
 	# (only for the first two: hard's third one kept the kiln cold all game)
 	if bld.get("barracks", []).size() < mini(army_buildings, 2):
@@ -360,7 +358,7 @@ func think(sim: Sim) -> Array:
 	if not _reserve.is_empty():
 		clay_keep = maxi(clay_keep, int(_reserve.get("clay", 0)) + 20)
 	for k in bld.get("kiln", []):
-		# the kiln only works with a villager in it (JOB-1): put one there while bricks are wanted and
+		# the kiln only works with a villager in it: put one there while bricks are wanted and
 		# clay can be spared, take them off again when not
 		var brick_goal := 160
 		if me.techs.has("palaces") and not bld.has("palace"):
@@ -424,8 +422,7 @@ func think(sim: Sim) -> Array:
 			if sim.D.civs[c].get("selectable", true):
 				opts.append(c)
 		if opts.size() > 0:
-			# the civs shuffled by the map's seed, seat i gets the i-th (seats k and k+5 used to get the
-			# same civ, and seat 1 was always seat 0's plus three). Integer LCG: the same on every machine.
+			# the civs shuffled by the map's seed, seat i gets the i-th. Integer LCG: the same on every machine.
 			var h: int = (sim.map_seed % 1000003) * 7 + (sim.map_seed / 1000003) % 97 + 1
 			for i in range(opts.size() - 1, 0, -1):
 				h = (h * 1103515245 + 12345) % 2147483648
@@ -496,8 +493,7 @@ func think(sim: Sim) -> Array:
 			if b.done and b.queue.size() < 2 and "slaver" in sim.bdef(b).get("trains", []) and _afford(sim, sim.unit_cost(slot, "slaver")):
 				cmds.append({"t": "train", "b": b.id, "u": "slaver"})
 				break
-	# a small guard from the first barracks on (before, the first soldier came at twelve villagers and an
-	# early rush of four spearmen at minute 3 met nobody)
+	# a small guard from the first barracks on (an early rush of four spearmen comes at minute 3)
 	var guarding: bool = army.size() < guard and villagers.size() >= mini(barracks_at, max_villagers - 2)
 	# Palace saving lapses after 3 minutes without getting any closer to it (it blocked all training
 	# for 12+ minutes in a town whose gatherers had stalled)
@@ -526,7 +522,7 @@ func think(sim: Sim) -> Array:
 			elif _afford(sim, sim.unit_cost(slot, opts[0])):
 				cmds.append({"t": "train", "b": b.id, "u": opts[0]})
 	var idle_army := army.filter(func(u): return u.st == "idle")
-	# (every decision: help used to arrive 130-290 s after a teammate's raid began)
+	# (every decision: help that is only thought of now and then comes minutes after the raid began)
 	if intruder.is_empty() and int(me.get("team", 0)) != 0:
 		if _help_team(sim, cmds, me, army):
 			return cmds
@@ -625,8 +621,8 @@ func _enemy_target(sim: Sim, tc: Dictionary) -> Dictionary:
 	var best := {}
 	var best_d := 1 << 60
 	var c := sim.center_milli(tc)
-	# a player down to a handful of people is finished off first (a crippled player off to the side
-	# used to be left alone for 30+ minutes while waves went at the nearest town)
+	# a player down to a handful of people is finished off first (else a crippled player off to the side is
+	# left alone for 30+ minutes while waves go at the nearest town)
 	var weak := {}
 	for pl in sim.players:
 		if pl.alive and sim.is_enemy(slot, pl.slot) and int(pl.get("pop", 0)) < 5:
@@ -859,8 +855,7 @@ const CIV_TECH_FIRST := {
 
 
 func _research(sim: Sim, cmds: Array, me: Dictionary, bld: Dictionary, upgrades: bool, villagers: int) -> void:
-	# (easy: a few basic upgrades, one a minute at most; enough points for a civilization too: it never
-	# researched past the Bronze Age, so never got the 15 points a civilization takes)
+	# (easy: a few basic upgrades, one a minute at most, but enough for the points a civilization takes)
 	if villagers < 6 or _n % _every(50 if upgrades else 600) != 0:
 		return
 	# bricks: being made (a finished kiln) or already in store
@@ -1126,8 +1121,7 @@ func _is_archer(sim: Sim, e: Dictionary) -> bool:
 	return e.get("k", "") == "u" and "archer" in sim.udef(e).get("tags", [])
 
 
-## Like can_afford, but keeps about half a minute of food so the people don't go hungry.
-var _reserve: Dictionary = {}
+var _reserve: Dictionary = {}   # materials put by for the barracks or the Palace (see _spare)
 var _palace_save := false
 var _hit_tick := -1      # last tick an enemy was near our Village Center
 var _pal_best := -1      # most wood+metal held while saving for the Palace, and when that last went up
@@ -1177,6 +1171,7 @@ func _spare(sim: Sim, cost: Dictionary, type: String) -> bool:
 	return true
 
 
+## Like can_afford, but keeps about half a minute of food so the people don't go hungry.
 func _afford(sim: Sim, cost: Dictionary) -> bool:
 	if not sim.can_afford(slot, cost):
 		return false

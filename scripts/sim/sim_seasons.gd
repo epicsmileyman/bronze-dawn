@@ -39,8 +39,8 @@ func _update_cold() -> void:
 	_cold_set = true
 	# where it's warm, for each player: every tile within reach of one of their lit homes, as a bit per
 	# player on a map of the land. Made again only when a building changes, the reach does (a blizzard)
-	# or someone's firewood runs out or comes back: checking each villager against each home was
-	# 4,800 x 55 distance sums a second at the population cap.
+	# or someone's firewood runs out or comes back (each villager against each home would be 4,800 x 55
+	# distance sums a second at the population cap).
 	var key := "%d|%d" % [_bver, reach]
 	for p in players:
 		key += "1" if p.get("no_firewood", false) else "0"
@@ -81,16 +81,15 @@ func cold_mul(e: Dictionary, what: String) -> float:
 	return float(D["game"].get("seasons", {}).get("cold", {}).get(what, 1.0))
 
 
-## Lobby option. At the start of every season (not the first spring) there's a 10% chance
-## (game.json "disasters") of that season's disaster some time in the season:
-## spring a flood, summer a wildfire, autumn locusts, winter a blizzard.
-
 func disaster_def() -> Dictionary:
 	if disaster.is_empty():
 		return {}
 	return D["game"].get("disasters", {}).get("list", {}).get(str(disaster["season"]), {})
 
 
+## Lobby option. At the start of every season (not the first spring) there's a 10% chance
+## (game.json "disasters") of that season's disaster some time in the season:
+## spring a flood, summer a wildfire, autumn locusts, winter a blizzard.
 func _roll_disaster() -> void:
 	if _n_seasons != null: return _n_seasons.roll_disaster(self)
 	if not disaster.is_empty():
@@ -108,7 +107,7 @@ func _roll_disaster() -> void:
 	disaster = {"id": str(dd["id"]), "season": sn, "start": start, "end": start + dur, "active": false}
 
 
-## Start one right away (tests; the "always" lobby value isn't offered).
+## Start one right away (tests).
 func force_disaster(sn: String) -> void:
 	var dd: Dictionary = D["game"]["disasters"]["list"][sn]
 	disaster = {"id": str(dd["id"]), "season": sn, "start": tick + 1, "end": tick + 1 + int(dd.get("duration", 60)) * TPS, "active": false}
@@ -585,8 +584,8 @@ func _eat() -> void:
 ## No food: people go hungry, grow weaker and die. The hunger is as heavy as the food falls short
 ## (`short`: the unpaid share of the bill, worth `damage` per person), and it falls on soldiers first,
 ## then the weakest villagers: a famine thins the town down to what its food can feed (the army
-## deserts first) instead of every villager dying in the same minute. After a long famine the survivors, desperate, eat the dead: a little food, but it shakes them
-## (they work slower for a while).
+## deserts first) instead of every villager dying in the same minute. After a long famine the survivors,
+## desperate, eat the dead: a little food, but it shakes them (they work slower for a while).
 func _starve(p: Dictionary, short := 1.0) -> void:
 	if _n_seasons != null: return _n_seasons.starve(self, p, short)
 	var hg: Dictionary = D["game"].get("hunger", {})
@@ -643,8 +642,7 @@ func _starve(p: Dictionary, short := 1.0) -> void:
 		emit_event(p["slot"], "Starving for so long, your people ate the dead to survive (+%d food). They are shaken: working 15%% slower for a while." % food)
 
 
-## Deep in a famine (past "desperate_after"), every so often the weakest starving villager turns on
-## the nearest other villager: chases them down, kills them and eats.
+## Deep in a famine (past "desperate_after")?
 func is_desperate(slot: int) -> bool:
 	var p: Dictionary = players[slot]
 	return p.get("starving", false) and tick - int(p.get("starve_since", tick)) >= int(D["game"].get("hunger", {}).get("desperate_after", 90)) * TPS
@@ -706,6 +704,8 @@ func _free_villager(p: Dictionary) -> bool:
 	return true
 
 
+## Deep in a famine (past "desperate_after"), every so often the weakest starving villager turns on
+## the nearest other villager: chases them down, kills them and eats.
 func _maybe_hunt(p: Dictionary) -> void:
 	if _n_seasons != null: return _n_seasons.maybe_hunt(self, p)
 	if not is_desperate(p["slot"]) or tick < int(p.get("next_hunt", 0)):

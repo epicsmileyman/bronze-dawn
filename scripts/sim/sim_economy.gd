@@ -129,13 +129,7 @@ func _do_gather(e: Dictionary) -> void:
 	var cap := carry_cap(e, t, rtype)
 	if t["k"] == "b" and bdef(t).get("resource", {}).has("carry"):
 		cap = mini(cap, int(bdef(t).resource.carry))     # a farmer brings in a smaller load
-	if e["carry_n"] > 0 and e["carry_t"] != rtype:
-		e["st"] = "return"
-		e["path"] = []
-		if _pf_on:
-			_pf_want.append(e)
-		return
-	if e["carry_n"] >= cap:
+	if (e["carry_n"] > 0 and e["carry_t"] != rtype) or e["carry_n"] >= cap:
 		e["st"] = "return"
 		e["path"] = []
 		if _pf_on:
@@ -262,18 +256,10 @@ func _update_beasts() -> void:
 			if dx - dy != 0:
 				b["face"] = 1 if dx - dy > 0 else -1
 			if not chasing and d - s <= 2:
-				b.erase("ax")
-				b.erase("ay")
-				b.erase("angry")
-				b.erase("calm_at")
-				_beasts.erase(id)
+				_calm_beast(b)
 		elif not chasing:
 			# already standing on its own spot (it was charged back to exactly here): settle down
-			b.erase("ax")
-			b.erase("ay")
-			b.erase("angry")
-			b.erase("calm_at")
-			_beasts.erase(id)
+			_calm_beast(b)
 		elif tick >= int(b.get("gore_at", 0)):
 			b["gore_at"] = tick + int(float(ag.get("rate", 1.5)) * TPS)
 			b["gored"] = tick
@@ -281,6 +267,13 @@ func _update_beasts() -> void:
 			foe["hurt"] = tick
 			if foe["hp"] <= 0 and not dying.has(foe["id"]):
 				dying[foe["id"]] = true
+
+
+## Back on its grazing spot: it is an ordinary animal again.
+func _calm_beast(b: Dictionary) -> void:
+	for k in ["ax", "ay", "angry", "calm_at"]:
+		b.erase(k)
+	_beasts.erase(b["id"])
 
 
 ## A wild animal falls where it stood: if it was out of its spot, the carcass moves to that tile (if
@@ -522,7 +515,7 @@ func _next_site(e: Dictionary) -> bool:
 	return false
 
 
-## Working a workshop (JOB-1: the kiln): while a villager is there, it turns stored materials into goods,
+## Working a workshop (the kiln): while a villager is there, it turns stored materials into goods,
 ## a batch at a time (bricks: 20 clay + 5 wood -> 10 bricks every 6 s), for as long as there are
 ## materials. With nobody working it, it makes nothing. The batch in hand stays with the building.
 func _do_craft(e: Dictionary) -> void:
@@ -560,7 +553,7 @@ func _do_craft(e: Dictionary) -> void:
 		t["cprog"] = 0
 
 
-## A wall (or bridge) dragged out in one go is one job (CON-3): when a builder's own list runs out, it
+## A wall (or bridge) dragged out in one go is one job: when a builder's own list runs out, it
 ## goes on to the nearest piece of the same job still to be built, until the whole job is done.
 func _next_in_job(e: Dictionary) -> bool:
 	if _n_economy != null: return _n_economy.next_in_job(self, e)

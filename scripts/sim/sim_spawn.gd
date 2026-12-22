@@ -327,7 +327,7 @@ func _drown_on(b: Dictionary) -> void:
 	var lost := []
 	for id in active:
 		var u: Dictionary = ents[id]
-		if u["k"] == "u" and not u.get("garrisoned", false) and tile_of(u) == Vector2i(b["tx"], b["ty"]) and u["st"] != "drown":
+		if u["k"] == "u" and tile_of(u) == Vector2i(b["tx"], b["ty"]) and u["st"] != "drown":
 			lost.append(u)
 	var per := {}
 	for u in lost:
@@ -368,7 +368,7 @@ func kill(e: Dictionary) -> void:
 		var n := size_of(e)
 		_occupy(e["tx"], e["ty"], n, 0)
 		if e["k"] == "b" and bdef(e).get("bridge", false) and e["done"]:
-			_drown_on(e)     # the piece gives way: whoever was on it falls in and drowns (CON-5)
+			_drown_on(e)     # the piece gives way: whoever was on it falls in and drowns
 	if e["k"] == "b" and e.get("garrison", []).size() > 0:
 		eject(e)          # the tower falls: the archers climb out
 	var rn := ent(int(e.get("ruin", 0)))
@@ -464,7 +464,7 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 	b["done"] = true
 	_bver += 1
 	# finished: now it blocks the way (a bridge piece: now it can be walked on). Anyone standing where
-	# it now stands is moved to the nearest free ground (CON-2).
+	# it now stands is moved to the nearest free ground.
 	var n := size_of(b)
 	_occupy(b["tx"], b["ty"], n, b["id"])
 	if not bdef(b).get("bridge", false) and not bdef(b).get("walkable", false):
@@ -509,8 +509,8 @@ func _on_complete(b: Dictionary, announce := true) -> void:
 func _push_out(b: Dictionary) -> void:
 	if _n_spawn != null: return _n_spawn.push_out(self, b)
 	# (who might be standing there: the units in the 8x8-tile cells around it, and those that have
-	# appeared or been put somewhere since the cells were last filled. Not every unit on the map: with
-	# thousands of them that was a pause each time a building was finished.)
+	# appeared or been put somewhere since the cells were last filled. Looking at every unit on the map is
+	# a pause with thousands of them.)
 	var n := size_of(b)
 	var near := {}
 	for gy in range((b["ty"] - 3) / CELL - (1 if b["ty"] < 3 else 0), (b["ty"] + n + 3) / CELL + 1):
@@ -525,7 +525,7 @@ func _push_out(b: Dictionary) -> void:
 	var y1: int = (b["ty"] + n) * M
 	for id in near:
 		var u = ents.get(id)
-		if u == null or u["k"] != "u" or u.get("garrisoned", false):
+		if u == null or u["k"] != "u":
 			continue
 		if u["x"] < x0 or u["y"] < y0 or u["x"] >= x1 or u["y"] >= y1:
 			continue
@@ -596,7 +596,4 @@ func _update_pop() -> void:
 				pop[o] += int(stat(u, "pop", 1))
 	for p in players:
 		p["pop"] = pop[p["slot"]]
-		p["pop_cap"] = cap[p["slot"]]
-	var mx := max_pop
-	for p in players:
-		p["pop_cap"] = mini(p["pop_cap"], mx)
+		p["pop_cap"] = mini(cap[p["slot"]], max_pop)

@@ -2,6 +2,9 @@ extends "res://scripts/sim/sim_base.gd"
 ## Map generation: terrain, water, soil, resources, start positions, ruins.
 
 
+## Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases
+## and gets poorer the further you go from water, with gentle natural variation on top.
+## Built from a hash of the map seed (no random numbers drawn), so it's the same on every computer.
 func _generate_soil() -> void:
 	soil.resize(N * N)
 	# distance (in steps) from every tile to the nearest water
@@ -544,11 +547,7 @@ func _ensure_connected() -> void:
 					kill(ents[o])
 				if terrain[idx(t.x, t.y)] == 3:
 					terrain[idx(t.x, t.y)] = 2
-					_grid_ver += 1
-					_opened.append(t)
-					if _n_movement != null:
-						_n_movement.solid_set(astar, t, false)
-					astar.set_point_solid(t, false)
+					_set_solid(astar, t, false)
 
 
 # ---- map types
