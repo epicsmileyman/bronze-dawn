@@ -154,10 +154,49 @@ func _hash_data() -> String:
 
 
 # ------------------------------------------------------------------ textures
-## Sheets of a building's turned pictures (<name>_turn.png, tools/art/gen_buildings_all.py): 128 pictures,
-## SHEET_COLS across and SHEET_ROWS down, each at half size.
+## Sheets of a building's turned pictures (<name>_turn.png, tools/art/gen_buildings_all.py): SHEET_COLS
+## across and SHEET_ROWS down (256 angles), each at half size. How many a sheet really holds is read from the
+## picture itself (sheet_layout), so a mod's older sheet of 16 x 8 = 128 angles works as it is.
 const SHEET_COLS := 16
-const SHEET_ROWS := 8
+const SHEET_ROWS := 16
+const OLD_SHEET_ROWS := 8
+var _sheet_layouts: Dictionary = {}      # sheet path -> how many pictures across and down
+
+
+## How many pictures a sheet of turned pictures has across and down: each is half the size of the unturned
+## picture beside it (<name>.png). A sheet that doesn't fit that picture is cut 16 x 8, as it always was.
+## (0, 0): no such sheet.
+func sheet_layout(path: String) -> Vector2i:
+	if _sheet_layouts.has(path):
+		var known: Vector2i = _sheet_layouts[path]
+		return known
+	var out := Vector2i.ZERO
+	var sh: Texture2D = tex(path)
+	if sh != null:
+		var w: int = sh.get_width()
+		var h: int = sh.get_height()
+		if w >= SHEET_COLS and h >= OLD_SHEET_ROWS:
+			out = Vector2i(SHEET_COLS, OLD_SHEET_ROWS)
+		var one: Texture2D = tex(path.trim_suffix("_turn.png") + ".png") if path.ends_with("_turn.png") else null
+		if one != null:
+			var fw: int = (one.get_width() + 1) / 2
+			var fh: int = (one.get_height() + 1) / 2
+			if w == fw * SHEET_COLS and h % fh == 0 and SHEET_COLS * SHEET_ROWS % (SHEET_COLS * (h / fh)) == 0:
+				out = Vector2i(SHEET_COLS, h / fh)
+	_sheet_layouts[path] = out
+	return out
+
+
+## Picture k of a sheet, drawn 2x (null: no such sheet). Counted round, so never outside the sheet.
+func sheet_frame(path: String, k: int) -> Texture2D:
+	var lay := sheet_layout(path)
+	var sh: Texture2D = tex(path)
+	if sh == null or lay.x < 1:
+		return null
+	k = posmod(k, lay.x * lay.y)
+	var fw: int = sh.get_width() / lay.x
+	var fh: int = sh.get_height() / lay.y
+	return ScaledFrame.new(sh, Rect2((k % lay.x) * fw, (k / lay.x) * fh, fw, fh))
 
 
 func tex(path: String) -> Texture2D:
@@ -168,13 +207,8 @@ func tex(path: String) -> Texture2D:
 	var t: Texture2D = null
 	var hash_at := path.rfind("#")
 	if hash_at > 0:
-		# one picture of a sheet (".../x_turn.png#37"): SHEET_COLS across, native pixel size, drawn 2x
-		var sh := tex(path.left(hash_at))
-		if sh:
-			var k := int(path.substr(hash_at + 1))
-			var fw := sh.get_width() / SHEET_COLS
-			var fh := sh.get_height() / SHEET_ROWS
-			t = ScaledFrame.new(sh, Rect2((k % SHEET_COLS) * fw, (k / SHEET_COLS) * fh, fw, fh))
+		# one picture of a sheet (".../x_turn.png#37": the 38th of that sheet), native pixel size, drawn 2x
+		t = sheet_frame(path.left(hash_at), int(path.substr(hash_at + 1)))
 		_tex_cache[path] = t
 		return t
 	if path.begins_with("res://") and ResourceLoader.exists(path):

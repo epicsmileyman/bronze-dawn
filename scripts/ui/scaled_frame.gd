@@ -4,7 +4,7 @@ extends Texture2D
 ## pixel art made of 2x2 blocks, so the sheets keep each art pixel once (a quarter of the memory and
 ## file size) and the drawing doubles it back. Behaves like a normal texture of the full size for
 ## drawing; for reading pixels use full_image() (Texture2D.get_image() can't be overridden).
-## Made by Mods.tex() for paths like ".../tc_2_turn.png#37" (frame 37 of a 16-wide sheet).
+## Made by Mods.tex() for paths like ".../tc_2_turn.png#37" (frame 37 of a sheet).
 
 var sheet: Texture2D
 var region: Rect2

@@ -1,8 +1,8 @@
 """Removes a civilization's copy of a picture when it is byte-for-byte the standard one.
 
 The game looks for sprites/civs/<civ>/x/y.png and falls back to sprites/x/y.png (Mods.civ_sprite), so an
-identical copy only takes up space (27 MB of them before this existed). A picture and its 128-angle
-_turn sheet go together: both are removed only when both match, so a kept picture always has its sheet.
+identical copy only takes up space (27 MB of them before this existed). A picture and its _turn sheet
+(all its angles) go together: both are removed only when both match, so a kept picture always has its sheet.
 gen_buildings_all.py and gen_stone_houses.py run this at the end; safe to run at any time.
 """
 import filecmp

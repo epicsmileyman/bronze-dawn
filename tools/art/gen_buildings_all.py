@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Redraws every building (base art + each civilization) in the more 3D style (tools/art/light3d.py),
-for all three construction stages, from 128 angles (tools/art/views3d.py records, tools/art/views16.py draws):
-<name>.png is angle 0 and <name>_a1 .. _a127.png the others (a 128th of a turn each), used as the
-view turns (Q/E, free spinning) and for a building turned with R (32 per quarter turn).
-Also walls and gates (one view: their joins turn instead), the wooden watchtower and outposts.
+for all three construction stages, from 256 angles (tools/art/angles.py; views3d.py records, views16.py draws):
+<name>.png is angle 0 and <name>_turn.png a sheet of all of them (1.4 degrees apart), used as the view
+turns (Q/E, free spinning) and for a building turned with R (a quarter of the angles on).
+The same for the parts of walls and gates, the wooden watchtower, outposts, bridges and ruins.
 
 Every image keeps its exact size, so buildings sit where they did.
 Usage: python3 tools/art/gen_buildings_all.py [style ...]     styles: base wanderers egyptians babylonians
                                                               assyrians hittites romans  (default: all)
+JOBS=2: that many styles at once (default: one per processor core). It takes about 7 min on 2 free cores.
 The ground pad under each building is left out (the game's natural ground draws dirt round it).
 """
 import math
+import multiprocessing
 import os
 import random
 import sys
@@ -25,6 +27,7 @@ import gen_civs as GC
 import gen_walls as GW
 import gen_ruins as GR
 import gen_bridges as GB
+import angles
 import light3d as L
 import views3d as V
 import views16 as V16
@@ -143,14 +146,10 @@ def set_style(civ):
 MODULES = None
 
 
-SHEET_COLS = 16      # the game's Mods.SHEET_COLS / SHEET_ROWS
-
-
 def four_views(make, rel_base, post=None):
-    """Record a generator once and render it from 128 angles (a 128th of a turn apart), so it turns
-    smoothly with the view: <base>.png (angle 0, full size) and <base>_turn.png, a sheet of all 128
-    angles (16 across, 8 down) at half size: the art is made of 2x2 pixel blocks, so each block is kept
-    once and the game draws the sheet twice as big. Old loose angle files (_a1.., _v1-_v3) are removed."""
+    """Record a generator once and render it from every angle (angles.py), so it turns
+    smoothly with the view: <base>.png (angle 0, full size) and <base>_turn.png, a sheet of all
+    the angles at half size. Old loose angle files (_a1.., _v1-_v3) are removed."""
     mods = [A, CB, GW, GR, GB, sys.modules[__name__]]
     A.rng = random.Random(sum(map(ord, rel_base)))
     rec, img = V.record(make, mods)
@@ -158,7 +157,7 @@ def four_views(make, rel_base, post=None):
         return 0
     iso = rec.iso
     frames = []
-    for a in range(V16.ANGLES):
+    for a in range(angles.ANGLES):
         im = V16.render(rec, img.size, iso.n, iso.h, a)
         if getattr(post, "by_angle", False):
             im = post(im, a)
@@ -167,14 +166,8 @@ def four_views(make, rel_base, post=None):
         full = A.pixelate(im)
         if a == 0:
             save_same(full, f"{rel_base}.png")
-        w, h = full.size
-        frames.append(full.resize(((w + 1) // 2, (h + 1) // 2), Image.NEAREST))
-    fw, fh = frames[0].size
-    rows = (len(frames) + SHEET_COLS - 1) // SHEET_COLS
-    sheet = Image.new("RGBA", (fw * SHEET_COLS, fh * rows), (0, 0, 0, 0))
-    for i, f in enumerate(frames):
-        sheet.paste(f, ((i % SHEET_COLS) * fw, (i // SHEET_COLS) * fh))
-    A.save(sheet, f"{rel_base}_turn.png")
+        frames.append(full)
+    A.save(angles.sheet(frames), f"{rel_base}_turn.png")
     folder = os.path.dirname(os.path.join(SPR, rel_base))
     stem = os.path.basename(rel_base)
     for fn in os.listdir(folder):
@@ -205,7 +198,7 @@ def buildings(civ):
 def deck_outlined(im, a):
     """A bridge piece's outline, without the part along the end further from the viewer: that would lie on
     the piece behind it, a dark bar across the deck at every tile. (The near end's is covered by the next piece.)"""
-    vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / V16.ANGLES)
+    vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / angles.ANGLES)
     o, e = vw.p(0.0, 0.5), vw.p(1.0, 0.5)
     dx, dy = round(e[0] - o[0]), round(e[1] - o[1])
     if dy > 0 or (dy == 0 and dx > 0):
@@ -226,8 +219,9 @@ deck_outlined.by_angle = True
 
 
 def off_end_on(a):
-    """How many pictures angle a is from seeing something that runs along x end-on (16 and 80 of 128)."""
-    return abs((a - 16 + 32) % 64 - 32)
+    """How many degrees angle a is from seeing something that runs along x end-on (an eighth of a turn, and
+    half a turn on from there)."""
+    return abs((angles.degrees(a) - 45.0 + 90.0) % 180.0 - 90.0)
 
 
 def deck_post(stage, gated):
@@ -238,8 +232,8 @@ def deck_post(stage, gated):
     v0, v1, z = 0.19, 0.81, GB.LIFT * 2             # (the deck between the rails)
 
     def post(im, a):
-        if stage > 0 and off_end_on(a) <= 1:
-            vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / V16.ANGLES)
+        if stage > 0 and off_end_on(a) < 3.0:
+            vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / angles.ANGLES)
             um = 1.0 if stage == 2 else 0.5
             mask = Image.new("L", im.size, 0)
             ImageDraw.Draw(mask).polygon([vw.p(u, v, z) for u, v in ((0, v0), (um, v0), (um, v1), (0, v1))], fill=255)
@@ -269,9 +263,9 @@ def arm_merlons(im, a):
     """A brick wall's arm seen (nearly) end-on: a strip of each merlon's face shows above the next one, only a
     pixel or two of the same colour as the wall's top round it, and the halving to 2x2 blocks lost it (the wall
     looked bare). It is drawn anew here, one block high, in the wall's dark colour like the gaps from other sides."""
-    if off_end_on(a) > 2:
+    if off_end_on(a) > 6.0:
         return im
-    vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / V16.ANGLES)
+    vw = V16.View(1, im.size[1] - A.TH, im.size, a * 2.0 * math.pi / angles.ANGLES)
     toward = 1 if vw.depth(1.0, 0.5) > vw.depth(0.0, 0.5) else -1
     px = im.load()
     r, z = GW.MERLON_R, GW.WALL_H + GW.MERLON_H
@@ -353,18 +347,23 @@ def hand_drawn(civ):
     return 2 * len(table)
 
 
+def one_style(s):
+    civ = "" if s == "base" else s
+    t0 = time.time()
+    L.install()
+    set_style(civ)
+    n = buildings(civ) + walls(civ)
+    set_style("")
+    L.uninstall()
+    print(f"{s}: {n} images in {time.time() - t0:.0f} s", flush=True)
+
+
 def main():
     styles = sys.argv[1:] or ["base"] + list(GC.CIVS)
-    L.install()
-    for s in styles:
-        civ = "" if s == "base" else s
-        t0 = time.time()
-        set_style(civ)
-        n = buildings(civ) + walls(civ)
-        set_style("")
-        print(f"{s}: {n} images in {time.time() - t0:.0f} s", flush=True)
-    L.uninstall()
-    set_style("")
+    jobs = min(len(styles), int(os.environ.get("JOBS", 0)) or os.cpu_count() or 1)
+    # each style in a process of its own: the generators keep their colours and style in module variables
+    with multiprocessing.Pool(jobs, maxtasksperchild=1) as pool:
+        pool.map(one_style, styles, chunksize=1)
     import gen_stone_houses          # the Stone Housing upgrade's houses, made from the new house art
     gen_stone_houses.main()
     import gen_farms                 # the fields' parts for a turned view

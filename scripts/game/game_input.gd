@@ -915,13 +915,28 @@ func wall_mask(x: int, y: int, slot: int, extra := {}) -> int:
 
 
 func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> bool:
-	if not pattern.contains("%d"):
-		return false
-	var post := civ_art(e["owner"], pattern.replace("%d", "post"))
-	if not _art_exists(post):
+	var parts := _wall_parts(e, pattern)
+	if parts.is_empty():
 		return false
 	if shadow_only:
 		return true          # (thin walls: their parts' shadows made a row of dark teeth)
+	var col := team_mod(e["owner"])
+	for pt in parts:
+		var vv := view_tex(str(pt[1]), int(pt[2]) + _va)
+		var t: Texture2D = vv[0]
+		if t != null:
+			_draw_tex(t, sprite_pos(e["tx"], e["ty"], 1, t), vv[1], col)
+	return true
+
+
+## A wall piece's post and arms, those behind first: [[depth, picture, its own turn in VIEW_ANGLES], ...];
+## [] if its art has no parts.
+func _wall_parts(e: Dictionary, pattern: String) -> Array:
+	if not pattern.contains("%d"):
+		return []
+	var post := civ_art(e["owner"], pattern.replace("%d", "post"))
+	if not _art_exists(post):
+		return []
 	var arm := civ_art(e["owner"], pattern.replace("%d", "arm"))
 	var m := _wall_mask_of(e)
 	if _vq != 0:
@@ -934,18 +949,7 @@ func _draw_wall_turned(e: Dictionary, pattern: String, shadow_only: bool) -> boo
 			parts.append([depth, arm, (k - 1) * (VIEW_ANGLES / 4)])
 	parts.append([0.0, post, 0])
 	parts.sort_custom(func(a, b): return a[0] < b[0])
-	var col := team_mod(e["owner"])
-	for pt in parts:
-		var vv := view_tex(str(pt[1]), int(pt[2]) + _va)
-		var t: Texture2D = vv[0]
-		if t == null:
-			continue
-		var at := sprite_pos(e["tx"], e["ty"], 1, t)
-		if shadow_only:
-			_draw_cast_shadow(t, at, 1, str(pt[1]) + str(pt[2]))
-		else:
-			_draw_tex(t, at, vv[1], col)
-	return true
+	return parts
 
 
 func _wall_mask_of(e: Dictionary) -> int:

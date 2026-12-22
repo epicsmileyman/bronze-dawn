@@ -564,9 +564,15 @@ vec2 gs_at(mat4 mm) {
 uniform vec3 gs_pic = vec3(0.0);
 varying vec2 gs_uv2;
 varying float gs_mix;
-vec2 gs_frame(float base, float v, vec2 uv, vec2 size) {
-	float i = mod(base + v, VANGLES);
-	return (vec2(mod(i, 16.0), floor(i / 16.0 + 0.001)) + uv) * size;
+// (a sheet with fewer pictures, an older mod's, gives the nearest: how many it has across and down is its size
+// over one picture's; the same rounding as game_static.gd _nearest_angle)
+float gs_index(float base, float v, vec2 grid) {
+	float n = grid.x * grid.y;
+	return mod(floor(mod(base + v, VANGLES) * n / VANGLES + 0.5), n);
+}
+vec2 gs_frame(float i, vec2 uv, vec2 size, vec2 grid) {
+	float row = floor((i + 0.5) / grid.x);
+	return (vec2(i - row * grid.x, row) + uv) * size;
 }
 """
 var _gu_va_fill := 0.0                         # the view angle the bands in the meshes were filled for
@@ -585,7 +591,8 @@ func _gu_shader_code() -> String:
 	#     (+-(1 + x), -(1 + y), +-w, h): x < 0 = in its owner's colour, w < 0 = mirrored; colour = the
 	#     team colour or tint, a = fade; spare floats = its ground point (tiles).
 	#   custom.y < -3000: a building with a sheet of turned pictures: custom = (1 + its own turn in pictures,
-	#     -4096, one picture's size in the sheet, texels); colour = the team colour; the picture by gs_pic.
+	#     -4096, one picture's size in the sheet, texels); colour = the team colour; the picture by gs_pic
+	#     (-8192, a wall's part: the nearest picture alone, nothing mixed over it).
 	#   else by colour a, in 8ths: 8 a unit's frame, from the units' atlas (custom = its row's top left in
 	#     texels, +-frame width (< 0: mirrored), frame height; colour r = frame * 2 + slave in 255ths,
 	#     g = job frames * 16 + phase in 255ths, b = ms left of its hit flash in 255ths); 6 a carried load,
@@ -605,9 +612,13 @@ func _gu_shader_code() -> String:
 	} else if (INSTANCE_CUSTOM.y < -3000.0) {
 		vec2 uv = UV;
 		float base = INSTANCE_CUSTOM.x - 1.0;
-		UV = gs_frame(base, gs_pic.x, uv, INSTANCE_CUSTOM.zw) * TEXTURE_PIXEL_SIZE;
-		gs_uv2 = gs_frame(base, gs_pic.y, uv, INSTANCE_CUSTOM.zw) * TEXTURE_PIXEL_SIZE;
-		gs_mix = gs_pic.z;
+		vec2 grid = max(floor(1.0 / (TEXTURE_PIXEL_SIZE * INSTANCE_CUSTOM.zw) + 0.01), vec2(1.0));
+		float i1 = gs_index(base, gs_pic.x, grid);
+		float i2 = gs_index(base, gs_pic.y, grid);
+		UV = gs_frame(i1, uv, INSTANCE_CUSTOM.zw, grid) * TEXTURE_PIXEL_SIZE;
+		gs_uv2 = gs_frame(i2, uv, INSTANCE_CUSTOM.zw, grid) * TEXTURE_PIXEL_SIZE;
+		// (walls, -8192: the nearest picture alone)
+		gs_mix = i1 == i2 || INSTANCE_CUSTOM.y < -6000.0 ? 0.0 : gs_pic.z;
 		vcol = vec4(COLOR.rgb + 2.0, 1.0);
 		VERTEX += gs_at(MODEL_MATRIX);
 	} else if (INSTANCE_CUSTOM.y < -0.5) {
