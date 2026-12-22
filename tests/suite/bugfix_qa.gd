@@ -19,7 +19,7 @@ func ok(c: bool, what: String) -> void:
 func snap(name: String) -> void:
 	for i in 4:
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/" + name + ".png")
+	Kit.save_shot(Kit.stage.get_texture().get_image(), name)
 
 
 func free_spot(s: Sim, slot: int, type: String, near: Vector2i, pad := 1) -> Vector2i:
@@ -141,7 +141,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
+	Kit.make_stage(get_tree()).add_child.call_deferred(main)     # (the test's own pointer: the real mouse may be moving about)
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
 	Net.add_ai()
@@ -236,7 +236,7 @@ func _ready() -> void:
 	g.start_placing("house")
 	g.place_rot = 1
 	var gp := free_spot(s, g.my_slot, "house", Vector2i(p1.x, p1.y + 5), 1)
-	get_viewport().warp_mouse(g.to_screen(g.iso(gp.x + 1, gp.y + 1)))
+	Kit.point(g.to_screen(g.iso(gp.x + 1, gp.y + 1)))
 	await Kit.pause(g, 0.3)
 	await snap("rotate_buildings")
 	Kit.real(g)     # (multi-core: the real game is safe to touch again)

@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## The view turned over a river: the water must turn with the land (it once stayed put).
 var fails := 0
 func _ready() -> void:
@@ -37,7 +38,7 @@ func _ready() -> void:
 		g.cam.position = g.iso(best.x, best.y)
 		await get_tree().create_timer(0.8).timeout
 		var img := get_viewport().get_texture().get_image()
-		img.save_png("/tmp/rg_%d.png" % deg)
+		Kit.save_shot(img, "rg_%d" % deg)
 		# the water tile itself must look like water (blue) on screen, whatever the turn
 		var sp: Vector2 = get_viewport().get_canvas_transform() * g.iso(best.x + 0.5, best.y + 0.5)
 		var col := img.get_pixelv(Vector2i(sp))
