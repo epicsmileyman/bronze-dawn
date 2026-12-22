@@ -342,101 +342,101 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `adopt(snap)` 910 - The copy takes over a snapshot. Called between two frames, on the core that draws.
   - `make_front()` 939 - The copy for drawing, as this game stands now. From then on this game keeps the log of changed tiles.
 
-## game/game_base.gd (927 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
+## game/game_base.gd (933 lines) - The match on this computer, part 1 of 8: every variable and constant, the shaders, setup, and static helpers.
   - `team_mod(slot, alpha)` 176
   - `blend_pair(path, base)` 185 - Smooth turning: the view is usually between two of a building's angles. Both pictures are drawn,
   - `_blend_draw(tex, over, t, at, flip, mod)` 195 - Draw a picture blended with the next angle's (from blend_pair): over / t as _draw_over / _draw_over_t.
   - `setup(seed_value, playback)` 213
-  - `_build_terrain_layer()` 325 - The ground never changes during a match, so it goes into a TileMapLayer once:
-  - `_pack_tiles(ts, pics)` 391 - Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
-  - `grass_tint(s)` 441 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
-  - `_build_water_layer(ts, shore)` 448 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
-  - `diff_hashes(mine, theirs, s)` 473 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
-  - `_log_noise(l)` 535
-- **cursor and worker slots** (line 542)
-  - `line_tiles(a, b, max_len)` 549 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
-- **one heavy job a frame** (line 588)
-  - `may_run(job)` 604
-  - `_heavy_ran(job)` 617 - A job that had to be done now, asked or not (new ground come into view).
-  - `can_read_aside()` 637
-  - `read_aside(name, run)` 641
-  - `aside_state(name, wait)` 646 - -1: not under way. 0: under way. 1: done (told once).
-  - `just_landed()` 659 - A step was taken over this frame: what only follows it on screen a frame later unnoticed (the still
-- **drawing** (line 663)
-  - `soil_color(s, alpha)` 768 - Red (poor) through yellow (average) to green (rich).
-  - `_apply_brightness()` 780
-  - `_apply_zoom()` 782
-  - `_on_checksum(peer, t, v)` 784
-  - `_on_cmds(peer, t, cmds)` 786
-  - `_on_hashes(peer, t, theirs)` 788
-  - `_on_peer_left(peer)` 790
-  - `_snapshot_positions()` 792
-  - `_camera_input(delta)` 794
-  - `_update_view_turn(delta)` 796
-  - `iso(x, y)` 798
-  - `world_to_tile(p)` 800
-  - `_after_tick()` 802
-  - `_event_sound(ev)` 804
-  - `_make_slot_icons()` 806
-  - `_screen_sounds(view, combat, work)` 808
-  - `_shortage_alerts(now)` 810
-  - `_update_cursor()` 812
-  - `_view_rect()` 814
-  - `_view_tiles()` 816
-  - `_draw()` 818
-  - `_perf(key, t0)` 820
-  - `_art_exists(p)` 822
-  - `_draw_field(path, whole, at, c, flip, owner_slot, ghost)` 824
-  - `_draw_fish(e)` 826
-  - `_draw_static(e, view, shadow_only)` 828
-  - `_draw_tex(tex, at, flip, mod)` 830
-  - `_gs_emit(si, view)` 832
-  - `_gs_prepare(big)` 834
-  - `_img_of(t)` 836
-  - `_rc_make(id)` 838
-  - `_span_dir(e)` 840
-  - `civ_art(slot, path)` 842
-  - `sprite_pos(tx, ty, n, tex)` 844
-  - `view_art(path, v)` 846
-  - `view_tex(path, v)` 848
-  - `_disc(at, r, col)` 850
-  - `_dot_tex()` 852
-  - `_draw_unit(e, p, fc)` 854
-  - `_flipped(tex)` 856
-  - `_graze_frame(id, frames)` 858
-  - `_gu_emit(bi, view)` 860
-  - `_gu_fill(mm, buf)` 862
-  - `_gu_lead(snap, busy)` 864
-  - `_gu_lead_end()` 866
-  - `_gu_new_mm()` 868
-  - `_gu_prepare()` 870
-  - `_gu_white()` 872
-  - `_units_over()` 874
-  - `_units_under(keys, view)` 876
-  - `_work_action(e)` 878
-  - `_build_decor()` 880
-  - `_cannibal_fx(e, p, fh)` 882
-  - `_draw_bloodied(e, p, fh, foot)` 884
-  - `_draw_body(b, owner)` 886
-  - `_draw_decor(view)` 888
-  - `_draw_disaster_world(view)` 890
-  - `_draw_drops()` 892
-  - `_draw_flood()` 894
-  - `_draw_life(view)` 896
-  - `_draw_scorch(view)` 898
-  - `_draw_sparks()` 900
-  - `_draw_stains(view)` 902
-  - `_draw_standing(i)` 904
-  - `_feast_progress(e)` 906
-  - `_shadow_tex()` 908
-  - `_spawn_blood(at, n, spread)` 910
-  - `_spawn_sparks(at, n, col)` 912
-  - `_stand_list(x0, x1, y0, y1)` 914
-  - `_stand_update()` 916
-  - `_thick_lines(ci, pts, cols, width)` 918
-  - `_building_top(e)` 920
-  - `_hp_bar(e)` 922
-  - `to_screen(world)` 924
+  - `_build_terrain_layer()` 328 - The ground never changes during a match, so it goes into a TileMapLayer once:
+  - `_pack_tiles(ts, pics)` 394 - Packs tile pictures ([key, texture] each) into one sheet in the tile set. Returns key -> [[source id,
+  - `grass_tint(s)` 444 - Grass colour for a soil quality: pale, dry and yellowish at 0%, deep green at 100%.
+  - `_build_water_layer(ts, shore)` 451 - Water on a second grid shifted half a tile, so each of its tiles has 4 map tiles as corners.
+  - `diff_hashes(mine, theirs, s)` 477 - Compares two entity_hashes() lists. Lines naming what differs (first 40), with our current data for each.
+  - `_log_noise(l)` 539
+- **cursor and worker slots** (line 546)
+  - `line_tiles(a, b, max_len)` 553 - Tiles of a wall from a to b: a 4-connected line (every step goes along x or y, never
+- **one heavy job a frame** (line 592)
+  - `may_run(job)` 608
+  - `_heavy_ran(job)` 621 - A job that had to be done now, asked or not (new ground come into view).
+  - `can_read_aside()` 641
+  - `read_aside(name, run)` 645
+  - `aside_state(name, wait)` 650 - -1: not under way. 0: under way. 1: done (told once).
+  - `just_landed()` 663 - A step was taken over this frame: what only follows it on screen a frame later unnoticed (the still
+- **drawing** (line 667)
+  - `soil_color(s, alpha)` 774 - Red (poor) through yellow (average) to green (rich).
+  - `_apply_brightness()` 786
+  - `_apply_zoom()` 788
+  - `_on_checksum(peer, t, v)` 790
+  - `_on_cmds(peer, t, cmds)` 792
+  - `_on_hashes(peer, t, theirs)` 794
+  - `_on_peer_left(peer)` 796
+  - `_snapshot_positions()` 798
+  - `_camera_input(delta)` 800
+  - `_update_view_turn(delta)` 802
+  - `iso(x, y)` 804
+  - `world_to_tile(p)` 806
+  - `_after_tick()` 808
+  - `_event_sound(ev)` 810
+  - `_make_slot_icons()` 812
+  - `_screen_sounds(view, combat, work)` 814
+  - `_shortage_alerts(now)` 816
+  - `_update_cursor()` 818
+  - `_view_rect()` 820
+  - `_view_tiles()` 822
+  - `_draw()` 824
+  - `_perf(key, t0)` 826
+  - `_art_exists(p)` 828
+  - `_draw_field(path, whole, at, c, flip, owner_slot, ghost)` 830
+  - `_draw_fish(e)` 832
+  - `_draw_static(e, view, shadow_only)` 834
+  - `_draw_tex(tex, at, flip, mod)` 836
+  - `_gs_emit(si, view)` 838
+  - `_gs_prepare(big)` 840
+  - `_img_of(t)` 842
+  - `_rc_make(id)` 844
+  - `_span_dir(e)` 846
+  - `civ_art(slot, path)` 848
+  - `sprite_pos(tx, ty, n, tex)` 850
+  - `view_art(path, v)` 852
+  - `view_tex(path, v)` 854
+  - `_disc(at, r, col)` 856
+  - `_dot_tex()` 858
+  - `_draw_unit(e, p, fc)` 860
+  - `_flipped(tex)` 862
+  - `_graze_frame(id, frames)` 864
+  - `_gu_emit(bi, view)` 866
+  - `_gu_fill(mm, buf)` 868
+  - `_gu_lead(snap, busy)` 870
+  - `_gu_lead_end()` 872
+  - `_gu_new_mm()` 874
+  - `_gu_prepare()` 876
+  - `_gu_white()` 878
+  - `_units_over()` 880
+  - `_units_under(keys, view)` 882
+  - `_work_action(e)` 884
+  - `_build_decor()` 886
+  - `_cannibal_fx(e, p, fh)` 888
+  - `_draw_bloodied(e, p, fh, foot)` 890
+  - `_draw_body(b, owner)` 892
+  - `_draw_decor(view)` 894
+  - `_draw_disaster_world(view)` 896
+  - `_draw_drops()` 898
+  - `_draw_flood()` 900
+  - `_draw_life(view)` 902
+  - `_draw_scorch(view)` 904
+  - `_draw_sparks()` 906
+  - `_draw_stains(view)` 908
+  - `_draw_standing(i)` 910
+  - `_feast_progress(e)` 912
+  - `_shadow_tex()` 914
+  - `_spawn_blood(at, n, spread)` 916
+  - `_spawn_sparks(at, n, col)` 918
+  - `_stand_list(x0, x1, y0, y1)` 920
+  - `_stand_update()` 922
+  - `_thick_lines(ci, pts, cols, width)` 924
+  - `_building_top(e)` 926
+  - `_hp_bar(e)` 928
+  - `to_screen(world)` 930
 
 ## game/game_net.gd (1152 lines) - Part 2: the lockstep loop (ticks, commands, checksums, desyncs), recording and bug reports.
 - **lockstep** (line 8)
@@ -596,7 +596,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_range_ring(c, r, col)` 792
   - `_ellipse(c, r, col)` 803
 
-## game/game_static.gd (1529 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
+## game/game_static.gd (1531 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
   - `_draw_field(path, whole, at, c, flip, owner_slot, ghost)` 204 - Something lying flat on the ground (a field, a clay pit) on a turned view: the ground part is turned with
   - `view_tex(path, v)` 238
@@ -618,31 +618,31 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bdef_or_res(e)` 524
   - `_draw_cast_shadow(tex, at, n, like)` 528
   - `_bake_shadow(tex, soft, n)` 559
-  - `_gs_pic_key()` 683 - Which pictures the buildings show at this angle: the turn sheet's step, and how far the blend to the
-  - `_gs_turn_pics(bpath, base_a)` 698 - A turn-sheet building's pictures at the view angle of the moment, as _draw_static draws them (the
-  - `_gs_texels_ok(reg)` 722 - Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
-  - `_gs_turn_items(rec)` 729
-  - `_gs_pic_now()` 774 - Which pictures buildings with a turn sheet show at this angle, for the shader (as _blend_draw picks them):
-  - `_shadow_step()` 786 - Which of the SHADOW_ANGLES shadows the buildings cast at this angle (counted from their own turn's).
-  - `_wall_step()` 793 - Which eighth of a turn the view is in: within one, a wall's parts and the pieces beside each other keep
-  - `_full_step()` 798 - The step the buckets that need the full fill as the view turns were filled at.
-  - `_gs_sheet_of(path)` 804 - A picture's sheet for the shader to pick from: [the sheet, one picture's size in it], [] if it can't.
-  - `_gs_wall_items(e, row, sub, brows)` 823 - A wall piece as one instance for each of its parts (post and arms, in _draw_wall_turned's order), its pictures
-  - `_gs_pick_item(e, sub, part, sh, turn, mod, mark)` 848 - An instance whose picture the shader picks from a sheet, as a row's item (see _gs_add_building).
-  - `_gs_sheet_item(e, sub)` 860 - A plain building with a sheet of turned pictures as one instance that needs no filling again when the view
-  - `_gs_turn_cell(ck)` 874 - The view turned a little: a bucket's building pictures made again in place (nothing else of it is
-  - `_gs_prepare(big)` 903 - Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
-  - `_gs_reset()` 946
-  - `_gs_cells(area)` 973 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
-  - `_gs_update(moved, check)` 991 - The buckets under the area brought up to date. moved: the area or the view angle changed (buckets that
-  - `_gs_drop(ck)` 1101 - A bucket's things taken out of the rows and shadow pictures they were in.
-  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 1127 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
-  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 1155
-  - `_gs_commit()` 1274 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
-  - `_gs_emit(si, view)` 1356 - Draws one statics band (unless it is off screen).
-  - `_gs_plain(e)` 1367 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
-  - `_gs_add_building(e, brows)` 1386 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
-  - `_gs_commit_brow(row)` 1475 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
+  - `_gs_pic_key()` 684 - Which pictures the buildings show at this angle: the turn sheet's step, and how far the blend to the
+  - `_gs_turn_pics(bpath, base_a)` 699 - A turn-sheet building's pictures at the view angle of the moment, as _draw_static draws them (the
+  - `_gs_texels_ok(reg)` 723 - Those pictures as a row's items (see _gs_add_building), or null if one can't go into a mesh.
+  - `_gs_turn_items(rec)` 730
+  - `_gs_pic_now()` 775 - Which pictures buildings with a turn sheet show at this angle, for the shader (as _blend_draw picks them):
+  - `_shadow_step()` 787 - Which of the SHADOW_ANGLES shadows the buildings cast at this angle (counted from their own turn's).
+  - `_wall_step()` 794 - Which eighth of a turn the view is in: within one, a wall's parts and the pieces beside each other keep
+  - `_full_step()` 799 - The step the buckets that need the full fill as the view turns were filled at.
+  - `_gs_sheet_of(path)` 805 - A picture's sheet for the shader to pick from: [the sheet, one picture's size in it], [] if it can't.
+  - `_gs_wall_items(e, row, sub, brows)` 824 - A wall piece as one instance for each of its parts (post and arms, in _draw_wall_turned's order), its pictures
+  - `_gs_pick_item(e, sub, part, sh, turn, mod, mark)` 849 - An instance whose picture the shader picks from a sheet, as a row's item (see _gs_add_building).
+  - `_gs_sheet_item(e, sub)` 861 - A plain building with a sheet of turned pictures as one instance that needs no filling again when the view
+  - `_gs_turn_cell(ck)` 875 - The view turned a little: a bucket's building pictures made again in place (nothing else of it is
+  - `_gs_prepare(big)` 904 - Called once a frame from _draw() (with gpu_units on and the view still): brings the bands up to date.
+  - `_gs_reset()` 947
+  - `_gs_cells(area)` 974 - The game's resource buckets under an area: [gx0, gx1, gy0, gy1].
+  - `_gs_update(moved, check)` 992 - The buckets under the area brought up to date. moved: the area or the view angle changed (buckets that
+  - `_gs_drop(ck)` 1103 - A bucket's things taken out of the rows and shadow pictures they were in.
+  - `_gs_sig(ck, watch, rgs, bgrid, ents, fog)` 1129 - A bucket's signature: its resource lists (how many, first and last id), its building list likewise, and
+  - `_gs_fill_cell(ck, fog, rgs, bgrid, ents)` 1157
+  - `_gs_commit()` 1276 - The changed rows and shadow pictures back into their meshes; the band list and special list made again.
+  - `_gs_emit(si, view)` 1358 - Draws one statics band (unless it is off screen).
+  - `_gs_plain(e)` 1369 - A building whose picture can go into the cached row meshes: finished, unhurt, nothing drawn over it
+  - `_gs_add_building(e, brows)` 1388 - A plain building's pictures (as _draw_static draws them, caught from _draw_tex) into its row: false if one
+  - `_gs_commit_brow(row)` 1477 - A row's building pictures back into their meshes: in the old drawing order (depth, then id, then part),
 
 ## game/game_units.gd (2098 lines) - Part 7: drawing units: one at a time (the usual way) and, with the gpu_units setting, ordinary
   - `_draw_drowning(e, tex, frames, fw, fh, foot, p)` 10 - Fallen in the river (bridge gone): up to the chest in the water, bobbing, arms flailing and turning
@@ -694,7 +694,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gu_put(job)` 2054 - A filling's arrays into the meshes.
   - `_gu_take(job)` 2071 - Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
 
-## game/game_fx.gd (1080 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
+## game/game_fx.gd (1185 lines) - Part 8: effects: famine, disasters, weather, scenery and life, sparks.
   - `_feast_progress(e)` 7
   - `_spawn_blood(at, n, spread)` 12
   - `_cannibal_fx(e, p, fh)` 21
@@ -715,20 +715,23 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_flooded_fields(view)` 463 - Flooded fields: the water over the rows, a few green tips poking out.
   - `_shadow_tex()` 488 - A soft round shadow for under a unit's feet (made once).
   - `_build_decor()` 501
-  - `_draw_decor(view)` 591
-  - `_stand_update()` 637 - Which scenery stands near a wall or bridge (see _stand in game_base.gd). Called every frame: one number compar
-  - `_stand_set(i)` 699
-  - `_stand_list(x0, x1, y0, y1)` 712 - The standing scenery in view (tiles x0..x1, y0..y1), in drawing order. Made once and kept until the view
-  - `_stand_depth(i)` 734 - Where a tile's scenery comes in the drawing order: after every wall near it that it stands in front of, before
-  - `_stand_wall(id, c)` 776 - Where a wall stands: its middle (from the map's middle), and for a two-tile gate a box from the middle
-  - `_draw_standing(i)` 789 - One tile's standing scenery (as _draw_decor draws it).
-  - `_draw_life(view)` 805
-  - `_draw_fire(view)` 886 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
-  - `_draw_locusts(view)` 925 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
-  - `_draw_blizzard(ci)` 953 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
-  - `_thick_lines(ci, pts, cols, width)` 1014 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
-  - `_spawn_sparks(at, n, col)` 1051
-  - `_draw_sparks()` 1059
+  - `_is_small(nm)` 616 - Left out when zoomed far out?
+  - `_decor_own(tr, shore, i, roll, a, b, rim)` 626 - The scenery that belongs to this map type (tools/art/gen_decor.py): the kind for a tile, "" for whatever grows
+  - `_by_land(i)` 686
+  - `_draw_decor(view)` 691
+  - `_stand_update()` 743 - Which scenery stands near a wall or bridge (see _stand in game_base.gd). Called every frame: one number compar
+  - `_stand_set(i)` 805
+  - `_stand_list(x0, x1, y0, y1)` 818 - The standing scenery in view (tiles x0..x1, y0..y1), in drawing order. Made once and kept until the view
+  - `_stand_depth(i)` 840 - Where a tile's scenery comes in the drawing order: after every wall near it that it stands in front of, before
+  - `_stand_wall(id, c)` 882 - Where a wall stands: its middle (from the map's middle), and for a two-tile gate a box from the middle
+  - `_draw_standing(i)` 895 - One tile's standing scenery (as _draw_decor draws it).
+  - `_draw_life(view)` 910
+  - `_draw_fire(view)` 991 - Flames on every burning tree: a glow on the ground, licking tongues of fire, smoke and sparks.
+  - `_draw_locusts(view)` 1030 - The swarm: a shadow on the ground and a seething cloud of insects, drifting with the sim's position.
+  - `_draw_blizzard(ci)` 1058 - A blizzard over the whole screen: thick driving snow, wind streaks and a white-out that comes and goes.
+  - `_thick_lines(ci, pts, cols, width)` 1119 - Many lines of some width (pts: two points a line; cols: one colour a line) as ONE order to the
+  - `_spawn_sparks(at, n, col)` 1156
+  - `_draw_sparks()` 1164
 
 ## game/game_overlay.gd (610 lines) - Part 9: the screen overlay over the world: progress and health bars, hover cards, labels while placing,
   - `draw_overlay(ci)` 9 - Called by the screen overlay: progress bars above buildings.
@@ -899,7 +902,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_unpause(g)` 918 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
   - `_time_jobs(g)` 930 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
-## main.gd (955 lines) - Main menu and lobby. Starts a match when the host presses Start.
+## main.gd (957 lines) - Main menu and lobby. Starts a match when the host presses Start.
   - `version()` 45 - The game's version (project.godot application/config/version): raised with every build Matt gets,
   - `_ready()` 49
   - `_build_menu()` 68
@@ -920,15 +923,45 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_setting_row(grid, label, key, options)` 625
   - `_refresh_lobby()` 640
   - `_update_preview()` 733 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 773
-  - `start_replay(rep)` 792 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
-  - `_bench_client()` 808 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
-  - `_auto_bench()` 824 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `run_benchmark(which, full, secs)` 883
-  - `_show_benchmark(report, path)` 893
-  - `_back_to_menu()` 949
+  - `_on_game_started(seed_value)` 775
+  - `start_replay(rep)` 794 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
+  - `_bench_client()` 810 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
+  - `_auto_bench()` 826 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
+  - `run_benchmark(which, full, secs)` 885
+  - `_show_benchmark(report, path)` 895
+  - `_back_to_menu()` 951
 
-## game/vision.gd (812 lines) - What this player has explored and can see right now, for the minimap and the full map.
+## game/wildlife.gd (822 lines) - The small life of each map type, only for looks: river - herons, ducks, dragonflies; desert - lizards, a vulture
+  - `setup(g)` 85
+  - `limit()` 104 - How many there may be now: 0 = none at all.
+  - `_process(delta)` 110
+- **coming and going** (line 146)
+  - `_look(view, most)` 149
+  - `_come(k, n, view)` 184 - n of a kind come (fewer, or none, when there is no place for them). Returns how many.
+  - `_new(k, p)` 273
+  - `_place(where, view, on)` 282 - A free spot of this kind in view and in sight, or (-1, -1). on: the ground it must be (0 grass, 1 sand), -1 an
+  - `_cell(cx, cy)` 310 - The tiles of a bucket of 8 x 8 by kind of place, worked out once (the land and the water never change).
+  - `_wet(p)` 336
+  - `_open_water(p)` 344 - Water all along a strip of mist lying here (it is long on the screen, whichever way the view is turned)?
+  - `_dry(p)` 352
+  - `_shoreward(p, to_land)` 360 - From the middle of this tile, the way to the land (or the water) next to it.
+  - `_unit_near(p, r)` 370 - The nearest thing to run from within r tiles (INF: none): any unit the player can see.
+  - `_check(th, view)` 397 - One thing looks round: gone when out of view, out of sight or built over; off when a unit comes near.
+  - `_see(th)` 434 - Is what this thing is on in sight (and free)? Takes it away, or hides it, if not. False: it is gone.
+  - `_ring(p)` 455
+- **moving** (line 460)
+  - `_move(dt)` 463
+  - `_duck(th, dt)` 606
+  - `_fly_off(th, dt, speed)` 645 - Up and away over the screen's edge.
+  - `_marmot(th, dt)` 654 - Marmots: 0 upright and looking about, 1 nibbling, 2 off to another spot, 3 home, 8 startled: home at a run,
+  - `_sail(th, dt, speed, turn, r)` 694 - Birds: to their place, round it in circles of r tiles, and away when their time is up.
+- **drawing** (line 707)
+  - `_pic(ci, at, name_, frame, col, face, foot, size)` 711 - (all of this node's and _sky's pictures come from one sheet: one batch each)
+  - `_heading(a)` 723 - Which of 16 pictures shows something heading this way (radians, in tiles) on the view as it is turned.
+  - `_draw()` 728
+  - `_draw_sky()` 794
+
+## game/vision.gd (814 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `native_view()` 66 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
   - `_nat_job()` 78 - How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
   - `_aside_run(job, nat, whole)` 102
@@ -940,24 +973,24 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_init(s, my_slot, grass_tint)` 195
   - `_px(x, y)` 238 - Tile -> pixel in the map images (diamond layout, 2 pixels per tile across).
   - `_build_terrain()` 242
-  - `_refresh_base(full)` 265
-  - `_start_base()` 318
-  - `_run_base()` 326
-  - `sight_of(e)` 360
-  - `is_friend(owner)` 373 - Mine or an ally's (they share what they see).
-  - `has_work(delta)` 378 - Does update() have more than a clock to move on, `delta` from now?
-  - `update(delta)` 383
-  - `_start_pass(spread)` 469
-  - `_run_pass(budget)` 490 - Go on with the pass for about `budget` microseconds (-1: to the end).
-  - `is_explored(x, y)` 601
-  - `in_sight(x, y)` 608 - In sight right now (by the 4x4 cell)?
-  - `explored_fraction()` 616
-  - `update_view(x0, y0, x1, y1)` 625 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
-  - `flush_main()` 765
-  - `visible_tile(x, y)` 774 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
-  - `unit_shown(x, y)` 786 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
-  - `can_see(e)` 793 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
-  - `building_known(e)` 806 - Have I seen any of where this building stands (its corners or middle)?
+  - `_refresh_base(full)` 267
+  - `_start_base()` 320
+  - `_run_base()` 328
+  - `sight_of(e)` 362
+  - `is_friend(owner)` 375 - Mine or an ally's (they share what they see).
+  - `has_work(delta)` 380 - Does update() have more than a clock to move on, `delta` from now?
+  - `update(delta)` 385
+  - `_start_pass(spread)` 471
+  - `_run_pass(budget)` 492 - Go on with the pass for about `budget` microseconds (-1: to the end).
+  - `is_explored(x, y)` 603
+  - `in_sight(x, y)` 610 - In sight right now (by the 4x4 cell)?
+  - `explored_fraction()` 618
+  - `update_view(x0, y0, x1, y1)` 627 - What's in sight right now, tile by tile, over the part of the map on screen (x0..x1, y0..y1):
+  - `flush_main()` 767
+  - `visible_tile(x, y)` 776 - In sight right now, by the tile where we have that (on screen), else by the coarse cell.
+  - `unit_shown(x, y)` 788 - Would an enemy unit standing here show? Anywhere explored with the lobby's "explored stays
+  - `can_see(e)` 795 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
+  - `building_known(e)` 808 - Have I seen any of where this building stands (its corners or middle)?
 
 ## ui/settings_panel.gd (625 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates.
   - `_init(from_game)` 41
@@ -1127,6 +1160,16 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gui_input(ev)` 523
   - `_jump(p)` 541
 
+## game/ground.gd (434 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
+  - `setup(g)` 221
+  - `_v3(c)` 276
+  - `_find_near(sim, n)` 280
+  - `_spread(a, front, n)` 304 - Fills outward from the tiles given, 51 less a tile.
+  - `set_turning(on)` 326
+  - `update_view()` 333 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
+  - `update_worn(force)` 346 - Bare, packed earth around buildings: a tile round each (two round a Village Center); fields and walls
+  - `_worn_add(rec, by, n)` 418 - A building's tiles worked in (by = 1) or out (-1): true if a tile became worn or grew back.
+
 ## bench/sysmon.gd (331 lines) - What the computer is doing while the benchmark runs: the processor (all its threads, the busiest
   - `start()` 141 - Starts the script beside the game. False (and `why`) when this system has none or it won't start.
   - `stop()` 178
@@ -1183,13 +1226,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_remove_tree(path)` 325
   - `_common_folder(files)` 336
   - `_mb(n)` 350
-
-## game/ground.gd (302 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
-  - `setup(g)` 155
-  - `set_turning(on)` 194
-  - `update_view()` 201 - The view was turned: the map's outline moves, and the shader looks up tiles the turned way.
-  - `update_worn(force)` 214 - Bare, packed earth around buildings: a tile round each (two round a Village Center); fields and walls
-  - `_worn_add(rec, by, n)` 286 - A building's tiles worked in (by = 1) or out (-1): true if a tile became worn or grew back.
 
 ## autoload/mods.gd (326 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
@@ -1336,6 +1372,10 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_lin(v)` 122
   - `apply_volumes()` 126
   - `_notification(what)` 139
+
+## game/land_look.gd (54 lines) - How the land looks on each map type: the ground's colours (scripts/game/ground.gd), its one feature
+  - `ground(map_type, key)` 43
+  - `map_tone(map_type, kind, c)` 48 - The minimap's (and the lobby preview's) colour of a kind of ground, moved the way the ground itself is.
 
 ## game/post_fx.gd (101 lines) - Post-processing over the world (not the menus), by the "Post-processing" quality:
   - `_ready()` 74
