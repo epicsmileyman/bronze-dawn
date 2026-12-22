@@ -1,35 +1,10 @@
-extends Node
-const Kit = preload("res://tests/kit.gd")     # real(g), settle(g): both multi_core modes
+extends "res://tests/kit.gd"
 ## Replays: a real match (player + 2 AIs) is recorded, then played back from the file and must end
 ## in exactly the same state. Also checks the F9 bug report folder.
 
-var passes := 0
-var fails := 0
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		passes += 1
-	else:
-		fails += 1
-		print("FAIL: ", what)
-
 
 func _ready() -> void:
-	OS.set_environment("BD_TEST", "1")
-	Settings.player_name = "Matt"
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	Net.single_player("Matt")
-	Net.add_ai()
-	Net.add_ai()
-	Net.set_setting("seed", 777)
-	Net.start_game()
-	await get_tree().process_frame
-	var g = main.game
-	g.slice_steps = false        # (run by hand below: a step is always done in one go)
+	await start({"seed": 777}, 2)
 	check(g.rec != null, "live match is being recorded")
 	check(g.ais.size() == 2, "two AIs running live")
 	# the player does something too: send villagers on a walk
@@ -44,9 +19,9 @@ func _ready() -> void:
 		if i == 500 or i == 1000:
 			g.rec.save()     # autosaves mid-match: the file is built from several chunks
 		g._process(0.1)
-		Kit.real(g)          # (multi-core: waits for the step this frame began, so every frame makes one)
-	Kit.settle(g)            # (...and the last one is on screen: g.sim and the real game at the same tick)
-	var rs: Sim = Kit.real(g)
+		real(g)          # (multi-core: waits for the step this frame began, so every frame makes one)
+	settle(g)            # (...and the last one is on screen: g.sim and the real game at the same tick)
+	var rs: Sim = real(g)
 	check(g.rec.chunks.size() > 10, "commands packed in many chunks (%d)" % g.rec.chunks.size())
 	var end_tick: int = rs.tick
 	var end_sum: int = rs.checksum()
@@ -110,6 +85,4 @@ func _ready() -> void:
 	for i in 20:
 		r._process(0.1)
 	check(r.sim.tick == end_tick, "watching stops at the end of the recording")
-
-	print("===== REPLAY QA: %d passed, %d failed =====" % [passes, fails])
-	get_tree().quit(1 if fails else 0)
+	finish("recording_qa")
