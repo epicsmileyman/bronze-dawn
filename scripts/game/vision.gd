@@ -37,7 +37,7 @@ const FOG := Color(0.30, 0.29, 0.27, 1.0)
 ## show while something of yours can see them - see can_see()).
 const DIM := 0            # fog over explored ground that's out of sight (was 120, a faint haze)
 const FOG_L := 150        # the fog's grey (0 black .. 255 white)
-const FOG_A := 250        # how thick it is over unexplored ground (255 = solid)
+const FOG_A := 255        # how thick it is over unexplored ground (255 = solid: 250 let rocks and trees shine through)
 var vis: PackedByteArray          # per tile: in sight right now (worked out for the part of the map on screen)
 var vis_rect := Rect2i()           # the tiles vis covers (last update)
 var _vis_list := PackedInt32Array()
