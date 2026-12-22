@@ -1,25 +1,9 @@
-extends Node
+extends "res://tests/kit.gd"
 ## The benchmark (Settings > Benchmark on the title screen): the tab and its Run button are there, a
 ## short run of the Small level plays by itself, writes its report (every section in it) to
-## user://benchmarks, comes back to the title screen and shows the report. OUT=<prefix> saves pictures.
-var fails := 0
-
-
-func check(ok: bool, what: String) -> void:
-	print(("  ok: " if ok else "  FAIL: ") + what)
-	if not ok:
-		fails += 1
-
-
-func _shot(name: String) -> void:
-	if OS.get_environment("OUT") != "":
-		for i in 3:
-			await get_tree().process_frame
-		get_viewport().get_texture().get_image().save_png("%s_%s.png" % [OS.get_environment("OUT"), name])
-
-
+## user://benchmarks, comes back to the title screen and shows the report. OUT=<folder> saves pictures.
 func _ready() -> void:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -29,12 +13,12 @@ func _ready() -> void:
 	var sp = main.settings_panel
 	check(sp.pages.has("Benchmark") and sp.pages["Benchmark"].visible, "Settings has a Benchmark tab")
 	check(sp.bench_go != null and sp.bench_pick.item_count == 1 + Benchmark.LEVELS.size(), "with a Run button and a level picker (all + %d levels)" % Benchmark.LEVELS.size())
-	await _shot("tab")
+	await picture("tab")
 	var got := []
 	sp.benchmark_requested.connect(func(which, full): got.append(which); got.append(full))
 	sp.bench_pick.select(1)
 	# (a short run, started the way the button starts it but with less time in each view)
-	main.settings_panel.benchmark_requested.disconnect(main.run_benchmark)
+	sp.benchmark_requested.disconnect(main.run_benchmark)
 	sp.bench_go.pressed.emit()
 	check(got == ["small", false], "the button asks for the picked level, Quick (%s)" % [got])
 	check(sp.bench_kind != null and sp.bench_kind.item_count == 2, "there is a Quick / Full choice")
@@ -74,10 +58,10 @@ func _ready() -> void:
 		if not shot_done and main.game != null and main.game.sim != null and main.game.sim.tick > 15:
 			shot_done = true
 			check(main.game.sim.active.size() > 400, "a mock game is running, filled with units and buildings (%d things)" % main.game.sim.active.size())
-			await _shot("running")
+			await picture("running")
 			# a stray key or click while it runs (P: pause; the game's menu, opened by hand) must not stop
 			# the game for the rest of the level (v1.35: "game: 0 steps (0% of full speed)" for the views after)
-			var g = main.game
+			var game: Node = main.game
 			for pressed in [true, false]:
 				var k := InputEventKey.new()
 				k.keycode = KEY_P
@@ -86,10 +70,10 @@ func _ready() -> void:
 				Input.parse_input_event(k)
 			await get_tree().process_frame
 			await get_tree().process_frame
-			check(is_instance_valid(g) and not g.paused, "the pause key does nothing while the benchmark runs")
-			if is_instance_valid(g):
-				g.hud.toggle_menu()
-				check(g.is_paused() or not Settings.get_v("pause_in_menu"), "(the game's menu, opened anyway, pauses the game)")
+			check(is_instance_valid(game) and not game.paused, "the pause key does nothing while the benchmark runs")
+			if is_instance_valid(game):
+				game.hud.toggle_menu()
+				check(game.is_paused() or not Settings.get_v("pause_in_menu"), "(the game's menu, opened anyway, pauses the game)")
 	check(not result.is_empty(), "it finishes by itself")
 	if not result.is_empty():
 		var rep: String = result[0]
@@ -137,6 +121,5 @@ func _ready() -> void:
 	check(main.game == null and main.menu != null, "back on the title screen")
 	check(main.bench_report != null and is_instance_valid(main.bench_report), "with the report on screen")
 	check(Engine.max_fps == fps_cap, "the frame cap is back as it was (%d)" % Engine.max_fps)
-	await _shot("report")
-	print("benchmark_qa: %s" % ("all passed" if fails == 0 else "%d FAILED" % fails))
-	get_tree().quit(1 if fails > 0 else 0)
+	await picture("report")
+	finish("benchmark_qa")
