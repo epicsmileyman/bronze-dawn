@@ -145,8 +145,9 @@ r3_mc (multi-core priority/default, benchmark native line).
   tools/native_build.sh refuses the old pattern. Linux never showed it: run the tests on Windows before a release.
 - **Tests on Windows:** `tools/testkit/build.sh <tree> <name>` packs game + tests into one exe that runs them all, several at
   once, each with its own settings folder. Known there: camera_qa (real mouse), art_qa (lists files an export doesn't have),
-  updater_qa (needs the fake server), benchmark_qa's multiplayer lines. Open: with 7 windows at once many lost the
-  graphics device (VkResult -4) about 35 s in, twice; try fewer at once.
+  updater_qa (needs the fake server), benchmark_qa's multiplayer lines. With 7 Vulkan games at once, AMD's
+  driver refused 4 of 36 a window as they started (VkResult -4, then a crash); 0 of 24 with 1 or 3, 0 of 36 on OpenGL. So the
+  kit runs 3 at once; a player running one game is not affected.
 - **Models from every angle:** props have named anchors (`gen_art.prop`), roofs and tents whole, fish_layer.gd, fields in two
   parts (`_flat`/`_up`), units face their target in a turned view (facing_qa). `*_turn.png` are git-ignored: regenerate.
 - Known: brick merlons vanish exactly end-on; bridge plank lines fade at angle 16; scenery in front of bridges is cut;

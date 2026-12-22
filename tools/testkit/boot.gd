@@ -27,11 +27,12 @@ func _ready() -> void:
 	label.position = Vector2(24, 24)
 	label.add_theme_font_size_override("font_size", 22)
 	var list: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://testkit/kit_tests.json"))
-	jobs = clampi(OS.get_processor_count() / 2 - 1, 2, 8)
+	jobs = clampi(OS.get_processor_count() / 4, 2, 3)          # (AMD on Windows: a Vulkan game started beside six others may get no window, VkResult -4)
 	for mode in ["normal", "mc"]:
 		for n in list:
 			queue.append({"name": n, "scene": list[n], "mode": mode})
-	# run.json beside the exe replaces the list: [{name, scene, mode, env: {}, args: []}, ...]
+	# run.json beside the exe replaces the list: [{name, scene, mode, env: {}, args: [], jobs: n}, ...]
+	# (jobs: how many at once from that test on; it starts when no more than that are running)
 	if FileAccess.file_exists(dir.path_join("run.json")):
 		queue = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("run.json")))
 	total = queue.size()
@@ -57,7 +58,15 @@ func _process(_d: float) -> void:
 		var rc := OS.get_process_exit_code(pid)
 		_finish(r, "" if rc == 0 else "exit %d" % rc, sec)
 		running.erase(pid)
-	while running.size() < jobs and not queue.is_empty():
+	while not queue.is_empty():
+		var want := int(queue[0].get("jobs", jobs))
+		if want != jobs:
+			if not running.is_empty():
+				break             # (a new number at once: only when the last lot is done)
+			jobs = want
+			lines.append("-- %d at once, %s" % [jobs, Time.get_time_string_from_system()])
+		if running.size() >= jobs:
+			break
 		_start(queue.pop_front())
 	label.text = "Bronze Dawn test kit\n\n%d of %d done, %d failed\nRunning: %s\n\nSmall game windows opening and closing are the tests. Close this window to stop." % [
 		done, total, bad, ", ".join(running.values().map(func(r): return r["name"]))]
@@ -65,7 +74,7 @@ func _process(_d: float) -> void:
 		ended = true
 		lines.append("DONE %d of %d passed, %s" % [done - bad, done, Time.get_datetime_string_from_system()])
 		_save()
-		label.text = "Finished: %d of %d passed. You can close this window." % [done - bad, done]
+		get_tree().quit()          # (so its files can be replaced)
 
 
 func _start(r: Dictionary) -> void:
@@ -128,7 +137,7 @@ func _finish(r: Dictionary, why: String, sec: float) -> void:
 	if why == "" and r["name"] == "test" and not "DETERMINISM OK" in log:
 		why = "no DETERMINISM OK"
 	done += 1
-	lines.append("%s  %-9s %-18s %4ds  %s" % ["PASS" if why == "" else "FAIL", r["mode"], r["name"], int(sec), why])
+	lines.append("%s  %s  %-9s %-18s %4ds  %s" % ["PASS" if why == "" else "FAIL", Time.get_time_string_from_system(), r["mode"], r["name"], int(sec), why])
 	if why != "":
 		bad += 1
 		var n := 0
