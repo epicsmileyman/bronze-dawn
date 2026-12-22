@@ -782,23 +782,23 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `toggle_big_map()` 282
   - `toggle_tree()` 289
 
-## ui/hud_top.gd (405 lines) - The interface, part 3: the top bar: materials and their hover cards, head count, food, the season,
+## ui/hud_top.gd (409 lines) - The interface, part 3: the top bar: materials and their hover cards, head count, food, the season,
   - `food_rates(sim, p)` 9 - Food per minute: what came in, what everyone eats, and the difference.
   - `_upkeep_now(sim, slot)` 25
-  - `_res_name(r)` 34
-  - `_res_text(r)` 38
-  - `_census_run(job, nat)` 50
-  - `_census_take(job)` 54
-  - `_census(sim, aside)` 63 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
-  - `_update_res_tips(sim, p)` 122
-  - `_update_food(sim, p)` 168
-  - `_num(x)` 211
-  - `_update_season(sim)` 217 - A dark recessed plate on the top bar; returns the row to put icon + text in.
-  - `_build_disaster_box(root)` 258
-  - `_check_disaster(sim, delta)` 320
-  - `_disaster_show_me()` 348 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim, counted)` 373 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 389
+  - `_res_name(r)` 38
+  - `_res_text(r)` 42
+  - `_census_run(job, nat)` 54
+  - `_census_take(job)` 58
+  - `_census(sim, aside)` 67 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
+  - `_update_res_tips(sim, p)` 126
+  - `_update_food(sim, p)` 172
+  - `_num(x)` 215
+  - `_update_season(sim)` 221 - A dark recessed plate on the top bar; returns the row to put icon + text in.
+  - `_build_disaster_box(root)` 262
+  - `_check_disaster(sim, delta)` 324
+  - `_disaster_show_me()` 352 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim, counted)` 377 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 393
 
 ## ui/hud_selection.gd (748 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
   - `_fighting_all(sim, sel)` 18

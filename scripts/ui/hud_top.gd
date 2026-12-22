@@ -24,9 +24,13 @@ func food_rates(sim: Sim, p: Dictionary) -> Dictionary:
 
 func _upkeep_now(sim: Sim, slot: int) -> float:
 	var t := 0.0
-	for id in sim.active:
-		var e: Dictionary = sim.ents[id]
-		if e.k == "u" and e.owner == slot:
+	# (my own things only, where the game has a list of them, as in _census: not everyone on the map)
+	var ids: Array = sim.active
+	if slot == game.my_slot and game._mine_at >= 0 and game._mine_at <= sim.tick and sim.tick - game._mine_at < 10:
+		ids = game._mine
+	for id in ids:
+		var e: Dictionary = sim.ents.get(id, {})
+		if not e.is_empty() and e.k == "u" and e.owner == slot:
 			t += sim.stat(e, "upkeep", 0)
 	return t
 
