@@ -183,9 +183,12 @@ r3_mc (multi-core priority/default, benchmark native line).
 - **Slots (`BD_NATIVE_SLOTS=1`) are still OFF by default.** Six 20-minute soaks and all tests passed with them on, a step
   is 25-33% cheaper, but with multi-core on fps doesn't change, and an `erase` in future code without `_slot_drop` could
   read freed memory (the audit covers 128 rows a step). Matt allowed turning them on if they pass: a later decision.
-- **Open:** in the TEST program on Matt's PC (debug exe), frames_qa, benchmark_qa and sometimes warm_qa have one frame of
-  10-37 s, about 28 s after the start, right after the overlay is drawn. The code from before that night does it too, and
-  9 release benchmarks and six long soaks never did. Not explained. frames_qa and benchmark_qa fail there because of it.
+- **The 10-37 s frame in the test program: found (2026-12-22), after v1.44; to be confirmed on the PC (branch day/t_freeze_diag).** updater.gd `cleanup()` ran 3 s after the start
+  and went through every folder below the .exe, 6 deep, for *.old files: on Matt's PC that is Downloads\BronzeDawn-TestKit with
+  the logs of thousands of tests. The kit's own window did it too, and meanwhile read nobody's output: a debug build's
+  print() on Windows waits until its pipe is read (FlushFileBuffers), so the tests stood still as well. In the shipped
+  v1.44 the same walk goes through a player's folder if the .exe lies in Downloads, and DELETES any *.old file there.
+  Now only the game's own files are looked at (OWN_FILES, OWN_FOLDER: keep them in step with tools/build_release.sh).
 - Test kit on the PC: tools/testkit (START-HELPER.bat, run.json, go_tests.txt / go_bench.txt). updater_qa needs a Python
   server and can't run there; soak.gd's "goes on growing" for `_warm` and `minimap._shapes` are fixed-size or unit-bound
   tables, and "leaves obj behind" is pictures kept per civilisation: false alarms worth fixing in the test.

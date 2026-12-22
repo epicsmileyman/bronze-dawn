@@ -137,8 +137,13 @@ func _ready() -> void:
 	ok(FileAccess.file_exists(inst.path_join("BronzeDawn.exe.old")), "the old exe is kept as .old until the restart")
 	ok(not DirAccess.dir_exists_absolute(inst.path_join(Updater.STAGE)), "the unpacking folder is gone")
 	ok(not FileAccess.file_exists(ProjectSettings.globalize_path(Updater.ZIP)), "the downloaded zip is deleted")
-	# what the next start does
+	# what the next start does: the .exe may lie in someone's Downloads folder, their .old files are not the game's
+	for f in ["letter.old", "BronzeDawn-notes/plan.txt.old", "mods/mine/units.json.old"]:
+		DirAccess.make_dir_recursive_absolute(inst.path_join(f).get_base_dir())
+		_write(inst.path_join(f), "mine".to_utf8_buffer())
 	Updater.cleanup()
+	for f in ["letter.old", "BronzeDawn-notes/plan.txt.old", "mods/mine/units.json.old"]:
+		ok(_read(inst.path_join(f)).get_string_from_utf8() == "mine", "someone else's %s is left alone" % f)
 	ok(not FileAccess.file_exists(inst.path_join("BronzeDawn.exe.old")), "the next start deletes the .old exe")
 	ok(not FileAccess.file_exists(inst.path_join("mods/core/units.json.old")), "... and the other .old files")
 

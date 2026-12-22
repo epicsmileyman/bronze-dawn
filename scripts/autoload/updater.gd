@@ -21,6 +21,9 @@ enum { IDLE, CHECKING, UP_TO_DATE, AVAILABLE, DOWNLOADING, DOWNLOADED, INSTALLIN
 
 const STAGE := ".update_new"         # unpacked here (inside the install folder) before swapping in
 const ZIP := "user://update/download.zip"
+## What the release zip holds (tools/build_release.sh): only these can have left an .old behind.
+const OWN_FILES := ["BronzeDawn.exe", "README.md", "bd_sim.dll"]
+const OWN_FOLDER := "mods/core"
 
 var state := IDLE
 var message := ""
@@ -295,23 +298,28 @@ func _undo(moved: Array) -> void:
 			DirAccess.rename_absolute(m[0] + ".old", m[0])
 
 
-## Deletes the .old files the last update left behind (and a half-unpacked update).
+## Deletes the .old files the last update left behind (and a half-unpacked update). Only those of the game's own
+## files: the .exe may lie straight in someone's Downloads folder, and everything else there is none of its
+## business. (Until v1.44 this went through every folder below the .exe, 6 deep, 3 s after the start: with many
+## folders there the game stood still for up to half a minute, and it deleted anybody's *.old files.)
 func cleanup() -> void:
 	var dir := install_dir()
 	_remove_tree(dir.path_join(STAGE))
-	_remove_old(dir, 0)
+	for f in OWN_FILES + [OS.get_executable_path().get_file()]:
+		if FileAccess.file_exists(dir.path_join(f + ".old")):
+			DirAccess.remove_absolute(dir.path_join(f + ".old"))
+	_remove_old(dir.path_join(OWN_FOLDER))
 
 
-func _remove_old(path: String, depth: int) -> void:
+func _remove_old(path: String) -> void:
 	var d := DirAccess.open(path)
-	if d == null or depth > 6:
+	if d == null:
 		return
 	for f in d.get_files():
 		if f.ends_with(".old"):
 			d.remove(f)
 	for sub in d.get_directories():
-		if not sub.begins_with("."):
-			_remove_old(path.path_join(sub), depth + 1)
+		_remove_old(path.path_join(sub))
 
 
 func _remove_tree(path: String) -> void:
