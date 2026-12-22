@@ -71,8 +71,6 @@ var _turn := 0
 var _was_empty := true
 var _wait := 0.0                  # time not yet told of
 var _drawn_at := INF              # the view's angle at the last drawing
-var _hw := 32.0
-var _hh := 16.0
 
 const NAMES := ["heron", "heron_fly", "duck", "hen", "duckling", "duck_fly", "frog", "lizard", "marmot", "marmot_run", "dragonfly",
 	"butterfly_0", "butterfly_1", "butterfly_2", "butterfly_3", "burrow", "vulture", "eagle", "swallow", "swallow_in",
@@ -85,8 +83,6 @@ enum { P_HERON, P_HERON_FLY, P_DUCK, P_HEN, P_DUCKLING, P_DUCK_FLY, P_FROG, P_LI
 func setup(g) -> void:
 	game = g
 	show_behind_parent = true
-	_hw = float(g.HALF_W)
-	_hh = float(g.HALF_H)
 	rng.seed = hash([g.sim.map_seed, "wildlife"])
 	_sky = Node2D.new()
 	g.add_child(_sky)

@@ -292,13 +292,12 @@ func _refresh_base(full := true) -> void:
 	_base_next = int(sim.order[-1]) + 1 if not sim.order.is_empty() else 0
 	_base_px.clear()
 	base_img.copy_from(terrain_img)
-	var rc := {"wood": Color8(52, 88, 38), "food": Color8(170, 60, 50), "clay": Color8(150, 82, 56), "metal": Color8(190, 190, 190), "mountain": Color8(104, 84, 66)}
 	for id in sim.order:
 		var e: Dictionary = sim.ents[id]
 		if e["k"] != "r":
 			continue
 		var p := _px(e["tx"], e["ty"])
-		var c: Color = rc.get(e["rtype"], Color.WHITE)
+		var c: Color = RES_COL.get(e["rtype"], Color.WHITE)
 		base_img.set_pixel(p.x, p.y, c)
 		base_img.set_pixel(p.x + 1, p.y, c)
 		_base_px[id] = p

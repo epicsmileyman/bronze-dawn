@@ -504,11 +504,12 @@ func _build_decor() -> void:
 	if _decor_tex == null or f == null:
 		return
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
+	var rects := {}                # name -> [Rect2 per frame]
 	for k in data:
 		var arr := []
 		for r in data[k]:
 			arr.append(Rect2(r[0], r[1], r[2], r[3]))
-		_decor_rects[k] = arr
+		rects[k] = arr
 	_decor_names = data.keys()
 	# per kind, worked out once (the draw loop runs for every tile in view every frame): is it a flower,
 	# is it small (left out when zoomed far out), its pictures, and its pictures when dry
@@ -520,14 +521,14 @@ func _build_decor() -> void:
 	for nm0 in _decor_names:
 		var nm: String = nm0
 		_decor_flower.append(nm.begins_with("flowers"))
-		var high: float = _decor_rects[nm][0].size.y
+		var high: float = rects[nm][0].size.y
 		_decor_tall.append(2 if high > 48.0 else (1 if high > 26.0 else 0))
 		var cut := nm.rfind("_")
 		var dn := nm.left(cut) + "_dry" + nm.substr(cut)      # (its picture for autumn and winter, if it has one)
-		if not _decor_rects.has(dn):
+		if not rects.has(dn):
 			dn = nm
-		_decor_frames.append(_decor_rects[nm])
-		_decor_dry.append(_decor_rects[dn])
+		_decor_frames.append(rects[nm])
+		_decor_dry.append(rects[dn])
 		_decor_small.append([_is_small(nm), _is_small(dn)])
 	var idx_of := {}
 	for i in _decor_names.size():

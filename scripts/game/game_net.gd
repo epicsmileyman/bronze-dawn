@@ -492,7 +492,7 @@ func _net_adapt(delta: float, steps: int) -> void:
 	else:
 		_banner_hold = maxf(0.0, _banner_hold - delta)
 	show_waiting = _stall_t > 0.5 or _banner_hold > 0.0
-	if not Net.online or _fixed_delay:
+	if not Net.online:
 		return
 	_adapt_t += delta
 	if _adapt_t < 0.5:
@@ -603,9 +603,8 @@ func _tick_begin(t: int) -> void:
 		for pc in replay.cmds.get(t, []):
 			sim.apply_cmd(int(pc[0]), pc[1])
 	var _tb := Time.get_ticks_usec()
-	var _edge0 := Time.get_ticks_usec()
 	sim.step_begin()
-	_step_edge = Time.get_ticks_usec() - _edge0
+	_step_edge = Time.get_ticks_usec() - _tb
 	_perf("tick:begin", _tb)
 
 
@@ -935,9 +934,8 @@ func _thread_finish() -> int:
 ## The end of a simulation tick, once every unit has had its turn.
 func _tick_end() -> void:
 	var _te := Time.get_ticks_usec()
-	var _edge1 := Time.get_ticks_usec()
 	sim.step_finish()
-	_step_edge += Time.get_ticks_usec() - _edge1
+	_step_edge += Time.get_ticks_usec() - _te
 	_step_edges = float(_step_edge) if _step_edges <= 0.0 else lerpf(_step_edges, float(_step_edge), 0.25)
 	_perf("tick:finish", _te)
 	_disp_span = 1.0

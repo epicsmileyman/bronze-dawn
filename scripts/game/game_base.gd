@@ -21,7 +21,6 @@ var _my_want := 0            # the delay this computer's link needs (shared with
 var _share_t := 0.0
 var show_waiting := false    # the "Waiting for other players" banner (only for real waits, never a flicker)
 var _banner_hold := 0.0
-var _fixed_delay := OS.get_environment("NET_FIXED_DELAY") != ""     # (testing: the old fixed 0.2 s delay)
 const HALF_W := 32.0
 const HALF_H := 16.0
 const UNIT_H := 32.0   # rough on-screen height of a unit sprite, for clicking and health bars
@@ -718,7 +717,6 @@ var _shadow: Texture2D
 ## Scenery (tools/art/gen_decor.py): picked once per tile from the terrain, the soil and the neighbours,
 ## the same on every computer (from the map seed) though it's only for looks.
 var _decor_tex: Texture2D
-var _decor_rects: Dictionary = {}     # name -> [Rect2 per frame]
 var _decor_names: Array = []
 var _decor_flower: Array = []         # per kind (same order as _decor_names): a flower?
 var _decor_small: Array = []          # per kind: [small?, small when dry?]
