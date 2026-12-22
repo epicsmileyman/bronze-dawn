@@ -1,7 +1,7 @@
 extends Node
 const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## The Leader settles into the Village Center he finishes and leaves the map (not a death).
-## Then the same in a real game on screen, with screenshots to /home/claude/art/leader_*.png.
+## Then the same in a real game on screen, with screenshots to $OUT/leader_*.png.
 
 var fails := 0
 
@@ -171,13 +171,13 @@ func _ready() -> void:
 	await Kit.shown(g)     # (multi-core: the selection is of what is on screen)
 	g.selected = [ld.id]
 	await Kit.pause(g, 0.6)
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/leader_building.png")
+	Kit.save_shot(get_viewport().get_texture().get_image(), "leader_building")
 	t0 = s.tick
 	while s.ents.has(ld.id) and s.tick - t0 < 1500:
 		await Kit.pause(g, 0.1)
 	ok(tc.done and not s.ents.has(ld.id), "in the game: the Leader finished the Village Center and went inside")
 	await Kit.pause(g, 0.8)
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/leader_settled.png")
+	Kit.save_shot(get_viewport().get_texture().get_image(), "leader_settled")
 	print("leader_qa: %d failed" % fails if fails else "leader_qa: all passed")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	get_tree().quit(1 if fails else 0)

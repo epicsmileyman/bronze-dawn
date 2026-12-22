@@ -145,13 +145,15 @@ r3_mc (multi-core priority/default, benchmark native line).
   tools/native_build.sh refuses the old pattern. Linux never showed it: run the tests on Windows before a release.
 - **Tests on Windows:** `tools/testkit/build.sh <tree> <name>` packs game + tests into one exe that runs them all, several at
   once, each with its own settings folder. Known there: camera_qa (real mouse), art_qa (lists files an export doesn't have),
-  updater_qa (needs the fake server), benchmark_qa's multiplayer lines. With 7 Vulkan games at once, AMD's
+  benchmark_qa's multiplayer lines. With 7 Vulkan games at once, AMD's
   driver refused 4 of 36 a window as they started (VkResult -4, then a crash); 0 of 24 with 1 or 3, 0 of 36 on OpenGL. So the
   kit runs 3 at once; a player running one game is not affected.
 - **Models from every angle:** props have named anchors (`gen_art.prop`), roofs and tents whole, fish_layer.gd, fields in two
   parts (`_flat`/`_up`), units face their target in a turned view (facing_qa). `*_turn.png` are git-ignored: regenerate.
 - Tests that point with the mouse: use the stage in tests/kit.gd (own_pointer / make_stage, point(), click()), never
-  warp_mouse: there is one real mouse. Still warping: gather_qa, ui_qa, bugfix_qa, jobs_qa, construction_qa.
+  warp_mouse: there is one real mouse. No test in tests/suite moves the real one any more.
+  `wait_for(g, cond, secs)` and `show_panel(g, ids)` wait in real time, never a number of frames (500 a second there);
+  `save_shot` writes a picture only with OUT=<folder>.
 
 ## v1.43 (built, not pushed or released on GitHub)
 - Checked on the owner's PC (Ryzen 7 5700X3D, RX 7900 XTX): 202 of 213 test runs passed, no crash; the 11 failures were test faults
@@ -186,6 +188,8 @@ r3_mc (multi-core priority/default, benchmark native line).
 - **Open:** in the TEST program on Matt's PC (debug exe), frames_qa, benchmark_qa and sometimes warm_qa have one frame of
   10-37 s, about 28 s after the start, right after the overlay is drawn. The code from before that night does it too, and
   9 release benchmarks and six long soaks never did. Not explained. frames_qa and benchmark_qa fail there because of it.
-- Test kit on the PC: tools/testkit (START-HELPER.bat, run.json, go_tests.txt / go_bench.txt). updater_qa needs a Python
-  server and can't run there; soak.gd's "goes on growing" for `_warm` and `minimap._shapes` are fixed-size or unit-bound
-  tables, and "leaves obj behind" is pictures kept per civilisation: false alarms worth fixing in the test.
+- Test kit on the PC: tools/testkit (START-HELPER.bat, run.json, go_tests.txt / go_bench.txt). updater_qa has its own
+  stand-in server (tests/fake_releases.gd), no Python; soak.gd: SELF=1 tries its verdicts on made-up numbers, BREAK=menu a
+  leak from match to match.
+- **HUD jobs** (hud.gd `_job_now`): one bigger job an update, the longest waiting first. In a fixed order the selection
+  panel and the open scoreboard never got their turn under ~10 fps (housing_qa and scoreboard_qa check it).

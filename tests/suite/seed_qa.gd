@@ -1,4 +1,5 @@
 extends Node
+const Kit = preload("res://tests/kit.gd")     # real(g), pause(g, s), frame(g): both multi_core modes
 ## The lobby shows the map's seed; typing an old seed back in brings back the same map.
 ## xvfb-run godot --path . res://tests/suite/seed_qa.tscn
 
@@ -47,7 +48,7 @@ func _ready() -> void:
 	ok(main.seed_edit.text == str(first), "the lobby shows the seed (%s)" % main.seed_edit.text)
 	var map1 := terrain_of(first)
 	await get_tree().create_timer(0.5).timeout
-	get_viewport().get_texture().get_image().save_png("/home/claude/art/lobby_seed.png")
+	Kit.save_shot(get_viewport().get_texture().get_image(), "lobby_seed")
 	Net.reroll_map()
 	await get_tree().create_timer(0.5).timeout
 	ok(int(Net.settings.seed) != first and main.seed_edit.text == str(Net.settings.seed), "New Map: a new seed, shown")

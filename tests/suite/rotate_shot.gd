@@ -88,7 +88,7 @@ func _ready() -> void:
 		g.set_view_angle(deg_to_rad(deg))
 		g.cam.position = g.iso(mid.x, mid.y)
 		await Kit.pause(g, 0.7)
-		get_viewport().get_texture().get_image().save_png("/home/claude/art/rot_%03d.png" % deg)
+		Kit.save_shot(get_viewport().get_texture().get_image(), "rot_%03d" % deg)
 		# the tile under a point is the tile that point was drawn from
 		var tile := Vector2(vc.tx + 2.5, vc.ty + 2.5)
 		var back: Vector2 = g.world_to_tile(g.iso(tile.x, tile.y))
