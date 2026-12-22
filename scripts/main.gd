@@ -236,7 +236,7 @@ func _build_menu() -> void:
 	_setting_row(grid, "Resources", "resources", {"scarce": "Scarce", "normal": "Normal", "rich": "Rich", "very_rich": "Very rich"})
 	_setting_row(grid, "Stockpile", "start_res", {"low": "Low", "standard": "Standard", "high": "High", "very_high": "Very high"})
 	_setting_row(grid, "Seasons", "seasons", {"1": "Every 1 min", "5": "Every 5 min", "10": "Every 10 min", "20": "Every 20 min", "off": "Off"})
-	_setting_row(grid, "Disasters", "disasters", {"off": "Off", "on": "On (10% a season)"})
+	_setting_row(grid, "Disasters", "disasters", {"off": "Off", "on": "On (%d%% a season)" % int(Mods.data.game.disasters.chance)})
 	_setting_row(grid, "Fog of war", "fog", {"explored": "Explored stays visible", "sight": "Enemies only in sight"})
 	_setting_row(grid, "Population", "pop_limit", {"150": "150 each", "300": "300 each", "500": "500 each", "1000": "1000 each"})
 	_setting_row(grid, "Slavery", "slavery", {"off": "Off", "on": "On: Slavers capture villagers"})

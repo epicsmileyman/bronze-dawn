@@ -123,7 +123,7 @@
     },
     "leather": {
       "name": "Leather",
-      "text": "Comes from hunting: villagers bring back hides with the meat\n(1 leather for every food from a gazelle: 15 a gazelle).\nUsed for bows, slings and armour: archers, slingers, champions."
+      "text": "Comes from hunting: villagers bring back hides with the meat\n(1 leather for every 2 food: about 8 a gazelle).\nUsed for bows, slings and armour: archers, slingers, champions."
     },
     "bricks": {
       "name": "Bricks",

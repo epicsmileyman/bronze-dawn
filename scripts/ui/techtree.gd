@@ -56,7 +56,7 @@ func _ready() -> void:
 	head.add_child(points_label)
 	var close := Button.new()
 	close.text = " X "
-	close.tooltip_text = "Close (T)"
+	visibility_changed.connect(func(): close.tooltip_text = "Close (%s)" % Settings.key_name("open_upgrades"))
 	close.pressed.connect(func(): visible = false)
 	head.add_child(close)
 	var legend := RichTextLabel.new()
