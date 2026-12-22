@@ -42,7 +42,9 @@ func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 		Settings.values["multi_core"] = false
 	Settings.player_name = "Matt"
 	main = load("res://scenes/main.tscn").instantiate()
-	get_tree().root.add_child.call_deferred(main)
+	if own_pointer:
+		make_stage(get_tree())
+	(stage if own_pointer else get_tree().root).add_child.call_deferred(main)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	Net.single_player("Matt")
@@ -59,6 +61,59 @@ func start(settings: Dictionary = {}, ai_count: int = 0) -> void:
 	g.slice_steps = false        # (tests run the game by hand: a step is always done in one go)
 	s = real(g)
 	me = g.my_slot
+
+
+# ---------------------------------------------------------------------------------------------
+# A pointer of the test's own. There is one real mouse, someone may be using it, and several tests run side
+# by side: moving it (warp_mouse) and hoping it stays goes wrong. A test about pointing plays the game on a
+# stage instead: a picture of its own inside the window, which gets no events from the real mouse and whose
+# mouse position is the last one the test gave it. Set own_pointer before start(), or call make_stage(get_tree())
+# and add the main scene to it; then point() and click(). The game's viewport is `stage`, not get_viewport().
+var own_pointer := false
+static var stage: SubViewport
+
+
+static func make_stage(tree: SceneTree) -> SubViewport:
+	stage = SubViewport.new()
+	stage.size = Vector2i(tree.root.get_visible_rect().size)
+	stage.gui_embed_subwindows = true          # (tooltips and menus open on it too)
+	stage.handle_input_locally = false
+	stage.canvas_item_default_texture_filter = tree.root.canvas_item_default_texture_filter
+	stage.snap_2d_transforms_to_pixel = tree.root.snap_2d_transforms_to_pixel
+	stage.snap_2d_vertices_to_pixel = tree.root.snap_2d_vertices_to_pixel
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# (the game's look is set on the window and doesn't reach into a picture inside it)
+	tree.node_added.connect(func(n: Node):
+		if (n is Control or n is Window) and n.theme == null and stage.is_ancestor_of(n) \
+				and not (n.get_parent() is Control or n.get_parent() is Window):
+			n.theme = tree.root.theme)
+	tree.root.add_child.call_deferred(stage)
+	# (it begins in the middle: in the corner it would push the view along)
+	stage.ready.connect(func():
+		stage.notification(NOTIFICATION_VP_MOUSE_ENTER)
+		point(Vector2(stage.size) / 2.0))
+	return stage
+
+
+## The test's pointer goes to p (on the stage).
+static func point(p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	stage.push_input(mm, true)
+
+
+## Pressed and let go there, a frame apart.
+static func click(p: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	point(p)
+	for pressed in [true, false]:
+		var c := InputEventMouseButton.new()
+		c.button_index = button
+		c.pressed = pressed
+		c.position = p
+		c.global_position = p
+		stage.push_input(c, true)
+		await stage.get_tree().process_frame
 
 
 # ---------------------------------------------------------------------------------------------
