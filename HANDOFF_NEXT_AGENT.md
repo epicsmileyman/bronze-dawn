@@ -52,7 +52,7 @@ core than on the main one (v1.42: 24-30 against 16-18 ms; unexplained).
   keeps itself in front and reports "window: focused in N% of the frames". Leave the PC alone meanwhile.
 - Started by hand through File Explorer (computer use: click tier; access expires after 2 idle hours).
 
-## Pitfalls (each cost a day)
+## Pitfalls
 - **Godot 4.8 crash with threads:** `gdscript_vm.cpp` OPCODE_OPERATOR caches an UNTYPED operator on its first run and writes the type
   signature before the function pointer: two threads running the line for the first time at once jump to garbage (0xC0000005).
   Hence the rule on declared types. 18 crashes in 5,600 starts before, 0 in 5,600 after.
