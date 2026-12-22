@@ -220,6 +220,8 @@ const GATHER_SKIP := 120     # seconds a target given up stays out of that villa
 const NAT_ABI := 1
 const NAT_SYSTEMS := {"core": "BdCore", "space": "BdSpace", "spawn": "BdSpawn", "movement": "BdMove",
 	"commands": "BdCommands", "seasons": "BdSeasons", "combat": "BdCombat", "economy": "BdEconomy", "buildings": "BdBuildings"}
+## Native parts that are not the simulation's: BD_NATIVE names them too, the view loads them itself.
+const NAT_VIEW := {"draw": "BdDraw"}        # (game_units.gd _nat_draw_load)
 ## Systems that are ported and proven the same game but measured SLOWER than the GDScript for now (every
 ## call crosses the boundary: native/README.md "What it costs"): left on the GDScript unless asked for by
 ## name (BD_NATIVE=economy, or "all!"). Players get the others.
@@ -283,7 +285,7 @@ func _nat_load() -> void:
 	if _nat_loop:
 		nat_on.append("loop")
 	for nm in names:
-		if by_name and not NAT_SYSTEMS.has(nm) and not nm in nat_missing:
+		if by_name and not NAT_SYSTEMS.has(nm) and not NAT_VIEW.has(nm) and not nm in nat_missing:
 			nat_missing.append(nm)
 			printerr("FAIL: BD_NATIVE names '%s': no such system (%s)" % [nm, ", ".join(NAT_SYSTEMS.keys())])
 

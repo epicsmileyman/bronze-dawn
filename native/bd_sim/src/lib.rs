@@ -17,6 +17,8 @@ pub const SRC_STAMP: &str = match option_env!("BD_SRC_STAMP") {
 pub mod store;
 pub mod core;
 pub mod step;
+/// The view's loops (scripts/game/game_units.gd): not a system of the simulation.
+pub mod draw;
 
 // The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs). An empty file = nothing ported yet.
 pub mod buildings;

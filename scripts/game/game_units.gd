@@ -725,6 +725,7 @@ func _gu_prepare() -> bool:
 	if want != _gu_on:
 		_gu_on = want
 		if want:
+			_nat_draw_load()
 			if _gu_mat == null:
 				var sh := Shader.new()
 				sh.code = _gu_shader_code()
@@ -844,6 +845,8 @@ func _gu_plain(e: Dictionary, kind: Array) -> bool:
 
 
 func _gu_build(area: Rect2, view: Rect2) -> void:
+	if _n_draw != null and _gu_build_native(area, view):
+		return
 	_gu_tick = sim.tick
 	_gu_ms = Time.get_ticks_msec()
 	var now := _gu_ms
@@ -1341,6 +1344,16 @@ func _gu_btab(gx0: int, gx1: int, gy0: int, gy1: int) -> Dictionary:
 		return out
 	var fog := vision != null and not vision.reveal_all
 	var ents: Dictionary = sim.ents
+	if _n_draw != null:
+		var friends: Array = []
+		if fog:
+			for pl in sim.players:
+				friends.append(vision.is_friend(pl["slot"]))
+		var got = _n_draw.gu_btab({"bgrid": bgrid, "ents": ents, "defs": sim.D["buildings"], "fog": fog, "friends": friends,
+			"explored": vision.explored if fog else PackedByteArray(), "N": sim.N, "vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5,
+			"gx0": gx0, "gx1": gx1, "gy0": gy0, "gy1": gy1})
+		if got != null:
+			return got
 	for gy in range(gy0, gy1 + 1):
 		for gx in range(gx0, gx1 + 1):
 			var bl = bgrid.get(Vector2i(gx, gy))
@@ -1387,6 +1400,12 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 			var e = sim.ents.get(reps[key])
 			if e != null:
 				_gu_wkind_of(e)
+	_gu_job = _gu_job_of(area, view)
+	_gu_task = WorkerThreadPool.add_task(_gu_run.bind(_gu_job, _n_draw), false, "gpu_units bands")
+
+
+## Everything the filling needs to know, in one table (see _gu_work).
+func _gu_job_of(area: Rect2, view: Rect2) -> Dictionary:
 	var starving: Array = []
 	var friends: Array = []
 	for pl in sim.players:
@@ -1405,17 +1424,13 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 	var c2: Vector2 = world_to_tile(area.end)
 	var c3: Vector2 = world_to_tile(area.position + Vector2(0, area.size.y))
 	var cellf := float(Sim.CELL)
-	_gu_job = {
-		"btab": _gu_btab(floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1,
-			floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), 0, sim.N - 1) / cellf) + 1,
-			floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1,
-			floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1),
-		"ents": sim.ents, "grid": sim._grid, "prev": prev_pos, "at_begin": _at_begin, "stepping": sim.stepping,
-		"tick": sim.tick, "now": Time.get_ticks_msec(), "N": sim.N, "area": area, "view": view,
+	var g := {
 		"gx0": floori(clampf(minf(minf(c0.x, c1.x), minf(c2.x, c3.x)), 0, sim.N - 1) / cellf) - 1,
 		"gx1": floori(clampf(maxf(maxf(c0.x, c1.x), maxf(c2.x, c3.x)), 0, sim.N - 1) / cellf) + 1,
 		"gy0": floori(clampf(minf(minf(c0.y, c1.y), minf(c2.y, c3.y)), 0, sim.N - 1) / cellf) - 1,
 		"gy1": floori(clampf(maxf(maxf(c0.y, c1.y), maxf(c2.y, c3.y)), 0, sim.N - 1) / cellf) + 1,
+		"ents": sim.ents, "grid": sim._grid, "prev": prev_pos, "at_begin": _at_begin, "stepping": sim.stepping,
+		"tick": sim.tick, "now": Time.get_ticks_msec(), "N": sim.N, "area": area, "view": view,
 		"kinds": _gu_wkind, "acts": _gu_acts, "starving": starving, "friends": friends, "cols": cols,
 		"my_slot": my_slot, "sel": _gu_sel.duplicate(), "lod": _lod, "anim": _f_anim, "fx2": _fx >= 2, "want_dust": _fx >= 3,
 		"fog": fog, "keep_units": vision.keep_units if fog else false,
@@ -1426,7 +1441,81 @@ func _gu_start(area: Rect2, view: Rect2) -> void:
 		"vcos": _vcos, "vsin": _vsin, "mid": sim.N * 0.5, "face_mul": _face_mul, "va": view_angle,
 		"sface": _sface.duplicate() if view_angle != 0.0 else {}, "sizes": _tgt_sizes(),
 	}
-	_gu_task = WorkerThreadPool.add_task(_gu_work.bind(_gu_job), false, "gpu_units bands")
+	g["btab"] = _gu_btab(g["gx0"], g["gx1"], g["gy0"], g["gy1"])
+	return g
+
+
+# The filling in Rust (native/bd_sim/src/draw.rs): the whole loop in one call, the tables of _gu_job_of in and
+# packed arrays out. The GDScript below and in _gu_build stays as the fallback (no library, or one of
+# another version) and as the reference: tests/suite/draw_native_qa compares the two.
+const DRAW_ABI := 1
+var _n_draw = null                            # (untyped: the class doesn't exist where the library didn't load)
+var _gu_native_runs := 0                      # fills made by it on the main thread (the test looks)
+
+
+## BD_NATIVE=off, or a list of names without "draw" in it: all GDScript (as the sim's systems, see sim_base.gd).
+func _nat_draw_load() -> void:
+	_n_draw = null
+	var want := Sim.nat_want if Sim.nat_want != "" else OS.get_environment("BD_NATIVE")
+	want = want.trim_suffix("!")
+	if want == "off" or want == "0" or (want != "" and want != "all" and want != "1" and not "draw" in want.split(",", false)):
+		return
+	if ClassDB.class_exists(&"BdDraw"):
+		var d = ClassDB.instantiate(&"BdDraw")
+		if int(d.abi()) == DRAW_ABI:
+			_n_draw = d
+	if _n_draw == null and "draw" in want.split(",", false):
+		printerr("FAIL: BD_NATIVE asks for 'draw' but the native library has no BdDraw (tools/native_build.sh)")
+
+
+## The worker's job: in Rust, or here.
+static func _gu_run(job: Dictionary, nat) -> void:
+	if nat == null or nat.gu_fill(job) != true:
+		_gu_work(job)
+
+
+## _gu_build in Rust. False: it can't (nothing was changed).
+func _gu_build_native(area: Rect2, view: Rect2) -> bool:
+	if _gu_task >= 0:
+		return false              # (view_threads was just switched off: its last job still uses the tables)
+	if sim.tick / Sim.TPS != _u_kind_at:
+		_u_kind_at = sim.tick / Sim.TPS
+		_u_kind.clear()
+	if _gu_wkind_at != _u_kind_at or _gu_sim != sim:
+		# (once a second the kinds are looked up again, as _u_kind)
+		_gu_wkind_at = _u_kind_at
+		_gu_wkind = {}
+		for key in _gu_reps:
+			var e = sim.ents.get(_gu_reps[key])
+			if e != null and e["k"] == "u":
+				_gu_wkind_of(e)
+	var job := _gu_job_of(area, view)
+	job["now_main"] = true
+	# (the view's own tables, written to at the end)
+	job["last"] = _last_hp
+	job["hit"] = _hit_until
+	job["sface"] = _sface
+	# (a kind of unit or of target met for the first time: looked up, and filled again)
+	for i in 3:
+		if _n_draw.gu_fill(job) != true:
+			return false
+		if job.has("bands"):
+			break
+		_gu_learn(job)
+	if not job.has("bands"):
+		return false
+	_gu_tick = sim.tick
+	_gu_ms = int(job["now"])
+	_gu_sim = sim
+	_gu_area = area
+	_gu_native_runs += 1
+	for h in job["hits"]:
+		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+	_starving.assign(job["starving"])
+	_gu_put(job)
+	if _gu_stats and sim.tick % Sim.TPS == 0:
+		print("gpu_units: tick %d plain %d special %d (native)" % [sim.tick, int(job["n_plain"]), _gu_special.size()])
+	return true
 
 
 ## The worker: fills the band arrays from the job's tables only (see above). Writes its results into job.
@@ -1774,18 +1863,8 @@ static func _gu_work(job: Dictionary) -> void:
 	job["n_plain"] = n_plain
 
 
-## Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
-func _gu_take(job: Dictionary) -> void:
-	if not job.has("bands"):
-		return
-	var old_last := _gu_wlast
-	_gu_wlast = job["new_last"]
-	if float(job["va"]) == view_angle:       # (turned since: those facings were for another view)
-		_sface.merge(job["faced"], true)
-	for h in job["hits"]:
-		_hit_until[h[0]] = int(job["now"]) + 140
-		_last_hp[h[0]] = -1                      # (so the old path, should it draw this unit, doesn't flash it again... nor spark)
-		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+## The kinds and targets a filling met that weren't in the tables yet, looked up.
+func _gu_learn(job: Dictionary) -> void:
 	for key in job["missing_k"]:
 		var e = sim.ents.get(job["missing_k"][key])
 		if e != null:
@@ -1804,6 +1883,10 @@ func _gu_take(job: Dictionary) -> void:
 			else:
 				a = str(rd.get("action", "pick"))
 		_gu_acts[key] = a
+
+
+## A filling's arrays into the meshes.
+func _gu_put(job: Dictionary) -> void:
 	_gu_special = job["special"]
 	_gu_put_bands(job["bands"])
 	if _gu_shadow_mm == null:
@@ -1817,6 +1900,22 @@ func _gu_take(job: Dictionary) -> void:
 	var bs: PackedFloat32Array = job["bars"]
 	_gu_fill(_gu_bar_mm, bs)
 	_gu_bar_n = bs.size() / GU_FLOATS
+
+
+## Back on the main thread: the worker's arrays into the meshes, its sparks, its gaps in the tables filled.
+func _gu_take(job: Dictionary) -> void:
+	if not job.has("bands"):
+		return
+	var old_last := _gu_wlast
+	_gu_wlast = job["new_last"]
+	if float(job["va"]) == view_angle:       # (turned since: those facings were for another view)
+		_sface.merge(job["faced"], true)
+	for h in job["hits"]:
+		_hit_until[h[0]] = int(job["now"]) + 140
+		_last_hp[h[0]] = -1                      # (so the old path, should it draw this unit, doesn't flash it again... nor spark)
+		_spawn_sparks(h[1], 5 if _fx == 2 else 9, Color(1.0, 0.85, 0.5))
+	_gu_learn(job)
+	_gu_put(job)
 	_gu_ms = int(job["now"])
 	_gu_shown = int(job["tick"])
 	_gu_va = float(job["va"])
