@@ -135,7 +135,7 @@ func _look(name: String, ids: Array, tip := "", page := "") -> void:
 		return
 	var r: Rect2 = hud.command_panel.get_global_rect()
 	var screen: Vector2 = get_viewport().get_visible_rect().size
-	check(hud.command_panel.visible and r.position.x >= 270.0 and r.end.x <= screen.x and r.end.y <= screen.y, "%s: on the screen, clear of the map (%s of %s)" % [name, r, screen])
+	check(hud.command_panel.visible and r.position.x >= hud.map_corner.get_global_rect().end.x and r.end.x <= screen.x and r.end.y <= screen.y, "%s: on the screen, clear of the map (%s of %s)" % [name, r, screen])
 	check(r.size.y <= MOST_HIGH, "%s: not too high (%d)" % [name, r.size.y])
 	for b in hud.buttons.get_children() + hud.queue_box.get_children():
 		var title := str(b.get_meta("tip", "")).split("\n")[0]

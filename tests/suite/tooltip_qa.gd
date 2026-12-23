@@ -15,6 +15,8 @@ func tooltip_up() -> bool:
 	# the command buttons' own description box (hud.gd hover_tip), or Godot's tooltip elsewhere
 	if g != null and g.hud != null and g.hud.hover_tip != null and g.hud.hover_tip.visible:
 		return true
+	if g != null and g.hud != null and g.hud.bar_tip != null and g.hud.bar_tip.visible:        # (the top bar's)
+		return true
 	for w in get_tree().root.find_children("*", "PopupPanel", true, false):
 		if w.visible:
 			return true
@@ -104,7 +106,7 @@ func _ready() -> void:
 	# the top bar: the People count (its description is rewritten several times a second)
 	var people: Control = null
 	for c in g.hud.find_children("*", "Control", true, false):
-		if c.tooltip_text.begins_with("PEOPLE"):
+		if str(c.get_meta("tip", "")).begins_with("PEOPLE"):
 			people = c
 	check(people != null, "the People count has a description")
 	if people:

@@ -234,7 +234,7 @@ func _unit_info(sim: Sim, sel: Array, first: Dictionary) -> void:
 		var load: float = first.carry_n * float(w.get(first.carry_t, 1)) + int(first.get("hides", 0)) * float(w.get("hide", 0))
 		var can: float = sim.stat(first, "carry", 20)
 		var full: bool = load + float(w.get(first.carry_t, 1)) > can
-		_stat(_res_pic(first.carry_t, true), str(first.carry_n), "Load\nCarrying %d %s%s" % [first.carry_n, first.carry_t, (" + %d hides" % first.hides) if int(first.get("hides", 0)) > 0 else ""])
+		_stat(WindowParts.res_icon(first.carry_t, true), str(first.carry_n), "Load\nCarrying %d %s%s" % [first.carry_n, first.carry_t, (" + %d hides" % first.hides) if int(first.get("hides", 0)) > 0 else ""])
 		_stat(UIIcons.ui_icon("stat_carry"), "%s/%d" % [_num(load), int(can)], "Weight\nWhat it carries weighs %s, and it can carry %d%s." % [_num(load), int(can), ": full" if full else ""],
 			UITheme.GOLD if full else UITheme.TEXT)
 	if sel.size() == 1:
@@ -296,11 +296,11 @@ func _building_info(sim: Sim, sel: Array, first: Dictionary) -> void:
 		if d.resource.get("infinite", false):
 			if first.has("soil"):
 				var out := int(round(sim.soil_mul(int(first.soil)) * sim.stat(first, "farm_rate", 1.0) * 100))
-				_stat(_res_pic("food", true), "%d%%" % out, "Farm output %d%%\nThe soil and your farming upgrades together." % out)
+				_stat(WindowParts.res_icon("food", true), "%d%%" % out, "Farm output %d%%\nThe soil and your farming upgrades together." % out)
 				_lines.append("Soil %d%%" % int(first.soil))
 			_lines.append("Never runs out")
 		else:
-			_stat(_res_pic("food", true), str(first.amount), "Food left: %d" % first.amount)
+			_stat(WindowParts.res_icon("food", true), str(first.amount), "Food left: %d" % first.amount)
 	if not first.done or not mine:
 		return
 	# a workshop (the kiln): who's working it and what it's doing (JOB-1)
@@ -310,7 +310,7 @@ func _building_info(sim: Sim, sel: Array, first: Dictionary) -> void:
 		var writes := "Research\nWrites %s research a minute (all yours: %s)" % [_num(sim.research_rate(first)), _num(sim.research_per_min(game.my_slot))]
 		if d.has("research_per_worker"):
 			writes += "\nEach villager inside: +%s a minute" % _num(float(d.research_per_worker))
-		_stat(_res_pic("research", true), _num(sim.research_rate(first)), writes)
+		_stat(WindowParts.res_icon("research", true), _num(sim.research_rate(first)), writes)
 	if sim.stat(first, "attack") > 0:
 		_stat(UIIcons.ui_icon("stat_attack"), str(int(sim.stat(first, "attack"))), "Attack\nDamage of one arrow." + (" It only shoots with somebody inside." if d.get("attack_needs_garrison", false) else ""))
 		_stat(UIIcons.ui_icon("stat_range"), _num(sim.stat(first, "range")), "Range\nHow far it shoots, in tiles.")
@@ -346,7 +346,7 @@ func _craft_info(sim: Sim, first: Dictionary, d: Dictionary) -> void:
 		_lines.append("Waiting for %s" % _cost_text(cdef.get("cost", {})))
 	else:
 		_lines.append("Worker on the way")
-	_stat(_res_pic(what, true), "%d every %d s" % [made, int(cdef.get("time", 6))], "%s\n%s -> %d %s every %d s while worked" % [_res_name(what), _cost_text(cdef.get("cost", {})), made, goods, int(cdef.get("time", 6))])
+	_stat(WindowParts.res_icon(what, true), "%d every %d s" % [made, int(cdef.get("time", 6))], "%s\n%s -> %d %s every %d s while worked" % [_res_name(what), _cost_text(cdef.get("cost", {})), made, goods, int(cdef.get("time", 6))])
 
 
 ## What is being trained, researched, made or upgraded, the first with its progress. Click = cancel.
@@ -371,7 +371,7 @@ func _queue_row(sim: Sim, first: Dictionary, d: Dictionary) -> void:
 		var q: Dictionary = first.queue[i]
 		var def: Dictionary = {"u": Mods.data.units, "g": Mods.data.buildings, "p": {}}.get(q.k, Mods.data.techs).get(q.id, {})
 		var qi: int = i
-		var b := _add_button(title, _res_pic(q.id) if q.k == "p" else _team_pic(def), "%s\nClick to cancel" % def.get("name", _res_name(q.id)), true,
+		var b := _add_button(title, WindowParts.res_icon(q.id) if q.k == "p" else _team_pic(def), "%s\nClick to cancel" % def.get("name", _res_name(q.id)), true,
 			func(): game.send({"t": "cancel", "b": bid, "i": qi}), {"box": queue_box})
 		_corner_mark(b, UIIcons.ui_icon("cross"), 12.0, Color(2.9, 1.5, 1.2))      # (the icon is dark brown: this makes it red)
 	queue_box.set_progress(title, part)
@@ -605,7 +605,7 @@ func _working_commands(sim: Sim, sel: Array, first: Dictionary, d: Dictionary) -
 	for what in prods:
 		var pd: Dictionary = prods[what]
 		var cost: Dictionary = pd.get("cost", {})
-		_add_button("Make", _res_pic(what), "Fire %d %s\nCost: %s\nTakes %d s" % [int(pd.get("amount", 10)), _res_name(what).to_lower(), _cost_text(cost), int(pd.get("time", 6))],
+		_add_button("Make", WindowParts.res_icon(what), "Fire %d %s\nCost: %s\nTakes %d s" % [int(pd.get("amount", 10)), _res_name(what).to_lower(), _cost_text(cost), int(pd.get("time", 6))],
 			sim.can_afford(game.my_slot, cost), func(): game.send({"t": "produce", "b": bid, "what": what}), {"cost": cost, "time": float(pd.get("time", 6))})
 
 
@@ -707,7 +707,7 @@ func _job_row(sim: Sim, sel: Array) -> void:
 		if not by_job.has(j):
 			continue
 		var ids: Array = by_job[j]
-		var b := _add_button("Villagers at work", UIIcons.ui_icon(j) if j in ["build", "idle"] else _res_pic(j), "%d %s %s\nClick: select only these\nShift-click: leave these out" % [
+		var b := _add_button("Villagers at work", UIIcons.ui_icon(j) if j in ["build", "idle"] else WindowParts.res_icon(j), "%d %s %s\nClick: select only these\nShift-click: leave these out" % [
 			ids.size(), "villager" if ids.size() == 1 else "villagers", JOB_NAMES[j]], true, func(): _pick_type(ids), {"box": queue_box})
 		_count_badge(b, ids.size())
 
@@ -993,6 +993,6 @@ func _add_button(group: String, pic: Texture2D, tip: String, enabled: bool, cb: 
 		var have: Dictionary = game.sim.players[game.my_slot].res
 		for r in opts.get("cost", {}):
 			if int(have.get(r, 0)) < int(opts.cost[r]):
-				_corner_mark(b, _res_pic(r, true), 16.0)
+				_corner_mark(b, WindowParts.res_icon(r, true), 16.0)
 				break
 	return b
