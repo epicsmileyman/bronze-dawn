@@ -220,7 +220,7 @@ func _make_hover_tip() -> void:
 	v.add_theme_constant_override("separation", 5)
 	hover_tip.add_child(v)
 	var head := PanelContainer.new()
-	head.add_theme_stylebox_override("panel", UITheme.plaque())
+	head.add_theme_stylebox_override("panel", UITheme.tip_title())
 	v.add_child(head)
 	_tip_title = UITheme.title("", 14)
 	head.add_child(_tip_title)
@@ -318,33 +318,9 @@ func _fill_tip(tip: String, cost: Dictionary, time: float, key: String) -> void:
 		_tip_cost.remove_child(c)
 		c.queue_free()
 	for r in cost:
-		_cost_box(_res_pic(r), str(int(cost[r])), Color8(134, 52, 40) if r in short else Color8(74, 104, 50))
+		_tip_cost.add_child(UITheme.cost_box(_res_pic(r), str(int(cost[r])), "short" if r in short else "ok"))
 	if time > 0.0 and not cost.is_empty():
-		_cost_box(UIIcons.ui_icon("stat_time"), "%d s" % roundi(time), UITheme.STONE_DARKER)
+		_tip_cost.add_child(UITheme.cost_box(UIIcons.ui_icon("stat_time"), "%d s" % roundi(time), "plain"))
 	_tip_cost.visible = not cost.is_empty()
 	hover_tip.custom_minimum_size = Vector2(commands_panel.get_combined_minimum_size().x, TIP_HEIGHT)
 	hover_tip.reset_size()
-
-
-## One part of a cost: its picture over the number, on a coloured ground.
-func _cost_box(pic: Texture2D, text: String, ground: Color) -> void:
-	var p := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = ground
-	st.border_color = Color8(28, 22, 20)
-	st.set_border_width_all(2)
-	st.set_content_margin_all(3)
-	p.add_theme_stylebox_override("panel", st)
-	p.custom_minimum_size.x = 48
-	_tip_cost.add_child(p)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", -1)
-	p.add_child(v)
-	var ic := _bar_icon(v, pic)
-	ic.custom_minimum_size = Vector2(24, 24)
-	if pic != null and pic.get_height() < 24:
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	var l := _hud_label(14)
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
