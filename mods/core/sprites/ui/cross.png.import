@@ -2,29 +2,38 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3nrtqdre5ebe"
-path="res://.godot/imported/papyrus.png-8b2c73a3d3ba19f44dbce98dee3f1a19.ctex"
+uid="uid://dsvscqv64emim"
+path="res://.godot/imported/cross.png-07ef09d8eef8c9f8cdefd87b2e8ba90d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://mods/core/sprites/ui/papyrus.png"
-dest_files=["res://.godot/imported/papyrus.png-8b2c73a3d3ba19f44dbce98dee3f1a19.ctex"]
+source_file="res://mods/core/sprites/ui/cross.png"
+dest_files=["res://.godot/imported/cross.png-07ef09d8eef8c9f8cdefd87b2e8ba90d.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false
