@@ -206,14 +206,16 @@ func _make_pause_menu(root: Control) -> void:
 	cs.tooltip_text = UITheme.tip("Type it into the lobby's Seed box (same environment, size and number of players) to play this map again.")
 	cs.pressed.connect(func(): DisplayServer.clipboard_set(str(game.sim.map_seed)); cs.text = "Copied!")
 	sr.add_child(cs)
+	var back := Button.new()
+	back.text = "Back"
+	back.icon = UIIcons.ui_icon("back")
+	back.pressed.connect(_menu_page.bind(0))
+	sr.add_child(back)
 	var help := WindowParts.label(_help_text(), 13, UITheme.TEXT)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_on_settings(func(): help.text = _help_text())
 	MenuKit.strip(info).add_child(help)
-	var back := MenuKit.wide_button("Back", "back", 38, 15)
-	back.pressed.connect(_menu_page.bind(0))
-	info.add_child(back)
 
 	settings_panel = SettingsPanel.new(true)
 	settings_panel.visible = false

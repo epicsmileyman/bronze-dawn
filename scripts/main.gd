@@ -540,6 +540,7 @@ func _on_version_mismatch(mine: String, theirs: String, out_of_date: bool, other
 	if not out_of_date or version_notice == null:
 		return
 	version_text.text = "You have v%s, but %s has v%s. Please update the game to play together." % [mine, other, theirs]
+	_show_join(false)
 	version_notice.visible = true
 
 
@@ -1125,6 +1126,7 @@ func _show_benchmark(report: String, path: String) -> void:
 	var text := TextEdit.new()
 	text.text = report
 	text.editable = false
+	text.add_theme_color_override("font_readonly_color", UITheme.TEXT)
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text.add_theme_font_size_override("font_size", 13)
 	v.add_child(text)
