@@ -10,7 +10,9 @@ const HEAD := 16.0      # the title over a group
 const ROW_GAP := 5.0
 const FONT_SIZE := 11
 
-var max_width := 400.0
+var width := 370.0              # it is always this wide
+var at_right: Array = []        # groups that stand at the right end of their row
+var at_bottom := ""             # the one that stands in the bottom right corner, always at the same place
 var _titles: Array = []         # [title, Rect2 of its line], as laid out
 var _progress := {}             # title -> 0..1: a bar in place of the rule
 
@@ -31,7 +33,11 @@ func clear() -> void:
 
 
 func _get_minimum_size() -> Vector2:
-	return _lay_out(false)
+	return Vector2(width, _lay_out(false))
+
+
+func is_filled() -> bool:
+	return get_children().any(func(c): return not c.is_queued_for_deletion())
 
 
 func _notification(what: int) -> void:
@@ -40,11 +46,11 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 
-## Puts every tablet in its place (or only measures); returns the room it all takes.
-func _lay_out(place: bool) -> Vector2:
+## Puts every tablet in its place (or only measures); returns how high it all is.
+func _lay_out(place: bool) -> float:
 	var groups := {}
 	for c in get_children():
-		if c is Control and c.visible and not c.is_queued_for_deletion():
+		if c is Control and not c.is_queued_for_deletion():
 			var title: String = c.get_meta("group", "")
 			if not groups.has(title):
 				groups[title] = []
@@ -54,29 +60,31 @@ func _lay_out(place: bool) -> Vector2:
 	var font := UITheme.font()
 	var at := Vector2.ZERO
 	var row_h := 0.0
-	var room := Vector2.ZERO
 	for title: String in groups:
 		var list: Array = groups[title]
 		var cell: Vector2 = list[0].custom_minimum_size
-		var cols := clampi(int((max_width + GAP) / (cell.x + GAP)), 1, list.size())
+		var cols := clampi(int((width + GAP) / (cell.x + GAP)), 1, list.size())
 		var rows := ceili(list.size() / float(cols))
 		var words := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 		if _progress.has(title):
 			words += 90.0
-		var w := maxf(cols * (cell.x + GAP) - GAP, minf(words, max_width))
-		if at.x > 0.0 and at.x + BETWEEN + w > max_width:
+		var w := maxf(cols * (cell.x + GAP) - GAP, minf(words, width))
+		if at.x > 0.0 and at.x + BETWEEN + w > width:
 			at = Vector2(0.0, at.y + row_h + ROW_GAP)
 			row_h = 0.0
 		if at.x > 0.0:
 			at.x += BETWEEN
+		if title in at_right or title == at_bottom:
+			at.x = width - w
+		if title == at_bottom and place:
+			at.y = maxf(at.y, size.y - HEAD - cell.y)
 		if place:
 			_titles.append([title, Rect2(at, Vector2(w, HEAD))])
 			for i in list.size():
 				fit_child_in_rect(list[i], Rect2(at + Vector2((i % cols) * (cell.x + GAP), HEAD + (i / cols) * (cell.y + GAP)), cell))
 		at.x += w
 		row_h = maxf(row_h, HEAD + rows * (cell.y + GAP) - GAP)
-		room = Vector2(maxf(room.x, at.x), at.y + row_h)
-	return room
+	return at.y + row_h
 
 
 func _draw() -> void:

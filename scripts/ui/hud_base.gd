@@ -28,12 +28,19 @@ var info_icon: TextureRect
 var info_portrait: PanelContainer
 var info_name: Label
 var info_detail: Label
-var buttons: GridContainer
-var queue_box: HBoxContainer
+var life_card: Control          # the life bar under the name, and
+var info_card: Control          # the other bars and the small numbers (both stat_card.gd)
+var buttons: Container          # the commands, in groups (command_grid.gd)
+var queue_box: Container        # in the left panel: the queue, who is inside, the kinds selected (command_grid.gd)
 var minimap: Control
 var big_map: PanelContainer
 var big_minimap: Control
-var command_panel: PanelContainer
+var command_panel: HBoxContainer      # the two panels at the bottom:
+var selection_panel: PanelContainer   # what is selected, and
+var commands_panel: PanelContainer    # its commands
+var hint_label: Label
+const LEFT_WIDTH := 256.0             # inside the left one (7 small tablets)
+const RIGHT_WIDTH := 370.0            # inside the right one (8 tablets and a gap; hud.gd's description is as wide: under 400)
 var player_rows: VBoxContainer
 var _menu_accum := 0.0
 var tree
@@ -143,52 +150,7 @@ func _ready() -> void:
 	mbtn.pressed.connect(toggle_menu)
 	hb.add_child(mbtn)
 
-	# ---- command panel (bottom left): only as wide and tall as what's selected needs
-	var bottom := PanelContainer.new()
-	bottom.add_theme_stylebox_override("panel", UITheme.panel_style())
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_left = 6
-	bottom.offset_bottom = -6
-	root.add_child(bottom)
-	command_panel = bottom
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 10)
-	bottom.add_child(bh)
-	var portrait := PanelContainer.new()
-	info_portrait = portrait
-	portrait.mouse_filter = Control.MOUSE_FILTER_STOP     # (so it can show what the selection is and does)
-	portrait.add_theme_stylebox_override("panel", UITheme.slot_style())
-	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	bh.add_child(portrait)
-	info_icon = TextureRect.new()
-	info_icon.custom_minimum_size = Vector2(76, 76)
-	info_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	info_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	info_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	portrait.add_child(info_icon)
-	var iv := VBoxContainer.new()
-	iv.custom_minimum_size = Vector2(210, 0)
-	iv.add_theme_constant_override("separation", 2)
-	bh.add_child(iv)
-	info_name = UITheme.title("", 16)
-	info_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	iv.add_child(info_name)
-	info_detail = Label.new()
-	info_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_detail.custom_minimum_size = Vector2(210, 0)
-	info_detail.add_theme_font_size_override("font_size", 14)
-	iv.add_child(info_detail)
-	# training / research queue sits under the description
-	queue_box = HBoxContainer.new()
-	queue_box.add_theme_constant_override("separation", 3)
-	iv.add_child(queue_box)
-	buttons = GridContainer.new()
-	buttons.columns = 8
-	buttons.add_theme_constant_override("h_separation", 3)
-	buttons.add_theme_constant_override("v_separation", 3)
-	buttons.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	bh.add_child(buttons)
+	_make_command_panels(root)
 
 	# ---- minimap (bottom right), in its own frame
 	var mpanel := PanelContainer.new()
@@ -376,6 +338,91 @@ func _ready() -> void:
 	root.add_child(fps_label)
 
 
+## Bottom centre: what is selected on the left, its commands on the right, touching (hud_selection.gd fills them,
+## hud.gd _place_command_panel puts them beside the map). Nothing selected: both are gone.
+func _make_command_panels(root: Control) -> void:
+	command_panel = HBoxContainer.new()
+	command_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	command_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN       # (it stands on the edge while it grows, too)
+	command_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	command_panel.add_theme_constant_override("separation", 0)
+	command_panel.custom_minimum_size.y = 156
+	command_panel.visible = false
+	root.add_child(command_panel)
+	# ---- left: portrait, name and life, numbers, state, and a row for the queue, who is inside or the kinds selected
+	selection_panel = PanelContainer.new()
+	selection_panel.add_theme_stylebox_override("panel", UITheme.stone_panel())
+	command_panel.add_child(selection_panel)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 5)
+	selection_panel.add_child(lv)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	lv.add_child(row)
+	info_portrait = PanelContainer.new()
+	info_portrait.mouse_filter = Control.MOUSE_FILTER_STOP     # (so it can show what the selection is and does)
+	info_portrait.add_theme_stylebox_override("panel", UITheme.inset())
+	row.add_child(info_portrait)
+	info_icon = TextureRect.new()
+	info_icon.custom_minimum_size = Vector2(42, 42)
+	info_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	info_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	info_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_portrait.add_child(info_icon)
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 3)
+	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(nv)
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel", UITheme.inset())
+	strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	nv.add_child(strip)
+	info_name = UITheme.title("", 14)
+	info_name.clip_text = true
+	info_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	strip.add_child(info_name)
+	var card: GDScript = preload("res://scripts/ui/stat_card.gd")
+	life_card = card.new()
+	life_card.custom_minimum_size.x = LEFT_WIDTH - 55.0
+	nv.add_child(life_card)
+	info_card = card.new()
+	info_card.custom_minimum_size.x = LEFT_WIDTH
+	lv.add_child(info_card)
+	info_detail = Label.new()
+	info_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_detail.custom_minimum_size.x = LEFT_WIDTH
+	info_detail.add_theme_font_size_override("font_size", 13)
+	info_detail.add_theme_constant_override("line_spacing", 0)
+	lv.add_child(info_detail)
+	var grid: GDScript = preload("res://scripts/ui/command_grid.gd")
+	queue_box = grid.new()
+	queue_box.name = "Queue"
+	queue_box.width = LEFT_WIDTH
+	lv.add_child(queue_box)
+	# ---- right: the commands
+	commands_panel = PanelContainer.new()
+	commands_panel.add_theme_stylebox_override("panel", UITheme.stone_panel())
+	command_panel.add_child(commands_panel)
+	buttons = grid.new()
+	buttons.name = "Commands"
+	buttons.width = RIGHT_WIDTH
+	buttons.at_right = ["Stance"]
+	buttons.at_bottom = "Demolish"
+	commands_panel.add_child(buttons)
+	# ---- how to begin, while nothing is selected
+	var hint := PanelContainer.new()
+	hint.add_theme_stylebox_override("panel", UITheme.plaque())
+	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hint.offset_bottom = -10
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.visible = false
+	root.add_child(hint)
+	hint_label = _hud_label(15)
+	hint.add_child(hint_label)
+
+
 ## A place in the middle of the screen for one window; clicks beside the window go through to the game.
 func _centered(root: Control) -> CenterContainer:
 	var c := CenterContainer.new()
@@ -473,12 +520,20 @@ func _hud_label(size: int) -> Label:
 	return l
 
 
-## Is the mouse on one of the selection panel's buttons?
-func _over_buttons() -> bool:
+## Is the mouse on one of the tablets in this box (buttons or queue_box)?
+func _over(box: Container) -> bool:
 	var h := get_viewport().gui_get_hovered_control()
-	# (the training queue's cancel buttons and the "pick a job" buttons live under the description)
-	return h != null and is_instance_valid(h) and (buttons.is_ancestor_of(h) or queue_box.is_ancestor_of(h)) \
-		and not h.is_queued_for_deletion()
+	return h != null and is_instance_valid(h) and box.is_ancestor_of(h) and not h.is_queued_for_deletion()
+
+
+## A resource's own picture (24 high, small: 16), or for one a mod has added the one it brings.
+var _res_pics := {}
+func _res_pic(r: String, small := false) -> Texture2D:
+	var name := "res_" + r + ("_s" if small else "")
+	if not _res_pics.has(name):
+		_res_pics[name] = UIIcons.ui_icon(name) if ResourceLoader.exists(UIIcons.DIR + name + ".png") \
+			else Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
+	return _res_pics[name]
 
 
 func _cost_text(cost: Dictionary) -> String:

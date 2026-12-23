@@ -1,18 +1,17 @@
 extends Control
 ## The numbers of what is selected: bars (life, building, making something) with their text on them, and under
-## them small stats, a picture and a number each, on a dark field. All drawn by this one control.
+## them small stats, a picture in a dark box and a number each. All drawn by this one control.
 
 const BAR_H := 18.0
-const ROW_H := 23.0
+const ROW_H := 25.0
 const ICON := 22.0
-const COLS := 3
-const SIZE := 14
+const COLS := 4
+const SIZE := 13
 
 var _bars: Array = []       # [part 0..1, Color, text]
 var _stats: Array = []      # {"icon": Texture2D or null, "swatch": Color, "text", "tip", "color"}
 var _cells: Array = []      # Rect2 of each stat
 var _box: StyleBox
-var _text_box := Rect2()
 
 
 func _init() -> void:
@@ -27,9 +26,8 @@ func show_numbers(bars: Array, stats: Array) -> void:
 	_cells.clear()
 	var font := UITheme.font()
 	var width := custom_minimum_size.x
-	var cell := floorf((width - 6.0) / COLS)
+	var cell := floorf(width / COLS)
 	var y := bars.size() * (BAR_H + 3.0)
-	_text_box = Rect2(0.0, y, width, 0.0)
 	var col := 0
 	var row := 0
 	for s in stats:
@@ -39,11 +37,9 @@ func show_numbers(bars: Array, stats: Array) -> void:
 		if col + span > COLS:
 			col = 0
 			row += 1
-		_cells.append(Rect2(3.0 + col * cell, y + 2.0 + row * ROW_H, span * cell, ROW_H))
+		_cells.append(Rect2(col * cell, y + row * ROW_H, span * cell, ROW_H))
 		col += span
-	if not stats.is_empty():
-		_text_box.size.y = (row + 1) * ROW_H + 4.0
-	custom_minimum_size.y = _text_box.end.y
+	custom_minimum_size.y = y - 3.0 if stats.is_empty() else y + (row + 1) * ROW_H - 3.0
 	queue_redraw()
 
 
@@ -70,19 +66,17 @@ func _draw() -> void:
 		var at := Vector2(0.0, bar.position.y + 14.0)
 		draw_string_outline(font, at, _bars[i][2], HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, 4, Color8(30, 20, 14))
 		draw_string(font, at, _bars[i][2], HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Color.WHITE)
-	if _stats.is_empty():
-		return
-	draw_style_box(_box, _text_box)
 	for i in _stats.size():
 		var s: Dictionary = _stats[i]
 		var r: Rect2 = _cells[i]
-		var x := r.position.x
+		var box := Rect2(r.position, Vector2(ICON, ICON))
+		draw_style_box(_box, box)
 		if s.has("swatch"):
-			draw_rect(Rect2(x + 5.0, r.position.y + 6.0, 12.0, 12.0), Color8(28, 22, 20))
-			draw_rect(Rect2(x + 7.0, r.position.y + 8.0, 8.0, 8.0), s["swatch"])
+			draw_rect(box.grow(-6.0), s["swatch"])
 		elif s["icon"] != null:
-			# (our small pictures are drawn at 2x, other icons as big as fits)
+			# (our own small pictures as they are, a mod's as big as fits)
 			var pic: Vector2 = s["icon"].get_size()
-			pic *= 2.0 if pic.y <= 11.0 else (ICON - 2.0) / maxf(pic.x, pic.y)
-			draw_texture_rect(s["icon"], Rect2(Vector2(x, r.position.y) + ((Vector2(ICON, ROW_H) - pic) / 2.0).floor(), pic), false)
-		draw_string(font, Vector2(x + ICON + 3.0, r.position.y + 17.0), s["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, s.get("color", UITheme.TEXT))
+			if pic.y > ICON - 4.0:
+				pic *= (ICON - 4.0) / maxf(pic.x, pic.y)
+			draw_texture_rect(s["icon"], Rect2(box.position + ((box.size - pic) / 2.0).round(), pic), false)
+		draw_string(font, r.position + Vector2(ICON + 3.0, 16.0), s["text"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - ICON - 3.0, SIZE, s.get("color", UITheme.TEXT))

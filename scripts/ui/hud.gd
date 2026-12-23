@@ -153,11 +153,7 @@ func _process_inner(delta: float) -> void:
 		_score_shown = true
 		show_scoreboard()
 
-	# the command panel hugs its contents: shrink it back when a smaller selection needs less room
-	if command_panel.size != command_panel.get_combined_minimum_size():
-		command_panel.reset_size()
-		command_panel.offset_bottom = -6
-		command_panel.offset_top = -6 - command_panel.size.y
+	_place_command_panel()
 	fps_label.visible = Settings.get_v("show_fps")
 	if fps_label.visible:
 		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
@@ -178,16 +174,39 @@ func _process_inner(delta: float) -> void:
 		game._perf("hud:panel", _tq)
 
 
-## Tooltips for the command buttons. Godot's own tooltip waits for the mouse to rest on one
-## button, but the panel rebuilds its buttons whenever resources, health or a queue change (many
-## times a second while villagers work), which restarted that wait, so the tooltip hardly ever
-## showed. This one goes by which slot the mouse is over, so it survives the rebuilds, and it shows
-## on greyed-out buttons too.
+## The two panels at the bottom: in the middle of the screen, but never over the map's corner. Their widths don't
+## change, so they stand still whatever is selected; only the height follows what is in them.
+const MAP_ROOM := 276.0         # the map's corner at the bottom left, with a gap
+const EDGE := 6.0
+func _place_command_panel() -> void:
+	if not command_panel.visible:
+		return
+	var need := command_panel.get_combined_minimum_size()
+	var both: float = selection_panel.get_combined_minimum_size().x + commands_panel.get_combined_minimum_size().x
+	var x := floorf(maxf(MAP_ROOM, (command_panel.get_viewport_rect().size.x - both) / 2.0))
+	if command_panel.offset_top != -EDGE - need.y or command_panel.offset_right != x + need.x or command_panel.offset_left != x:
+		command_panel.offset_left = x
+		command_panel.offset_right = x + need.x
+		command_panel.offset_bottom = -EDGE
+		command_panel.offset_top = -EDGE - need.y
+
+
+## The description of what the mouse is on in the two panels, always at the same place: right above the commands and as
+## wide as they are. A title with its hotkey, the text, and the cost in boxes along the bottom.
+## Godot's own tooltip waits for the mouse to rest on one button, but the tablets are made again whenever resources,
+## health or a queue change (many times a second while villagers work), which restarted that wait, so it hardly ever
+## showed. This one goes by which place the mouse is on, so it survives that, and it shows on greyed-out tablets too.
 var hover_tip: PanelContainer
-var _hover_tip_label: Label
+var _tip_title: Label
+var _tip_hotkey: Label
+var _tip_text: Label
+var _tip_need: Label
+var _tip_cost: HBoxContainer
 var _tip_key := ""
+var _tip_shown := ""
 var _tip_t := 0.0
 const TIP_DELAY := 0.15
+const TIP_HEIGHT := 120.0       # at least; a long text makes it taller
 
 
 func _make_hover_tip() -> void:
@@ -197,57 +216,135 @@ func _make_hover_tip() -> void:
 	hover_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hover_tip.z_index = 100
 	hover_tip.visible = false
-	_hover_tip_label = Label.new()
-	_hover_tip_label.theme_type_variation = "TooltipLabel"
-	_hover_tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hover_tip.add_child(_hover_tip_label)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	hover_tip.add_child(v)
+	var head := PanelContainer.new()
+	head.add_theme_stylebox_override("panel", UITheme.plaque())
+	v.add_child(head)
+	_tip_title = UITheme.title("", 14)
+	head.add_child(_tip_title)
+	_tip_hotkey = _hud_label(13)
+	_tip_hotkey.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(_tip_hotkey)
+	_tip_text = Label.new()
+	_tip_text.theme_type_variation = "TooltipLabel"
+	_tip_text.add_theme_font_size_override("font_size", 14)
+	_tip_text.add_theme_constant_override("line_spacing", 1)
+	_tip_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tip_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	v.add_child(_tip_text)
+	var red := PanelContainer.new()
+	red.add_theme_stylebox_override("panel", UITheme.inset())
+	v.add_child(red)
+	_tip_need = Label.new()
+	_tip_need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip_need.add_theme_color_override("font_color", Color8(244, 128, 96))
+	red.add_child(_tip_need)
+	_tip_cost = HBoxContainer.new()
+	_tip_cost.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tip_cost.add_theme_constant_override("separation", 4)
+	v.add_child(_tip_cost)
 	add_child(hover_tip)
+
+
+## Which tablet, portrait or number the mouse is on: [where, its description, the tablet], or [] for none.
+func _tip_under(mp: Vector2) -> Array:
+	if not command_panel.is_visible_in_tree() or not command_panel.get_global_rect().has_point(mp):
+		return []
+	if info_portrait.get_global_rect().has_point(mp):
+		return ["portrait", str(info_portrait.get_meta("tip", "")), info_portrait]
+	if info_card.visible:
+		var stat: Array = info_card.tip_at(mp)
+		if not stat.is_empty():
+			return ["stat%d" % stat[0], stat[1], info_card]
+	for box: Container in [buttons, queue_box]:
+		if not box.is_visible_in_tree() or not box.get_global_rect().has_point(mp):
+			continue
+		var k := 0
+		for c in box.get_children():
+			if c is Control and not c.is_queued_for_deletion():
+				k += 1
+				if c.has_meta("tip") and c.get_global_rect().has_point(mp):
+					return ["%s/%d" % [box.name, k], str(c.get_meta("tip")), c]
+	return []
 
 
 func _update_hover_tip(delta: float) -> void:
 	if hover_tip == null:
 		_make_hover_tip()
-	var mp := get_viewport().get_mouse_position()
-	var tip := ""
-	var key := ""
-	for box in [buttons, queue_box]:
-		if box == null or not box.is_visible_in_tree():
-			continue
-		var k := 0
-		for c in box.get_children():
-			k += 1
-			if not (c is Control) or c.is_queued_for_deletion() or not c.visible:
-				continue
-			# buttons made anywhere in the panel: move Godot's tooltip text over to ours
-			if c.tooltip_text != "":
-				c.set_meta("tip", c.tooltip_text)
-				c.tooltip_text = ""
-			if c.get_global_rect().has_point(mp) and c.has_meta("tip"):
-				tip = str(c.get_meta("tip"))
-				key = "%s/%d" % [box.name, k]
-				break
-		if tip != "":
-			break
-	if tip == "":
+	var on := _tip_under(get_viewport().get_mouse_position())
+	if on.is_empty() or on[1] == "":
 		_tip_key = ""
 		_tip_t = 0.0
 		hover_tip.visible = false
 		return
-	if key != _tip_key:
-		_tip_key = key
+	if on[0] != _tip_key:
+		_tip_key = on[0]
 		_tip_t = 0.0
 	_tip_t += delta
 	if _tip_t < TIP_DELAY:
 		return
-	tip = UITheme.tip(tip)
-	if _hover_tip_label.text != tip:
-		_hover_tip_label.text = tip
-		hover_tip.reset_size()
+	_fill_tip(on[1], on[2].get_meta("cost", {}), float(on[2].get_meta("time", 0.0)), str(on[2].get_meta("key", "")))
 	hover_tip.visible = true
-	# above the cursor, kept on screen
-	var vr := get_viewport().get_visible_rect().size
-	var sz := hover_tip.get_combined_minimum_size()
-	var pos := mp + Vector2(14, -sz.y - 10)
-	pos.x = clampf(pos.x, 4.0, vr.x - sz.x - 4.0)
-	pos.y = clampf(pos.y, 4.0, vr.y - sz.y - 4.0)
-	hover_tip.position = pos
+	var at := command_panel.get_global_rect().position + Vector2(selection_panel.size.x, 0.0)
+	hover_tip.position = Vector2(at.x, maxf(4.0, at.y - hover_tip.get_combined_minimum_size().y))
+
+
+## The first line of a description is its title; the cost stands in boxes (green: enough, red: too little), and what
+## stands in the way (an upgrade it needs, one is all you may have) by itself.
+func _fill_tip(tip: String, cost: Dictionary, time: float, key: String) -> void:
+	var have: Dictionary = game.sim.players[game.my_slot].res
+	var short: Array = cost.keys().filter(func(r): return int(have.get(r, 0)) < int(cost[r]))
+	var now := tip + str(cost) + str(short)
+	if now == _tip_shown:
+		return
+	_tip_shown = now
+	var text := PackedStringArray()
+	var need := PackedStringArray()
+	var lines := tip.split("\n")
+	for i in range(1, lines.size()):
+		if lines[i].begins_with("Requires:") or lines[i].begins_with("You already have") or lines[i].begins_with("Not enough"):
+			need.append(lines[i])
+		elif not (lines[i].begins_with("Cost:") and not cost.is_empty()) and lines[i] != "":
+			text.append(lines[i])
+	_tip_title.text = lines[0]
+	_tip_hotkey.text = key
+	_tip_text.text = UITheme.tip("\n".join(text))
+	_tip_need.text = UITheme.tip("\n".join(need))
+	_tip_need.get_parent().visible = not need.is_empty()
+	for c in _tip_cost.get_children():
+		_tip_cost.remove_child(c)
+		c.queue_free()
+	for r in cost:
+		_cost_box(_res_pic(r), str(int(cost[r])), Color8(134, 52, 40) if r in short else Color8(74, 104, 50))
+	if time > 0.0 and not cost.is_empty():
+		_cost_box(UIIcons.ui_icon("stat_time"), "%d s" % roundi(time), UITheme.STONE_DARKER)
+	_tip_cost.visible = not cost.is_empty()
+	hover_tip.custom_minimum_size = Vector2(commands_panel.get_combined_minimum_size().x, TIP_HEIGHT)
+	hover_tip.reset_size()
+
+
+## One part of a cost: its picture over the number, on a coloured ground.
+func _cost_box(pic: Texture2D, text: String, ground: Color) -> void:
+	var p := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = ground
+	st.border_color = Color8(28, 22, 20)
+	st.set_border_width_all(2)
+	st.set_content_margin_all(3)
+	p.add_theme_stylebox_override("panel", st)
+	p.custom_minimum_size.x = 48
+	_tip_cost.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -1)
+	p.add_child(v)
+	var ic := _bar_icon(v, pic)
+	ic.custom_minimum_size = Vector2(24, 24)
+	if pic != null and pic.get_height() < 24:
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	var l := _hud_label(14)
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
