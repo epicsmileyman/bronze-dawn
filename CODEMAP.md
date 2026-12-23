@@ -789,32 +789,33 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_make_top_bar(root)` 377
   - `_on_idle_click(ev)` 379
 
-## ui/hud_panels.gd (515 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
+## ui/hud_panels.gd (522 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
-  - `show_scoreboard()` 37 - Everyone's totals for the match, side by side. Built once; opened again or kept open, only its numbers are fil
-  - `_build_scoreboard()` 47
-  - `_end_banner(sim)` 100 - Won, lost or drawn: in big carved letters between two suns, on gold or on dark red.
-  - `_score_header()` 139 - The headings: a word for each group, and under it a picture and a word for each column.
-  - `_score_row()` 186 - One player's line, empty: a dark field with the colour, the place, the name and a number for each column.
-  - `_gap(w)` 229
-  - `_fill_scoreboard()` 236
-  - `score_of(p)` 283 - One number to rank by: what you built up, what you broke, what you learned.
-  - `_num_full(n)` 296
-  - `toggle_menu()` 305
-  - `menu_open()` 312
-  - `settings_open()` 316
-  - `_help_text()` 320
-  - `_on_resign()` 328
-  - `_refresh_players()` 339 - Rows in the menu: colour, name, civilization, status, ping.
-  - `_fill_map_corners(field)` 411 - The four corners beside the big map's diamond: who is who, how much is explored, what the signs mean, what the
-  - `_say_explored()` 456
-  - `_map_heading(text)` 462
-  - `_map_sign(c, px, text, diamond)` 469 - A sign as the map draws it, and what it stands for.
-  - `_zoom_step(f)` 490 - The tablets on the map's stone: the view nearer or farther, round the middle of the screen (the wheel's limits
-  - `open_big_map()` 494
-  - `close_big_map()` 499
-  - `toggle_big_map()` 503
-  - `toggle_tree()` 510
+  - `show_scoreboard()` 38 - Everyone's totals for the match, side by side. Built once; opened again or kept open, only its numbers are fil
+  - `_build_scoreboard()` 48
+  - `_end_banner(sim)` 101 - Won, lost or drawn: in big carved letters between two suns, on gold or on dark red.
+  - `_score_header()` 143 - The headings: a word for each group, and under it a picture and a word for each column.
+  - `_score_row()` 190 - One player's line, empty: a dark field with the colour, the place, the name and a number for each column.
+  - `_score_name_w()` 232
+  - `_gap(w)` 236
+  - `_fill_scoreboard()` 243
+  - `score_of(p)` 290 - One number to rank by: what you built up, what you broke, what you learned.
+  - `_num_full(n)` 303
+  - `toggle_menu()` 312
+  - `menu_open()` 319
+  - `settings_open()` 323
+  - `_help_text()` 327
+  - `_on_resign()` 335
+  - `_refresh_players()` 346 - Rows in the menu: colour, name, civilization, status, ping.
+  - `_fill_map_corners(field)` 418 - The four corners beside the big map's diamond: who is who, how much is explored, what the signs mean, what the
+  - `_say_explored()` 463
+  - `_map_heading(text)` 469
+  - `_map_sign(c, px, text, diamond)` 476 - A sign as the map draws it, and what it stands for.
+  - `_zoom_step(f)` 497 - The tablets on the map's stone: the view nearer or farther, round the middle of the screen (the wheel's limits
+  - `open_big_map()` 501
+  - `close_big_map()` 506
+  - `toggle_big_map()` 510
+  - `toggle_tree()` 517
 
 ## ui/hud_top.gd (915 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
   - `_make_top_bar(root)` 20 - The resource bar at the top centre, the food dial in its middle, and the match clock with its buttons at the
