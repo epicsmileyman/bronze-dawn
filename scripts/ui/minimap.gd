@@ -1,5 +1,6 @@
 extends Control
 ## The map: the small one in the corner and the full-screen one share this code.
+## (The small one's stone setting: map_corner.gd. What stands round the big one: hud_panels.gd.)
 ## Diamond-shaped: terrain, resources, everyone's units and buildings, the camera view, and grey
 ## over ground you haven't explored yet (see vision.gd). Enemy units only show while in sight.
 ##
@@ -28,6 +29,19 @@ func _frame() -> Rect2:
 	else:
 		h = w / 2.0
 	return Rect2((size - Vector2(w, h)) / 2.0, Vector2(w, h))
+
+
+## Only the diamond is the map: beside it the mouse is on whatever lies there.
+func _has_point(p: Vector2) -> bool:
+	var f := _frame()
+	var q := (p - f.get_center()).abs() / (f.size / 2.0)
+	return q.x + q.y <= 1.0
+
+
+## The diamond's outline.
+func _diamond(f: Rect2) -> PackedVector2Array:
+	var c := f.get_center()
+	return PackedVector2Array([Vector2(c.x, f.position.y), Vector2(f.end.x, c.y), Vector2(c.x, f.end.y), Vector2(f.position.x, c.y)])
 
 
 ## How big a unit's dot is.
@@ -263,8 +277,6 @@ func _draw_inner() -> void:
 	var sim: Sim = game.sim
 	var v: Vision = game.vision
 	var f := _frame()
-	if big:
-		draw_rect(Rect2(Vector2.ZERO, size), Color8(22, 16, 12))
 	draw_texture_rect(v.base_tex, f, false)
 	var unit_px := _unit_px(f)
 	# ruins: a stone-grey diamond, ringed in the colour of whoever holds it (once explored)
@@ -327,12 +339,14 @@ func _draw_inner() -> void:
 		var t: Vector2 = game.world_to_tile(c)
 		pts2.append(tile_to_local(t.x, t.y))
 	pts2.append(pts2[0])
-	draw_polyline(pts2, Color8(250, 230, 170), 1.0 if not big else 2.0)
+	# (at the map's edge the view reaches past it: that part isn't drawn)
+	var dia := _diamond(f)
+	for line in Geometry2D.intersect_polyline_with_polygon(pts2, dia):
+		draw_polyline(line, Color8(250, 230, 170), 1.0 if not big else 2.0)
 	if big:
-		var fnt := UITheme.font()
-		var txt := "Explored: %d%%     Click: go there     Right-click: send selected units     %s / Esc: close" % [
-			int(round(v.explored_fraction() * 100)), Settings.key_name("toggle_map")]
-		draw_string(fnt, Vector2(16, size.y - 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color8(240, 224, 190))
+		dia.append(dia[0])
+		draw_polyline(dia, Color8(40, 28, 22), 8.0)      # (over the picture's jagged edge)
+		draw_polyline(dia, Color8(196, 140, 62), 2.0)
 
 
 func _gui_input(ev: InputEvent) -> void:

@@ -140,7 +140,7 @@ func _ready() -> void:
 		h.add_child(p)
 
 	# ---- numbers, dial, life
-	v = _panel(Rect2(530, 8, 400, 0))
+	v = _panel(Rect2(526, 8, 392, 0))
 	v.add_child(UITheme.trim(Color8(200, 48, 40)))
 	h = _row(v, 10)
 	for x in [[1.0, UITheme.LIFE_GOOD], [0.62, UITheme.LIFE_HALF], [0.2, UITheme.LIFE_LOW]]:
@@ -174,7 +174,7 @@ func _ready() -> void:
 		h.add_child(p)
 
 	# ---- words
-	v = _panel(Rect2(530, 262, 400, 0))
+	v = _panel(Rect2(526, 262, 392, 0))
 	v.add_child(UITheme.heading("Village", 20))
 	h = _row(v, 12)
 	h.add_child(UITheme.label("Plain text"))
@@ -190,15 +190,15 @@ func _ready() -> void:
 	sc.add_child(lines)
 
 	# ---- a small strip, a description, the emblem
-	v = _panel(Rect2(944, 8, 150, 0), UITheme.stone_panel_thin())
+	v = _panel(Rect2(926, 8, 150, 0), UITheme.stone_panel_thin())
 	v.add_child(UITheme.label("Idle villagers: 3", "SmallLabel"))
-	v = _panel(Rect2(944, 70, 0, 0), theme.get_stylebox("panel", "TooltipPanel"))
+	v = _panel(Rect2(926, 70, 0, 0), theme.get_stylebox("panel", "TooltipPanel"))
 	var strip := PanelContainer.new()
 	strip.add_theme_stylebox_override("panel", UITheme.tip_title())
 	strip.add_child(UITheme.label("Barracks", "HeadingLabel"))
 	v.add_child(strip)
 	v.add_child(UITheme.label(UITheme.tip("Trains spearmen and swordsmen. Soldiers trained here gather round the flag you plant.\n\n• Costs 120 wood and 40 clay\n• 3 of them train at once"), "TooltipLabel"))
-	v = _panel(Rect2(944, 262, 326, 0))
+	v = _panel(Rect2(926, 262, 344, 0))
 	v.add_child(UITheme.ornament())
 	v.add_child(UITheme.title("BRONZE DAWN", 32))
 	var cols := _row(v)
@@ -220,13 +220,13 @@ func _ready() -> void:
 	# ---- a window with its pages beside it
 	var w := UITheme.window("Settings", func(): pass)
 	w.color = Color8(52, 104, 206)
-	w.position = Vector2(690, 482)
+	w.position = Vector2(676, 482)
 	w.custom_minimum_size = Vector2(240, 0)
 	add_child(w)
 	w.content.add_child(UITheme.word_switch("No", "Yes", true))
 	w.content.add_child(UITheme.rule())
 	w.content.add_child(UITheme.word_switch("Classic", "Natural"))
-	var side := _panel(Rect2(560, 500, 0, 0), UITheme.stone_panel_thin())
+	var side := _panel(Rect2(550, 500, 0, 0), UITheme.stone_panel_thin())
 	var group := ButtonGroup.new()
 	for t in ["Game", "Graphics", "Sound"]:
 		var b := UITheme.side_tab(t, group)
@@ -241,7 +241,7 @@ func _ready() -> void:
 		h = _row(menu, 4)
 		for st in pair:
 			h.add_child(_frozen(UITheme.menu_button(st.capitalize()), st))
-	v = _panel(Rect2(1110, 440, 164, 0), UITheme.stone_panel(0))
+	v = _panel(Rect2(1106, 446, 164, 0), UITheme.stone_panel(0))
 	v.add_child(UITheme.title_strip("Leader", 15))
 	h = _row(v, 4)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -252,7 +252,7 @@ func _ready() -> void:
 
 	await get_tree().create_timer(0.5).timeout
 	o.show_popup()
-	o.get_popup().position = Vector2i(Vector2(944, 440) * get_tree().root.content_scale_factor)
+	o.get_popup().position = Vector2i(926, 446)
 	await get_tree().create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

@@ -105,8 +105,7 @@ func setup(g) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 22)
 	middle.add_child(v)
-	var logo: Texture2D = load(UITheme.UI + "menu_logo.png")
-	v.add_child(MenuKit.picture(logo, logo.get_size()))
+	v.add_child(MenuKit.logo())
 	v.add_child(UITheme.heading("Getting the game ready...", 18))
 	_t0 = Time.get_ticks_msec()
 	_zoom = game.zoom_level

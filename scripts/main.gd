@@ -168,9 +168,8 @@ func _build_home() -> void:
 	var v := _column(6)
 	v.custom_minimum_size = Vector2(COLUMN, 0)
 	panel.add_child(v)
-	var logo: Texture2D = load(UITheme.UI + "menu_logo.png")
-	v.add_child(MenuKit.picture(logo, logo.get_size()))
-	var version := MenuKit.small("Version %s" % Updater.current(), 14)
+	v.add_child(MenuKit.logo())
+	var version := WindowParts.label("Version %s" % Updater.current(), 14, UITheme.MUTED)
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(version)
 	# shown when the startup check finds a newer version on GitHub
@@ -192,7 +191,7 @@ func _build_home() -> void:
 	var named := HBoxContainer.new()
 	named.add_theme_constant_override("separation", 8)
 	middle.add_child(named)
-	named.add_child(MenuKit.small("Name", 14))
+	named.add_child(WindowParts.label("Name", 14, UITheme.MUTED))
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Your name"
 	name_edit.text = Settings.player_name if Settings.player_name != "" else "Player%d" % (randi() % 100)
@@ -218,7 +217,7 @@ func _build_home() -> void:
 		list.add_child(b)
 		if entry[0] == "Multiplayer":
 			multi_btn = b
-	mods_label = MenuKit.small(_mods_text(), 12)
+	mods_label = WindowParts.label(_mods_text(), 12, UITheme.MUTED)
 	mods_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(mods_label)
 	mods_home = v
@@ -274,7 +273,7 @@ func _show_join(on: bool) -> void:
 
 
 func _wrapped(text: String) -> Label:
-	var l := MenuKit.small(text, 14)
+	var l := WindowParts.label(text, 14, UITheme.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -302,7 +301,7 @@ func _build_lobby() -> void:
 		var named := _column(0)
 		named.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c.add_child(named)
-		named.add_child(MenuKit.small(r[0], 13))
+		named.add_child(WindowParts.label(r[0], 13, UITheme.MUTED))
 		_picker(named, r[2], r[3], 0)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 14)
@@ -373,7 +372,7 @@ func _build_seats(left: VBoxContainer) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heads.add_child(title)
 	for h in SEAT_COLUMNS.slice(2):
-		var l := MenuKit.small(h[0], 12)
+		var l := WindowParts.label(h[0], 12, UITheme.MUTED)
 		l.custom_minimum_size = Vector2(h[1], 0)
 		l.size_flags_vertical = Control.SIZE_SHRINK_END
 		heads.add_child(l)
@@ -426,7 +425,7 @@ func _build_map(right: VBoxContainer) -> void:
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (a big map made small)
 	pframe.add_child(preview)
-	preview_note = MenuKit.small("", 13)
+	preview_note = WindowParts.label("", 13, UITheme.MUTED)
 	preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(preview_note)
 	# the map's seed: shown so a map you like can be played again (type it back in: same seed, same
@@ -434,7 +433,7 @@ func _build_map(right: VBoxContainer) -> void:
 	var seedrow := HBoxContainer.new()
 	seedrow.add_theme_constant_override("separation", 6)
 	right.add_child(seedrow)
-	seedrow.add_child(MenuKit.small("Seed", 14))
+	seedrow.add_child(WindowParts.label("Seed", 14, UITheme.MUTED))
 	seed_edit = LineEdit.new()
 	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_edit.max_length = 10
@@ -826,7 +825,7 @@ func _refresh_lobby() -> void:
 	for i in range(ids.size(), 3 if Net.online else 5):
 		var row := MenuKit.strip(players_box, SEAT_HIGH - 4)
 		row.get_parent().modulate.a = 0.55
-		var l := MenuKit.small("Empty place", 14)
+		var l := WindowParts.label("Empty place", 14, UITheme.MUTED)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(l)
@@ -904,18 +903,18 @@ func _seat(pid: int, host: bool) -> void:
 	cb.custom_minimum_size = Vector2(SEAT_COLUMNS[2][1], 0)
 	row.add_child(cb)
 	if civ.has("icon"):
-		cb.add_child(MenuKit.picture(Mods.tex(civ.icon), Vector2(28, 28)))
-	cb.add_child(MenuKit.small(civ.get("name", ""), 15, UITheme.TEXT))
+		cb.add_child(WindowParts.icon(Mods.tex(civ.icon), 28))
+	cb.add_child(WindowParts.label(civ.get("name", "")))
 	row.add_child(_team_picker(pid, host))
 	var last := HBoxContainer.new()
 	last.custom_minimum_size = Vector2(SEAT_COLUMNS[4][1], 0)
 	row.add_child(last)
 	if pid > 0:
-		last.add_child(MenuKit.small("Player", 15, UITheme.TEXT))
+		last.add_child(WindowParts.label("Player"))
 		return
 	var diffs := ["easy", "normal", "hard"]
 	if not host:
-		last.add_child(MenuKit.small("Computer - " + str(p.get("difficulty", "normal")).capitalize(), 15, UITheme.TEXT))
+		last.add_child(WindowParts.label("Computer - " + str(p.get("difficulty", "normal")).capitalize()))
 		return
 	var dob := OptionButton.new()
 	for d in diffs:
