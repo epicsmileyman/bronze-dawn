@@ -147,16 +147,6 @@ def sword(a, x0, y0, x1, y1, w=3.0, col=INK):
     a.line(*at(0), *at(6), 2.0, col)
 
 
-def head(a, cx, cy, r, col=INK):
-    a.disc(cx, cy, r, r, col)
-
-
-def person(a, cx, top, col=INK, w=5.0, h=9):
-    """Head and shoulders-to-hem of someone in a tunic."""
-    a.disc(cx, top + 2.5, 2.6, 2.6, col)
-    a.poly([(cx - w * 0.6, top + 6), (cx + w * 0.6, top + 6), (cx + w, top + 9), (cx + w, top + 6 + h), (cx - w, top + 6 + h), (cx - w, top + 9)], col)
-
-
 def arrow(a, x0, y0, x1, y1, w=3.0, hw=9.0, hl=5.5, col=INK):
     n = math.hypot(x1 - x0, y1 - y0)
     ux, uy = (x1 - x0) / n, (y1 - y0) / n
@@ -178,12 +168,6 @@ def tower(a, x0, x1, top, bottom, col=INK):
     a.rect(x0 + 1, top + 6, x1 - 1, bottom, col)
 
 
-def house(a, x0, y0, col=INK):
-    """12 wide, 11 high."""
-    a.poly([(x0, y0 + 6), (x0 + 6, y0), (x0 + 12, y0 + 6)], col)
-    a.rect(x0 + 1, y0 + 6, x0 + 10, y0 + 10, col)
-
-
 def magnifier(a):
     a.disc(10, 10, 8.4)
     a.disc(10, 10, 6, 6, None)
@@ -203,8 +187,8 @@ def hammer(a, col=INK):
 # ------------------------------------------------------------------ clay: orders
 @clay
 def attack_move(a):
-    sword(a, 1.5, 18.5, 17.5, 2.5)
-    arrow(a, 9, 20, 22.5, 20, 2, 7, 4)
+    sword(a, 1.5, 16.5, 16.5, 1.5, 3.4)
+    arrow(a, 8, 19, 23, 19, 2.6, 9, 5)
 
 
 @clay
@@ -227,29 +211,28 @@ def stop(a):
 
 @clay
 def gather(a):
-    # a sickle and a stalk of grain
-    a.arc(10, 10, 7.6, 150, 372, 3)
-    a.poly([(16, 11), (19.2, 11), (14.4, 17.6), (13.4, 17)])
-    a.line(5, 14, 2.6, 21.4, 3.2)
-    a.line(18.5, 22, 18.5, 14, 1.6)
-    for y in (13, 16):
-        a.disc(20.6, y + 1, 1.3, 1.9)
-        a.disc(16.6, y + 2.5, 1.2, 1.7)
+    # a full basket
+    a.arc(12, 11, 8.4, 180, 360, 2)
+    for x, y in ((7.5, 10), (12, 8.6), (16.5, 10)):
+        a.disc(x, y, 2.6)
+    a.rect(1, 11, 22, 13)
+    a.poly([(2.4, 15), (21.6, 15), (19, 22), (5, 22)])
+    for x in (6, 10, 14, 18):
+        a.rect(x, 15, x, 16, None).rect(x - 2, 19, x - 2, 20, None)
 
 
 @clay
 def repair(a):
+    # a hammer, and a plus: made whole again
     hammer(a)
-    # a crack being mended: plank with nails
-    a.rect(12, 18, 21, 20)
-    a.dots([(14, 19), (19, 19)], None)
+    a.rect(17, 15, 19, 22).rect(14, 17, 22, 19)
 
 
 @clay
 def build(a):
+    # a hammer over bricks
     hammer(a)
-    for x, y in ((14, 20), (18, 20), (16, 17)):
-        a.rect(x, y, x + 2, y + 1)
+    a.rect(16, 15, 21, 17).rect(11, 19, 16, 21).rect(18, 19, 22, 21)
 
 
 @clay
@@ -264,11 +247,11 @@ def to_arms(a):
 
 @clay
 def back_to_work(a):
-    # a pick, and an arrow turning back
-    a.arc(12, 16, 12.5, 232, 308, 3.2)
-    a.line(12, 4, 12, 13, 2.8)
-    a.arc(12, 16, 5.5, -60, 120, 2.4)
-    a.arc(12, 16, 5.5, 120, 180, 2.4)
+    # a pick
+    a.line(3, 21, 16.6, 7.4, 3)
+    a.arc(7.6, 16.4, 12.4, -92, 2, 3.2)
+    a.poly([(8, 2.4), (8, 5.6), (4, 5.4)]).poly([(18.4, 16), (21.6, 16), (18.6, 20)])
+    a.line(13.4, 7.4, 16.6, 10.6, 4)
 
 
 @clay
@@ -334,10 +317,10 @@ def gate_closed(a):
 
 @clay
 def gate_open(a):
+    # the doors stand back, the way is free
     _gate(a)
-    a.poly([(5, 7), (8.4, 9), (8.4, 22), (5, 22)], MID)
-    a.poly([(19, 7), (15.6, 9), (15.6, 22), (19, 22)], MID)
-    arrow(a, 12, 22, 12, 9.5, 2, 5, 4)
+    a.poly([(5, 7), (8.4, 9.4), (8.4, 22), (5, 22)], MID)
+    a.poly([(19, 7), (15.6, 9.4), (15.6, 22), (19, 22)], MID)
 
 
 # stances
@@ -345,8 +328,8 @@ def gate_open(a):
 def stance_normal(a):
     # standing easy: a shield with a spear beside it
     shield(a, 9, 4, 14, 18)
-    a.disc(9, 11.5, 2.6, 2.6, None)
-    a.disc(9, 11.5, 1.1)
+    a.disc(9, 12, 3.6, 3.6, None)
+    a.disc(9, 12, 2.1)
     a.rect(19, 6, 20, 21)
     a.poly([(20, 0), (22.4, 5), (20, 7.5), (17.6, 5)])
 
@@ -355,9 +338,7 @@ def stance_normal(a):
 def stance_aggressive(a):
     # a sword swung forwards
     sword(a, 3, 21, 21, 3, 3.6)
-    a.line(1, 5, 9, 5, 2)
-    a.line(3, 9, 8, 9, 2)
-    a.line(1, 1.9, 13, 1.9, 1.9)
+    a.rect(2, 4, 10, 5).rect(1, 9, 6, 10)
 
 
 @clay
@@ -390,13 +371,10 @@ def trade(a):
 
 @clay
 def send(a):
-    # a jar handed over
-    a.rect(4, 2, 11, 3)
-    a.rect(6, 4, 9, 5)
-    a.disc(8, 11.5, 6.2, 6.4)
-    a.rect(6, 17, 9, 19)
-    a.rect(4, 10, 11, 10, None)
-    arrow(a, 14.5, 12, 23.5, 12, 3, 9, 5)
+    # a sack handed over
+    a.poly([(3, 1), (13, 1), (10.4, 5), (5.6, 5)])
+    a.poly([(5.4, 7), (10.6, 7), (14, 12), (14.4, 18), (12, 21), (4, 21), (1.6, 18), (2, 12)])
+    arrow(a, 15.6, 13, 23.5, 13, 3, 10, 5)
 
 
 @clay
@@ -435,9 +413,9 @@ def cancel(a):
 @clay
 def rotate(a):
     # turn what is being placed
-    a.arc(12, 13, 8, -45, 225, 3)
-    a.poly([(12.5, 1), (12.5, 11), (19.6, 6)])
-    a.rect(10, 11, 13, 14)
+    a.arc(11.5, 13, 7.8, 50, 320, 3)
+    a.poly([(22.4, 2.6), (12.6, 6), (21, 13)])
+    a.rect(9, 11, 13, 15)
 
 
 # ------------------------------------------------------------------ clay: groups of commands
@@ -669,8 +647,9 @@ def dice(a):
 @clay
 def add_ai(a):
     # one more opponent
-    person(a, 8, 2, w=6, h=13)
-    a.rect(16, 8, 18, 16).rect(14, 11, 21, 13)
+    a.disc(8, 6.4, 4.6, 5)
+    a.poly([(1, 17), (3, 13.4), (6.4, 12.4), (9.6, 12.4), (13, 13.4), (15, 17), (15, 21), (1, 21)])
+    a.rect(18, 6, 19, 13).rect(15, 9, 22, 10)
 
 
 @clay
@@ -719,9 +698,10 @@ def alert(a):
 
 @clay
 def view_left(a):
-    a.arc(12, 14, 8.4, 200, 340, 3.2)
-    a.poly([(0.8, 9.6), (9.2, 13), (2.4, 18.6)])
-    a.disc(12, 18, 2.2, 1.8)
+    # the view turns round its middle
+    a.arc(13, 15, 8.6, 215, 350, 3.4)
+    a.poly([(0.6, 5.4), (11, 8.6), (2.6, 17)])
+    a.rect(11, 16, 14, 19)
 
 
 @clay
@@ -768,13 +748,13 @@ def video(a):
 
 @clay
 def controls(a):
-    # keys
-    a.rect(8, 3, 15, 10)
+    # the arrow keys
+    a.rect(8, 3, 15, 11)
     for x in (0, 8, 16):
-        a.rect(x, 12, x + 7 - (x == 16), 19)
-    a.rect(11, 5, 12, 8, None).rect(10, 6, 13, 6, None)
-    for x in (3, 11, 19):
-        a.rect(x, 14, x + 1, 17, None)
+        a.rect(x, 13, x + 7 - (x != 8), 21)
+    a.rect(0, 13, 0, 21, None)
+    a.poly([(12, 5), (14.4, 9), (9.6, 9)], None).poly([(12, 19), (14.4, 15), (9.6, 15)], None)
+    a.poly([(2, 17), (5, 14.6), (5, 19.4)], None).poly([(21, 17), (18, 14.6), (18, 19.4)], None)
 
 
 @clay
@@ -794,7 +774,8 @@ ST, ST_D, ST_L = (176, 172, 164), (112, 108, 106), (232, 228, 214)  # steel and 
 RE, RE_D, RE_L = (206, 66, 46), (138, 38, 34), (242, 124, 90)
 GR, GR_D, GR_L = (110, 158, 62), (66, 106, 46), (172, 206, 98)
 BL, BL_D, BL_L = (70, 134, 178), (44, 86, 130), (150, 206, 226)
-CL, CL_D, CL_L = (186, 112, 74), (132, 72, 50), (224, 160, 112)     # wet clay
+CL, CL_D, CL_L = (178, 106, 84), (124, 66, 56), (212, 146, 118)     # wet clay
+WET = (242, 196, 168)
 BR, BR_D, BR_L = (206, 92, 56), (142, 54, 38), (240, 142, 96)       # fired brick
 SK, SK_D, SK_L = (212, 172, 118), (156, 112, 70), (242, 214, 166)   # skin, hide, tablet
 CO, CO_D, CO_L = (226, 126, 62), (156, 72, 40), (255, 190, 126)     # copper
@@ -803,17 +784,17 @@ IC, IC_D, IC_L = (164, 212, 232), (92, 146, 184), (244, 252, 255)   # ice
 
 @colour
 def res_food(a):
-    # a loaf and a bunch of dates
-    a.disc(10, 13.5, 8.6, 6.6, GO)
-    a.disc(9.6, 11.4, 7, 3.8, GO_L)
-    a.disc(9.6, 12.4, 6.6, 3.6, GO)
-    a.poly([(1, 15), (19, 15), (17, 21), (3, 21)], GO_D, True)
-    for x in (5, 9, 13):
-        a.line(x - 1, 13, x + 1.6, 9, 1.4, GO_D, True)
-    a.disc(18, 15.5, 4, 4, RE).disc(17, 14.4, 1.6, 1.6, RE_L)
-    a.arc(18, 15.5, 3.4, 10, 100, 1.4, RE_D, True)
-    a.line(18, 11.6, 18.6, 8.4, 1.4, W_D)
-    a.disc(20.4, 8.6, 2.2, 1.6, GR)
+    # a loaf, cut across the top, and a date
+    crust, crust_d, crumb = (214, 140, 66), (150, 86, 42), (248, 210, 140)
+    a.disc(10.6, 12, 9.6, 7.6, crust)
+    a.poly([(0, 14), (21, 14), (21, 22), (0, 22)], crust_d, True)
+    a.disc(10.6, 11.6, 9.4, 5.4, crust, True)
+    for x in (4.6, 9.4, 14.2):
+        a.line(x - 0.6, 12.6, x + 2.6, 6, 2, crumb, True)
+    a.disc(18, 16.4, 4.2, 4.2, RE).disc(17, 15.2, 1.6, 1.6, RE_L)
+    a.arc(18, 16.4, 3.4, 10, 100, 1.4, RE_D, True)
+    a.line(18, 12.4, 18.6, 9.4, 1.4, W_D)
+    a.disc(20.6, 9.6, 2, 1.6, GR)
 
 
 @colour
@@ -833,13 +814,13 @@ def res_wood(a):
 
 @colour
 def res_clay(a):
-    # a wet lump on a small heap
-    a.poly([(1.6, 21), (2.4, 16), (6, 13), (7, 7.6), (11, 4), (16, 5), (18.4, 9), (18, 12.6), (21.4, 15.6), (22.4, 21)], CL)
-    a.poly([(1.6, 21), (2, 18.4), (22, 18.4), (22.4, 21)], CL_D, True)
-    a.path([(6.6, 13.6), (11, 14.6), (17.6, 12.8)], 1.6, CL_D, True)
-    a.path([(8.6, 9), (11, 6.2), (14, 6.4)], 2, CL_L, True)
-    a.path([(4, 17), (6.6, 15.4)], 1.6, CL_L, True)
-    a.dots([(15, 9), (12, 11), (18, 16), (13, 17)], CL_D, True)
+    # a soft block of wet clay, a piece cut off it
+    a.poly([(1.6, 8.6), (6, 4), (19, 3), (22.4, 6), (22.4, 15), (18.6, 20.4), (3, 20.6), (1.4, 18)], CL)
+    a.poly([(1.4, 8.6), (6, 4), (19, 3), (22.4, 6), (18.4, 9.6), (3, 10)], CL_L, True)
+    a.poly([(18.4, 9.6), (22.6, 5.6), (22.6, 15.4), (18.4, 21)], CL_D, True)
+    a.path([(7, 6.4), (13, 5.8)], 1.8, WET, True)
+    a.path([(5, 13.4), (10, 14), (15, 13)], 1.3, CL_D, True).path([(4, 17), (8, 17.6)], 1.3, CL_D, True)
+    a.rect(3, 11, 6, 11, WET, True)
 
 
 @colour
@@ -864,10 +845,11 @@ def res_leather(a):
 
 @colour
 def res_bricks(a):
-    # a stack
-    for x, y in ((6, 2), (1, 9), (12, 9), (6, 16)):
-        a.rect(x, y, x + 9, y + 4, BR).rect(x, y, x + 9, y, BR_L).rect(x, y + 4, x + 9, y + 4, BR_D).rect(x + 9, y + 1, x + 9, y + 4, BR_D)
-    a.dots([(9, 4), (13, 5), (4, 11), (17, 12), (9, 18), (14, 19)], BR_D)
+    # one on two
+    for x, y in ((6, 4), (1, 13), (12, 13)):
+        a.rect(x, y, x + 10, y + 7, BR).rect(x, y, x + 10, y + 1, BR_L).rect(x, y + 7, x + 10, y + 7, BR_D).rect(x + 10, y + 2, x + 10, y + 7, BR_D)
+        a.dots([(x + 3, y + 4), (x + 7, y + 5), (x + 6, y + 3)], BR_D)
+    a.rect(1, 12, 22, 12, OUT).rect(11, 13, 11, 20, OUT)
 
 
 @colour
@@ -934,7 +916,7 @@ def season_winter(a):
 # ------------------------------------------------------------------ small ones, typed in pixel by pixel (14x14 + outline)
 INKS = {"s": ST, "S": ST_D, "w": ST_L, "g": GO, "G": GO_D, "y": GO_L, "b": W, "B": W_D, "t": W_L, "r": RE, "R": RE_D, "q": RE_L,
         "n": GR, "N": GR_D, "m": GR_L, "l": BL, "L": BL_D, "i": BL_L, "f": SK, "F": SK_D, "c": SK_L, "o": CO, "O": CO_D, "p": CO_L,
-        "k": OUT, "K": BR, "J": BR_D, "j": BR_L, "a": CL, "A": CL_D, "e": CL_L, "h": (172, 112, 66), "H": (118, 70, 44), "d": (236, 192, 134)}
+        "k": OUT, "K": BR, "J": BR_D, "j": BR_L, "a": CL, "A": CL_D, "e": CL_L, "v": WET, "h": (172, 112, 66), "H": (118, 70, 44), "d": (236, 192, 134)}
 
 
 def typed(name, text):
@@ -1021,20 +1003,20 @@ typed("stat_life", """
     ......RR......
 """)
 typed("stat_food", """
-    ...gg....gg...
-    ..gyyg..gyyg..
-    ...gg....gg...
-    .gg.gg..gg.gg.
-    gyyg.gggg.gyyg
-    .ggg..yy..ggg.
-    ...gg.gg.gg...
-    .gg..gggg..gg.
-    gyyg..GG..gyyg
-    .gggg.GG.gggg.
-    ....ggGGgg....
-    ......GG......
-    ......GG......
-    ......GG......
+    .......hhhh...
+    .....hhdddhh..
+    ....hdddhhhhh.
+    ....hddhhhhhhH
+    ...hddhhhhhhhH
+    ...hdhhhhhhhHH
+    ...hhhhhhhhhHH
+    ...hhhhhhhHHH.
+    ...HhhhhHHHH..
+    ....HHHHHH....
+    ...cc.........
+    .cccc.........
+    cccf..........
+    .fc...........
 """)
 typed("stat_carry", """
     .....bbb......
@@ -1065,34 +1047,35 @@ typed("stat_sight", """
     ....cccccc....
 """)
 typed("stat_workers", """
-    ..sssssss.....
-    .sS.bb..ss....
-    .S..bb...s....
-    ....bb...S....
-    ....tb........
-    ....tb..gggg..
-    ....tb.gyyygg.
-    ....tb.ggggGG.
-    ....tb..gGG...
-    ....tb.gyygg..
-    ....tbgyyyggg.
-    ....tbggggggGG
-    ....bB.gggGGG.
-    ....BB........
+    ..BBBB...ssss.
+    .BBBBBB.sstBss
+    .Bffff.ss.tB.s
+    .Bffff....tB..
+    ..fffF....tB..
+    ...FF.....tB..
+    .gggggg...tB..
+    gyggggggggff..
+    gygggggGGGfF..
+    gygggggG..tB..
+    gygggggG..tB..
+    BBBBBBBB..tB..
+    gygggggG..tB..
+    gGGGGGGG..tB..
 """)
 typed("stat_people", """
-    ...cff........
-    ...fffF.ff....
-    ...fffFfffF...
-    ....fF.fffF...
-    ..lllll.fF....
-    .lilllLLrrrr..
-    .lilllLLrrrrR.
-    .lilllLLrrrrR.
-    .lilllLLrrrrR.
-    .lilllLLrrrrR.
-    .lllllLLrrrRR.
-    .LLLLLLLRRRR..
+    ..BBBB........
+    .BBBBBB.HHHH..
+    .Bffff.HHHHHH.
+    .Bffff.Hdddd..
+    ..fffF.Hdddd..
+    ...FF...dddf..
+    .llllll..ff...
+    lilllllLrrrrr.
+    lilllllLqrrrrR
+    lilllllLqrrrrR
+    lilllllLqrrrrR
+    lilllllLqrrrrR
+    lLLLLLLLRRRRRR
 """)
 typed("stat_soldiers", """
     .....rrrr.....
@@ -1250,17 +1233,16 @@ typed("stat_idle", """
     iiiii........
 """)
 typed("res_food_s", """
-    ....ggggg.....
-    ..ggyyyyygg...
-    .gyyGyyGyyGg..
-    .gyGyyGyyGyg..
-    ggGggGggGgggg.
-    gggggggggggGG.
-    gggggggggrrrr.
-    GgggggggrqqrrR
-    GGGGGGGGrqrrrR
-    .GGGGGGGrrrrrR
-    ..GGGGGG.RRRR.
+    ...ooooooo....
+    .ooddoddoddo..
+    .oddoddoddoo..
+    oddoddoddooooo
+    oooooooooooooO
+    oooooooorrrroO
+    OOOOOOOrqqrrrO
+    OOOOOOOrqrrrR.
+    .OOOOOOrrrrrR.
+    ........RRRR..
 """)
 typed("res_wood_s", """
     ..tttttttff...
@@ -1275,17 +1257,17 @@ typed("res_wood_s", """
     .........ff...
 """)
 typed("res_clay_s", """
-    ......aaa.....
-    ....aeeeaa....
-    ...aeeaaaaa...
-    ...aeaaaAaA...
-    ...aaaaaaaA...
-    ..aAAaaaaAAa..
-    .aeeaAAAAaaaa.
-    aeeaaaaaaaaAaA
-    aeaaAaaaaaaaaA
-    aaaaaaaAaaaaAA
-    AAAAAAAAAAAAAA
+    ...eeeeeeeee..
+    ..eevveeeeeeA.
+    .eevveeeeeeAA.
+    eeeeeeeeeeeAA.
+    aaaaaaaaaaAAA.
+    adaaaaaaaaAAA.
+    aaAAAaaaaaAAA.
+    aaaaaAAAaaAAA.
+    aaaaaaaaaaAA..
+    aAAAaaaaaaA...
+    .aaaaaaaaA....
 """)
 typed("res_metal_s", """
     oo..........oo
