@@ -1,7 +1,8 @@
 extends "res://tests/kit.gd"
 ## Building art: every building picture (base and each civilization, every construction stage) has its
 ## other angles (in <name>_turn.png, a sheet of half-size pictures, VIEW_ANGLES a turn, used as the view or the building
-## turns) of exactly the same size, and the game finds them.
+## turns) of exactly the same size, and the game finds them. And every upgrade and civilization has its two picture
+## cards for the Upgrades window: painted, and in bare clay.
 func _ready() -> void:
 	var dirs := ["res://mods/core/sprites/buildings"]
 	for c in DirAccess.get_directories_at("res://mods/core/sprites/civs"):
@@ -35,7 +36,25 @@ func _ready() -> void:
 	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", g.VIEW_ANGLES / 4) == ["res://mods/core/sprites/buildings/farm_2.png", true], "...and mirrors art that has no other sides on odd quarter turns")
 	check(g.view_art("res://mods/core/sprites/buildings/farm_2.png", 9) == ["res://mods/core/sprites/buildings/farm_2.png", false], "...and not near angle 0")
 	g.free()
+	_check_cards()
 	finish("art_qa")
+
+
+## tools/art/gen_cards.py draws them: upgrades 56x48 art pixels, civilizations 96x48, two screen pixels each.
+func _check_cards() -> void:
+	var want := {}
+	for t in Mods.data["techs"]:
+		want[t] = Vector2i(112, 96)
+	for c in Mods.data["civs"]:
+		want["civ_" + str(c)] = Vector2i(192, 96)
+	for id in want:
+		for kind in ["", "_relief"]:
+			var p := "res://mods/core/sprites/cards/%s%s.png" % [id, kind]
+			check(ResourceLoader.exists(p), "%s has its card %s" % [id, p.get_file()])
+			if ResourceLoader.exists(p):
+				var t: Texture2D = load(p)
+				check(Vector2i(t.get_width(), t.get_height()) == want[id], "%s is %s (%dx%d)" % [p.get_file(), want[id], t.get_width(), t.get_height()])
+	check(want.size() >= 51, "checked the cards of %d upgrades and civilizations" % want.size())
 
 
 ## The pictures in a folder. (An exported game holds no .png, only what it was imported to: there the folder
