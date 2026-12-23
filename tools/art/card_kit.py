@@ -230,7 +230,7 @@ class Card:
         for _ in range(n):
             self.dot(r.randint(box[0], box[2]), r.randint(box[1], box[3]), col)
 
-    def bricks(self, m, col, bw=5, bh=3, cut=0.6, ofs=0, dirs=None):
+    def bricks(self, m, col, bw=5, bh=3, cut=0.6, ofs=0):
         """Courses of blocks scratched into a mask."""
         ys, xs = np.nonzero(m)
         if not len(ys):
@@ -254,19 +254,20 @@ class Card:
         hi, cut = self.high, self.cut
         for y in range(self.h):
             for x in range(self.w):
-                h = self.high[y, x]
-                c = dark(CLAY, 0.17) if h == 0 else mix(dark(CLAY, 0.2), light(CLAY, 0.16), min(1.0, max(0.0, round((h - 0.12) * 4.5) / 3.0)))
+                h = hi[y, x]
+                c = dark(CLAY, 0.27) if h == 0 else mix(dark(CLAY, 0.16), light(CLAY, 0.2), min(1.0, max(0.0, round((h - 0.12) * 4.5) / 3.0)))
                 k = cut[y, x]
-                if 0 < h < 0.2 and k == 0:          # hair, eyes, hooves
-                    c = mix(CLAY, (74, 36, 24), 0.5)
+                deep = 0 < h < 0.2 and k == 0       # hair, eyes, doorways
+                if deep:
+                    c = mix(CLAY, (74, 36, 24), 0.85 if h < 0.12 else 0.62)
                 elif h > 0 and k == 0:              # two colours meeting without a line: a faint step
                     for yy, xx in ((y, x - 1), (y - 1, x), (y, x + 1), (y + 1, x)):
                         if 0 <= yy < self.h and 0 <= xx < self.w and cut[yy, xx] == 0 and hi[yy, xx] - h > 0.17:
-                            c = mix(c, (74, 36, 24), 0.24)
+                            c = mix(c, (74, 36, 24), 0.3)
                             break
                 if k > 0:
                     c = mix(CLAY, (74, 36, 24), 0.28 + 0.6 * k)
-                elif x and y and (self.cut[y - 1, x - 1] >= 0.7 or self.cut[y - 1, x] >= 1.0 and self.cut[y, x - 1] >= 1.0):
+                elif x and y and not deep and (cut[y - 1, x - 1] >= 0.7 or cut[y - 1, x] >= 1.0 and cut[y, x - 1] >= 1.0):
                     c = mix(c, CLAY_LIGHT, 0.75)
                 out[y, x] = c
         return Image.fromarray(out, "RGB")
@@ -335,10 +336,11 @@ POSES = {
 
 
 def fig(c, x, y, s=1.0, face=1, pose="stand", near=(4, -14), far=None, head="short", lean=0.0, skin=SKIN, cloth=WHITE, dress="kilt",
-        belt=RED, trim=None, mid=None, back=None, hair=HAIR, metal=BRONZE, plume=RED, elbow=1, elbow2=None, nod=0, sash=None, lone=True):
+        belt=RED, trim=None, mid=None, back=None, hair=HAIR, metal=BRONZE, plume=RED, elbow=1, elbow2=None, nod=0, sash=None, el=None):
     """A person in side view, 32 pixels tall at s = 1, standing on (x, y), looking right (face 1) or left (-1).
     near, far: where the hands are, from (x, y), as if looking right. mid(near hand, far hand) draws what is held
-    in front of the body and behind the near arm; back(near, far) what is behind the body. Returns both hands."""
+    in front of the body and behind the near arm; back(near, far) what is behind the body. el: the near elbow, where
+    it must not be worked out (an arm drawn back or up beside the head, not across the face). Returns both hands."""
     def at(p):
         return (x + p[0] * s * face, y + p[1] * s)
     hip0, fn, ff = POSES[pose]
@@ -348,10 +350,10 @@ def fig(c, x, y, s=1.0, face=1, pose="stand", near=(4, -14), far=None, head="sho
     nx, ny = math.cos(a) * face, math.sin(a)       # across the shoulders, to the front
     sh_n = (chest[0] - nx * 2.4 * s, chest[1] - ny * 2.4 * s + 0.6 * s)
     sh_f = (chest[0] + nx * 2.6 * s, chest[1] + ny * 2.6 * s + 0.6 * s)
-    en, hn = bend(sh_n, at(near), 5.4 * s, 5.4 * s, elbow * face)
+    en, hn = (at(el), at(near)) if el else bend(sh_n, at(near), 5.4 * s, 5.4 * s, elbow * face)
     if far:
         ef, hf = bend(sh_f, at(far), 5.4 * s, 5.4 * s, (elbow if elbow2 is None else elbow2) * face)
-    own = lone and c.ops is None
+    own = c.ops is None
     if own:
         c.group()
     if back:
@@ -360,18 +362,16 @@ def fig(c, x, y, s=1.0, face=1, pose="stand", near=(4, -14), far=None, head="sho
     aw = [3.6 * s, 3.0 * s, 2.6 * s]
     if far:
         c.limb([sh_f, ef, hf], aw, dk, shade=False)
-    robe = dress in ("robe", "coat")
+    robe = dress == "robe"
     for foot, col in ((ff, dk), (fn, skin)):
         f = at(foot)
         ank = (f[0], f[1] - 1.4 * s)
         kn, ank = bend(hip, ank, 6.4 * s, 6.2 * s, -face)
         c.limb([hip, kn, ank], [4.4 * s, 3.5 * s, 2.5 * s], col, shade=False)
         c.poly([(ank[0] - 1.3 * s * face, ank[1] - 0.4), (ank[0] + 1.2 * s * face, ank[1] - 0.4), (ank[0] + 3.4 * s * face, f[1]), (ank[0] - 1.4 * s * face, f[1])],
-               col if dress != "coat" else LEATHER, shade=False, line=None)
-        if foot is ff and not robe:
-            continue
+               col, shade=False, line=None)
     # the body: broad shoulders seen from the front, as the old carvers did
-    tcol = cloth if dress in ("robe", "coat", "tunic") else skin
+    tcol = cloth if dress in ("robe", "tunic") else skin
     if dress in ("scale", "plate"):
         tcol = metal
     wn = 2.9 * s
@@ -426,8 +426,8 @@ def fig(c, x, y, s=1.0, face=1, pose="stand", near=(4, -14), far=None, head="sho
     c.stamp(hx - (px if face > 0 else w - 1 - px), hy - py, rows, pal, face < 0)
     if mid:
         mid(hn, hf if far else hn)
-    c.limb([sh_n, en, hn], aw, cloth if dress in ("robe", "coat") else skin, shade=False)
-    if dress in ("robe", "coat"):
+    c.limb([sh_n, en, hn], aw, cloth if robe else skin, shade=False)
+    if robe:
         c.limb([((en[0] + hn[0]) / 2, (en[1] + hn[1]) / 2), hn], 2.4 * s, skin, line=None, shade=False)
     if own:
         c.done()
@@ -447,11 +447,11 @@ def _dir(a, b):
 def spear(c, a, b, tip=BRONZE, wood=WOOD_L, size=1.0):
     """From the butt a to the point b."""
     ux, uy = _dir(a, b)
-    L = 6 * size
+    L = 8 * size
     q = (b[0] - ux * L, b[1] - uy * L)
     c.limb([a, q], 1.1, wood, shade=False)
-    w = 2.2 * size
-    c.poly([b, (q[0] + ux * 2 - uy * w, q[1] + uy * 2 + ux * w), q, (q[0] + ux * 2 + uy * w, q[1] + uy * 2 - ux * w)], tip, shade=False)
+    w = 1.9 * size
+    c.poly([b, (q[0] + ux * 2.6 - uy * w, q[1] + uy * 2.6 + ux * w), q, (q[0] + ux * 2.6 + uy * w, q[1] + uy * 2.6 - ux * w)], tip, shade=False)
 
 
 def sword(c, a, b, metal=BRONZE, wide=2.2, hilt=GOLD):
@@ -483,7 +483,6 @@ def bow(c, hand, face, size=10.0, pull=None, col=WOOD_L, arrow=True, recurve=Fal
     def at(f, u):       # f forward, u up, from the hand
         return hand[0] + (f * ca - u * sa) * face, hand[1] - (f * sa + u * ca)
     if recurve:
-        side = [(-1.5, 1.0), (-4.5, 0.86), (-1.2, 0.72), (0.4, 0.4), (-0.6, 0.0)]
         side = [(-2.6, 1.0), (-4.2, 0.84), (-1.4, 0.55), (0.6, 0.26), (0, 0)]
     else:
         side = [(-4.2, 1.0), (-1.9, 0.72), (-0.4, 0.38), (0, 0)]
@@ -578,7 +577,7 @@ def basket(c, x, y, w, h, fill=None, col=STRAW):
     m = c.poly([(x - w * 0.36, y), (x - w / 2, y - h), (x + w / 2, y - h), (x + w * 0.36, y)], col)
     ys, xs = np.nonzero(m)
     for yy, xx in zip(ys, xs):
-        if (xx + (yy // 2) * 1) % 3 == 0 and yy > ys.min():
+        if (xx + yy // 2) % 3 == 0 and yy > ys.min():
             c.dot(xx, yy, dark(col, 0.34), 0.5)
 
 
@@ -614,15 +613,13 @@ def cypress(c, x, y, h, col=GREEN_D):
     c.poly([(x - h * 0.13, y - 1), (x - h * 0.17, y - h * 0.4), (x, y - h), (x + h * 0.17, y - h * 0.4), (x + h * 0.13, y - 1)], col)
 
 
-def barley(c, x0, x1, y, h=8, col=STRAW, step=3):
-    """A stand of ripe corn."""
+def barley(c, x0, x1, y, h=8, col=STRAW, step=4):
+    """A row of corn: stalks with full ears."""
     for i, x in enumerate(range(int(x0), int(x1), step)):
         hh = h - (i * 5 % 3)
-        c.line(x, y - 1, x, y - hh, dark(col, 0.3), 0.8)
-        for k in range(3):
-            c.dot(x - 1, y - hh + k * 1.0 - (1 if k == 0 else 0), col, 0); c.dot(x + 1, y - hh + k, col, 0)
-        c.dot(x, y - hh - 1, light(col), 0)
-        c.dot(x + 1, y - 2, GREEN, 0.4)
+        c.line(x, y - 1, x, y - hh + 3, GREEN_D, 0.8)
+        c.dot(x + 1, y - 3, GREEN_D, 0.5); c.dot(x - 1, y - 4, GREEN_D, 0.5)
+        c.poly([(x - 0.5, y - hh + 3), (x - 0.5, y - hh), (x + 0.5, y - hh - 1), (x + 1.5, y - hh), (x + 1.5, y - hh + 3)], col, line=dark(col, 0.6), shade=False)
 
 
 def tuft(c, x, y, col=GREEN_D):
@@ -634,7 +631,7 @@ def water(c, x0, y0, x1, y1, col=WATER, line=True):
     for y in range(int(y0) + 1, int(y1), 2):
         for x in range(int(x0), int(x1)):
             if (x + y * 2) % 6 < 3:
-                c.dot(x, y + (1 if (x + y * 2) % 6 == 1 and y + 1 < y1 else 0) * 0, WATER_L, 0.45)
+                c.dot(x, y, WATER_L, 0.45)
     return m
 
 
@@ -783,9 +780,9 @@ def goat(c, x, y, face=1, s=1.0, col=CREAM):
 
 # ================================================================ little people for the big scenes (feet at x, y)
 def mini(c, x, y, cloth=WHITE, skin=SKIN, face=1, pose=0, hair=HAIR, line=True):
-    """10 pixels tall. pose 0 stand, 1 pull or push with the arms out in front, 2 a load on the head, 3 an arm raised."""
-    rows = [["..hh..", "..hs..", "..ss..", ".ssss.", ".scss.", ".sccs.", "..cc..", ".ccc..", "..s.s.", "..s.s."],
-            ["...hh.", "...hs.", "..ss..", ".sssss", ".ss.ss", ".cc...", ".ccc..", ".s.s..", "s...s.", "s...s."],
-            [".pppp.", ".pppp.", "s.hh..", "s.hss.", "s.sss.", ".sssss", "..cc..", "..cc..", ".ccc..", "..s.s.", ".s..s."],
-            ["....s.", "..hh.s", "..hs.s", "..ssss", ".sss..", ".s.s..", "..cc..", ".ccc..", "..s.s.", "..s.s."]][pose]
+    """11 pixels tall. pose 0 stand, 1 pull or push with the arms out in front, 2 a load on the head, 3 an arm raised."""
+    rows = [["..hhh.", ".hhss.", ".hsss.", "..ss..", ".ssss.", ".scss.", ".sccs.", "..cc..", ".cccc.", "..s.s.", "..s.s."],
+            ["...hhh.", "..hhss.", "..hsss.", "...ss..", "..sssss", ".ssc...", ".ccc...", ".cccc..", ".s.ss..", "s...s..", "s...s.."],
+            [".pppp.", "pppppp", "s.hhh.", "s.hss.", "sshss.", ".ssss.", "..sss.", "..cc..", "..cc..", ".cccc.", "..s.s.", ".s..s."],
+            ["......s", "..hhh.s", ".hhss.s", ".hsssss", "..sss..", ".ssss..", ".scc...", "..cc...", ".cccc..", "..s.s..", "..s.s.."]][pose]
     c.stamp(x - 3, y - len(rows), rows, {"h": hair, "s": skin, "c": cloth, "p": MUD_D}, face < 0, line=INK if line else None)
