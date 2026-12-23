@@ -85,6 +85,7 @@ func _ready() -> void:
 	await _press(KEY_3)
 	check(g.selected == [v.id, v2.id], "3 selects the group (%s)" % [g.selected])
 	check(g.cam.position == away, "... and leaves the view where it is")
+	g.hud.strip._last_ms = Time.get_ticks_msec()      # (a busy PC may take longer than a double press between the two)
 	await _press(KEY_3)
 	check(g.cam.position.distance_to(g.unit_screen(g.sim.ents[v.id])) < 60.0, "3 again goes there")
 	check(await wait_for(g, func(): return g.hud.strip._slots.has("g3")), "the group has its button")

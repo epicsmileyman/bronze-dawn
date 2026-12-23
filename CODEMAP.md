@@ -799,47 +799,47 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `toggle_big_map()` 277
   - `toggle_tree()` 284
 
-## ui/hud_top.gd (918 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
+## ui/hud_top.gd (917 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
   - `_make_top_bar(root)` 20 - The resource bar at the top centre, the food dial in its middle, and the match clock with its buttons at the
   - `_even_sides(sides)` 91
   - `_fill_dial()` 104 - The food's number, its gatherers and the tags under the dial.
-  - `_make_research_button(parent)` 130 - The research points on a clay tablet: a click opens the Upgrades window.
-  - `_make_clock(root)` 157 - The match clock with the menu button, and the small buttons in a column under it.
-  - `_make_strip(root)` 196 - The strip down the left edge (scripts/ui/hud_strip.gd).
-  - `_make_messages(root)` 207 - The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
-  - `_snug(st, room)` 241 - The same frame with other room inside (the pieces of UITheme are made for windows).
-  - `_res_icon(r)` 251 - The interface's own picture of a material; one that a mod adds has only its own icon.
-  - `_picture(parent, picture, side)` 257
-  - `_bar_field(parent, picture, width)` 269 - One dark field of the bar: [the field, its number, the row under the number, its icon].
-  - `_small_count(parent, picture)` 294 - A tiny figure and how many: returns the number.
-  - `_tag_place(place, under)` 307 - Under this field (or the dial) tags can hang.
-  - `_tag(place, what, text, colour)` 324 - A tag hanging under the bar: a rate or a warning ("" takes it away). Returns its label.
-  - `_say(l, text)` 355 - (texts and colours are only handed to a label when they change: each makes Godot lay it out again)
-  - `_paint(l, colour)` 360
-  - `_tipped(c, icon)` 374
-  - `_tip(c, text)` 379 - The first line is the heading.
-  - `_make_bar_tip()` 383
-  - `_update_bar_tip(delta)` 412 - Every frame: is the mouse on something of the bar?
-  - `_update_amounts(p)` 436 - The numbers of the bar, with every update of the interface.
-  - `_update_clock(sim)` 454
-  - `_update_messages()` 461
-  - `_say_center(text)` 486
-  - `food_rates(sim, p)` 494 - My food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim)` 510
-  - `_res_name(r)` 520
-  - `_res_text(r)` 524
-  - `_census_run(job, nat)` 535
-  - `_census_take(job)` 539
-  - `_census(sim, aside)` 548 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
-  - `_update_res_tips(sim, p)` 608 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
-  - `_update_food(sim, p)` 672
-  - `_num(x)` 724
-  - `_update_season(sim)` 729 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
-  - `_build_disaster_box(root)` 770
-  - `_check_disaster(sim, delta)` 832
-  - `_disaster_show_me()` 860 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim, counted)` 886 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 902
+  - `_make_research_button(parent)` 129 - The research points on a clay tablet: a click opens the Upgrades window.
+  - `_make_clock(root)` 156 - The match clock with the menu button, and the small buttons in a column under it.
+  - `_make_strip(root)` 195 - The strip down the left edge (scripts/ui/hud_strip.gd).
+  - `_make_messages(root)` 206 - The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
+  - `_snug(st, room)` 240 - The same frame with other room inside (the pieces of UITheme are made for windows).
+  - `_res_icon(r)` 250 - The interface's own picture of a material; one that a mod adds has only its own icon.
+  - `_picture(parent, picture, side)` 256
+  - `_bar_field(parent, picture, width)` 268 - One dark field of the bar: [the field, its number, the row under the number, its icon].
+  - `_small_count(parent, picture)` 293 - A tiny figure and how many: returns the number.
+  - `_tag_place(place, under)` 306 - Under this field (or the dial) tags can hang.
+  - `_tag(place, what, text, colour)` 323 - A tag hanging under the bar: a rate or a warning ("" takes it away). Returns its label.
+  - `_say(l, text)` 354 - (texts and colours are only handed to a label when they change: each makes Godot lay it out again)
+  - `_paint(l, colour)` 359
+  - `_tipped(c, icon)` 373
+  - `_tip(c, text)` 378 - The first line is the heading.
+  - `_make_bar_tip()` 382
+  - `_update_bar_tip(delta)` 411 - Every frame: is the mouse on something of the bar?
+  - `_update_amounts(p)` 435 - The numbers of the bar, with every update of the interface.
+  - `_update_clock(sim)` 453
+  - `_update_messages()` 460
+  - `_say_center(text)` 485
+  - `food_rates(sim, p)` 493 - My food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim)` 509
+  - `_res_name(r)` 519
+  - `_res_text(r)` 523
+  - `_census_run(job, nat)` 534
+  - `_census_take(job)` 538
+  - `_census(sim, aside)` 547 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
+  - `_update_res_tips(sim, p)` 607 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
+  - `_update_food(sim, p)` 671
+  - `_num(x)` 723
+  - `_update_season(sim)` 728 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
+  - `_build_disaster_box(root)` 769
+  - `_check_disaster(sim, delta)` 831
+  - `_disaster_show_me()` 859 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim, counted)` 885 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 901
 
 ## ui/hud_selection.gd (743 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
   - `_fighting_all(sim, sel)` 18
