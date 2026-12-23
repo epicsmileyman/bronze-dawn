@@ -8,6 +8,7 @@ func _process(delta: float) -> void:
 	if game == null or game.sim == null:
 		return
 	_update_hover_tip(delta)
+	_update_bar_tip(delta)
 	# the top bar and panel are text: 15 updates a second look instant and cost a quarter of
 	# updating every frame (they count things across the whole map)
 	_hud_acc += delta

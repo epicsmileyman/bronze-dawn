@@ -17,7 +17,7 @@ var food_panel: HudDial        # the food dial (its tooltip has the full breakdo
 var _food_hist: Array = []     # [tick, food_in, food_spent] samples for per-minute rates
 var _food_t := 0.0
 var pop_label: Label
-var idle_panel: Control
+var idle_panel: Control        # (made with the map's corner stone: a click there is _on_idle_click)
 var season_panel: Control
 var season_icon: TextureRect
 var season_label: Label
@@ -25,7 +25,7 @@ var season_bar: HudStrip.Bar   # how much of the season is left
 var _season_shown := ""
 var clock_label: Label
 var _clock_shown := -1
-var strip: HudStrip            # the left edge: Village Center, idle villagers, leader, champion, control groups
+var strip: HudStrip            # the left edge: leader, champion, control groups
 var idle_label: Label
 var _idle_ids: Array = []
 var _census_t := 1.0

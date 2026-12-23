@@ -1,5 +1,5 @@
 extends "res://tests/kit.gd"
-## The top of the match screen in a rich moment of a match: every material, idle villagers, a champion, control groups,
+## The top of the match screen in a rich moment of a match: every material, a champion, control groups,
 ## a hungry winter with a disaster, messages, the big message; then quiet, and at a small and a 4:3 window and other
 ## UI scales. Run it with the window as big as wanted. OUT=<folder>.
 
@@ -23,6 +23,8 @@ func _snap(name: String) -> void:
 
 func _ready() -> void:
 	await start({"seed": 7}, 1)
+	Settings.values["ui_auto"] = true
+	Settings.apply_ui_scale()
 	g.ais.clear()
 	var st: Vector2i = s.start_tiles[me]
 	var tc := {}
@@ -45,7 +47,7 @@ func _ready() -> void:
 	p.res = {"food": 640, "wood": 1284, "clay": 415, "metal": 96, "leather": 32, "bricks": 0, "research": 7}
 	var workers: Array = army.slice(17, 22)
 	for i in workers.size():
-		var best := s.nearest_resource(Vector2i(st.x * Sim.M, st.y * Sim.M), ["tree", "tree", "clay", "berries", "berries"][i], 40)
+		var best := s.nearest_resource(Vector2i(st.x * Sim.M, st.y * Sim.M), ["palm", "cedar", "clay", "bush", "bush"][i], 40)
 		if not best.is_empty():
 			g.send({"t": "work", "ids": [workers[i]], "tgt": best.id})
 	g.hud.strip.groups = {1: army.slice(1, 10), 2: army.slice(10, 17), 5: army.slice(17)}
@@ -55,6 +57,11 @@ func _ready() -> void:
 	g.messages.append(["Barracks finished.", Time.get_ticks_msec()])
 	g.messages.append(["Matt founded Uruk.", Time.get_ticks_msec()])
 	await _snap("rich")
+	for what in ["wood", "food", "research"]:
+		Input.warp_mouse(g.hud.res_panels[what].get_global_rect().get_center() * get_tree().root.content_scale_factor)
+		await _snap("tip_" + what)
+		check(g.hud.bar_tip != null and g.hud.bar_tip.visible, "%s: its description shows under the bar" % what)
+	Input.warp_mouse(Vector2(700, 500))
 	# the hungry winter
 	s.season_ticks = maxi(1, int(s.tick / 3.4))
 	s.recompute(me)

@@ -1,18 +1,15 @@
 class_name HudStrip
 extends FlowContainer
-## The strip down the left edge: the Village Center, the villagers without a job, the leader, the champion and the
-## control groups, each a tablet with a portrait and a life bar under it. A click selects and goes there, as the
-## keys do. Ctrl+1 to 9 makes a group of what's selected, 1 to 9 selects it, the same key again goes there.
+## The strip down the left edge: the leader, the champion and the control groups, each a tablet with a portrait and
+## a life bar under it. A click selects and goes there. Ctrl+1 to 9 makes a group of what's selected, 1 to 9 selects it, the same key again goes there.
 ## (Groups are only this player's own selections: the match knows nothing of them.)
 
 const SIDE := 42
 const AGAIN_MS := 450          # the same group a second time within this: the camera goes there
 
 var game
-var idle_button: Button
-var idle_label: Label
 var groups := {}               # 1..9 -> ids
-var _slots := {}               # what it is ("capital", "u12", "g1") -> {box, button, bar, count, ids}
+var _slots := {}               # what it is ("u12", "g1") -> {box, button, bar, count, ids}
 var _heads := []               # ids of the leader and the champion
 var _heads_n := -1
 var _last_group := 0
@@ -48,14 +45,6 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("h_separation", 4)
 	add_theme_constant_override("v_separation", 5)
-	var s := _slot("idle", Mods.tex(Mods.data.units.get("villager", {}).get("icon", "")))
-	idle_button = s.button
-	idle_label = s.count
-	s.bar.queue_free()
-	var zz := _small("zz")
-	zz.add_theme_color_override("font_color", Color8(214, 214, 244))
-	zz.position = Vector2(4, 0)
-	idle_button.add_child(zz)
 
 
 func _small(text: String) -> Label:
@@ -92,12 +81,6 @@ func _slot(what: String, picture: Texture2D) -> Dictionary:
 ## counts: how many of each kind of unit are out on the map (the census of hud_top.gd). A few times a second.
 func refresh(sim: Sim, counts: Dictionary) -> void:
 	var order := []
-	for id in sim.buildings_of(game.my_slot):
-		if sim.bdef(sim.ents[id]).get("is_capital", false):
-			_show(sim, "capital", [id], "Click (or %s): go to it" % Settings.key_name("select_capital"))
-			order.append("capital")
-			break
-	order.append("idle")
 	_find_heads(sim, counts)
 	for id in _heads:
 		var key := "u%d" % id
@@ -166,7 +149,7 @@ func _show(sim: Sim, key: String, ids: Array, hint: String, group := 0) -> void:
 			num.position = Vector2(4, 0)
 			s.button.add_child(num)
 	s.ids = ids
-	var picture := Mods.tex(defs.get(names[0], Mods.data.units.get(names[0], Mods.data.buildings.get(names[0], {}))).get("icon", ""))
+	var picture := Mods.team_tex(defs.get(names[0], Mods.data.units.get(names[0], Mods.data.buildings.get(names[0], {}))).get("icon", ""), Mods.team_color(game.my_slot))
 	if s.button.icon != picture:
 		s.button.icon = picture
 	var part := float(hp) / maxf(full, 1.0)
@@ -186,8 +169,6 @@ func _show(sim: Sim, key: String, ids: Array, hint: String, group := 0) -> void:
 func _clicked(key: String) -> void:
 	if key.begins_with("g"):
 		pick_group(int(key.substr(1)))
-	elif key == "capital":
-		game._go_capital()
 	else:
 		var id: int = _slots[key].ids[0]
 		if not game.sim.ents.has(id):
