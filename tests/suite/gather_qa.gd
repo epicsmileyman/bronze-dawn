@@ -321,6 +321,6 @@ func _ready() -> void:
 	await pause(g, 2.0)
 	var fr: String = g.hud.food_rate.text
 	check(fr.ends_with("/m"), "food rate shown (%s)" % fr)
-	var tip: String = g.hud.food_panel.tooltip_text
+	var tip: String = g.hud.food_panel.get_meta("tip")
 	check(tip.contains("Eaten") and tip.contains("Villager"), "food tooltip lists who eats")
 	finish("gather_qa")

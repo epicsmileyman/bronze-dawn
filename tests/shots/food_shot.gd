@@ -24,7 +24,7 @@ func _ready() -> void:
 		mm.position = mp
 		Input.parse_input_event(mm)
 		await get_tree().create_timer(1.6).timeout
-		print("--- ", pair[0], "\n", (pair[1] as Control).tooltip_text)
+		print("--- ", pair[0], "\n", (pair[1] as Control).get_meta("tip"))
 		save_shot(get_viewport().get_texture().get_image(), "tip_%s" % pair[0])
 	# HUD with a busy selection: the Village Center, training a few villagers
 	var mm2 := InputEventMouseMotion.new()

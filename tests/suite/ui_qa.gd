@@ -131,6 +131,40 @@ func _ready() -> void:
 	var before: Vector2 = g.cam.position
 	mm._jump(mm.size * Vector2(0.2, 0.7))
 	check(g.cam.position.distance_to(before) > 50, "minimap click moves the camera")
+	# the map's corner: its stone catches the mouse, beside it is the game; its tablets; a click on the map opens the full one
+	var corner: Control = g.hud.map_corner
+	var foot := corner.global_position + Vector2(corner.size.x / 2.0 - 40, corner.size.y - 8)
+	point(foot)
+	await frames(2)
+	check(stage.gui_get_hovered_control() == corner, "the map's stone catches the mouse")
+	point(corner.global_position + Vector2(20, 12))
+	await frames(2)
+	var over: Control = stage.gui_get_hovered_control()
+	check(over != corner and (over == null or not corner.is_ancestor_of(over)), "above the map's upper edge the mouse is not on the corner")
+	var sel0: Array = g.selected.duplicate()
+	await click(foot)
+	check(g.selected == sel0 and not g.dragging, "a click on the stone does nothing in the game")
+	var z0: float = g.zoom_level
+	await click(corner.zoom_in.get_global_rect().get_center())
+	check(g.zoom_level > z0, "the + tablet zooms in")
+	await click(corner.zoom_out.get_global_rect().get_center())
+	check(is_equal_approx(g.zoom_level, z0), "the - tablet zooms out")
+	await click(mm.get_global_rect().get_center())
+	check(g.hud.big_map.visible, "a click on the small map opens the full map")
+	await frames(2)
+	await click(g.hud.big_minimap.get_global_rect().position + Vector2(4, 4))
+	check(g.hud.big_map.visible, "a click beside the full map's diamond does nothing")
+	await click(g.hud.big_minimap.get_global_rect().get_center())
+	check(not g.hud.big_map.visible, "a click on the full map goes there and closes it")
+	var lazy: int = vsel.filter(func(id): return g.sim.ents.has(id))[0]
+	g.send({"t": "stop", "ids": [lazy]})
+	await wait_for(g, func(): return lazy in g.hud._idle_ids)
+	g.selected = []
+	await click(corner.all_idle.get_global_rect().get_center())
+	check(lazy in g.selected, "the idle villagers' tablet selects them (%s)" % [g.selected])
+	g.selected = []
+	await click(corner.next_idle.get_global_rect().get_center())
+	check(g.selected.size() == 1, "the next idle villager's tablet selects one")
 	# in-game menu
 	g.hud.menu_panel.visible = true
 	await frames(2)
