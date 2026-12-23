@@ -98,11 +98,15 @@ func setup(g) -> void:
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cover.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(cover)
-	var l := UITheme.title("Getting the game ready...", 28)
-	l.set_anchors_preset(Control.PRESET_FULL_RECT)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cover.add_child(l)
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	middle.theme = UITheme.get_theme()
+	cover.add_child(middle)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 22)
+	middle.add_child(v)
+	v.add_child(MenuKit.logo())
+	v.add_child(UITheme.heading("Getting the game ready...", 18))
 	_t0 = Time.get_ticks_msec()
 	_zoom = game.zoom_level
 	_angle = game.view_angle

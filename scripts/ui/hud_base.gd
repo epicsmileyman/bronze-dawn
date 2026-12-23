@@ -49,10 +49,12 @@ var msg_box: VBoxContainer
 var msg_frame: PanelContainer
 var center_label: Label
 var center_frame: PanelContainer
-var menu_panel: PanelContainer
+var menu_panel: StoneWindow
 var settings_panel: SettingsPanel
 var market: MarketWindow
 var fps_label: Label
+var menu_pages: Array = []       # the menu's buttons; players, map and keys
+var leave_window: ColorRect        # "Leave this match?"
 var resign_btn: Button
 var _resign_armed_ms := -100000
 var _sig := ""
@@ -132,80 +134,7 @@ func _ready() -> void:
 	tree.game = game
 	root.add_child(tree)
 
-	# ---- in-game menu
-	menu_panel = PanelContainer.new()
-	menu_panel.add_theme_stylebox_override("panel", UITheme.panel_style())
-	menu_panel.set_anchors_preset(Control.PRESET_CENTER)
-	menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	menu_panel.visible = false
-	root.add_child(menu_panel)
-	var mv := VBoxContainer.new()
-	menu_panel.add_child(mv)
-	mv.add_theme_constant_override("separation", 8)
-	mv.custom_minimum_size = Vector2(560, 0)
-	mv.add_child(UITheme.title("MENU", 24))
-	mv.add_child(UITheme.band())
-	var ph := UITheme.title("PLAYERS", 14)
-	ph.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	mv.add_child(ph)
-	player_rows = VBoxContainer.new()
-	player_rows.add_theme_constant_override("separation", 4)
-	mv.add_child(player_rows)
-	if not Net.online:
-		var note := Label.new()
-		note.text = "Single player: the game is paused while this menu is open." if Settings.get_v("pause_in_menu") \
-			else "Single player: the game keeps running while this menu is open."
-		note.add_theme_color_override("font_color", UITheme.MUTED)
-		mv.add_child(note)
-	# this map's seed, to play it again later (type it into the lobby's Seed box)
-	var sr := HBoxContainer.new()
-	mv.add_child(sr)
-	var seed_lbl := Label.new()
-	seed_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seed_lbl.add_theme_color_override("font_color", UITheme.MUTED)
-	sr.add_child(seed_lbl)
-	var cs := Button.new()
-	cs.text = "Copy seed"
-	cs.tooltip_text = UITheme.tip("Type it into the lobby's Seed box (same environment, size and number of players) to play this map again.")
-	cs.pressed.connect(func(): DisplayServer.clipboard_set(str(game.sim.map_seed)); cs.text = "Copied!")
-	sr.add_child(cs)
-	menu_panel.visibility_changed.connect(func():
-		if menu_panel.visible and game != null and game.sim != null:
-			seed_lbl.text = "Map: %s, %dx%d, seed %d" % [Sim.MAP_TYPES.get(game.sim.map_type, game.sim.map_type), game.sim.N, game.sim.N, game.sim.map_seed]
-			cs.text = "Copy seed")
-	mv.add_child(UITheme.band())
-	var help := Label.new()
-	help.text = _help_text()
-	_on_settings(func(): help.text = _help_text())
-	mv.add_child(help)
-	var setb := Button.new()
-	setb.text = "Settings"
-	setb.pressed.connect(func(): menu_panel.visible = false; settings_panel.visible = true)
-	mv.add_child(setb)
-	resign_btn = Button.new()
-	resign_btn.text = "Resign"
-	resign_btn.pressed.connect(_on_resign)
-	mv.add_child(resign_btn)
-	var quit := Button.new()
-	quit.text = "Leave to main menu"
-	quit.pressed.connect(func(): game.quit_requested.emit())
-	mv.add_child(quit)
-	var scb := Button.new()
-	scb.text = "Scoreboard"
-	scb.pressed.connect(func(): menu_panel.visible = false; show_scoreboard())
-	mv.add_child(scb)
-	var close := Button.new()
-	close.text = "Back to game"
-	close.pressed.connect(func(): menu_panel.visible = false)
-	mv.add_child(close)
-
-	# ---- settings (same window as on the main menu)
-	var sc := _centered(root)
-	settings_panel = SettingsPanel.new(true)
-	settings_panel.visible = false
-	settings_panel.closed.connect(func(): menu_panel.visible = true; _refresh_players())
-	sc.add_child(settings_panel)
+	_make_pause_menu(root)
 
 	# ---- market window
 	var mc := _centered(root)
@@ -226,6 +155,113 @@ func _ready() -> void:
 	fps_label.position = Vector2(-210, 6)      # (left of the match clock)
 	fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	root.add_child(fps_label)
+
+
+## The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
+## and the keys. Also the settings (the same window as on the main menu) and "Leave this match?".
+func _make_pause_menu(root: Control) -> void:
+	menu_panel = UITheme.window("MENU", func(): menu_panel.visible = false)
+	menu_panel.color = Mods.team_color(game.my_slot)
+	var mv := menu_panel.content
+	menu_panel.visible = false
+	var place := _centered(root)
+	place.add_child(menu_panel)
+	WindowParts.veil(menu_panel, place)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	list.custom_minimum_size = Vector2(300, 0)
+	mv.add_child(list)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 5)
+	info.custom_minimum_size = Vector2(620, 0)
+	mv.add_child(info)
+	menu_pages = [list, info]
+	for entry in [["Back to game", "play", func(): menu_panel.visible = false],
+			["Scoreboard", "scoreboard", func(): menu_panel.visible = false; show_scoreboard()],
+			["Settings", "settings", func(): menu_panel.visible = false; settings_panel.visible = true],
+			["Resign", "resign", _on_resign],
+			["Leave to main menu", "quit", func(): leave_window.visible = true]]:
+		var b := MenuKit.wide_button(entry[0], entry[1], 46, 16)
+		b.pressed.connect(entry[2])
+		list.add_child(b)
+		if entry[0] == "Resign":
+			resign_btn = b
+	var more := MenuKit.wide_button("Players, map and keys", "list", 34, 13)
+	more.pressed.connect(_menu_page.bind(1))
+	list.add_child(more)
+	if not Net.online:
+		var paused := WindowParts.label("The game is paused while this menu is open." if Settings.get_v("pause_in_menu") \
+			else "The game keeps running while this menu is open.", 13, UITheme.MUTED)
+		paused.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		list.add_child(paused)
+
+	player_rows = VBoxContainer.new()
+	player_rows.add_theme_constant_override("separation", 2)
+	info.add_child(player_rows)
+	# this map's seed, to play it again later (type it into the lobby's Seed box)
+	var sr := MenuKit.option_row(info, "", "map")
+	var seed_lbl: Label = sr.get_child(1)
+	var cs := Button.new()
+	cs.text = "Copy seed"
+	cs.tooltip_text = UITheme.tip("Type it into the lobby's Seed box (same environment, size and number of players) to play this map again.")
+	cs.pressed.connect(func(): DisplayServer.clipboard_set(str(game.sim.map_seed)); cs.text = "Copied!")
+	sr.add_child(cs)
+	var back := Button.new()
+	back.text = "Back"
+	back.icon = UIIcons.ui_icon("back")
+	back.pressed.connect(_menu_page.bind(0))
+	sr.add_child(back)
+	var help := WindowParts.label(_help_text(), 13, UITheme.TEXT)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_on_settings(func(): help.text = _help_text())
+	MenuKit.strip(info).add_child(help)
+
+	settings_panel = SettingsPanel.new(true)
+	settings_panel.visible = false
+	settings_panel.closed.connect(func(): menu_panel.visible = true; _refresh_players())
+	place = _centered(root)
+	place.add_child(settings_panel)
+	WindowParts.veil(settings_panel, place)
+	_make_leave_window(root)
+	menu_panel.visibility_changed.connect(func():
+		leave_window.visible = false
+		_menu_page(0)
+		if menu_panel.visible and game != null and game.sim != null:
+			seed_lbl.text = "%s, %dx%d, seed %d" % [Sim.MAP_TYPES.get(game.sim.map_type, game.sim.map_type), game.sim.N, game.sim.N, game.sim.map_seed]
+			cs.text = "Copy seed")
+
+
+func _menu_page(which: int) -> void:
+	for i in menu_pages.size():
+		menu_pages[i].visible = i == which
+	menu_panel.title = ["MENU", "PLAYERS, MAP AND KEYS"][which]
+
+
+## A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
+func _make_leave_window(root: Control) -> void:
+	leave_window = ColorRect.new()
+	leave_window.color = Color(0.05, 0.03, 0.02, 0.62)
+	leave_window.set_anchors_preset(Control.PRESET_FULL_RECT)
+	leave_window.visible = false
+	root.add_child(leave_window)
+	var window := UITheme.window("LEAVE THIS MATCH?", func(): leave_window.visible = false)
+	window.color = Mods.team_color(game.my_slot)
+	_centered(leave_window).add_child(window)
+	var v := window.content
+	var text := WindowParts.label("The match ends for everyone: you are the host." if Net.online and Net.is_host() \
+		else "You go back to the main menu.")
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(text)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var yes := MenuKit.wide_button("Yes, leave", "tick", 44, 15)
+	yes.pressed.connect(func(): game.quit_requested.emit())
+	row.add_child(yes)
+	var no := MenuKit.wide_button("No", "cross", 44, 15)
+	no.pressed.connect(func(): leave_window.visible = false)
+	row.add_child(no)
 
 
 ## The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
