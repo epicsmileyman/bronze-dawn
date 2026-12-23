@@ -1,6 +1,6 @@
 extends "res://tests/kit.gd"
 ## The two panels at the bottom with every kind of thing selected, and their descriptions. OUT=<folder>; run it at
-## 1280x720, 1920x1080, 2560x1440 and 1280x960 (xvfb -screen 0 <size>x24, godot --resolution <size>).
+## 1280x720, 1920x1080, 2560x1440 and 1280x960; UI=1.05: at that UI scale (xvfb -screen 0 <size>x24, godot --resolution <size>).
 ## Checks too that the panels stay on the screen, clear of the map's corner, and that each title fits.
 
 const MOST_HIGH := 300.0         # (at 100%; of 720)
@@ -14,6 +14,9 @@ func _ready() -> void:
 	get_window().position = Vector2i.ZERO
 	get_window().size = DisplayServer.screen_get_size()
 	await pause(g, 0.5)
+	if OS.has_environment("UI"):
+		Settings.values["ui_auto"] = false
+		Settings.values["ui_scale"] = float(OS.get_environment("UI"))
 	Settings.apply_ui_scale()
 	print("window %s, scale %.2f" % [get_window().size, get_tree().root.content_scale_factor])
 	g.ais.clear()
