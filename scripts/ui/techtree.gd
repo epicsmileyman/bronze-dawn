@@ -1,6 +1,6 @@
 extends PanelContainer
 ## The Upgrades window: every upgrade as a card (upgrade_card.gd), the common ones under "Village", the civilizations
-## and the shown one's own upgrades under "Civilization"; economy to the left, military to the right.
+## and, once you have founded one, its own upgrades under "Civilization"; economy to the left, military to the right.
 ## Pointing at a card opens its description beside it and marks the cards it needs. A click keeps the description
 ## open, with the button that researches the upgrade or founds the civilization (a second click on an upgrade's
 ## card does the same as its button).
@@ -16,6 +16,7 @@ const TOP := 60.0               # the resource bar stays in sight above the wind
 const BOX_W := 312.0            # the text of the description box
 const ROW_GAP := 7.0
 const MAX_W := 1900.0
+const VEIL := Color(0.05, 0.03, 0.02, 0.62)
 
 var canvas: Control
 var scroll: ScrollContainer
@@ -25,19 +26,21 @@ var points_label: Label
 var research_label: Label
 var nodes: Dictionary = {}      # key ("tech:x" / "civ:x") -> {button, pos}
 var selected_key := ""          # clicked on: its description stays
-var shown_civ := ""             # whose own upgrades are shown
+var shown_civ := ""             # the civilization you founded: its own upgrades are shown
 var _hover := ""
 var _accum := 0.0
 var _box_sig := ""
 var _over: Control              # over the window: the close button and the description box
 var _chrome: VBoxContainer
-var _trim: Control
+var _foot: Control              # the band along the bottom, where there is room for it
 var _heads: Array = []          # the two headings
 var _sides: Array = []          # "Economy", "Military"
 var _village := [[], []]        # keys of the common upgrades: economy, military
 var _own: Dictionary = {}       # civilization -> the same for its own
 var _civs: Array = []
+var _taught: Dictionary = {}    # the upgrades that are researched at a building
 var _own_rect := Rect2()        # the field the shown civilization's upgrades lie on
+var _width := 0.0               # of the cards' part
 var _split := Rect2()           # the line between economy and military
 
 const TARGETS := {"tag:infantry": "Infantry", "tag:ranged": "Ranged units", "tag:villager": "Villagers",
@@ -63,6 +66,12 @@ const C_INFO := Color8(170, 210, 255)
 func _ready() -> void:
 	add_theme_stylebox_override("panel", UITheme.stone_panel())
 	visible = false
+	# everything behind the window is darkened
+	var veil := Control.new()
+	veil.show_behind_parent = true
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.draw.connect(func(): veil.draw_rect(Rect2(-8000, -8000, 16000, 16000), VEIL))
+	add_child(veil)
 	_chrome = VBoxContainer.new()
 	_chrome.add_theme_constant_override("separation", 4)
 	add_child(_chrome)
@@ -74,8 +83,11 @@ func _ready() -> void:
 	canvas = Control.new()
 	canvas.draw.connect(_draw_canvas)
 	canvas.gui_input.connect(_on_empty_click)
+	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(canvas)
 	_chrome.add_child(_make_legend())
+	_foot = UITheme.trim(Mods.team_color(game.my_slot))
+	_chrome.add_child(_foot)
 
 	_over = Control.new()
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -106,9 +118,9 @@ func _make_top() -> Control:
 	var top := Control.new()
 	top.custom_minimum_size = Vector2(0, 42)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trim = UITheme.trim(Mods.team_color(game.my_slot))
-	_trim.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.add_child(_trim)
+	var band := UITheme.trim(Mods.team_color(game.my_slot))
+	band.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.add_child(band)
 	var name_p := PanelContainer.new()
 	name_p.add_theme_stylebox_override("panel", UITheme.plaque())
 	name_p.position = Vector2(8, 0)
@@ -125,9 +137,8 @@ func _make_top() -> Control:
 	row.add_theme_constant_override("separation", 8)
 	plaque.add_child(row)
 	var ic := TextureRect.new()
-	ic.texture = Mods.tex(Mods.data.game.get("resource_icons", {}).get("research", ""))
-	ic.custom_minimum_size = Vector2(28, 28)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.texture = Card.res_icon("research", 24)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	row.add_child(ic)
 	research_label = Label.new()
@@ -196,7 +207,12 @@ func _make_cards() -> void:
 		_heads.append(h)
 	for text in ["Economy", "Military"]:
 		_sides.append(_small_label(text))
+	# how far you are from founding, on a small plaque
 	points_label = _small_label("")
+	points_label.add_theme_stylebox_override("normal", UITheme.plaque())
+	for b in D.buildings:
+		for t in D.buildings[b].get("researches", []):
+			_taught[t] = true
 	var owner_of := {}
 	for c in D.civs:
 		if not D.civs[c].get("selectable", true):
@@ -302,6 +318,10 @@ func _layout() -> void:
 			break
 	if not fits and h + spare > vp.y - 16:
 		h = _place_all(inner - 12, 1, 1)         # (room for the scroll bar)
+	var foot_h := _foot.get_combined_minimum_size().y + 4
+	_foot.visible = h + spare + foot_h <= vp.y - TOP - 8
+	if _foot.visible:
+		spare += foot_h
 	canvas.custom_minimum_size = Vector2(0, h)
 	size = Vector2(w, minf(h + spare, vp.y - 16))
 	position = Vector2((vp.x - w) / 2, maxf(minf(TOP, vp.y - 8 - size.y), (vp.y - size.y) / 2)).floor()
@@ -311,6 +331,7 @@ func _layout() -> void:
 
 ## Places everything for this width and these zooms (common upgrades, a civilization's own); gives the height back.
 func _place_all(w: float, z_village: int, z_own: int) -> float:
+	_width = w
 	var y := 0.0
 	_put(_heads[0], 0, y, w, HEAD_H)
 	y += HEAD_H
@@ -322,8 +343,9 @@ func _place_all(w: float, z_village: int, z_own: int) -> float:
 	_split = Rect2(floorf(w / 2), top, 1, y - top - ROW_GAP)
 	_put(_heads[1], 0, y, w, HEAD_H)
 	y += HEAD_H
-	_put(points_label, 0, y, w, LINE_H)
-	y += LINE_H + 4
+	var pw := points_label.get_combined_minimum_size()
+	_put(points_label, (w - pw.x) / 2, y, pw.x, pw.y)
+	y += pw.y + 6
 	# the civilizations: one row, or more if a mod brings many
 	if not _civs.is_empty():
 		var widest := 0.0
@@ -331,7 +353,7 @@ func _place_all(w: float, z_village: int, z_own: int) -> float:
 			widest = maxf(widest, nodes["civ:" + c].button.tablet_size(1).x)
 		var per := clampi(int(w / (widest + 12)), 1, _civs.size())
 		y = _place_rows(_civs.map(func(c): return "civ:" + c), 0, y, w, 1, per)
-	# the shown one's own upgrades on a field below
+	# your own civilization's upgrades on a field below
 	for c in _civs:
 		for key in _own[c][0] + _own[c][1]:
 			nodes[key].button.visible = c == shown_civ
@@ -382,7 +404,7 @@ func _draw_canvas() -> void:
 		var x := card.position.x + card.size.x / 2
 		var top := _own_rect.position.y
 		canvas.draw_colored_polygon(PackedVector2Array([Vector2(x - 10, top + 1), Vector2(x, top - 8), Vector2(x + 10, top + 1)]), UITheme.STONE_DARKER)
-		canvas.draw_rect(Rect2(floorf(canvas.size.x / 2), top + 8, 1, _own_rect.size.y - 16), Color(UITheme.STONE_LINE, 0.35))
+		canvas.draw_rect(Rect2(floorf(_width / 2), top + 8, 1, _own_rect.size.y - 16), Color(UITheme.STONE_LINE, 0.35))
 
 
 # ---------------------------------------------------------------- state
@@ -407,11 +429,27 @@ func _state(key: String) -> String:
 	return "available"
 
 
-## How a card looks: _state(), and "poor" for one that only lacks the price.
-func _look(key: String, st: String) -> String:
+## The upgrades you can research now as far as buildings go: those of your finished buildings with room in their queue.
+func _served() -> Dictionary:
+	var out := {}
+	for id in game.sim.buildings_of(game.my_slot):
+		var e: Dictionary = game.sim.ents[id]
+		if e.done and e.queue.size() < 5:
+			for t in game.sim.bdef(e).get("researches", []):
+				out[t] = true
+	return out
+
+
+## How a card looks: _state(), but grey too while its building is missing, and "poor" for one that only lacks the price.
+func _look(key: String, st: String, served: Dictionary) -> String:
 	if key.begins_with("civ:"):
 		return "poor" if st == "locked" and game.sim.is_wanderer(game.my_slot) else st
-	return "poor" if st == "available" and not game.sim.can_afford(game.my_slot, Mods.data.techs[key.substr(5)].get("cost", {})) else st
+	if st != "available":
+		return st
+	var t := key.substr(5)
+	if _taught.has(t) and not served.has(t):
+		return "locked"
+	return "available" if game.sim.can_afford(game.my_slot, Mods.data.techs[t].get("cost", {})) else "poor"
 
 
 ## Everything an upgrade needs, all the way back. {key: true}
@@ -444,16 +482,25 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	var sim: Sim = game.sim
 	var p: Dictionary = sim.players[game.my_slot]
+	var mine: String = p.civ if p.civ in _civs else ""
+	if mine != shown_civ:
+		shown_civ = mine       # founded just now
+		_layout()
 	var need := sim.civ_points_needed()
+	var said := points_label.text
 	if sim.can_choose_civ(game.my_slot):
 		points_label.text = "Civilization points %d  -  ready to found a civilization!" % p.tech_points
 	elif sim.is_wanderer(game.my_slot):
 		points_label.text = "Civilization points %d  (%d to found a civilization)" % [p.tech_points, need]
 	else:
 		points_label.text = "%s  ·  civilization points %d" % [Mods.data.civs.get(p.civ, {}).get("name", p.civ), p.tech_points]
+	if points_label.text != said:
+		var pw := points_label.get_combined_minimum_size()
+		_put(points_label, (_width - pw.x) / 2, points_label.position.y, pw.x, pw.y)
 	research_label.text = "Research %d  (+%s a minute)" % [int(p.res.get("research", 0)), _fmt(sim.research_per_min(game.my_slot))]
 	var about := _hover if _hover != "" else selected_key
 	var needs := _needs(about)
+	var served := _served()
 	for key in nodes:
 		var card: Card = nodes[key].button
 		if not card.is_visible_in_tree():
@@ -463,8 +510,8 @@ func refresh() -> void:
 		for r in card.cost:
 			if int(p.res.get(r, 0)) < int(card.cost[r]):
 				short[r] = true
-		card.set_state(_look(key, st), short, ("have" if st == "done" else "need") if needs.has(key) else "",
-			key == selected_key or key == "civ:" + shown_civ)
+		card.set_state(_look(key, st, served), short, ("have" if st == "done" else "need") if needs.has(key) else "",
+			key == selected_key)
 	_show_box(about)
 
 
@@ -472,11 +519,6 @@ func open() -> void:
 	visible = true
 	selected_key = ""
 	_hover = ""
-	var mine: String = game.sim.players[game.my_slot].civ
-	if mine in _civs:
-		shown_civ = mine
-	elif shown_civ == "" and not _civs.is_empty():
-		shown_civ = _civs[0]
 	_layout()
 	refresh()
 
@@ -488,7 +530,7 @@ func _on_hover(key: String) -> void:
 
 
 func _on_card(key: String) -> void:
-	if key == selected_key and key.begins_with("tech:") and _look(key, _state(key)) == "available":
+	if key == selected_key and key.begins_with("tech:") and _look(key, _state(key), _served()) == "available":
 		_research(key.substr(5))
 	else:
 		_select(key)
@@ -502,13 +544,6 @@ func _on_empty_click(ev: InputEvent) -> void:
 
 func _select(key: String) -> void:
 	selected_key = key
-	var civ := key.substr(4) if key.begins_with("civ:") else shown_civ
-	for c in _own:
-		if key in _own[c][0] or key in _own[c][1]:
-			civ = c
-	if civ != shown_civ:
-		shown_civ = civ
-		_layout()
 	refresh()
 
 
@@ -540,7 +575,8 @@ func _show_box(key: String) -> void:
 	var p: Dictionary = sim.players[game.my_slot]
 	var st := _state(key)
 	var fixed := key == selected_key
-	var sig := str([key, st, fixed, p.res if key.begins_with("tech:") else p.tech_points, sim.research_per_min(game.my_slot), p.civ])
+	var sig := str([key, st, fixed, p.tech_points, p.civ, sim.research_per_min(game.my_slot),
+		nodes[key].button.cost.keys().map(func(r): return int(p.res.get(r, 0)))])
 	if sig == _box_sig:
 		return
 	_box_sig = sig
@@ -558,13 +594,21 @@ func _show_box(key: String) -> void:
 	_place_box.call_deferred(key)       # (the broken lines have their height a moment later)
 
 
+## The card a description opens beside: another civilization's upgrade has none in sight, but its civilization has.
+func _card_for(key: String) -> Card:
+	for c in _own:
+		if c != shown_civ and (key in _own[c][0] or key in _own[c][1]):
+			return nodes["civ:" + c].button
+	return nodes[key].button
+
+
 ## Beside the card, on the side where it covers the fewest of the cards it needs.
 func _place_box(key: String) -> void:
 	if not box.visible:
 		return
 	box.reset_size()
 	var vp := get_viewport_rect().size
-	var card: Card = nodes[key].button
+	var card: Card = _card_for(key)
 	var r := Rect2(card.get_global_rect().position + card.tablet().position, card.tablet().size).grow(4)
 	var s := box.size
 	var needs := _needs(key)
@@ -577,7 +621,7 @@ func _place_box(key: String) -> void:
 		var here := Rect2(at, s)
 		var bad := i * 0.1 + (100.0 if here.intersects(r.grow(-4)) else 0.0)
 		for k in needs:
-			if here.intersects(nodes[k].button.get_global_rect()):
+			if nodes[k].button.visible and here.intersects(nodes[k].button.get_global_rect()):
 				bad += 1.0
 		if bad < least:
 			least = bad
@@ -585,15 +629,39 @@ func _place_box(key: String) -> void:
 	box.global_position = best
 
 
-func _dl(text: String, size := 15, color := UITheme.TEXT) -> Label:
+## A line of the box. One that begins with a bullet, or with an icon before it: its further lines start under its text.
+func _dl(text: String, size := 15, color := UITheme.TEXT, icon: Texture2D = null) -> Label:
 	var l := Label.new()
-	l.text = text
+	var dot := text.begins_with("  •  ")
+	l.text = text.trim_prefix("  •  ")
+	var wide := BOX_W
+	if dot or icon != null:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 6)
+		if dot:
+			var d := Label.new()
+			d.text = " •"
+			d.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			d.add_theme_font_size_override("font_size", size)
+			row.add_child(d)
+		else:
+			var ic := TextureRect.new()
+			ic.texture = icon
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(ic)
+		row.add_child(l)
+		details.add_child(row)
+		wide -= 22
+	else:
+		details.add_child(l)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(BOX_W, 0)
-	l.size = Vector2(BOX_W, 0)
+	l.custom_minimum_size = Vector2(wide, 0)
+	l.size = Vector2(wide, 0)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	details.add_child(l)
 	return l
 
 
@@ -633,7 +701,12 @@ func _describe_civ(c: String, st: String, fixed: bool) -> void:
 	_dl("Unique upgrades (only this civilization)", 15, C_HEAD)
 	for t in cd.get("techs", []):
 		var td: Dictionary = D.techs.get(t, {})
-		_dl("  •  %s - %s" % [td.get("name", t), ", ".join(_effect_lines(td.get("effects", [])))], 14)
+		var price := []
+		for r in td.get("cost", {}):
+			price.append("%d %s" % [int(td.cost[r]), r])
+		var needs: Array = td.get("requires", []).map(func(r): return D.techs.get(r, {}).get("name", r))
+		_dl("  •  %s - %s (%s%s)" % [td.get("name", t), ", ".join(_effect_lines(td.get("effects", []))), ", ".join(price),
+			"; requires " + ", ".join(needs) if needs.size() > 0 else ""], 14)
 	var status := ""
 	match st:
 		"done":
@@ -680,17 +753,14 @@ func _describe_tech(t: String, st: String, fixed: bool) -> void:
 	var have := int(p.res.get("research", 0))
 	if rn > 0:
 		if st == "done":
-			_dl("Research: %d  (paid)" % rn, 16, UITheme.MUTED)      # already yours: no red "you have 0"
+			_dl("Research: %d  (paid)" % rn, 16, UITheme.MUTED, Card.res_icon("research", 16))      # already yours: no red "you have 0"
 		else:
-			_dl("Research: %d  (you have %d)" % [rn, have], 16, C_INFO if have >= rn else C_BAD)
-	var parts := []
-	var lacking := false
+			_dl("Research: %d  (you have %d)" % [rn, have], 16, C_INFO if have >= rn else C_BAD, Card.res_icon("research", 16))
 	for r in cost:
 		if r != "research":
-			parts.append("%d %s" % [int(cost[r]), r])
-			lacking = lacking or int(p.res.get(r, 0)) < int(cost[r])
-	if parts.size() > 0:
-		_dl("Also costs: %s" % ", ".join(parts), 14, C_BAD if lacking and st != "done" else UITheme.TEXT)
+			var got := int(p.res.get(r, 0))
+			_dl("Also costs: %d %s%s" % [int(cost[r]), r, "" if st == "done" else "  (you have %d)" % got], 15,
+				C_BAD if got < int(cost[r]) and st != "done" else UITheme.TEXT, Card.res_icon(r, 16))
 	var where := _where(t)
 	_dl("Takes effect at once. " + ("No building needed: buy it right here." if where.is_empty() else "Researched at: " + ", ".join(where)), 13, UITheme.MUTED)
 	_dl("Earns %d civilization points." % rn, 13, UITheme.MUTED)

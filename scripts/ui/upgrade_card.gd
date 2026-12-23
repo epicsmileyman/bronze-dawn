@@ -15,9 +15,12 @@ const STRIP_COL := {"available": Color8(226, 194, 142), "poor": Color8(214, 158,
 const INK := Color8(34, 24, 18)
 const INK_TEXT := Color8(58, 34, 18)
 const RED := Color8(170, 26, 18)
+const CLAY: Texture2D = preload("res://mods/core/sprites/ui/card_clay.png")
+const DAWN: Texture2D = preload("res://mods/core/sprites/ui/card_done.png")
+const SUN: Texture2D = preload("res://mods/core/sprites/ui/card_sun.png")
 
 static var _grey := {}             # texture -> the same without its colours
-static var _small := {}            # resource -> its icon, 16x16
+static var _made := {}             # icons of the mods' resources, see res_icon
 
 var key := ""                      # "tech:x" or "civ:x"
 var title := ""
@@ -57,9 +60,13 @@ func tablet_size(z := zoom) -> Vector2:
 func place(pos: Vector2, width: float, z: int, name_lines: int) -> void:
 	zoom = z
 	position = pos
-	size = Vector2(width, tablet_size().y + 2 + name_lines * NAME_LINE)
+	size = Vector2(width, tablet_size().y + _name_gap() + name_lines * NAME_LINE)
 	_lines = name_in(width)
 	queue_redraw()
+
+
+func _name_gap() -> float:
+	return 2.0 if strip > 0 else 9.0      # (a civilization's "i" reaches below its picture)
 
 
 ## The name broken into lines for this width.
@@ -128,11 +135,17 @@ func _draw() -> void:
 		draw_rect(corner.grow_individual(EDGE, EDGE, 0, 0), INK)
 		_slab(corner, GREEN)
 		_draw_strip(corner)
+	if strip <= 0:
+		# a small round "i" on the lower edge: its details are a click away
+		var at := Vector2(floorf(r.get_center().x), r.end.y - 3)
+		draw_circle(at, 11, INK)
+		draw_circle(at, 9, Color8(250, 226, 170) if over else Color8(214, 178, 120))
+		draw_string(UITheme.bold_font(), at + Vector2(-_text_w("i", 15) / 2, 5), "i", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK_TEXT)
 	# the name
 	var font := UITheme.bold_font()
 	var tc := UITheme.MUTED if state == "locked" else (UITheme.GOLD_TEXT if lit else UITheme.TEXT)
 	for i in _lines.size():
-		var at := Vector2(floorf((size.x - _text_w(_lines[i], NAME_SIZE)) / 2), r.end.y + 1 + (i + 1) * NAME_LINE - 2)
+		var at := Vector2(floorf((size.x - _text_w(_lines[i], NAME_SIZE)) / 2), r.end.y + _name_gap() - 3 + (i + 1) * NAME_LINE)
 		draw_string_outline(font, at, _lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 4, Color8(30, 22, 18))
 		draw_string(font, at, _lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, tc)
 
@@ -154,7 +167,7 @@ func _draw_picture(pr: Rect2) -> void:
 		draw_texture_rect(_greyed(tex) if state == "locked" else tex, pr, false)
 		return
 	# no picture (yet): its icon on a bare tablet
-	var back: Texture2D = load(UITheme.UI + ("card_done.png" if done else "card_clay.png"))
+	var back := DAWN if done else CLAY
 	draw_texture_rect(_greyed(back) if state == "locked" else back, pr, false)
 	var ic := Mods.team_tex(icon_path, team)
 	if ic != null:
@@ -167,9 +180,8 @@ func _draw_picture(pr: Rect2) -> void:
 func _draw_strip(sr: Rect2) -> void:
 	var c := sr.get_center().floor()
 	if state == "done":
-		var sun: Texture2D = load(UITheme.UI + "card_sun.png")
-		var s := sun.get_size() * 2.0
-		draw_texture_rect(sun, Rect2(c - s / 2, s), false)
+		var s := SUN.get_size() * 2.0
+		draw_texture_rect(SUN, Rect2(c - s / 2, s), false)
 		return
 	if state == "queued":
 		for i in 3:
@@ -180,21 +192,21 @@ func _draw_strip(sr: Rect2) -> void:
 	if cost.size() == 1:
 		# one price: its icon large, the number under it
 		var r: String = cost.keys()[0]
-		var ic := Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
-		var y := c.y - 24
+		var ic := res_icon(r, 24)
+		var y := c.y - 23
 		if ic != null:
-			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(c.x - 14, y, 28, 28), false)
+			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(c.x - 12, y, 24, 24), false)
 		var n := str(int(cost[r]))
-		draw_string(font, Vector2(floorf(c.x - _text_w(n, 18) / 2), y + 44), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RED if short.has(r) else ink)
+		draw_string(font, Vector2(floorf(c.x - _text_w(n, 18) / 2), y + 42), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, RED if short.has(r) and state != "locked" else ink)
 		return
 	# several: one under the other
 	var y := c.y - cost.size() * 8.0
 	for r in cost:
-		var ic := _small_icon(r)
+		var ic := res_icon(r, 16)
 		if ic != null:
 			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(sr.position.x + 1, y, 16, 16), false)
 		var n := str(int(cost[r]))
-		draw_string(font, Vector2(sr.end.x - 2 - _text_w(n, 12), y + 12), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, RED if short.has(r) else ink)
+		draw_string(font, Vector2(sr.end.x - 2 - _text_w(n, 12), y + 12), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, RED if short.has(r) and state != "locked" else ink)
 		y += 16
 
 
@@ -209,8 +221,12 @@ static func _greyed(t: Texture2D) -> Texture2D:
 	return _grey[t]
 
 
-static func _small_icon(r: String) -> Texture2D:
-	if not _small.has(r):
+## A resource's icon in this size (24 or 16): from the interface's set, or a mod's own resource picture made smaller.
+static func res_icon(r: String, px: int) -> Texture2D:
+	var id := "res_" + r + ("_s" if px == 16 else "")
+	if ResourceLoader.exists(UIIcons.DIR + id + ".png"):
+		return UIIcons.ui_icon(id)
+	if not _made.has(id):
 		var t := Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
 		if t == null:
 			return null
@@ -218,6 +234,6 @@ static func _small_icon(r: String) -> Texture2D:
 		if img.is_compressed():
 			img.decompress()
 		img.convert(Image.FORMAT_RGBA8)
-		img.resize(16, 16, Image.INTERPOLATE_LANCZOS)
-		_small[r] = ImageTexture.create_from_image(img)
-	return _small[r]
+		img.resize(px, px, Image.INTERPOLATE_LANCZOS)
+		_made[id] = ImageTexture.create_from_image(img)
+	return _made[id]
