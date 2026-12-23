@@ -1,16 +1,24 @@
 class_name UITheme
 extends RefCounted
-## Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
-## white marble panels with gold trim, gold-leaf buttons, dark marble icon slots, an egg-and-dart band
-## (made by tools/art/gen_marble_ui.py).
+## The game's look, "carved stone at dawn" (docs/UI_STYLE.md), built from the pixel-art pieces in sprites/ui (made by
+## tools/art/gen_stone_ui.py): sandstone blocks round a dark inside, clay tablets for buttons, a painted band of rising
+## suns. Every window and HUD piece is made of the functions here; only this file knows which picture and margins they
+## use. tests/shots/kit_shot.tscn shows every piece in every state.
 
 const UI := "res://mods/core/sprites/ui/"
-const TEXT := Color8(240, 226, 190)        # cream: text on the dark marble
-const TEXT_LIGHT := Color8(240, 226, 190)  # text over the map or on dark marble (always with a dark outline)
-const TEXT_DARK := Color8(40, 26, 16)      # ink on gold
-const GOLD := Color8(240, 196, 100)        # bright gold: titles and outlined HUD numbers
-const GOLD_TEXT := Color8(240, 196, 100)   # gold for plain text on the marble
-const MUTED := Color8(190, 168, 130)
+const TEXT := Color8(244, 232, 204)        # cream: text on the dark inside of panels
+const TEXT_LIGHT := Color8(244, 232, 204)  # text over the map (always with a dark outline)
+const TEXT_DARK := Color8(48, 27, 14)      # ink on clay tablets and on bare stone
+const GOLD := Color8(248, 206, 108)        # bright gold: titles and outlined HUD numbers
+const GOLD_TEXT := Color8(248, 206, 108)   # gold for plain text on a panel
+const MUTED := Color8(200, 182, 150)
+const STONE_DARK := Color8(68, 55, 47)     # inside of a panel
+const STONE_DARKER := Color8(43, 34, 30)   # inset fields: numbers, stats
+const STONE_LINE := Color8(206, 184, 144)  # thin rules
+const BAND := Color8(186, 84, 46)          # the painted band where it is nobody's colour: baked red
+const LIFE_GOOD := Color8(108, 190, 74)
+const LIFE_HALF := Color8(236, 188, 62)
+const LIFE_LOW := Color8(214, 70, 48)
 
 static var _font: Font
 static var _title_font: Font
@@ -58,10 +66,14 @@ static func _load_font(path: String) -> FontFile:
 	return f
 
 
+## A piece cut in nine: `margin` screen pixels at each side stay as they are, the rest repeats. content: the room kept
+## free inside (left, top, right, bottom).
 static func tex_box(name: String, margin: int, content: Vector4 = Vector4(-1, -1, -1, -1), tint := Color.WHITE) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()
 	s.texture = load(UI + name + ".png")
 	s.set_texture_margin_all(margin)
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	if content.x >= 0:
 		s.content_margin_left = content.x
 		s.content_margin_top = content.y
@@ -71,15 +83,47 @@ static func tex_box(name: String, margin: int, content: Vector4 = Vector4(-1, -1
 	return s
 
 
-static func panel_style() -> StyleBoxTexture:
-	var s := tex_box("panel", 16, Vector4(20, 18, 20, 18))
-	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	return s
+const FRAME := 18.0             # how thick a panel's stone frame is
+static func panel_style(pad := 5.0) -> StyleBoxTexture:
+	return tex_box("panel", 28, Vector4.ONE * (FRAME + pad))
 
 
 static func slot_style(tint := Color.WHITE) -> StyleBoxTexture:
-	return tex_box("slot", 8, Vector4(4, 4, 4, 4), tint)
+	return tex_box("inset", 4, Vector4(4, 4, 4, 4), tint)
+
+
+## The colouring of a bar, lying inside its frame.
+static func _bar_fill(color: Color) -> StyleBoxTexture:
+	var s := tex_box("bar_fill", 2, Vector4(0, 0, 0, 0), color)
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	s.set_expand_margin_all(-4)
+	return s
+
+
+## The five looks of a clay button: `pad` is the room round its text or icon (pressed: it sinks a pixel).
+static func _clay(t: Theme, cls: String, pad: Vector4, looks: Array, margin := 8) -> void:
+	var low := pad + Vector4(0, 2, 0, -2)
+	for i in 5:
+		var name: String = looks[i]
+		t.set_stylebox(["normal", "hover", "pressed", "hover_pressed", "disabled"][i], cls,
+			tex_box(name, margin, low if name.ends_with("pressed") or name.ends_with("open") else pad))
+	t.set_stylebox("focus", cls, StyleBoxEmpty.new())
+
+
+static func _ink(t: Theme, cls: String, color: Color, off: Color) -> void:
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		t.set_color(k, cls, color)
+	t.set_color("font_disabled_color", cls, off)
+
+
+static func _label_style(t: Theme, name: String, f: Font, size: int, color: Color, outline := 0) -> void:
+	t.set_type_variation(name, "Label")
+	t.set_font("font", name, f)
+	t.set_font_size("font_size", name, size)
+	t.set_color("font_color", name, color)
+	if outline > 0:
+		t.set_color("font_outline_color", name, Color8(30, 20, 14))
+		t.set_constant("outline_size", name, outline)
 
 
 static func build() -> Theme:
@@ -90,83 +134,128 @@ static func build() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", panel_style())
 	t.set_stylebox("panel", "Panel", panel_style())
 
-	var bpad := Vector4(12, 6, 12, 8)
-	for cls in ["Button", "OptionButton"]:
-		t.set_stylebox("normal", cls, tex_box("button_normal", 8, bpad))
-		t.set_stylebox("hover", cls, tex_box("button_hover", 8, bpad))
-		t.set_stylebox("pressed", cls, tex_box("button_pressed", 8, Vector4(12, 8, 12, 6)))
-		t.set_stylebox("disabled", cls, tex_box("button_disabled", 8, bpad))
-		t.set_stylebox("focus", cls, StyleBoxEmpty.new())
-		t.set_stylebox("hover_pressed", cls, tex_box("button_pressed", 8, Vector4(12, 8, 12, 6)))
-		t.set_color("font_color", cls, TEXT_DARK)
-		t.set_color("font_hover_color", cls, Color8(30, 16, 8))
-		t.set_color("font_pressed_color", cls, Color8(30, 16, 8))
-		t.set_color("font_hover_pressed_color", cls, Color8(30, 16, 8))
-		t.set_color("font_focus_color", cls, TEXT_DARK)
-		t.set_color("font_disabled_color", cls, Color8(70, 60, 50))
+	# ---- buttons: clay tablets with dark ink, gold-yellow when pressed or switched on
+	const CLAY := ["button_normal", "button_hover", "button_pressed", "button_pressed", "button_disabled"]
+	const CLAY_ON := ["button_active", "button_active", "button_pressed", "button_pressed", "button_disabled"]
+	const RED := ["button_red_normal", "button_red_hover", "button_red_pressed", "button_red_pressed", "button_disabled"]
+	var off_ink := Color8(66, 58, 52)
+	for cls in ["Button", "OptionButton", "ButtonOn", "RedButton"]:
+		if cls in ["ButtonOn", "RedButton"]:
+			t.set_type_variation(cls, "Button")
+		_clay(t, cls, Vector4(14, 6, 14, 8), {"ButtonOn": CLAY_ON, "RedButton": RED}.get(cls, CLAY))
+		_ink(t, cls, TEXT_DARK if cls != "RedButton" else Color8(255, 238, 214), off_ink)
+	t.set_icon("arrow", "OptionButton", load(UI + "arrow.png"))
+	t.set_constant("arrow_margin", "OptionButton", 12)
+	# square ones with a picture (tablet_button); IconButton: the same with light, outlined text over the picture
+	for cls in ["TabletButton", "TabletButtonOn", "IconButton", "CloseButton"]:
+		t.set_type_variation(cls, "Button")
+		_clay(t, cls, Vector4(2, 1, 2, 3) if cls != "IconButton" else Vector4(4, 3, 4, 5), {"TabletButtonOn": CLAY_ON, "CloseButton": RED}.get(cls, CLAY))
+		_ink(t, cls, TEXT_DARK, off_ink)
+		t.set_color("icon_disabled_color", cls, Color(0.62, 0.6, 0.58, 0.75))
+	_ink(t, "IconButton", TEXT_LIGHT, Color8(206, 196, 180))
+	t.set_color("font_outline_color", "IconButton", Color8(30, 20, 14))
+	t.set_constant("outline_size", "IconButton", 5)
+	# the menus' big buttons (menu_button)
+	t.set_type_variation("WideButton", "Button")
+	_clay(t, "WideButton", Vector4(18, 9, 18, 11), ["wide_normal", "wide_hover", "wide_pressed", "wide_pressed", "wide_disabled"], 16)
+	_ink(t, "WideButton", TEXT_DARK, off_ink)
+	t.set_font("font", "WideButton", title_font())
+	t.set_font_size("font_size", "WideButton", 17)
+	# a window's pages beside it (side_tab): the open one lies deep and grey
+	t.set_type_variation("SideTab", "Button")
+	_clay(t, "SideTab", Vector4(14, 6, 14, 8), ["button_normal", "button_hover", "button_open", "button_open", "button_disabled"])
+	_ink(t, "SideTab", TEXT_DARK, off_ink)
+	t.set_color("font_pressed_color", "SideTab", TEXT)
+	t.set_color("font_hover_pressed_color", "SideTab", TEXT)
+	# tabs: tablets standing on the page under them (toggle buttons in a group, or a TabBar)
+	t.set_type_variation("TabButton", "Button")
+	_clay(t, "TabButton", Vector4(14, 6, 14, 8), ["tab_normal", "tab_hover", "tab_active", "tab_active", "tab_normal"])
+	_ink(t, "TabButton", TEXT_DARK, off_ink)
+	for cls in ["TabBar", "TabContainer"]:
+		for k in [["tab_unselected", "tab_normal"], ["tab_hovered", "tab_hover"], ["tab_selected", "tab_active"], ["tab_disabled", "tab_normal"]]:
+			t.set_stylebox(k[0], cls, tex_box(k[1], 8, Vector4(14, 6, 14, 8)))
+		t.set_stylebox("tab_focus", cls, StyleBoxEmpty.new())
+		for k in ["font_selected_color", "font_unselected_color", "font_hovered_color"]:
+			t.set_color(k, cls, TEXT_DARK)
+		t.set_color("font_disabled_color", cls, off_ink)
+	t.set_stylebox("panel", "TabContainer", tex_box("inset", 4, Vector4(12, 12, 12, 12)))
 
-	# square icon buttons in the game HUD: recessed bronze-rimmed slots
-	t.set_type_variation("IconButton", "Button")
-	t.set_stylebox("normal", "IconButton", slot_style())
-	t.set_stylebox("hover", "IconButton", slot_style(Color(1.35, 1.25, 1.05)))
-	t.set_stylebox("pressed", "IconButton", slot_style(Color(0.8, 0.7, 0.6)))
-	t.set_stylebox("hover_pressed", "IconButton", slot_style(Color(0.8, 0.7, 0.6)))
-	t.set_stylebox("disabled", "IconButton", slot_style(Color(0.7, 0.62, 0.55)))
-	t.set_color("font_color", "IconButton", TEXT_LIGHT)
-	t.set_color("font_hover_color", "IconButton", GOLD)
-	t.set_color("font_outline_color", "IconButton", Color.BLACK)
-	t.set_constant("outline_size", "IconButton", 4)
-	t.set_color("icon_disabled_color", "IconButton", Color(0.45, 0.4, 0.36))
+	# ---- text fields
+	for cls in ["LineEdit", "TextEdit"]:
+		t.set_stylebox("normal", cls, tex_box("field", 6, Vector4(10, 6, 10, 6)))
+		t.set_stylebox("focus", cls, tex_box("field_focus", 6, Vector4(10, 6, 10, 6)))
+		t.set_stylebox("read_only", cls, tex_box("field", 6, Vector4(10, 6, 10, 6), Color(0.85, 0.85, 0.85)))
+		t.set_color("font_color", cls, TEXT)
+		t.set_color("font_placeholder_color", cls, Color8(168, 148, 118))
+		t.set_color("caret_color", cls, GOLD_TEXT)
+		t.set_color("selection_color", cls, Color8(170, 110, 44, 170))
 
-	# clay tablets with a pressed-in icon (UITheme.tablet_button)
-	t.set_type_variation("TabletButton", "Button")
-	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		t.set_stylebox(st, "TabletButton", _flat(Color8(206, 170, 118) if st == "normal" else (Color8(232, 200, 146) if st == "hover" else
-			(Color8(214, 200, 96) if st != "disabled" else Color8(128, 122, 116))), Color8(92, 62, 40), 3))
-
-	t.set_stylebox("normal", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6)))
-	t.set_stylebox("focus", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6), Color(1.2, 1.1, 0.9)))
-	t.set_color("font_color", "LineEdit", TEXT)
-	t.set_color("font_placeholder_color", "LineEdit", Color8(150, 128, 100))
-	t.set_color("caret_color", "LineEdit", GOLD_TEXT)
-	t.set_color("selection_color", "LineEdit", Color8(150, 100, 40, 160))
-
-	t.set_stylebox("panel", "PopupMenu", panel_style())
+	# ---- drop-down lists
+	t.set_stylebox("panel", "PopupMenu", tex_box("panel_thin", 18, Vector4(14, 14, 14, 14)))
 	t.set_stylebox("hover", "PopupMenu", tex_box("button_hover", 8, Vector4(6, 2, 6, 2)))
+	t.set_stylebox("separator", "PopupMenu", tex_box("rule", 6))
 	t.set_color("font_color", "PopupMenu", TEXT)
 	t.set_color("font_hover_color", "PopupMenu", TEXT_DARK)
+	t.set_color("font_disabled_color", "PopupMenu", Color8(150, 136, 118))
+	t.set_color("font_separator_color", "PopupMenu", MUTED)
+	t.set_constant("v_separation", "PopupMenu", 8)
+	for k in [["checked", "check_on"], ["unchecked", "check_off"], ["radio_checked", "radio_on"], ["radio_unchecked", "radio_off"],
+			["checked_disabled", "check_on_disabled"], ["unchecked_disabled", "check_off_disabled"]]:
+		t.set_icon(k[0], "PopupMenu", load(UI + k[1] + ".png"))
+		t.set_icon(k[0], "CheckBox", load(UI + k[1] + ".png"))
 
-	t.set_stylebox("panel", "TooltipPanel", tex_box("papyrus", 6, Vector4(10, 8, 10, 8)))
-	t.set_color("font_color", "TooltipLabel", TEXT_DARK)
+	# ---- descriptions
+	t.set_stylebox("panel", "TooltipPanel", tex_box("tip_box", 8, Vector4(12, 9, 12, 10)))
+	t.set_color("font_color", "TooltipLabel", TEXT)
 	t.set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0))
 
+	# ---- text
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.55))
 	t.set_constant("shadow_offset_x", "Label", 1)
 	t.set_constant("shadow_offset_y", "Label", 1)
+	t.set_color("default_color", "RichTextLabel", TEXT)
+	_label_style(t, "HeadingLabel", title_font(), 18, GOLD)
+	_label_style(t, "NumberLabel", bold_font(), 17, TEXT, 4)
+	_label_style(t, "SmallLabel", font(), 13, TEXT)
+	_label_style(t, "MutedLabel", font(), 14, MUTED)
+	_label_style(t, "InkLabel", bold_font(), 15, TEXT_DARK)
+	t.set_color("font_shadow_color", "InkLabel", Color(1, 0.94, 0.8, 0.35))
 
-	t.set_color("font_color", "CheckButton", TEXT)
-	t.set_color("font_hover_color", "CheckButton", GOLD_TEXT)
-	t.set_color("font_pressed_color", "CheckButton", TEXT)
-	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		t.set_stylebox(st, "CheckButton", StyleBoxEmpty.new())
-	# gold / grey switches (Godot's own are white: invisible on the marble)
+	# ---- switches and boxes to tick
+	for cls in ["CheckButton", "CheckBox"]:
+		t.set_color("font_color", cls, TEXT)
+		t.set_color("font_hover_color", cls, GOLD_TEXT)
+		t.set_color("font_pressed_color", cls, TEXT)
+		t.set_color("font_hover_pressed_color", cls, GOLD_TEXT)
+		t.set_color("font_focus_color", cls, TEXT)
+		t.set_color("font_disabled_color", cls, Color8(150, 136, 118))
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			t.set_stylebox(st, cls, StyleBoxEmpty.new())
 	t.set_icon("checked", "CheckButton", load(UI + "toggle_on.png"))
 	t.set_icon("unchecked", "CheckButton", load(UI + "toggle_off.png"))
 	t.set_icon("checked_disabled", "CheckButton", load(UI + "toggle_on_disabled.png"))
 	t.set_icon("unchecked_disabled", "CheckButton", load(UI + "toggle_off_disabled.png"))
 
-	var track := tex_box("bar_bg", 4)
-	track.content_margin_top = 4
-	track.content_margin_bottom = 4
-	t.set_stylebox("slider", "HSlider", track)
-	t.set_stylebox("grabber_area", "HSlider", tex_box("bar_fill", 4))
-	t.set_stylebox("grabber_area_highlight", "HSlider", tex_box("bar_fill", 4))
+	# ---- sliders, bars, scroll bars, rules
+	t.set_stylebox("slider", "HSlider", tex_box("bar_frame", 4, Vector4(4, 7, 4, 7)))
+	t.set_stylebox("grabber_area", "HSlider", _bar_fill(Color8(224, 160, 66)))
+	t.set_stylebox("grabber_area_highlight", "HSlider", _bar_fill(Color8(246, 190, 84)))
 	t.set_icon("grabber", "HSlider", load(UI + "grabber.png"))
-	t.set_icon("grabber_highlight", "HSlider", load(UI + "grabber.png"))
-
-	t.set_stylebox("background", "ProgressBar", tex_box("bar_bg", 4))
-	t.set_stylebox("fill", "ProgressBar", tex_box("bar_fill", 4))
+	t.set_icon("grabber_highlight", "HSlider", load(UI + "grabber_hover.png"))
+	t.set_icon("grabber_disabled", "HSlider", load(UI + "grabber.png"))
+	t.set_stylebox("background", "ProgressBar", tex_box("bar_frame", 4, Vector4(4, 4, 4, 4)))
+	t.set_stylebox("fill", "ProgressBar", _bar_fill(Color8(224, 160, 66)))
+	t.set_color("font_color", "ProgressBar", TEXT)
+	t.set_color("font_outline_color", "ProgressBar", Color8(30, 20, 14))
+	t.set_constant("outline_size", "ProgressBar", 5)
+	for cls in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", cls, tex_box("scroll_track", 4, Vector4(6, 6, 6, 6)))
+		t.set_stylebox("scroll_focus", cls, StyleBoxEmpty.new())
+		t.set_stylebox("grabber", cls, tex_box("scroll_normal", 4))
+		t.set_stylebox("grabber_highlight", cls, tex_box("scroll_hover", 4))
+		t.set_stylebox("grabber_pressed", cls, tex_box("scroll_hover", 4))
+	t.set_stylebox("separator", "HSeparator", tex_box("rule", 6))
 	return t
 
 
@@ -184,24 +273,6 @@ static func title(text: String, size := 40, color := GOLD) -> Label:
 	l.add_theme_constant_override("shadow_offset_x", 3)
 	l.add_theme_constant_override("shadow_offset_y", 3)
 	return l
-
-
-static func ornament() -> TextureRect:
-	var r := TextureRect.new()
-	r.texture = load(UI + "sun.png")
-	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	return r
-
-
-static func band() -> PanelContainer:
-	var p := PanelContainer.new()
-	var s := StyleBoxTexture.new()
-	s.texture = load(UI + "band.png")
-	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-	p.add_theme_stylebox_override("panel", s)
-	p.custom_minimum_size = Vector2(0, 24)
-	return p
 
 
 static func apply_cursor() -> void:
@@ -248,70 +319,204 @@ static func tip(text: String) -> String:
 	return _tips[text]
 
 
-# ---------------------------------------------------------------- the stone look (docs/UI_STYLE.md)
-# Every window and HUD piece is made of these; only this file knows which pictures and margins they use.
-const STONE_DARK := Color8(70, 58, 50)          # inside of a panel
-const STONE_DARKER := Color8(46, 38, 34)        # inset fields: numbers, stats, plaques
-const STONE_LINE := Color8(206, 190, 160)       # thin rules and plaque edges
+# ---------------------------------------------------------------- the shared pieces
+## A HUD piece or window: cut sandstone blocks (18 thick) round a dark inside. pad: the room kept free inside the frame
+## (0: for a title strip or a band that reaches from side to side).
+static func stone_panel(pad := 5.0) -> StyleBox:
+	return panel_style(pad)
 
 
-static func _flat(bg: Color, edge: Color, pad: int) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = edge
-	s.set_border_width_all(2)
-	s.set_content_margin_all(pad)
-	return s
-
-
-## A HUD piece or window: cut stone blocks round a dark inside.
-static func stone_panel() -> StyleBox:
-	return _flat(STONE_DARK, STONE_LINE, 12)
+## The same with a slim frame (10 thick), for small things: a strip, a tag, a list.
+static func stone_panel_thin() -> StyleBox:
+	return tex_box("panel_thin", 18, Vector4(14, 13, 14, 13))
 
 
 ## A dark inset field on a stone panel (a number, a stat, the portrait).
 static func inset() -> StyleBox:
-	return _flat(STONE_DARKER, Color8(28, 22, 20), 4)
+	return slot_style()
 
 
 ## The small dark plaque a heading stands on.
 static func plaque() -> StyleBox:
-	return _flat(STONE_DARKER, STONE_LINE, 6)
+	return tex_box("plaque", 8, Vector4(14, 4, 14, 5))
 
 
-## The narrow painted band along the top of a panel, in a player's colour (24 high at most).
-static func trim(_color := Color8(60, 100, 200)) -> Control:
-	return band()
+## The strip a description's title stands on, inside a "TooltipPanel" box.
+static func tip_title() -> StyleBox:
+	return tex_box("tip_title", 4, Vector4(8, 3, 8, 6))
+
+
+## The narrow painted band along the top of a panel, in a player's colour: rising half suns (24 high). A TeamTrim:
+## set its `color` to paint it again.
+static func trim(color := Color8(60, 100, 200)) -> TeamTrim:
+	var t := TeamTrim.new()
+	t.color = color
+	return t
+
+
+## The band where it stands for nobody (menus, under titles).
+static func band() -> TeamTrim:
+	return trim(BAND)
+
+
+## The game's sign, a sun rising over the horizon; small: for the corner of a card (researched).
+static func ornament(small := false) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = load(UI + ("emblem_small.png" if small else "emblem.png"))
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
 
 
 ## A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
+## The icon is shown at a whole multiple of its size, so its pixels stay sharp: 24 up to size 51, 48 from 52 on.
 static func tablet_button(icon: Texture2D, size := 40) -> Button:
 	var b := Button.new()
 	b.theme_type_variation = "TabletButton"
 	b.icon = icon
 	b.expand_icon = true
+	if icon != null:
+		b.add_theme_constant_override("icon_max_width", icon.get_width() * maxi(1, (size - 4) / icon.get_width()))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(size, size)
 	b.focus_mode = Control.FOCUS_NONE
 	return b
 
 
+## Shows that what a button stands for is on (gold-yellow), for buttons that aren't toggles. Tablets and text buttons.
+static func set_active(b: Button, on: bool) -> void:
+	var tablet := str(b.theme_type_variation).begins_with("Tablet")
+	b.theme_type_variation = ("TabletButton" if tablet else "Button") + ("On" if on else "")
+
+
+## The red tablet with a cross at a window's top right corner.
+static func close_button(size := 28) -> Button:
+	var b := tablet_button(load(UI + "cross.png"), size)
+	b.theme_type_variation = "CloseButton"
+	b.expand_icon = false
+	return b
+
+
+## A whole window: stone with a raised step on its top edge, painted bands, the title strip, the red close tablet on the
+## corner. What's in it goes into its `content` (a VBoxContainer); `title`, `color` (the bands) can be changed.
+static func window(title: String, on_close: Callable) -> StoneWindow:
+	var w := StoneWindow.new()
+	w.title = title
+	w.closed.connect(on_close)
+	return w
+
+
+## The dark strip along the top of a panel with a name on a thin rule; its `text` can be changed. In a panel with
+## stone_panel(0) it reaches from side to side.
+static func title_strip(text: String, size := 17) -> TitleStrip:
+	var s := TitleStrip.new()
+	s.text = text
+	s.label.add_theme_font_size_override("font_size", size)
+	return s
+
+
+## A big button of a menu, with carved letters.
+static func menu_button(text: String) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "WideButton"
+	b.text = text
+	b.custom_minimum_size = Vector2(140, 42)
+	return b
+
+
+## The button of one page of a window (a toggle: give them all the same group); the open page's is grey.
+static func side_tab(text: String, group: ButtonGroup) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "SideTab"
+	b.text = text
+	b.toggle_mode = true
+	b.button_group = group
+	return b
+
+
+## One part of a price: the icon over the number. ground: "ok" (green: there's enough), "short" (red) or "plain" (a time).
+static func cost_box(icon: Texture2D, text: String, ground := "ok") -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", tex_box("cost_" + ground, 6, Vector4(6, 5, 6, 3)))
+	p.custom_minimum_size = Vector2(44, 0)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	var r := TextureRect.new()
+	r.texture = icon
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(r)
+	var l := label(text, "NumberLabel")
+	l.add_theme_font_size_override("font_size", 15)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	return p
+
+
+## A choice between two words: No [ ] Yes. Its `switch` is the CheckButton (toggled, button_pressed, disabled).
+static func word_switch(off_word: String, on_word: String, on := false) -> WordSwitch:
+	var w := WordSwitch.new()
+	w.set_words(off_word, on_word)
+	w.switch.button_pressed = on
+	return w
+
+
+## A life bar: set_life(now, full); green, yellow, red by itself. `numbers`: writes "35 / 60" on it.
+static func life_bar(numbers := false) -> LifeBar:
+	var b := LifeBar.new()
+	b.numbers = numbers
+	b.custom_minimum_size = Vector2(60, 20 if numbers else 12)
+	return b
+
+
+## The stone the small map lies in, for the bottom left corner of the screen. MAP_HOLE: where the diamond goes on it.
+## MAP_BUTTONS: places for small (28) buttons on its foot: two at the left, two at the right.
+const MAP_HOLE := Rect2(4, 6, 240, 120)
+const MAP_BUTTONS := [Vector2(6, 112), Vector2(37, 112), Vector2(187, 112), Vector2(218, 112)]
+static func map_stone() -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = load(UI + "map_stone.png")
+	r.stretch_mode = TextureRect.STRETCH_KEEP
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+## A text in one of the styles: "HeadingLabel" (carved gold capitals), "NumberLabel" (bold, outlined), "SmallLabel",
+## "MutedLabel", "InkLabel" (dark, on clay or bare stone), or "" for plain text.
+static func label(text: String, style := "") -> Label:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = style
+	return l
+
+
 ## A heading on its plaque with a thin rule running out to both sides.
 static func heading(text: String, size := 18) -> Control:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for i in 3:
-		if i == 1:
-			var p := PanelContainer.new()
-			p.add_theme_stylebox_override("panel", plaque())
-			var l := title(text, size)
-			p.add_child(l)
-			row.add_child(p)
-		else:
-			var r := ColorRect.new()
-			r.color = STONE_LINE
-			r.custom_minimum_size = Vector2(24, 1)
-			r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(r)
+	row.add_theme_constant_override("separation", 6)
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", plaque())
+	var l := label(text, "HeadingLabel")
+	l.add_theme_font_size_override("font_size", size)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	row.add_child(rule())
+	row.add_child(p)
+	row.add_child(rule())
 	return row
+
+
+## A thin line with a bead at both ends, as long as there's room.
+static func rule() -> Control:
+	var p := Panel.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", tex_box("rule", 6))
+	p.custom_minimum_size = Vector2(16, 10)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return p
