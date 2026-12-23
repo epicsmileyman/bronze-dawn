@@ -1,9 +1,8 @@
-"""The bare tablets of the upgrade cards (scripts/ui/upgrade_card.gd) and our sun emblem for researched things.
+"""The bare tablets of the upgrade cards (scripts/ui/upgrade_card.gd).
 Pictures at one pixel per art pixel; the game doubles them where there is room.
 
   sprites/ui/card_clay.png   56x48  a blank clay tablet: stands in for a relief picture that isn't there
   sprites/ui/card_done.png   56x48  the dawn sky: stands in for a coloured picture that isn't there
-  sprites/ui/card_sun.png    17x12  the emblem: a sun rising over the horizon
 
 Run: python3 tools/art/gen_tree_ui.py
 """
@@ -68,33 +67,6 @@ def dawn():
     return rim(im, (250, 220, 160), (74, 50, 38))
 
 
-SUN = [
-    "........y........",
-    "...y....y....y...",
-    "....y.......y....",
-    "......ooooo......",
-    ".y...oyyyyyo...y.",
-    "..y.oywwyyyyo.y..",
-    "....oywyyyyyo....",
-    "yy.oywyyyyyyyo.yy",
-    "...oyyyyyyyyyo...",
-    "ddddddddddddddddd",
-    "..ddddddddddddd..",
-    "....ddddddddd....",
-]
-
-
-def sun():
-    ink = {"y": (252, 206, 92), "w": (255, 244, 196), "o": (214, 132, 44), "d": (74, 48, 24)}
-    im = Image.new("RGBA", (len(SUN[0]), len(SUN)))
-    for y, row in enumerate(SUN):
-        for x, c in enumerate(row):
-            if c in ink:
-                im.putpixel((x, y), ink[c] + (255,))
-    return im
-
-
 if __name__ == "__main__":
     clay().save(os.path.join(OUT, "card_clay.png"))
     dawn().save(os.path.join(OUT, "card_done.png"))
-    sun().save(os.path.join(OUT, "card_sun.png"))

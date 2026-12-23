@@ -131,6 +131,7 @@ func _ready() -> void:
 	tree = preload("res://scripts/ui/techtree.gd").new()
 	tree.game = game
 	root.add_child(tree)
+	WindowParts.veil(tree, tree)
 
 	# ---- in-game menu
 	menu_panel = PanelContainer.new()

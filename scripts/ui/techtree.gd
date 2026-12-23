@@ -12,11 +12,10 @@ var game  # game.gd
 const GAP := 8.0                # between the parts of the window
 const HEAD_H := 34.0            # a heading
 const LINE_H := 20.0            # a line of small text
-const TOP := 60.0               # the resource bar stays in sight above the window if there is room
+const TOP := 14.0             # the least room above the window (its frame has a raised step)
 const BOX_W := 312.0            # the text of the description box
 const ROW_GAP := 6.0
 const MAX_W := 1900.0
-const VEIL := Color(0.05, 0.03, 0.02, 0.62)
 
 var canvas: Control
 var scroll: ScrollContainer
@@ -30,8 +29,7 @@ var shown_civ := ""             # the civilization you founded: its own upgrades
 var _hover := ""
 var _accum := 0.0
 var _box_sig := ""
-var _over: Control              # over the window: the close button and the description box
-var _chrome: VBoxContainer
+var _stone: StoneWindow
 var _foot: Control              # the band along the bottom, where there is room for it
 var _heads: Array = []          # the two headings
 var _sides: Array = []          # "Economy", "Military"
@@ -64,47 +62,39 @@ const C_INFO := Color8(170, 210, 255)
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.stone_panel())
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	visible = false
-	# everything behind the window is darkened
-	var veil := Control.new()
-	veil.show_behind_parent = true
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	veil.draw.connect(func(): veil.draw_rect(Rect2(-8000, -8000, 16000, 16000), VEIL))
-	add_child(veil)
-	_chrome = VBoxContainer.new()
-	_chrome.add_theme_constant_override("separation", 4)
-	add_child(_chrome)
-	_chrome.add_child(_make_top())
+	_stone = UITheme.window("UPGRADES & CIVILIZATIONS", func(): visible = false)
+	_stone.color = Mods.team_color(game.my_slot)
+	visibility_changed.connect(func(): _stone.close.tooltip_text = "Close (%s)" % Settings.key_name("open_upgrades"))
+	add_child(_stone)
+	var inside := _stone.content
+	inside.add_theme_constant_override("separation", 4)
+	var margins: MarginContainer = inside.get_parent()
+	for side in ["left", "right", "top", "bottom"]:
+		margins.add_theme_constant_override("margin_" + side, 4)
+	_foot = margins.get_parent().get_child(-1)
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_chrome.add_child(scroll)
+	inside.add_child(scroll)
 	canvas = Control.new()
 	canvas.draw.connect(_draw_canvas)
 	canvas.gui_input.connect(_on_empty_click)
 	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(canvas)
-	_chrome.add_child(_make_legend())
-	_foot = UITheme.trim(Mods.team_color(game.my_slot))
-	_chrome.add_child(_foot)
+	inside.add_child(_make_legend())
 
-	_over = Control.new()
-	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_over)
-	_over.add_child(_make_close())
+	# over the window: the research points and the description box
+	var over := Control.new()
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(over)
+	over.add_child(_make_points())
 	box = PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = UITheme.STONE_DARKER
-	st.border_color = UITheme.STONE_LINE
-	st.set_border_width_all(2)
-	st.set_content_margin_all(12)
-	st.shadow_color = Color(0, 0, 0, 0.45)
-	st.shadow_size = 6
-	box.add_theme_stylebox_override("panel", st)
+	box.theme_type_variation = "TooltipPanel"
 	box.visible = false
 	box.z_index = 10
-	_over.add_child(box)
+	over.add_child(box)
 	details = VBoxContainer.new()
 	details.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	details.add_theme_constant_override("separation", 4)
@@ -113,65 +103,24 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(func(): if visible: _layout())
 
 
-## The team's band with the window's name and, in the middle, the research points on their plaque.
-func _make_top() -> Control:
-	var top := Control.new()
-	top.custom_minimum_size = Vector2(0, 42)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var band := UITheme.trim(Mods.team_color(game.my_slot))
-	band.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.add_child(band)
-	var name_p := PanelContainer.new()
-	name_p.add_theme_stylebox_override("panel", UITheme.plaque())
-	name_p.position = Vector2(8, 0)
-	name_p.add_child(UITheme.title("UPGRADES & CIVILIZATIONS", 15))
-	top.add_child(name_p)
+## The research points on their plaque, in the middle of the top edge.
+func _make_points() -> Control:
 	var mid := CenterContainer.new()
-	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mid.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	mid.offset_top = -4
+	mid.offset_bottom = UITheme.FRAME + TeamTrim.HIGH - 2
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(mid)
 	var plaque := PanelContainer.new()
 	plaque.add_theme_stylebox_override("panel", UITheme.plaque())
 	mid.add_child(plaque)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	plaque.add_child(row)
-	var ic := TextureRect.new()
-	ic.texture = Card.res_icon("research", 24)
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	row.add_child(ic)
-	research_label = Label.new()
+	row.add_child(WindowParts.icon(WindowParts.res_icon("research"), 24))
+	research_label = WindowParts.label("", 20, C_INFO)
 	research_label.add_theme_font_override("font", UITheme.bold_font())
-	research_label.add_theme_font_size_override("font_size", 20)
-	research_label.add_theme_color_override("font_color", C_INFO)
 	row.add_child(research_label)
-	return top
-
-
-## The red button on the window's corner.
-func _make_close() -> Button:
-	var close := Button.new()
-	close.text = "X"
-	close.focus_mode = Control.FOCUS_NONE
-	close.add_theme_font_override("font", UITheme.title_font())
-	close.add_theme_font_size_override("font_size", 18)
-	for st in ["normal", "hover", "pressed"]:
-		var b := StyleBoxFlat.new()
-		b.bg_color = {"normal": Color8(170, 44, 34), "hover": Color8(206, 66, 48), "pressed": Color8(128, 30, 26)}[st]
-		b.border_color = Color8(250, 206, 150) if st == "hover" else UITheme.STONE_LINE
-		b.set_border_width_all(2)
-		close.add_theme_stylebox_override(st, b)
-	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
-		close.add_theme_color_override(c, Color8(255, 236, 206))
-	close.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	close.offset_left = -26
-	close.offset_right = 6
-	close.offset_top = -6
-	close.offset_bottom = 26
-	visibility_changed.connect(func(): close.tooltip_text = "Close (%s)" % Settings.key_name("open_upgrades"))
-	close.pressed.connect(func(): visible = false)
-	return close
+	return mid
 
 
 ## What the colours mean, along the bottom.
@@ -301,10 +250,10 @@ func _is_military(t: String) -> bool:
 ## Sets the window's size and every card's place. Pictures are doubled where there is room for it.
 func _layout() -> void:
 	var vp := get_viewport_rect().size
-	var frame := get_theme_stylebox("panel").get_minimum_size()
-	var w := minf(vp.x - 16, MAX_W)
-	var inner := w - frame.x
-	var spare: float = _chrome.get_child(0).get_combined_minimum_size().y + _chrome.get_child(2).get_combined_minimum_size().y + 8 + frame.y
+	var w := minf(vp.x - 12, MAX_W)
+	var inner := w - UITheme.FRAME * 2 - 8
+	_foot.visible = false
+	var spare := _stone.get_combined_minimum_size().y        # everything but the cards
 	# the sizes at which an art pixel is a whole number of screen pixels, from double down to single
 	var px: float = get_tree().root.content_scale_factor
 	var zooms := []
@@ -319,20 +268,19 @@ func _layout() -> void:
 	for a in zooms:
 		for b in zooms:
 			h = _place_all(inner, a, b)
-			fits = h + spare <= vp.y - 16
+			fits = h + spare <= vp.y - TOP - 6
 			if fits:
 				break
 		if fits:
 			break
 	if not fits:
 		h = _place_all(inner - 12, zooms[-1], zooms[-1])         # (it scrolls: room for the bar)
-	var foot_h := _foot.get_combined_minimum_size().y + 4
-	_foot.visible = h + spare + foot_h <= vp.y - TOP - 8
+	_foot.visible = h + spare + TeamTrim.HIGH <= vp.y - TOP - 6
 	if _foot.visible:
-		spare += foot_h
+		spare += TeamTrim.HIGH
 	canvas.custom_minimum_size = Vector2(0, h)
-	size = Vector2(w, minf(h + spare, vp.y - 16))
-	position = Vector2((vp.x - w) / 2, maxf(minf(TOP, vp.y - 8 - size.y), (vp.y - size.y) / 2)).floor()
+	size = Vector2(w, minf(h + spare, vp.y - TOP - 6))
+	position = Vector2((vp.x - w) / 2, maxf(TOP, (vp.y - size.y) / 2)).floor()
 	canvas.queue_redraw()
 	_box_sig = ""
 
@@ -352,9 +300,8 @@ func _place_all(w: float, z_village: float, z_own: float) -> float:
 	_split = Rect2(floorf(w / 2), top, 1, y - top - ROW_GAP)
 	_put(_heads[1], 0, y, w, HEAD_H)
 	y += HEAD_H
-	var pw := points_label.get_combined_minimum_size()
-	_put(points_label, (w - pw.x) / 2, y, pw.x, pw.y)
-	y += pw.y + 6
+	_place_points()
+	y += 2
 	# the civilizations: one row, or more if a mod brings many
 	if not _civs.is_empty():
 		var widest := 0.0
@@ -372,6 +319,12 @@ func _place_all(w: float, z_village: float, z_own: float) -> float:
 		y = _place_sides(_own[shown_civ], 8, from + 8, w - 16, z_own)
 		_own_rect = Rect2(0, from, w, y - from)
 	return y
+
+
+## The plaque with the civilization points, on the heading's rule in the right half.
+func _place_points() -> void:
+	var s := points_label.get_combined_minimum_size()
+	_put(points_label, _width * 0.75 - s.x / 2, _heads[1].position.y + (HEAD_H - s.y) / 2, s.x, s.y)
 
 
 func _put(c: Control, x: float, y: float, w: float, h: float) -> void:
@@ -504,8 +457,7 @@ func refresh() -> void:
 	else:
 		points_label.text = "%s  ·  civilization points %d" % [Mods.data.civs.get(p.civ, {}).get("name", p.civ), p.tech_points]
 	if points_label.text != said:
-		var pw := points_label.get_combined_minimum_size()
-		_put(points_label, (_width - pw.x) / 2, points_label.position.y, pw.x, pw.y)
+		_place_points()
 	research_label.text = "Research %d  (+%s a minute)" % [int(p.res.get("research", 0)), _fmt(sim.research_per_min(game.my_slot))]
 	var about := _hover if _hover != "" else selected_key
 	var needs := _needs(about)
@@ -692,13 +644,15 @@ func _beside_picture(l: Label, tex: Texture2D) -> void:
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
-## The box's title on its plaque.
+## The box's title on its strip.
 func _box_title(text: String) -> void:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var st := UITheme.plaque()
+	var st := UITheme.tip_title()
 	p.add_theme_stylebox_override("panel", st)
-	var l := UITheme.title(text.to_upper(), 16)
+	var l := UITheme.label(text.to_upper(), "HeadingLabel")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 16)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(BOX_W - st.get_minimum_size().x, 0)
 	l.size = l.custom_minimum_size
@@ -783,14 +737,14 @@ func _describe_tech(t: String, st: String, fixed: bool) -> void:
 	var have := int(p.res.get("research", 0))
 	if rn > 0:
 		if st == "done":
-			_dl("Research: %d  (paid)" % rn, 16, UITheme.MUTED, Card.res_icon("research", 16))      # already yours: no red "you have 0"
+			_dl("Research: %d  (paid)" % rn, 16, UITheme.MUTED, WindowParts.res_icon("research", true))      # already yours: no red "you have 0"
 		else:
-			_dl("Research: %d  (you have %d)" % [rn, have], 16, C_INFO if have >= rn else C_BAD, Card.res_icon("research", 16))
+			_dl("Research: %d  (you have %d)" % [rn, have], 16, C_INFO if have >= rn else C_BAD, WindowParts.res_icon("research", true))
 	for r in cost:
 		if r != "research":
 			var got := int(p.res.get(r, 0))
 			_dl("Also costs: %d %s%s" % [int(cost[r]), r, "" if st == "done" else "  (you have %d)" % got], 15,
-				C_BAD if got < int(cost[r]) and st != "done" else UITheme.TEXT, Card.res_icon(r, 16))
+				C_BAD if got < int(cost[r]) and st != "done" else UITheme.TEXT, WindowParts.res_icon(r, true))
 	var where := _where(t)
 	_dl("Takes effect at once. " + ("No building needed: buy it right here." if where.is_empty() else "Researched at: " + ", ".join(where)), 13, UITheme.MUTED)
 	_dl("Earns %d civilization points." % rn, 13, UITheme.MUTED)

@@ -4,7 +4,7 @@ extends Button
 
 const PIC := Vector2(56, 48)       # a picture's size in art pixels
 const EDGE := 2.0
-const STRIP := 38.0                # the strip at the side
+const STRIP := 36.0                # the strip at the side
 const GREEN := Color8(84, 128, 62)
 const NAME_SIZE := 13
 const NAME_LINE := 15.0
@@ -17,10 +17,9 @@ const INK_TEXT := Color8(58, 34, 18)
 const RED := Color8(170, 26, 18)
 const CLAY: Texture2D = preload("res://mods/core/sprites/ui/card_clay.png")
 const DAWN: Texture2D = preload("res://mods/core/sprites/ui/card_done.png")
-const SUN: Texture2D = preload("res://mods/core/sprites/ui/card_sun.png")
+const SUN: Texture2D = preload("res://mods/core/sprites/ui/emblem_small.png")
 
 static var _grey := {}             # texture -> the same without its colours
-static var _made := {}             # icons of the mods' resources, see res_icon
 
 var title := ""
 var cost := {}                     # resource -> amount
@@ -181,7 +180,7 @@ func _draw_picture(pr: Rect2) -> void:
 func _draw_strip(sr: Rect2) -> void:
 	var c := sr.get_center().floor()
 	if state == "done":
-		var s := SUN.get_size() * 2.0
+		var s := SUN.get_size()
 		draw_texture_rect(SUN, Rect2(c - s / 2, s), false)
 		return
 	if state == "queued":
@@ -193,7 +192,7 @@ func _draw_strip(sr: Rect2) -> void:
 	if cost.size() == 1:
 		# one price: its icon large, the number under it
 		var r: String = cost.keys()[0]
-		var ic := res_icon(r, 24)
+		var ic := WindowParts.res_icon(r)
 		var y := c.y - 23
 		if ic != null:
 			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(c.x - 12, y, 24, 24), false)
@@ -203,11 +202,11 @@ func _draw_strip(sr: Rect2) -> void:
 	# several: one under the other
 	var y := c.y - cost.size() * 8.0
 	for r in cost:
-		var ic := res_icon(r, 16)
+		var ic := WindowParts.res_icon(r, true)
 		if ic != null:
 			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(sr.position.x, y, 16, 16), false)
 		var n := str(int(cost[r]))
-		draw_string(font, Vector2(sr.end.x - 1 - _text_w(n, 12), y + 12), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, RED if short.has(r) and state != "locked" else ink)
+		draw_string(font, Vector2(sr.end.x - 1 - _text_w(n, 11), y + 12), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, RED if short.has(r) and state != "locked" else ink)
 		y += 16
 
 
@@ -220,21 +219,3 @@ static func _greyed(t: Texture2D) -> Texture2D:
 		img.adjust_bcs(0.72, 0.85, 0.08)
 		_grey[t] = ImageTexture.create_from_image(img)
 	return _grey[t]
-
-
-## A resource's icon in this size (24 or 16): from the interface's set, or a mod's own resource picture made smaller.
-static func res_icon(r: String, px: int) -> Texture2D:
-	var id := "res_" + r + ("_s" if px == 16 else "")
-	if ResourceLoader.exists(UIIcons.DIR + id + ".png"):
-		return UIIcons.ui_icon(id)
-	if not _made.has(id):
-		var t := Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
-		if t == null:
-			return null
-		var img: Image = t.get_image().duplicate()
-		if img.is_compressed():
-			img.decompress()
-		img.convert(Image.FORMAT_RGBA8)
-		img.resize(px, px, Image.INTERPOLATE_LANCZOS)
-		_made[id] = ImageTexture.create_from_image(img)
-	return _made[id]
