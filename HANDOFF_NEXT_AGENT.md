@@ -3,11 +3,13 @@
 Read `HANDOFF.md` first (rules, layout, commands). This file: the current state, numbers, proofs, pitfalls, open points.
 
 ## State
-- Latest build: **v1.44** (2026-12-22). GitHub `main` holds v1.44 (pushed with Matt's OK); no releases or tags there by agents.
-- After it, on branch day/life (not pushed, not built): the updater cleans up only the game's own files; hud.gd's fair queue; new
-  still things show without delay; tests that hold on a fast PC; each map type has its own land (land_look.gd, `_decor_own` in
-  game_fx.gd) and small wildlife (wildlife.gd): looks only, same checksums on all five maps; solid fog over unexplored land; a
-  clean-up of the whole code.
+- Latest build: **v1.45** (2026-12-22). GitHub `main` holds v1.45 (pushed with Matt's OK); no releases or tags there by agents.
+- New in it: each map type has its own land (land_look.gd, `_decor_own` in game_fx.gd) and small wildlife (wildlife.gd), looks only;
+  solid fog over unexplored land; the updater cleans up only the game's own files; hud.gd's fair queue; new still things show
+  without delay; a clean-up of the whole code. The hidden settings fog_spread, gpu_minimap_fog, gpu_weather and view_threads are
+  gone (no gain measured); gpu_static is no setting any more but how the game draws (static_layer.gd; tests: its `plain`).
+- Open: updater_qa hangs on Windows (step unknown), so Matt gets new versions as zips by hand. native/bd_sim/src/buildings.rs is
+  unused (off by default, slower per call): delete it if Matt says yes.
 - Engine: Godot 4.8-stable, templates 4.8.stable. Rust: godot-rust gdext 0.5.6 with `api-4-7` (loads in 4.8).
 - Windows draws with Vulkan (Mobile renderer; falls back to OpenGL), Linux and the tests with gl_compatibility.
 - Native ON by default: core, space, spawn, movement, commands, seasons, combat, economy, the step loop, draw, copy, view.
@@ -30,12 +32,12 @@ Read `HANDOFF.md` first (rules, layout, commands). This file: the current state,
 - Linux never shows Windows' limits: run the test kit on the PC before a release.
 
 ## Measured on Matt's desktop (Ryzen 7 5700X3D 8c/16t, RX 7900 XTX), 8 players, ~8,000 units, multi-core on
-| frames a second | v1.43 | v1.44 |
-|---|---|---|
-| close up | 480 | 530 |
-| normal zoom | 358 | 414 |
-| zoomed out | 283 | 336 |
-| view turning | 208 | 271 |
+| frames a second | v1.43 | v1.44 | v1.45 |
+|---|---|---|---|
+| close up | 480 | 532 | 575 |
+| normal zoom | 358 | 415 | 489 |
+| zoomed out | 283 | 336 | 442 |
+| view turning | 208 | 271 | 280 |
 
 99% of the frames at normal zoom under 3.5 ms (was 8.3). A step: 25-28 ms (v1.43; 19-21 with slots, fps unchanged). A step costs more on the second
 core than on the main one (v1.42: 24-30 against 16-18 ms; unexplained).
@@ -61,7 +63,7 @@ core than on the main one (v1.42: 24-30 against 16-18 ms; unexplained).
 - **AMD's OpenGL driver** stalled ~70 ms a few times a view (ANGLE/D3D11 worse); Vulkan doesn't. Don't go back.
 - **A debug build's print() on Windows** waits until its pipe is read: a test starter that doesn't read its tests' output stops them.
 - **Never walk the folders below the .exe:** it may lie in Downloads. (v1.44's updater did: 10-37 s frames, and it deletes any
-  `*.old` there. Fixed after v1.44.)
+  `*.old` there. Fixed in v1.45.)
 - **Shared cargo target folders** between clones load each other's library and give a false "REF MATCH". Each clone builds in its own
   `native/target`.
 - **GDScript -> Rust** costs ~200 ns + ~150 ns for the sim + ~45 ns a Dictionary: port whole loops, never small per-unit functions.

@@ -527,8 +527,8 @@ Hover any button for its cost and description.
 **Single player:** click *Single Player*, add computer opponents, pick a map, *Start Game*.
 
 **Big matches.** The game is built for long games with big cities: 8 players at the 1,000 cap (about 8,000 people and 900
-buildings) run at full speed on a good PC. On the test PC (Ryzen 7 5700X3D, RX 7900 XTX, multi-core on) v1.44 draws that at
-530 frames a second close up, 414 at normal zoom, 336 zoomed out and 271 while the view turns. In multiplayer the
+buildings) run at full speed on a good PC. On the test PC (Ryzen 7 5700X3D, RX 7900 XTX, multi-core on) v1.45 draws that at
+575 frames a second close up, 489 at normal zoom, 442 zoomed out and 280 while the view turns. In multiplayer the
 host should be the fastest PC. What makes it possible:
 * **The rules run in Rust** (`native/`, `bd_sim.dll` beside the exe). Without the library the same game runs on the GDScript
   version, slower; both give exactly the same result, so they can play together.
