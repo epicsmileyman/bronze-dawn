@@ -1173,6 +1173,29 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_work(sim, us)` 304 - Goes on with it for about `us` (0: to the end).
   - `_draw()` 364
 
+## ui/ui_theme.gd (318 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
+  - `get_theme()` 21
+  - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
+  - `bold_font()` 34
+  - `title_font()` 41 - Titles: Cinzel, carved Roman-style capitals.
+  - `_load_font(path)` 51
+  - `tex_box(name, margin, content, -1, -1, -1)` 61
+  - `panel_style()` 74
+  - `slot_style(tint)` 81
+  - `build()` 85
+  - `title(text, size, color)` 174 - A big title in the carved display font with a dark outline.
+  - `ornament()` 189
+  - `band()` 197
+  - `apply_cursor()` 207
+  - `tip(text)` 217
+  - `_flat(bg, edge, pad)` 258
+  - `stone_panel()` 268 - A HUD piece or window: cut stone blocks round a dark inside.
+  - `inset()` 273 - A dark inset field on a stone panel (a number, a stat, the portrait).
+  - `plaque()` 278 - The small dark plaque a heading stands on.
+  - `trim(_color, 100, 200)` 283 - The narrow painted band along the top of a panel, in a player's colour (24 high at most).
+  - `tablet_button(icon, size)` 288 - A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
+  - `heading(text, size)` 300 - A heading on its plaque with a thin rule running out to both sides.
+
 ## autoload/updater.gd (351 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 43
   - `current()` 49
@@ -1246,22 +1269,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `palette_color(i)` 313 - Colour number i of the palette players choose from (team_colors in game.json).
   - `palette_size()` 318
   - `palette_name(i)` 322
-
-## ui/ui_theme.gd (243 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
-  - `get_theme()` 21
-  - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
-  - `bold_font()` 34
-  - `title_font()` 41 - Titles: Cinzel, carved Roman-style capitals.
-  - `_load_font(path)` 51
-  - `tex_box(name, margin, content, -1, -1, -1)` 61
-  - `panel_style()` 74
-  - `slot_style(tint)` 81
-  - `build()` 85
-  - `title(text, size, color)` 168 - A big title in the carved display font with a dark outline.
-  - `ornament()` 183
-  - `band()` 191
-  - `apply_cursor()` 201
-  - `tip(text)` 211
 
 ## bench/core_probe.gd (242 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
   - `work(n)` 12 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.

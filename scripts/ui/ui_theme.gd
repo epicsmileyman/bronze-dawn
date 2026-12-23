@@ -118,6 +118,12 @@ static func build() -> Theme:
 	t.set_constant("outline_size", "IconButton", 4)
 	t.set_color("icon_disabled_color", "IconButton", Color(0.45, 0.4, 0.36))
 
+	# clay tablets with a pressed-in icon (UITheme.tablet_button)
+	t.set_type_variation("TabletButton", "Button")
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(st, "TabletButton", _flat(Color8(206, 170, 118) if st == "normal" else (Color8(232, 200, 146) if st == "hover" else
+			(Color8(214, 200, 96) if st != "disabled" else Color8(128, 122, 116))), Color8(92, 62, 40), 3))
+
 	t.set_stylebox("normal", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6)))
 	t.set_stylebox("focus", "LineEdit", tex_box("field", 6, Vector4(10, 6, 10, 6), Color(1.2, 1.1, 0.9)))
 	t.set_color("font_color", "LineEdit", TEXT)
@@ -240,3 +246,72 @@ static func tip(text: String) -> String:
 		_tips.clear()
 	_tips[text] = "\n".join(out)
 	return _tips[text]
+
+
+# ---------------------------------------------------------------- the stone look (docs/UI_STYLE.md)
+# Every window and HUD piece is made of these; only this file knows which pictures and margins they use.
+const STONE_DARK := Color8(70, 58, 50)          # inside of a panel
+const STONE_DARKER := Color8(46, 38, 34)        # inset fields: numbers, stats, plaques
+const STONE_LINE := Color8(206, 190, 160)       # thin rules and plaque edges
+
+
+static func _flat(bg: Color, edge: Color, pad: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = edge
+	s.set_border_width_all(2)
+	s.set_content_margin_all(pad)
+	return s
+
+
+## A HUD piece or window: cut stone blocks round a dark inside.
+static func stone_panel() -> StyleBox:
+	return _flat(STONE_DARK, STONE_LINE, 12)
+
+
+## A dark inset field on a stone panel (a number, a stat, the portrait).
+static func inset() -> StyleBox:
+	return _flat(STONE_DARKER, Color8(28, 22, 20), 4)
+
+
+## The small dark plaque a heading stands on.
+static func plaque() -> StyleBox:
+	return _flat(STONE_DARKER, STONE_LINE, 6)
+
+
+## The narrow painted band along the top of a panel, in a player's colour (24 high at most).
+static func trim(_color := Color8(60, 100, 200)) -> Control:
+	return band()
+
+
+## A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
+static func tablet_button(icon: Texture2D, size := 40) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "TabletButton"
+	b.icon = icon
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(size, size)
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
+
+## A heading on its plaque with a thin rule running out to both sides.
+static func heading(text: String, size := 18) -> Control:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 3:
+		if i == 1:
+			var p := PanelContainer.new()
+			p.add_theme_stylebox_override("panel", plaque())
+			var l := title(text, size)
+			p.add_child(l)
+			row.add_child(p)
+		else:
+			var r := ColorRect.new()
+			r.color = STONE_LINE
+			r.custom_minimum_size = Vector2(24, 1)
+			r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(r)
+	return row
