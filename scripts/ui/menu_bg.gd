@@ -6,6 +6,7 @@ const LO := -24     # tile range drawn
 const HI := 50
 const SPEED := 1.1  # tiles per second
 
+var calm := false   # a window stands over the whole screen: the town is darker behind it
 var _t := 0.0
 var _astar := AStarGrid2D.new()
 var _river := {}
@@ -176,4 +177,17 @@ func _draw() -> void:
 				r.size.x = -fw          # (mirrored where it is: a negative width doesn't move the left edge)
 			draw_texture_rect_region(tex, r, region)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.05, 0.03, 0.45))
+	if calm:
+		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.05, 0.03, 0.62))
+		return
+	# morning light from the upper right, and shade on the left where the title and the buttons stand
+	var glow := Color(1.0, 0.72, 0.36, 0.26)
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]),
+		PackedColorArray([Color(0.3, 0.12, 0.16, 0.2), glow, Color(0.5, 0.2, 0.14, 0.12), Color(0.1, 0.05, 0.1, 0.35)]))
+	var dark := Color(0.08, 0.05, 0.03, 0.86)
+	var none := Color(0.08, 0.05, 0.03, 0.0)
+	var solid := 300.0
+	var end := maxf(700.0, sz.x * 0.55)
+	draw_rect(Rect2(0, 0, solid, sz.y), dark)
+	draw_polygon(PackedVector2Array([Vector2(solid, 0), Vector2(end, 0), Vector2(end, sz.y), Vector2(solid, sz.y)]),
+		PackedColorArray([dark, none, none, dark]))
