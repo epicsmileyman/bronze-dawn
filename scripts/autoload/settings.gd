@@ -47,6 +47,7 @@ const DEFAULTS := {
 	"fps_cap": 1,              # index into FPS_CAPS
 	"ui_scale": 1.0,
 	"ui_auto": true,           # scale the interface with the window size
+	"minimap_scale": 1.0,      # the small map's size, on top of the UI scale
 	"brightness": 1.0,
 	"show_fps": false,
 	"unit_animations": true,

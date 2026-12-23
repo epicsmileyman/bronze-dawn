@@ -918,15 +918,15 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_team_pic(def)` 961 - The picture of a unit, building or upgrade in my colour.
   - `_add_button(group, pic, tip, enabled, cb, opts)` 969 - A tablet in one of the groups of the right panel, or of the box given. More can be said about it in opts:
 
-## ui/hud.gd (300 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (305 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
   - `_job_now(job)` 46 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
   - `_process_inner(delta)` 60
   - `_place_command_panel()` 153
-  - `_make_hover_tip()` 185
-  - `_tip_under(mp)` 226 - Which tablet, portrait or number the mouse is on: [where, its description, the tablet], or [] for none.
-  - `_update_hover_tip(delta)` 247
-  - `_fill_tip(tip, cost, time, key)` 270 - The first line of a description is its title; the cost stands in boxes (green: enough, red: too little), and w
+  - `_make_hover_tip()` 190
+  - `_tip_under(mp)` 231 - Which tablet, portrait or number the mouse is on: [where, its description, the tablet], or [] for none.
+  - `_update_hover_tip(delta)` 252
+  - `_fill_tip(tip, cost, time, key)` 275 - The first line of a description is its title; the cost stands in boxes (green: enough, red: too little), and w
 
 ## sim/ai.gd (1181 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -1110,7 +1110,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw()` 726
   - `_draw_sky()` 792
 
-## ui/settings_panel.gd (651 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates, Benchmark.
+## ui/settings_panel.gd (652 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates, Benchmark.
   - `_init(from_game)` 46
   - `_ready()` 50
   - `_fit()` 136 - As tall as the screen has room for (the pages scroll).
@@ -1123,25 +1123,25 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_rebuild()` 194 - Every page made again, showing what the options are now.
   - `_build_pages()` 199
   - `_page_graphics(g)` 222
-  - `_page_audio(g)` 299
-  - `_page_controls(g)` 311
-  - `_page_gameplay(g)` 334
-  - `_page_benchmark(g)` 363 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
-  - `_page_updates(g)` 402
-  - `_bar()` 451
-  - `_refresh_updates()` 459
-  - `_row(g, text, tip)` 501 - One option: its name in the middle, a thin line under it; its control goes between them (add it to what's retu
-  - `_key_row(g, text, control)` 519 - A key and what it does, side by side (there are many of them).
-  - `_line(g)` 531
-  - `_head(g, text)` 540 - The name of a group of rows.
-  - `_muted(text)` 544
-  - `_check(g, text, key, tip)` 554
-  - `_option(g, text, key, labels, tip)` 562
-  - `_choice(g, text, key, vals, labels, tip)` 567 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
-  - `_refresh_keys()` 620
-  - `_start_capture(action)` 625
-  - `_input(ev)` 630
-  - `_unhandled_key_input(ev)` 647
+  - `_page_audio(g)` 300
+  - `_page_controls(g)` 312
+  - `_page_gameplay(g)` 335
+  - `_page_benchmark(g)` 364 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
+  - `_page_updates(g)` 403
+  - `_bar()` 452
+  - `_refresh_updates()` 460
+  - `_row(g, text, tip)` 502 - One option: its name in the middle, a thin line under it; its control goes between them (add it to what's retu
+  - `_key_row(g, text, control)` 520 - A key and what it does, side by side (there are many of them).
+  - `_line(g)` 532
+  - `_head(g, text)` 541 - The name of a group of rows.
+  - `_muted(text)` 545
+  - `_check(g, text, key, tip)` 555
+  - `_option(g, text, key, labels, tip)` 563
+  - `_choice(g, text, key, vals, labels, tip)` 568 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+  - `_refresh_keys()` 621
+  - `_start_capture(action)` 626
+  - `_input(ev)` 631
+  - `_unhandled_key_input(ev)` 648
 
 ## autoload/net.gd (706 lines) - Lobby + lockstep message passing.
   - `_ready()` 49
@@ -1273,39 +1273,39 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_see(e)` 622 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 635 - Have I seen any of where this building stands (its corners or middle)?
 
-## autoload/settings.gd (479 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 130
-  - `set_quality(i)` 149 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 156
-  - `_apply_fps()` 167
-  - `get_v(key)` 177
-  - `default_of(key)` 186 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
-  - `set_v(key, v)` 196 - Change one option, apply it right away and save.
-  - `peek(key)` 215
-  - `has_pending()` 219
-  - `pending_count()` 224 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 234
-  - `stage_name(n)` 241
-  - `stage_quality(i)` 247 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 256 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 266
-  - `staged_key_name(action)` 270
-  - `stage_reset(keys)` 275 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 283
-  - `discard_pending()` 300
-  - `_quality_of(read)` 307 - Which preset these options match (3 = Custom).
-  - `load_settings()` 314
-  - `_load_file()` 319
-  - `save_settings()` 360
-  - `_apply_env_overrides()` 379
-  - `reset_section(keys)` 402
-  - `effective_ui_scale()` 408 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 418
-  - `apply()` 427
-  - `key_for(action)` 452
-  - `bind_key(action, keycode)` 457
-  - `apply_keys()` 462
-  - `key_name(action)` 477
+## autoload/settings.gd (480 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 131
+  - `set_quality(i)` 150 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 157
+  - `_apply_fps()` 168
+  - `get_v(key)` 178
+  - `default_of(key)` 187 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
+  - `set_v(key, v)` 197 - Change one option, apply it right away and save.
+  - `peek(key)` 216
+  - `has_pending()` 220
+  - `pending_count()` 225 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 235
+  - `stage_name(n)` 242
+  - `stage_quality(i)` 248 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 257 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 267
+  - `staged_key_name(action)` 271
+  - `stage_reset(keys)` 276 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 284
+  - `discard_pending()` 301
+  - `_quality_of(read)` 308 - Which preset these options match (3 = Custom).
+  - `load_settings()` 315
+  - `_load_file()` 320
+  - `save_settings()` 361
+  - `_apply_env_overrides()` 380
+  - `reset_section(keys)` 403
+  - `effective_ui_scale()` 409 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 419
+  - `apply()` 428
+  - `key_for(action)` 453
+  - `bind_key(action, keycode)` 458
+  - `apply_keys()` 463
+  - `key_name(action)` 478
 
 ## game/ground.gd (432 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 221
@@ -1596,10 +1596,10 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `field(sep)` 62 - A dark field (UITheme.inset) with a row inside: returns the row; its parent is the field.
   - `word_tablet(text, min_size, toggle)` 74 - A tablet with words on it: a choice that stays pressed (toggle) or a plain button.
 
-## ui/map_corner.gd (72 lines) - The lower right corner of the screen: the small map (minimap.gd) set into cut stone, with small tablets at its foot:
+## ui/map_corner.gd (73 lines) - The lower right corner of the screen: the small map (minimap.gd) set into cut stone, with small tablets at its foot:
   - `_init(map)` 20
-  - `_tablet(sign_name, x)` 51
-  - `_has_point(p)` 66 - Stone (and the map in it) only. The outermost pixels let a resting mouse through, so that pushing it into the
+  - `_tablet(sign_name, x)` 52
+  - `_has_point(p)` 67 - Stone (and the map in it) only. The outermost pixels let a resting mouse through, so that pushing it into the
 
 ## game/fish_layer.gd (60 lines) - The fish, right over the water: under the roads, the scenery and everything standing (a shoal drawn in
   - `setup(game)` 42

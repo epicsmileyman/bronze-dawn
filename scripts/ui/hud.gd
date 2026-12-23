@@ -148,15 +148,20 @@ func _process_inner(delta: float) -> void:
 
 ## The two panels at the bottom: in the middle of the screen, but never over the map's corner. Their widths don't
 ## change, so they stand still whatever is selected; only the height follows what is in them.
-const MAP_WIDE := 246.0         # the map's corner at the bottom right (map_corner.gd: 240), with a gap
+const PANELS_WIDE := 700.0      # what the two of them take, with their gaps
 const EDGE := 6.0
 func _place_command_panel() -> void:
+	# the map's corner: as big as Settings > Graphics > Minimap size says, as far as there's room beside the panels
+	var room := (command_panel.get_viewport_rect().size.x - PANELS_WIDE) / map_corner.size.x
+	var s := clampf(float(Settings.get_v("minimap_scale")), 0.5, maxf(1.0, room))
+	if map_corner.scale.x != s:
+		map_corner.scale = Vector2(s, s)
 	if not command_panel.visible:
 		return
 	var need := command_panel.get_combined_minimum_size()
 	var both: float = selection_panel.get_combined_minimum_size().x + commands_panel.get_combined_minimum_size().x
 	var wide := command_panel.get_viewport_rect().size.x
-	var x := floorf(maxf(EDGE, minf((wide - both) / 2.0, wide - MAP_WIDE - both)))
+	var x := floorf(maxf(EDGE, minf((wide - both) / 2.0, wide - map_corner.size.x * s - EDGE - both)))
 	if command_panel.offset_top != -EDGE - need.y or command_panel.offset_right != x + need.x or command_panel.offset_left != x:
 		command_panel.offset_left = x
 		command_panel.offset_right = x + need.x

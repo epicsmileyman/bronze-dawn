@@ -14,7 +14,7 @@ signal benchmark_requested(which: String, full: bool)
 
 const TABS := ["Graphics", "Audio", "Controls", "Gameplay", "Updates", "Benchmark"]
 const TAB_KEYS := {
-	"Graphics": ["window_mode", "resolution", "vsync", "multi_core", "fps_cap", "ui_scale", "ui_auto", "brightness", "show_fps", "unit_animations", "blood",
+	"Graphics": ["window_mode", "resolution", "vsync", "multi_core", "fps_cap", "ui_scale", "ui_auto", "minimap_scale", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
 		"shadow_quality", "post_quality", "fx_quality", "ground_style", "scenery", "pixel_filter", "smooth_fog", "season_colors", "contrast", "saturation", "vignette"],
 	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
@@ -272,6 +272,7 @@ func _page_graphics(g: VBoxContainer) -> void:
 		Settings.ui_scale_changed.disconnect(sync)
 		Settings.changed.disconnect(sync)
 		Settings.pending_changed.disconnect(sync))
+	_slider(g, "Minimap size", "minimap_scale", 0.5, 2.5, 0.05, "%d%%", 100.0)
 	_slider(g, "Brightness", "brightness", 0.6, 1.4, 0.05, "%d%%", 100.0)
 	_check(g, "Show FPS counter", "show_fps")
 	_head(g, "World")

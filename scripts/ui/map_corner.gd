@@ -20,6 +20,7 @@ var _stone: BitMap             # where there is stone, a bit a pixel
 func _init(map: Control) -> void:
 	minimap = map
 	custom_minimum_size = SIZE
+	pivot_offset = SIZE           # (hud.gd scales it: it grows out of the corner of the screen)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap.position = MAP.position
 	minimap.custom_minimum_size = MAP.size
