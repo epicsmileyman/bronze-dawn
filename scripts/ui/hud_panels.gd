@@ -28,6 +28,7 @@ const SCORE_COLS := [
 const SCORE_W := 56.0          # a column's width
 const SCORE_GAP := 8.0         # before each group
 const SCORE_NAME_W := 178.0
+const SCORE_MANY := 5          # more players than this: low lines, "Winner" beside the name and not under it (1280x720)
 var _score_for: Array = []     # what the table was built for (the match won or not, how many players)
 var _score_rows: Array = []    # per line: its pieces, filled by _fill_scoreboard
 var _score_say: Dictionary = {}
@@ -127,6 +128,9 @@ func _end_banner(sim: Sim) -> Control:
 	row.add_child(UITheme.ornament())
 	row.add_child(UITheme.title(title.to_upper(), 44, tcol))
 	row.add_child(UITheme.ornament())
+	if title == "Defeat":          # (the sun is setting)
+		for i in [0, 2]:
+			row.get_child(i).modulate = Color(0.85, 0.5, 0.42)
 	if sim.winner >= 0:
 		var names := sim.winners.map(func(s): return sim.players[s].name)
 		var how := StoneWindow.label("%s held the last Village Center%s." % [" & ".join(names), "s" if names.size() > 1 else ""], 16)
@@ -146,7 +150,7 @@ func _score_header() -> Control:
 	row.add_theme_constant_override("separation", 0)
 	p.add_child(row)
 	var who := StoneWindow.label("Player", 14, UITheme.GOLD_TEXT)
-	who.custom_minimum_size = Vector2(SCORE_NAME_W, 0)
+	who.custom_minimum_size = Vector2(_score_name_w(), 0)
 	who.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	who.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(who)
@@ -155,7 +159,7 @@ func _score_header() -> Control:
 		var gv := VBoxContainer.new()
 		gv.add_theme_constant_override("separation", 2)
 		row.add_child(gv)
-		var gl := UITheme.title(grp[0], 11, UITheme.GOLD_TEXT if grp[0] == "SCORE" else UITheme.STONE_LINE)
+		var gl := UITheme.title(grp[0], 12, UITheme.GOLD_TEXT if grp[0] == "SCORE" else UITheme.STONE_LINE)
 		gl.add_theme_constant_override("outline_size", 0)
 		gl.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 		gv.add_child(gl)
@@ -187,7 +191,8 @@ func _score_row() -> Control:
 	var row := StoneWindow.field(0)
 	var d := {"cells": {}}
 	var who := HBoxContainer.new()
-	who.custom_minimum_size = Vector2(SCORE_NAME_W, 34 if game.sim.players.size() <= 5 else 28)
+	var many: bool = game.sim.players.size() > SCORE_MANY
+	who.custom_minimum_size = Vector2(_score_name_w(), 24 if many else 34)
 	who.add_theme_constant_override("separation", 6)
 	row.add_child(who)
 	var sw := ColorRect.new()
@@ -197,16 +202,18 @@ func _score_row() -> Control:
 	d["place"] = StoneWindow.label("", 14, UITheme.MUTED)
 	d["place"].size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	who.add_child(d["place"])
-	d["civ"] = StoneWindow.icon(null, 28)
+	d["civ"] = StoneWindow.icon(null, 24 if many else 28)
 	who.add_child(d["civ"])
-	var nv := VBoxContainer.new()
+	var nv := BoxContainer.new()
+	nv.vertical = not many
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	nv.add_theme_constant_override("separation", -4)
+	nv.add_theme_constant_override("separation", 6 if many else -4)
 	who.add_child(nv)
 	d["name"] = StoneWindow.label("", 15)
 	d["name"].clip_text = true
 	d["name"].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	d["name"].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nv.add_child(d["name"])
 	d["tag"] = StoneWindow.label("", 11)
 	nv.add_child(d["tag"])
@@ -220,6 +227,10 @@ func _score_row() -> Control:
 			d["cells"][c[0]] = l
 	_score_rows.append(d)
 	return row.get_parent()
+
+
+func _score_name_w() -> float:
+	return SCORE_NAME_W + (52.0 if game.sim.players.size() > SCORE_MANY else 0.0)
 
 
 func _gap(w: float) -> Control:
