@@ -763,34 +763,34 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud_base.gd (418 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+## ui/hud_base.gd (419 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
   - `_ready()` 71
-  - `_make_pause_menu(root)` 162 - The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
-  - `_menu_page(which)` 235
-  - `_make_leave_window(root)` 242 - A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
-  - `_make_minimap(root)` 268 - The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
-  - `_make_big_map(root)` 293 - The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
-  - `_make_scoreboard(root)` 317 - The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
-  - `_make_bug_note(root)` 327 - The F1 bug note: a picture of the game as it was, a line to type, Send.
-  - `_centered(root)` 337 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
-  - `_on_settings(f)` 353
-  - `_exit_tree()` 358
-  - `_hud_label(size)` 365
-  - `_over_buttons()` 376 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 383
-  - `_fill_map_corners(field)` 391
-  - `_help_text()` 393
-  - `_on_resign()` 395
-  - `_refresh_players()` 397
-  - `_zoom_step(f)` 399
-  - `close_big_map()` 401
-  - `open_big_map()` 403
-  - `show_scoreboard()` 405
-  - `_build_disaster_box(root)` 407
-  - `_make_messages(root)` 409
-  - `_make_strip(root)` 411
-  - `_make_top_bar(root)` 413
-  - `_on_idle_click(ev)` 415
+  - `_make_pause_menu(root)` 163 - The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
+  - `_menu_page(which)` 236
+  - `_make_leave_window(root)` 243 - A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
+  - `_make_minimap(root)` 269 - The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
+  - `_make_big_map(root)` 294 - The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
+  - `_make_scoreboard(root)` 318 - The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
+  - `_make_bug_note(root)` 328 - The F1 bug note: a picture of the game as it was, a line to type, Send.
+  - `_centered(root)` 338 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
+  - `_on_settings(f)` 354
+  - `_exit_tree()` 359
+  - `_hud_label(size)` 366
+  - `_over_buttons()` 377 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 384
+  - `_fill_map_corners(field)` 392
+  - `_help_text()` 394
+  - `_on_resign()` 396
+  - `_refresh_players()` 398
+  - `_zoom_step(f)` 400
+  - `close_big_map()` 402
+  - `open_big_map()` 404
+  - `show_scoreboard()` 406
+  - `_build_disaster_box(root)` 408
+  - `_make_messages(root)` 410
+  - `_make_strip(root)` 412
+  - `_make_top_bar(root)` 414
+  - `_on_idle_click(ev)` 416
 
 ## ui/hud_panels.gd (522 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
@@ -999,6 +999,49 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_unpause(g)` 918 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
   - `_time_jobs(g)` 930 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
+## ui/techtree.gd (825 lines) - The Upgrades window: every upgrade as a card (upgrade_card.gd), the common ones under "Village", the civilizations
+  - `_ready()` 64
+  - `_make_points()` 107 - The research points on their plaque, in the middle of the top edge.
+  - `_make_legend()` 127 - What the colours mean, along the bottom.
+  - `_make_cards()` 151 - Every upgrade and civilization there is, the mods' too, sorted into the window's parts.
+  - `_small_label(text)` 190
+  - `_add_card(key, d)` 200
+  - `_depth(t, seen)` 224 - How many upgrades have to come before this one, one after the other.
+  - `_is_military(t)` 236 - Does an upgrade belong to the soldiers? By what it changes, so that the mods' upgrades find their side themsel
+  - `_layout()` 251 - Sets the window's size and every card's place. Pictures are doubled where there is room for it.
+  - `_place_all(w, z_village, z_own)` 290 - Places everything for this width and these zooms (common upgrades; the civilizations and their own); gives the
+  - `_place_points()` 325 - The plaque with the civilization points, on the heading's rule in the right half.
+  - `_put(c, x, y, w, h)` 330
+  - `_place_sides(part, x, y, w, z)` 336 - Economy cards in the left half, military ones in the right.
+  - `_place_rows(keys, x, y, w, z, per)` 346
+  - `_draw_canvas()` 363
+  - `_state(key)` 376
+  - `_served()` 398 - The upgrades you can research now as far as buildings go: those of your finished buildings with room in their 
+  - `_look(key, st, served)` 409 - How a card looks: _state(), but grey too while its building is missing, and "poor" for one that only lacks the
+  - `_needs(key)` 421 - Everything an upgrade needs, all the way back. {key: true}
+  - `_process(delta)` 437
+  - `refresh()` 447
+  - `open()` 482
+  - `_on_hover(key)` 491
+  - `_on_card(key)` 496
+  - `_on_empty_click(ev)` 504 - Beside the cards: the description goes away.
+  - `_select(key)` 509
+  - `_research(t)` 514
+  - `_where(t)` 522 - The names of the buildings that research this (none: it is bought right here).
+  - `_show_box(key)` 533 - Fills and places the box for this card. Made again only when something it says has changed: its button would
+  - `_card_for(key)` 562 - The card a description opens beside: another civilization's upgrade has none in sight, but its civilization ha
+  - `_place_box(key)` 570 - Beside the card, on the side where it covers the fewest of the cards it needs.
+  - `_dl(text, size, color, icon)` 597 - A line of the box. One that begins with a bullet, or with an icon before it: its further lines start under its
+  - `_beside_picture(l, tex)` 633 - Puts a line of the box beside a large picture.
+  - `_box_title(text)` 651 - The box's title on its strip.
+  - `_box_button(text, works, act)` 666
+  - `_describe_civ(c, st, fixed)` 675
+  - `_describe_tech(t, st, fixed)` 712
+  - `_effect_lines(effs)` 785
+  - `_signed(v)` 806
+  - `_fmt(v)` 811
+  - `_research_building(t)` 816 - Your finished building that can research this tech and has the shortest queue.
+
 ## game/wildlife.gd (820 lines) - The small life of each map type, only for looks: river - herons, ducks, dragonflies; desert - lizards, a vulture
   - `setup(g)` 83
   - `limit()` 100 - How many there may be now: 0 = none at all.
@@ -1061,27 +1104,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_start_capture(action)` 625
   - `_input(ev)` 630
   - `_unhandled_key_input(ev)` 647
-
-## ui/techtree.gd (695 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
-  - `_ready()` 31
-  - `_build_tree()` 107
-  - `_section_label(text, pos)` 196
-  - `_add_node(key, pos, icon, label)` 203
-  - `_draw_links()` 267
-  - `_is_civ_tech(t)` 339
-  - `_chain_of(key)` 348 - The selected upgrade and everything it needs, all the way back.
-  - `_state(key)` 365
-  - `_process(delta)` 386
-  - `refresh()` 396
-  - `open()` 433
-  - `_hover_text(key, st)` 443 - What hovering over an upgrade or civilization shows (after the usual tooltip delay): everything
-  - `_select(key)` 492
-  - `_effect_lines(effs)` 497
-  - `_signed(v)` 518
-  - `_dl(text, size, color)` 523
-  - `_show_details(key)` 535
-  - `_fmt(v)` 681
-  - `_research_building(t)` 686 - Your finished building that can research this tech and has the shortest queue.
 
 ## autoload/net.gd (706 lines) - Lobby + lockstep message passing.
   - `_ready()` 49
@@ -1352,6 +1374,22 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `palette_color(i)` 313 - Colour number i of the palette players choose from (team_colors in game.json).
   - `palette_size()` 318
   - `palette_name(i)` 322
+
+## ui/upgrade_card.gd (222 lines) - One card of the Upgrades window (techtree.gd): a clay tablet with a picture and a strip at its side with what it
+  - `_init()` 39
+  - `has_file(path)` 47
+  - `tablet_size(z)` 52 - The tablet itself, without the name.
+  - `place(pos, width, z, name_lines)` 58 - Its place in the window: `width` wide with the tablet in the middle, the name below. `name_lines`: how many li
+  - `_name_gap()` 66
+  - `name_in(width)` 71 - The name broken into lines for this width.
+  - `_text_w(text, px)` 84
+  - `set_state(st, missing, marked, is_lit)` 88
+  - `tablet()` 99 - Where the tablet lies in the card.
+  - `_draw()` 104
+  - `_slab(sr, col)` 154 - The side strip: a slab with a light and a dark edge.
+  - `_draw_picture(pr)` 162
+  - `_draw_strip(sr)` 180
+  - `_greyed(t)` 213
 
 ## bench/core_probe.gd (242 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
   - `work(n)` 12 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.
