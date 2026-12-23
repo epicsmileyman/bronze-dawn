@@ -337,6 +337,9 @@ func _place_sides(part: Array, x: float, y: float, w: float, z: float) -> float:
 	var half := w / 2 - 4
 	var card_w: float = Card.PIC.x * z + Card.STRIP + Card.EDGE * 3 + 3
 	var per := maxi(1, int(half / card_w))
+	var most := maxi(part[0].size(), part[1].size())
+	if most > per:
+		per = ceili(most / ceilf(most / float(per)))        # (no wider than the rows need: 5 5 3, not 6 6 1)
 	return maxf(_place_rows(part[0], x, y, half, z, per), _place_rows(part[1], x + w - half, y, half, z, per))
 
 
