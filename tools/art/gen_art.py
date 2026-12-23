@@ -1350,5 +1350,5 @@ if __name__ == "__main__":
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import gen_icons
-    gen_icons.make_icons(ROOT, save)   # (the rest of the interface: gen_marble_ui.py)
+    gen_icons.make_icons(ROOT, save)   # (the rest of the interface: gen_stone_ui.py)
     print("art written to", os.path.abspath(ROOT))
