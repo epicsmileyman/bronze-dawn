@@ -1,13 +1,13 @@
 extends "res://tests/kit.gd"
-## The experimental drawing switches must not change the picture. A small game with buildings, a wall,
+## The faster ways of drawing must not change the picture. A small game with buildings, a wall,
 ## trees and walking units is held still and the screen is compared with each switch off and on (and all
 ## on together): a pixel "differs" when a colour channel is more than CH apart (of 255), and a pair fails
 ## when more than its limit of the pixels differ. The idle animations, tree sway and snow run on the wall
 ## clock, so two pictures with nothing switched differ a little too: that is measured first (the "same"
 ## lines) and the limits sit well above it.
-##   part 1  held still, units mid-walk: gpu_units, gpu_units+gpu_statics, gpu_static, all
+##   part 1  held still, units mid-walk: gpu_units, gpu_units+gpu_statics, scenery cached, all
 ##   part 2  the clock running, everyone standing: all
-##   part 3  winter, held still: gpu_static (snow tint), all
+##   part 3  winter, held still: scenery cached (snow tint), all
 ## Messages are kept off the screen. Something else may still come or go between two pictures (a panel, a notice): so
 ## when a picture differs, one with nothing switched is taken straight after it. If that one differs too, it is the
 ## scene that changed and not the switch: new references and the picture again, three times at most, but only when
@@ -17,7 +17,10 @@ extends "res://tests/kit.gd"
 ## a panel comes up in the middle of part 2 and stays: must pass)
 ## OUT=<folder> saves every picture as a PNG. Does not use multi_core.
 
-const SWITCHES := ["gpu_units", "gpu_statics", "gpu_static"]
+## "scenery cached" is no setting (it is how the game draws, scripts/game/static_layer.gd): the test turns it off to compare.
+const CACHED := "scenery cached"
+const SWITCHES := ["gpu_units", "gpu_statics", CACHED]
+const StaticLayer := preload("res://scripts/game/static_layer.gd")
 const REFS := 4              # pictures with nothing switched that each switched picture is held against
 const CH := 48                # a channel this much apart: a different pixel
 const LIMIT := 0.006          # share of the pixels allowed to be unlike every reference, held still (measured with nothing switched: 0.006-0.05%; with switches 0.008-0.07%)
@@ -44,8 +47,9 @@ func _frames(n: int) -> void:
 
 
 func _switch(on_keys: Array) -> void:
+	StaticLayer.plain = not CACHED in on_keys
 	for k in SWITCHES:
-		if bool(Settings.get_v(k)) != (k in on_keys):
+		if k != CACHED and bool(Settings.get_v(k)) != (k in on_keys):
 			Settings.set_v(k, k in on_keys)
 
 
@@ -172,7 +176,7 @@ func _freeze() -> void:
 func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
-	for k in SWITCHES + ["multi_core"]:
+	for k in ["gpu_units", "gpu_statics", "multi_core"]:
 		Settings.set_v(k, false)           # (whatever BD_SET forced: this test does its own switching)
 	Settings.set_v("minimap_rate", 2)
 	own_pointer = true                     # (the real mouse brings up names and descriptions)
@@ -274,7 +278,8 @@ func _ready() -> void:
 			seq.append(int(pb[i]))
 	check(ord.size() == 2 and int(ord[0][0]) == 2 and seq == [4, 50, -50, 7, 9], "gpu_units: band order %s" % str(seq))
 	await _compare(["gpu_units", "gpu_statics"], "gpu_statics", refs, "gpu_units + gpu_statics", LIMIT)
-	await _compare(["gpu_static"], "gpu_static", refs, "gpu_static", LIMIT)
+	await _compare([CACHED], "cached", refs, "scenery cached", LIMIT)
+	check(g._static_layer != null and g._static_layer.chunks.size() > 0 and g._static_layer._pending.is_empty(), "the scenery was drawn from its chunks")
 	await _compare(SWITCHES, "all", refs, "all drawing switches (still)", LIMIT)
 	await _compare([], "still_same", refs, "nothing switched (still)", LIMIT)
 
@@ -334,7 +339,7 @@ func _ready() -> void:
 	await _frames(30)
 	await _freeze()
 	refs = await _refs("winter")
-	await _compare(["gpu_static"], "winter_gpu_static", refs, "gpu_static (winter)", LIMIT_SNOW)
+	await _compare([CACHED], "winter_cached", refs, "scenery cached (winter)", LIMIT_SNOW)
 	await _compare(SWITCHES, "winter_all", refs, "all switches (winter)", LIMIT_SNOW)
 	await _compare([], "winter_same", refs, "nothing switched (winter)", LIMIT_SNOW)
 

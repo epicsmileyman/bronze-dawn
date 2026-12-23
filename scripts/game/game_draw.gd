@@ -52,7 +52,7 @@ func _draw() -> void:
 	_ground_min_zoom = [1.2, 0.8, 0.45][clampi(int(Settings.get_v("detail_level")), 0, 2)]
 	# winter: a layer of snow over the land (and ice on the water), easing in and out with the season
 	var snow := snow_amount()
-	# ("gpu_static": snow tint and scenery come from cached layers under the world (also while the
+	# (snow tint and scenery come from cached layers under the world (also while the
 	# view turns: their shader places them for the angle of the moment), unless the chunks on screen are
 	# still being redrawn after a change of season or zoom)
 	var _tg := Time.get_ticks_usec()
@@ -66,10 +66,11 @@ func _draw() -> void:
 	_road_layer.refresh()
 	if sim != null and not _decor.is_empty():
 		_stand_update()
-	var cached: bool = Settings.get_v("gpu_static") and sim != null
+	const STATIC_LAYER := preload("res://scripts/game/static_layer.gd")
+	var cached: bool = sim != null and not STATIC_LAYER.plain
 	if cached:
 		if _static_layer == null:
-			_static_layer = preload("res://scripts/game/static_layer.gd").new()
+			_static_layer = STATIC_LAYER.new()
 			_static_layer.setup(self)
 			add_child(_static_layer)
 		cached = _static_layer.refresh(0.34 * snow)

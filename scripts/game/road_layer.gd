@@ -1,7 +1,6 @@
 extends Node2D
 ## Roads worn in by villagers (the Beaten Paths upgrade) and the trodden ground on the way to becoming
-## road, drawn by one shader on the ground under the world (both with and without the "gpu_static"
-## setting).
+## road, drawn by one shader on the ground under the world.
 ##
 ## The script only keeps a small picture of the map, one pixel a tile: how worn each tile on a path is
 ## (red; 0: not a path) and whether it is paved (green). The shader works out the rest per pixel on screen: a track runs from each path

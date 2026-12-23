@@ -1,5 +1,5 @@
 extends Node2D
-## "gpu_static" setting: the snow tint and the scenery (grass tufts, flowers,
+## The snow tint and the scenery (grass tufts, flowers,
 ## bushes) drawn once into cached canvas items under the world, instead of by script every frame.
 ## A chunk is only redrawn when what it shows changed (buildings placed or gone, worn ground, the
 ## season, the zoom detail level); Godot re-sends the cached drawing each frame and leaves out chunks
@@ -9,9 +9,11 @@ extends Node2D
 ## per-frame drawing has it at any angle). (Roads: scripts/game/road_layer.gd.) The grass's wind sway is a tiny shader on the chunks (both frames are
 ## cached, the shader shows the one the old path would pick). After a change of season or zoom detail
 ## the chunks are redrawn a few a frame, nearest the view first; until the ones on screen are
-## done, refresh() returns false and the game draws the old way that frame.
+## done, refresh() returns false and the game draws them itself that frame (_draw_decor in game_fx.gd).
 
 const CHUNK := 32
+
+static var plain := false      # (tests: the game draws everything itself every frame, to compare the pictures with)
 
 var game                     # the game node (scripts/game/game.gd)
 var snow: Node2D

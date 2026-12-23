@@ -1,5 +1,5 @@
 extends Node
-## Script time of the ground's drawing while the camera moves over a large map, scenery cached (gpu_static) and not.
+## Script time of the ground's drawing while the camera moves over a large map, scenery cached (static_layer.gd) and not.
 ##   MAP=<type> godot --path . res://tests/perf/scroll_perf.tscn
 func _ready() -> void:
 	for kv in [["fx_quality", 0], ["multi_core", false], ["edge_scroll", false]]:
@@ -27,7 +27,7 @@ func _ready() -> void:
 		g.zoom_level = zoom
 		g._apply_zoom()
 		for on in [false, true]:
-			Settings.values["gpu_static"] = on
+			preload("res://scripts/game/static_layer.gd").plain = not on
 			g.cam.position = g.iso(n * 0.3, n * 0.5)
 			for i in 30:
 				await get_tree().process_frame

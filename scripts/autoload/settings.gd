@@ -64,7 +64,6 @@ const DEFAULTS := {
 	"gpu_units": true,         # plain walking/idle units drawn as depth-banded MultiMeshes (filled once a game step)
 	"gpu_statics": true,       # with gpu_units: trees, rocks and bushes (and their shadows) drawn from cached depth-band MultiMeshes
 	"gpu_draw_rev": 1,         # (internal) 1: gpu_units/gpu_statics on by default; older settings files get them switched on once
-	"gpu_static": false,       # roads, scenery and snow tint drawn once into cached layers (redrawn only when they change)
 	"scenery": true,           # rocks, bushes, grass, flowers, reeds; birds, butterflies, fish
 	"ground_style": 0,         # 0 natural (blended, drawn by a shader), 1 classic diamond tiles
 	"smooth_fog": true,        # soft edges on the fog of war instead of stepped diamonds

@@ -588,23 +588,23 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_rotate(type)` 1140
   - `_turn_placing()` 1147
 
-## game/game_draw.gd (781 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
+## game/game_draw.gd (782 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 30
   - `_bands_to(kd, bi, si, nb, ns, view)` 36 - The cached bands (units' and statics') standing no nearer than a depth, drawn in their order (a band of units
   - `_draw()` 51
-  - `_draw_wall_ghost()` 514 - Wall preview: every piece of the line from the first click to the cursor, joined up,
-  - `_roof_of(t, d)` 565 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
-  - `_draw_garrison(e, tower_tex, img_pos)` 591
-  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 630
-  - `_draw_ruin_targets(pt)` 666 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
-  - `_draw_smoke(e)` 683 - Smoke curling up from a heated home in winter.
-  - `_draw_kiln_fire(e, at, tex)` 695 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
-  - `_draw_claim_flag(e)` 727 - A claimed ruin flies a small flag in its holder's colour.
-  - `_draw_spawn_points()` 736 - Spawn points: the flag of each selected building of ours, with a dotted line from the building.
-  - `_flag_at(flag, foot, alpha)` 752
-  - `_dotted(a, b, col)` 757
-  - `_range_ring(c, r, col)` 766 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
-  - `_ellipse(c, r, col)` 777
+  - `_draw_wall_ghost()` 515 - Wall preview: every piece of the line from the first click to the cursor, joined up,
+  - `_roof_of(t, d)` 566 - Where a tower's roof is in its image: [row of the roof's left/right corners, half its width, how far
+  - `_draw_garrison(e, tower_tex, img_pos)` 592
+  - `_tower_front(tower_tex, bd, front, cx, hw, sink)` 631
+  - `_draw_ruin_targets(pt)` 667 - While placing an Outpost: every free ruin gets a yellow ring of ground where an outpost can go;
+  - `_draw_smoke(e)` 684 - Smoke curling up from a heated home in winter.
+  - `_draw_kiln_fire(e, at, tex)` 696 - A kiln firing bricks: flames flickering in its mouth and licking out of the chimney, sparks, and thick
+  - `_draw_claim_flag(e)` 728 - A claimed ruin flies a small flag in its holder's colour.
+  - `_draw_spawn_points()` 737 - Spawn points: the flag of each selected building of ours, with a dotted line from the building.
+  - `_flag_at(flag, foot, alpha)` 753
+  - `_dotted(a, b, col)` 758
+  - `_range_ring(c, r, col)` 767 - The ground a tower can shoot over: a circle on the map (an ellipse on screen), lightly filled.
+  - `_ellipse(c, r, col)` 778
 
 ## game/game_static.gd (1490 lines) - Part 6: drawing buildings, trees and other things that stand still: their pictures from every angle,
   - `_draw_static(e, view, shadow_only)` 8
@@ -1109,39 +1109,39 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_see(e)` 622 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 635 - Have I seen any of where this building stands (its corners or middle)?
 
-## autoload/settings.gd (479 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 130
-  - `set_quality(i)` 149 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 156
-  - `_apply_fps()` 167
-  - `get_v(key)` 177
-  - `default_of(key)` 186 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
-  - `set_v(key, v)` 196 - Change one option, apply it right away and save.
-  - `peek(key)` 215
-  - `has_pending()` 219
-  - `pending_count()` 224 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 234
-  - `stage_name(n)` 241
-  - `stage_quality(i)` 247 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 256 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 266
-  - `staged_key_name(action)` 270
-  - `stage_reset(keys)` 275 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 283
-  - `discard_pending()` 300
-  - `_quality_of(read)` 307 - Which preset these options match (3 = Custom).
-  - `load_settings()` 314
-  - `_load_file()` 319
-  - `save_settings()` 360
-  - `_apply_env_overrides()` 379
-  - `reset_section(keys)` 402
-  - `effective_ui_scale()` 408 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 418
-  - `apply()` 427
-  - `key_for(action)` 452
-  - `bind_key(action, keycode)` 457
-  - `apply_keys()` 462
-  - `key_name(action)` 477
+## autoload/settings.gd (478 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 129
+  - `set_quality(i)` 148 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 155
+  - `_apply_fps()` 166
+  - `get_v(key)` 176
+  - `default_of(key)` 185 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
+  - `set_v(key, v)` 195 - Change one option, apply it right away and save.
+  - `peek(key)` 214
+  - `has_pending()` 218
+  - `pending_count()` 223 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 233
+  - `stage_name(n)` 240
+  - `stage_quality(i)` 246 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 255 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 265
+  - `staged_key_name(action)` 269
+  - `stage_reset(keys)` 274 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 282
+  - `discard_pending()` 299
+  - `_quality_of(read)` 306 - Which preset these options match (3 = Custom).
+  - `load_settings()` 313
+  - `_load_file()` 318
+  - `save_settings()` 359
+  - `_apply_env_overrides()` 378
+  - `reset_section(keys)` 401
+  - `effective_ui_scale()` 407 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 417
+  - `apply()` 426
+  - `key_for(action)` 451
+  - `bind_key(action, keycode)` 456
+  - `apply_keys()` 461
+  - `key_name(action)` 476
 
 ## game/ground.gd (432 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 221
@@ -1165,13 +1165,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_fold(list)` 260
   - `describe(w, threads)` 283 - The lines of a report for one span's readings (see window()).
 
-## game/road_layer.gd (369 lines) - Roads worn in by villagers (the Beaten Paths upgrade) and the trodden ground on the way to becoming
-  - `setup(g)` 218
-  - `refresh()` 230 - Called once a frame from the game's _draw: picks up new wear (at most once a second, or at once
-  - `strength(sim, i)` 267 - How worn a tile on a path is, 0..1 (0: not a path): faint trails up to about half, roads above.
-  - `_rebuild(sim)` 290
-  - `_work(sim, us)` 305 - Goes on with it for about `us` (0: to the end).
-  - `_draw()` 365
+## game/road_layer.gd (368 lines) - Roads worn in by villagers (the Beaten Paths upgrade) and the trodden ground on the way to becoming
+  - `setup(g)` 217
+  - `refresh()` 229 - Called once a frame from the game's _draw: picks up new wear (at most once a second, or at once
+  - `strength(sim, i)` 266 - How worn a tile on a path is, 0..1 (0: not a path): faint trails up to about half, roads above.
+  - `_rebuild(sim)` 289
+  - `_work(sim, us)` 304 - Goes on with it for about `us` (0: to the end).
+  - `_draw()` 364
 
 ## autoload/updater.gd (351 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 43
@@ -1216,17 +1216,17 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_gui_input(ev)` 338
   - `_jump(p)` 356
 
-## game/static_layer.gd (310 lines) - "gpu_static" setting: the snow tint and the scenery (grass tufts, flowers,
-  - `setup(g)` 129
-  - `_place_code()` 140
-  - `_place(force)` 146 - The view angle of the moment to the shaders, and each chunk's box on screen (what Godot leaves out
-  - `refresh(snow_amt)` 161 - Called once a frame from the game's _draw (cheap unless something changed this step).
-  - `_sway_t()` 241 - The sway's clock, wrapped on the CPU to one period of sin(t * 1.6 - ph) (the shader sees small numbers only).
-  - `_redraw_chunk(k, n, worn)` 245
-  - `show_layer(on)` 252 - Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
-  - `_chunk_rect(k)` 257 - A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
-  - `_chunk_sig(k, n, worn)` 265
-  - `_rebuild_all()` 277
+## game/static_layer.gd (312 lines) - The snow tint and the scenery (grass tufts, flowers,
+  - `setup(g)` 131
+  - `_place_code()` 142
+  - `_place(force)` 148 - The view angle of the moment to the shaders, and each chunk's box on screen (what Godot leaves out
+  - `refresh(snow_amt)` 163 - Called once a frame from the game's _draw (cheap unless something changed this step).
+  - `_sway_t()` 243 - The sway's clock, wrapped on the CPU to one period of sin(t * 1.6 - ph) (the shader sees small numbers only).
+  - `_redraw_chunk(k, n, worn)` 247
+  - `show_layer(on)` 254 - Shown or hidden without the node's own visibility: that would redraw every chunk when shown again.
+  - `_chunk_rect(k)` 259 - A chunk's box on screen (its four corners through the view's angle; the scenery stands up to ~48 px).
+  - `_chunk_sig(k, n, worn)` 267
+  - `_rebuild_all()` 279
 
 ## autoload/mods.gd (325 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26

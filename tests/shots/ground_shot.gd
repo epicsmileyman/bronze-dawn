@@ -1,13 +1,13 @@
 extends Node
 ## The ground and scenery of one map type at its start, quickly (no match played first): open country, a shore and
-## round the peaks, in summer, then winter, autumn, turned 40 degrees and far out, each with gpu_static off and on.
+## round the peaks, in summer, then winter, autumn, turned 40 degrees and far out, each with the cached scenery (static_layer.gd) off and on.
 ##   MAP=<type> OUT=<folder> [QUICK=1: summer only] [ONLY=turned,winter] [SEED=17] godot --path . res://tests/shots/ground_shot.tscn
 var g
 var out := OS.get_environment("OUT")
 
 
 func _ready() -> void:
-	for kv in [["fx_quality", 0], ["detail_level", 2], ["multi_core", false], ["hover_info", false], ["edge_scroll", false], ["gpu_static", true]]:
+	for kv in [["fx_quality", 0], ["detail_level", 2], ["multi_core", false], ["hover_info", false], ["edge_scroll", false]]:
 		Settings.values[kv[0]] = kv[1]
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
@@ -68,7 +68,7 @@ func _snap(nm: String, at: Vector2, zoom: float) -> void:
 	g.zoom_level = zoom
 	g._apply_zoom()
 	for on in ([true, false] if OS.get_environment("QUICK") != "1" else [true]):
-		Settings.values["gpu_static"] = on
+		preload("res://scripts/game/static_layer.gd").plain = not on
 		g.cam.position = g.iso(at.x, at.y)
 		for i in 14:
 			await get_tree().process_frame

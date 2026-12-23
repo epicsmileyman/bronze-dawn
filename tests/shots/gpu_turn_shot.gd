@@ -8,7 +8,7 @@ extends Node
 ## pictures: the others' buildings got this angle's pictures in place, their trees keep the old rows),
 ## turnN_settled.png once the turn is over and every bucket is of this angle (must match turnN_still.png:
 ## the switches off, the turn over).
-## SL=1: "gpu_static" (the cached snow tint, roads, trodden ground and scenery) switched with them, in
+## SL=1: static_layer.gd (the cached snow tint and scenery) switched with them, in
 ## winter (SEASON=winter; the snow tint) or the season given, over a road and trodden ground.
 
 func _ready() -> void:
@@ -135,7 +135,7 @@ func _ready() -> void:
 			if gs_on:
 				Settings.set_v("gpu_statics", on)
 			if sl_on:
-				Settings.set_v("gpu_static", on)
+				preload("res://scripts/game/static_layer.gd").plain = not on
 			g.set_view_angle(deg_to_rad(deg - 15))
 			g.view_target = g.view_angle
 			for i in 2:
@@ -187,7 +187,7 @@ func _ready() -> void:
 		# script ms per frame of the parts that depend on the angle (the game is frozen: no steps)
 		Settings.set_v("gpu_units", true)
 		Settings.set_v("gpu_statics", gs_on)
-		Settings.set_v("gpu_static", sl_on)
+		preload("res://scripts/game/static_layer.gd").plain = not sl_on
 		for i in 30:
 			await get_tree().process_frame
 		for rep in 2:

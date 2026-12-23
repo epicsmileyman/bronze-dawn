@@ -148,7 +148,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.set_quality(2)
-	for k in ["gpu_units", "gpu_statics", "gpu_static"]:
+	for k in ["gpu_units", "gpu_statics"]:
 		Settings.set_v(k, true)
 	Settings.set_v("multi_core", false)
 	Settings.set_v("fx_quality", 3)

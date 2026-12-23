@@ -48,7 +48,7 @@ scripts/
                 pictures, shadows) -> game_units (units one by one, and the gpu_units batches) ->
                 game_fx (effects, weather, scenery) -> game_overlay (bars, hover cards, F10) -> game.gd.
                 Also here: ground.gd (ground shader), land_look.gd (each map type's colours and features),
-                wildlife.gd, fish_layer.gd, static_layer.gd (gpu_static cached layers), fog_layer.gd, post_fx.gd,
+                wildlife.gd, fish_layer.gd, static_layer.gd (cached scenery and snow tint), fog_layer.gd, post_fx.gd,
                 overlay.gd, vision.gd, warm_up.gd (the cover at game start), replay.gd
   ui/           THE INTERFACE, a chain: hud_base (state, widgets, helpers) -> hud_panels (scoreboard,
                 menu, players, big map) -> hud_top (top bar) -> hud_selection (selection panel and

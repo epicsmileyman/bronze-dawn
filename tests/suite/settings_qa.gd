@@ -43,7 +43,7 @@ func _mc_default_checks() -> void:
 	var old := ConfigFile.new()
 	old.set_value("player", "mc_default", 4)
 	old.set_value("options", "zoom_speed", 1.5)
-	for k in ["view_threads", "fog_spread", "gpu_weather", "gpu_minimap_fog"]:
+	for k in ["view_threads", "fog_spread", "gpu_weather", "gpu_minimap_fog", "gpu_static"]:
 		old.set_value("options", k, true)
 	old.save(Settings.PATH)
 	Settings._load_file()
@@ -51,7 +51,7 @@ func _mc_default_checks() -> void:
 	Settings.save_settings()
 	var again := ConfigFile.new()
 	check(again.load(Settings.PATH) == OK and again.get_value("options", "zoom_speed") == 1.5, "... and it is saved")
-	for k in ["view_threads", "fog_spread", "gpu_weather", "gpu_minimap_fog"]:
+	for k in ["view_threads", "fog_spread", "gpu_weather", "gpu_minimap_fog", "gpu_static"]:
 		check(not again.has_section_key("options", k), "... without " + k)
 	OS.set_environment("BD_CORES", cores)
 	var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
