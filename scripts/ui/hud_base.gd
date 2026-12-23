@@ -38,6 +38,7 @@ var info_detail: Label
 var buttons: GridContainer
 var queue_box: HBoxContainer
 var minimap: Control
+var map_corner: Control         # the stone it is set into, with its tablets
 var big_map: PanelContainer
 var big_minimap: Control
 var command_panel: PanelContainer
@@ -122,23 +123,7 @@ func _ready() -> void:
 	buttons.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	bh.add_child(buttons)
 
-	# ---- minimap (bottom right), in its own frame
-	var mpanel := PanelContainer.new()
-	mpanel.add_theme_stylebox_override("panel", UITheme.panel_style())
-	mpanel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	mpanel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	mpanel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	mpanel.offset_right = -6
-	mpanel.offset_bottom = -6
-	root.add_child(mpanel)
-	var mframe := PanelContainer.new()
-	mframe.add_theme_stylebox_override("panel", UITheme.slot_style())
-	mpanel.add_child(mframe)
-	minimap = preload("res://scripts/ui/minimap.gd").new()
-	minimap.game = game
-	minimap.custom_minimum_size = Vector2(256, 128)
-	mframe.add_child(minimap)
-	minimap.want_big.connect(open_big_map)
+	_make_minimap(root)
 
 	_make_messages(root)
 
@@ -226,57 +211,11 @@ func _ready() -> void:
 	var mc := _centered(root)
 	market = MarketWindow.new(game)
 	mc.add_child(market)
+	WindowParts.veil(market, mc)
 
-	# ---- the full map: the whole world on one screen, like its own tab
-	big_map = PanelContainer.new()
-	big_map.add_theme_stylebox_override("panel", UITheme.panel_style())
-	big_map.set_anchors_preset(Control.PRESET_FULL_RECT)
-	big_map.offset_left = 30
-	big_map.offset_top = 44
-	big_map.offset_right = -30
-	big_map.offset_bottom = -30
-	big_map.visible = false
-	root.add_child(big_map)
-	var bv := VBoxContainer.new()
-	big_map.add_child(bv)
-	var bt := HBoxContainer.new()
-	bv.add_child(bt)
-	var bl := UITheme.title("Map", 22)
-	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	bt.add_child(bl)
-	var bx := Button.new()
-	bx.text = "Close"
-	bx.focus_mode = Control.FOCUS_NONE
-	bx.pressed.connect(close_big_map)
-	bt.add_child(bx)
-	var bframe := PanelContainer.new()
-	bframe.add_theme_stylebox_override("panel", UITheme.slot_style())
-	bframe.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bv.add_child(bframe)
-	big_minimap = preload("res://scripts/ui/minimap.gd").new()
-	big_minimap.game = game
-	big_minimap.big = true
-	big_minimap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bframe.add_child(big_minimap)
-	big_minimap.want_close.connect(close_big_map)
-
-	# ---- the scoreboard: comes up when the game is won (and from the menu any time)
-	var scc := _centered(root)
-	score_panel = PanelContainer.new()
-	score_panel.add_theme_stylebox_override("panel", UITheme.panel_style())
-	score_panel.visible = false
-	scc.add_child(score_panel)
-	score_box = VBoxContainer.new()
-	score_box.add_theme_constant_override("separation", 10)
-	score_panel.add_child(score_box)
-
-	# ---- the F1 bug note: a picture of the game as it was, a line to type, Send
-	var ncc := _centered(root)
-	note = preload("res://scripts/ui/bug_note.gd").new()
-	note.add_theme_stylebox_override("panel", UITheme.panel_style())
-	ncc.add_child(note)
-	note.sent.connect(func(text, shot): game.save_bug_note(text, shot, note.info))
+	_make_big_map(root)
+	_make_scoreboard(root)
+	_make_bug_note(root)
 
 	# ---- natural disaster pop-up (top middle; the game keeps going)
 	_build_disaster_box(root)
@@ -287,6 +226,75 @@ func _ready() -> void:
 	fps_label.position = Vector2(-210, 6)      # (left of the match clock)
 	fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	root.add_child(fps_label)
+
+
+## The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
+func _make_minimap(root: Control) -> void:
+	minimap = preload("res://scripts/ui/minimap.gd").new()
+	minimap.game = game
+	minimap.want_big.connect(open_big_map)
+	map_corner = preload("res://scripts/ui/map_corner.gd").new(minimap)
+	map_corner.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	map_corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.add_child(map_corner)
+	map_corner.zoom_out.tooltip_text = "Zoom the view out (mouse wheel)"
+	map_corner.zoom_in.tooltip_text = "Zoom the view in (mouse wheel)"
+	map_corner.zoom_out.pressed.connect(_zoom_step.bind(1.0 / 1.25))
+	map_corner.zoom_in.pressed.connect(_zoom_step.bind(1.25))
+	map_corner.next_idle.pressed.connect(func():
+		if game.next_idle_villager():
+			Sfx.play("ui_select"))
+	var tip := func(): map_corner.next_idle.tooltip_text = "Next villager without a job (%s)" % Settings.key_name("idle_villager")
+	tip.call()
+	_on_settings(tip)
+	# (counted and described by _update_idle in hud_top.gd)
+	idle_panel = map_corner.all_idle
+	idle_label = map_corner.idle_count
+	idle_panel.gui_input.connect(_on_idle_click)
+
+
+## The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
+func _make_big_map(root: Control) -> void:
+	big_map = PanelContainer.new()
+	big_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	big_map.offset_left = 24
+	big_map.offset_top = 22
+	big_map.offset_right = -24
+	big_map.offset_bottom = -14
+	big_map.visible = false
+	root.add_child(big_map)
+	WindowParts.veil(big_map, big_map)
+	var v := WindowParts.dress(big_map, "MAP", game.my_slot, close_big_map)
+	var field := PanelContainer.new()
+	field.add_theme_stylebox_override("panel", UITheme.inset())
+	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(field)
+	big_minimap = preload("res://scripts/ui/minimap.gd").new()
+	big_minimap.game = game
+	big_minimap.big = true
+	field.add_child(big_minimap)
+	big_minimap.want_close.connect(close_big_map)
+	_fill_map_corners(field)
+
+
+## The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
+func _make_scoreboard(root: Control) -> void:
+	var c := _centered(root)
+	score_panel = PanelContainer.new()
+	score_panel.visible = false
+	c.add_child(score_panel)
+	WindowParts.veil(score_panel, c)
+	score_box = WindowParts.dress(score_panel, "SCOREBOARD", game.my_slot, func(): score_panel.visible = false)
+
+
+## The F1 bug note: a picture of the game as it was, a line to type, Send.
+func _make_bug_note(root: Control) -> void:
+	var c := _centered(root)
+	note = preload("res://scripts/ui/bug_note.gd").new()
+	note.slot = game.my_slot
+	c.add_child(note)
+	WindowParts.veil(note, c)
+	note.sent.connect(func(text, shot): game.save_bug_note(text, shot, note.info))
 
 
 ## A place in the middle of the screen for one window; clicks beside the window go through to the game.
@@ -344,11 +352,15 @@ func _cost_text(cost: Dictionary) -> String:
 
 
 # ---- generated stubs (tools/sim_stubs.py) - real versions are further down the chain ----
+func _fill_map_corners(field: Control) -> void:   # -> hud_panels.gd
+	pass
 func _help_text() -> String:   # -> hud_panels.gd
 	return ""
 func _on_resign() -> void:   # -> hud_panels.gd
 	pass
 func _refresh_players() -> void:   # -> hud_panels.gd
+	pass
+func _zoom_step(f: float) -> void:   # -> hud_panels.gd
 	pass
 func close_big_map() -> void:   # -> hud_panels.gd
 	pass
@@ -364,6 +376,6 @@ func _make_strip(root: Control) -> void:   # -> hud_top.gd
 	pass
 func _make_top_bar(root: Control) -> void:   # -> hud_top.gd
 	pass
-func _res_name(r: String) -> String:   # -> hud_top.gd
-	return ""
+func _on_idle_click(ev: InputEvent) -> void:   # -> hud_top.gd
+	pass
 # ---- end of generated stubs ----

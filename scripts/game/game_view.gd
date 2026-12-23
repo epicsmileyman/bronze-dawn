@@ -257,6 +257,7 @@ func mouse_world() -> Vector2:
 
 # ================================================================ camera
 const EDGE_MARGIN := 16.0        # screen pixels from the window's edge where edge panning starts (CAM-1)
+const EDGE_ON_HUD := 6.0          # ...and where it starts on the HUD (in the interface's own pixels), which reaches the edge itself
 
 
 func _camera_input(delta: float) -> void:
@@ -281,17 +282,19 @@ func _camera_input(delta: float) -> void:
 
 ## Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
 ## gets faster the closer to the edge; nothing while the window isn't focused, the mouse is outside it
-## or on the HUD, or the map is being dragged with the middle button.
+## or on the HUD (but for its outermost pixels), or the map is being dragged with the middle button.
 func edge_push() -> Vector2:
 	var vp := get_viewport()
 	if vp == null or not Settings.edge_scroll or not DisplayServer.window_is_focused() or not _mouse_in_window \
 			or _pan_drag:
 		return Vector2.ZERO
 	# not while the mouse is on the HUD (the resource bar along the top, the panels, the minimap):
-	# pointing at those mustn't move the map. Right against the edge, above the bar, still pans.
-	if vp.gui_get_hovered_control() != null:
+	# pointing at those mustn't move the map. Right against the edge of the screen it still pans.
+	var all := vp.get_visible_rect()
+	var m := vp.get_mouse_position()
+	if vp.gui_get_hovered_control() != null and all.grow(-EDGE_ON_HUD).has_point(m):
 		return Vector2.ZERO
-	return edge_push_at(vp.get_mouse_position(), vp.get_visible_rect().size)
+	return edge_push_at(m, all.size)
 
 
 func edge_push_at(m: Vector2, sz: Vector2) -> Vector2:
