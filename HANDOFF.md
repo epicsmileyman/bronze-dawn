@@ -53,7 +53,7 @@ scripts/
   ui/           THE INTERFACE, a chain: hud_base (state, widgets, helpers) -> hud_panels (scoreboard,
                 menu, players, big map) -> hud_top (top bar) -> hud_selection (selection panel and
                 buttons) -> hud.gd (per-frame refresh, hover tip).
-                Also here: techtree.gd, settings_panel.gd, market.gd, minimap.gd, menu_bg.gd,
+                Also here: techtree.gd + upgrade_card.gd, settings_panel.gd, market.gd, minimap.gd, menu_bg.gd,
                 ui_theme.gd, cursors.gd, scaled_frame.gd (one picture of a half-size sheet, drawn 2x)
   bench/        benchmark.gd, sysmon.gd (system load during a benchmark), core_probe.gd (--core-probe)
 native/         the sim in Rust (native/bd_sim), built into native/bin

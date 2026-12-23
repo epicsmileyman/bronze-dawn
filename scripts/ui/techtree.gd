@@ -14,7 +14,7 @@ const HEAD_H := 34.0            # a heading
 const LINE_H := 20.0            # a line of small text
 const TOP := 60.0               # the resource bar stays in sight above the window if there is room
 const BOX_W := 312.0            # the text of the description box
-const ROW_GAP := 7.0
+const ROW_GAP := 6.0
 const MAX_W := 1900.0
 const VEIL := Color(0.05, 0.03, 0.02, 0.62)
 
@@ -251,7 +251,6 @@ func _small_label(text: String) -> Label:
 func _add_card(key: String, d: Dictionary) -> void:
 	var id := key.get_slice(":", 1)
 	var card := Card.new()
-	card.key = key
 	card.title = d.get("name", id)
 	card.team = Mods.team_color(game.my_slot)
 	card.icon_path = d.get("icon", "")
@@ -260,11 +259,9 @@ func _add_card(key: String, d: Dictionary) -> void:
 	card.picture = (card.icon_path.left(at) if at >= 0 else "res://mods/core") + "/sprites/cards/" + key.replace("tech:", "").replace(":", "_")
 	if key.begins_with("civ:"):
 		card.strip = 0.0
-		card.pic = Card.PIC * 2
+		# (the picture files hold every art pixel as 2x2)
 		if Card.has_file(card.picture + ".png"):
-			card.pic = Mods.tex(card.picture + ".png").get_size()
-			if card.pic.x <= Card.PIC.x * 1.5:
-				card.pic *= 2
+			card.pic = Mods.tex(card.picture + ".png").get_size() / 2
 	else:
 		card.cost = d.get("cost", {})
 	card.pressed.connect(_on_card.bind(key))
@@ -305,19 +302,30 @@ func _is_military(t: String) -> bool:
 func _layout() -> void:
 	var vp := get_viewport_rect().size
 	var frame := get_theme_stylebox("panel").get_minimum_size()
-	var w := minf(vp.x - 24, MAX_W)
+	var w := minf(vp.x - 16, MAX_W)
 	var inner := w - frame.x
 	var spare: float = _chrome.get_child(0).get_combined_minimum_size().y + _chrome.get_child(2).get_combined_minimum_size().y + 8 + frame.y
+	# the sizes at which an art pixel is a whole number of screen pixels, from double down to single
+	var px: float = get_tree().root.content_scale_factor
+	var zooms := []
+	for k in range(int(2 * px + 0.01), 0, -1):
+		if k / px > 0.99:
+			zooms.append(k / px)
+	if zooms.is_empty() or zooms[-1] > 1.01:
+		zooms.append(1.0)       # (not whole, but better than having to scroll)
+	# the largest pictures that fit, the common upgrades' first
 	var h := 0.0
 	var fits := false
-	# the largest pictures that fit under the resource bar; else over it; else the window scrolls
-	for z in [[2, 2], [1, 2], [1, 1]]:
-		h = _place_all(inner, z[0], z[1])
-		if h + spare <= vp.y - TOP - 8:
-			fits = true
+	for a in zooms:
+		for b in zooms:
+			h = _place_all(inner, a, b)
+			fits = h + spare <= vp.y - 16
+			if fits:
+				break
+		if fits:
 			break
-	if not fits and h + spare > vp.y - 16:
-		h = _place_all(inner - 12, 1, 1)         # (room for the scroll bar)
+	if not fits:
+		h = _place_all(inner - 12, zooms[-1], zooms[-1])         # (it scrolls: room for the bar)
 	var foot_h := _foot.get_combined_minimum_size().y + 4
 	_foot.visible = h + spare + foot_h <= vp.y - TOP - 8
 	if _foot.visible:
@@ -329,15 +337,16 @@ func _layout() -> void:
 	_box_sig = ""
 
 
-## Places everything for this width and these zooms (common upgrades, a civilization's own); gives the height back.
-func _place_all(w: float, z_village: int, z_own: int) -> float:
+## Places everything for this width and these zooms (common upgrades; the civilizations and their own); gives the
+## height back.
+func _place_all(w: float, z_village: float, z_own: float) -> float:
 	_width = w
 	var y := 0.0
 	_put(_heads[0], 0, y, w, HEAD_H)
 	y += HEAD_H
 	for i in 2:
-		_put(_sides[i], i * w / 2, y, w / 2, LINE_H)
-	y += LINE_H + 2
+		_put(_sides[i], i * w / 2, y - LINE_H + 5, w / 2, LINE_H)       # (just under the heading's rule)
+	y += 8
 	var top := y
 	y = _place_sides(_village, 0, y, w, z_village)
 	_split = Rect2(floorf(w / 2), top, 1, y - top - ROW_GAP)
@@ -350,9 +359,9 @@ func _place_all(w: float, z_village: int, z_own: int) -> float:
 	if not _civs.is_empty():
 		var widest := 0.0
 		for c in _civs:
-			widest = maxf(widest, nodes["civ:" + c].button.tablet_size(1).x)
+			widest = maxf(widest, nodes["civ:" + c].button.tablet_size(z_own).x)
 		var per := clampi(int(w / (widest + 12)), 1, _civs.size())
-		y = _place_rows(_civs.map(func(c): return "civ:" + c), 0, y, w, 1, per)
+		y = _place_rows(_civs.map(func(c): return "civ:" + c), 0, y, w, z_own, per)
 	# your own civilization's upgrades on a field below
 	for c in _civs:
 		for key in _own[c][0] + _own[c][1]:
@@ -371,24 +380,24 @@ func _put(c: Control, x: float, y: float, w: float, h: float) -> void:
 
 
 ## Economy cards in the left half, military ones in the right.
-func _place_sides(part: Array, x: float, y: float, w: float, z: int) -> float:
-	var half := w / 2 - 6
-	var card_w: float = Card.PIC.x * z + Card.STRIP + Card.EDGE * 3 + 12
+func _place_sides(part: Array, x: float, y: float, w: float, z: float) -> float:
+	var half := w / 2 - 4
+	var card_w: float = Card.PIC.x * z + Card.STRIP + Card.EDGE * 3 + 3
 	var per := maxi(1, int(half / card_w))
 	return maxf(_place_rows(part[0], x, y, half, z, per), _place_rows(part[1], x + w - half, y, half, z, per))
 
 
-func _place_rows(keys: Array, x: float, y: float, w: float, z: int, per: int) -> float:
+func _place_rows(keys: Array, x: float, y: float, w: float, z: float, per: int) -> float:
 	var cell := floorf(w / per)
 	for i in range(0, keys.size(), per):
 		var row := keys.slice(i, i + per)
 		var lines := 1
 		for key in row:
-			lines = maxi(lines, nodes[key].button.name_in(cell - 6).size())
+			lines = maxi(lines, nodes[key].button.name_in(cell - 3).size())
 		var tall := 0.0
 		for k in row.size():
 			var card: Card = nodes[row[k]].button
-			card.place(Vector2(floorf(x + k * cell) + 3, y), cell - 6, z, lines)
+			card.place(Vector2(floorf(x + k * cell) + 2, y), cell - 3, z, lines)
 			nodes[row[k]].pos = card.position
 			tall = maxf(tall, card.size.y)
 		y += tall + ROW_GAP
@@ -665,6 +674,24 @@ func _dl(text: String, size := 15, color := UITheme.TEXT, icon: Texture2D = null
 	return l
 
 
+## Puts a line of the box beside a large picture.
+func _beside_picture(l: Label, tex: Texture2D) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(pic)
+	details.add_child(row)
+	l.reparent(row, false)
+	l.custom_minimum_size.x = BOX_W - tex.get_width() - 10
+	l.size = l.custom_minimum_size
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
 ## The box's title on its plaque.
 func _box_title(text: String) -> void:
 	var p := PanelContainer.new()
@@ -732,7 +759,10 @@ func _describe_tech(t: String, st: String, fixed: bool) -> void:
 	var p: Dictionary = sim.players[slot]
 	var td: Dictionary = D.techs[t]
 	_box_title(td.get("name", t))
-	_dl(td.get("description", ""))
+	var said := _dl(td.get("description", ""), 14)
+	var painted: String = nodes["tech:" + t].button.picture + ".png"
+	if Card.has_file(painted):
+		_beside_picture(said, Mods.tex(painted))
 	var lines := _effect_lines(td.get("effects", []))
 	if lines.size() > 0:
 		_dl("Effects", 15, C_HEAD)

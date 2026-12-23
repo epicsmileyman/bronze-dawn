@@ -4,7 +4,7 @@ extends Button
 
 const PIC := Vector2(56, 48)       # a picture's size in art pixels
 const EDGE := 2.0
-const STRIP := 40.0                # the strip at the side
+const STRIP := 38.0                # the strip at the side
 const GREEN := Color8(84, 128, 62)
 const NAME_SIZE := 13
 const NAME_LINE := 15.0
@@ -22,15 +22,14 @@ const SUN: Texture2D = preload("res://mods/core/sprites/ui/card_sun.png")
 static var _grey := {}             # texture -> the same without its colours
 static var _made := {}             # icons of the mods' resources, see res_icon
 
-var key := ""                      # "tech:x" or "civ:x"
 var title := ""
 var cost := {}                     # resource -> amount
 var short := {}                    # the resources there isn't enough of
 var state := ""                    # available, poor (too few points), done, queued, locked
 var mark := ""                     # "need" / "have": the card pointed at needs this one
 var lit := false                   # clicked on, or its civilization is the one shown
-var zoom := 1
-var pic := PIC                     # the picture's size (a civilization's may be larger)
+var zoom := 1.0                    # screen units per art pixel
+var pic := PIC                     # the picture's size in art pixels (a civilization's is wider)
 var strip := STRIP                 # (a civilization has no price: 0)
 var picture := ""                  # its files: <picture>.png and <picture>_relief.png
 var icon_path := ""                # shown on a bare tablet while there is no picture
@@ -57,10 +56,10 @@ func tablet_size(z := zoom) -> Vector2:
 
 ## Its place in the window: `width` wide with the tablet in the middle, the name below. `name_lines`: how many lines
 ## the row's longest name takes.
-func place(pos: Vector2, width: float, z: int, name_lines: int) -> void:
+func place(pos: Vector2, width: float, z: float, name_lines: int) -> void:
 	zoom = z
 	position = pos
-	size = Vector2(width, tablet_size().y + _name_gap() + name_lines * NAME_LINE)
+	size = Vector2(maxf(width, tablet_size().x), tablet_size().y + _name_gap() + name_lines * NAME_LINE)
 	_lines = name_in(width)
 	queue_redraw()
 
@@ -121,8 +120,10 @@ func _draw() -> void:
 	if glow.a > 0:
 		draw_rect(r.grow(2), glow)
 	draw_rect(r, INK)
-	# the picture
-	var pr := Rect2(r.position + Vector2(EDGE, EDGE), pic * zoom)
+	# the picture, on whole pixels of the screen (at 150% a unit is one and a half of them)
+	var px: float = get_tree().root.content_scale_factor
+	var at0 := ((global_position + r.position + Vector2(EDGE, EDGE)) * px).round() / px - global_position
+	var pr := Rect2(at0, pic * zoom)
 	_draw_picture(pr)
 	if over and state != "locked":
 		draw_rect(pr, Color(1, 1, 0.9, 0.0 if down else 0.12))
@@ -162,7 +163,7 @@ func _slab(sr: Rect2, col: Color) -> void:
 func _draw_picture(pr: Rect2) -> void:
 	var done := state == "done"
 	var path := picture + (".png" if done else "_relief.png")
-	var tex: Texture2D = Mods.team_tex(path, team) if has_file(path) else null
+	var tex: Texture2D = Mods.tex(path) if has_file(path) else null
 	if tex != null:
 		draw_texture_rect(_greyed(tex) if state == "locked" else tex, pr, false)
 		return
@@ -204,9 +205,9 @@ func _draw_strip(sr: Rect2) -> void:
 	for r in cost:
 		var ic := res_icon(r, 16)
 		if ic != null:
-			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(sr.position.x + 1, y, 16, 16), false)
+			draw_texture_rect(_greyed(ic) if state == "locked" else ic, Rect2(sr.position.x, y, 16, 16), false)
 		var n := str(int(cost[r]))
-		draw_string(font, Vector2(sr.end.x - 2 - _text_w(n, 12), y + 12), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, RED if short.has(r) and state != "locked" else ink)
+		draw_string(font, Vector2(sr.end.x - 1 - _text_w(n, 12), y + 12), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, RED if short.has(r) and state != "locked" else ink)
 		y += 16
 
 
