@@ -505,7 +505,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `bug_info()` 1125 - What was on screen when F9 was pressed: time, camera, selection (full entity data).
   - `_snapshot_positions()` 1143
 
-## game/game_view.gd (330 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
+## game/game_view.gd (333 lines) - Part 3: map <-> screen coordinates, turning the view, the camera.
 - **coordinates** (line 8)
   - `iso(x, y)` 11
   - `world_to_tile(p)` 21
@@ -525,12 +525,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `tick_f()` 249 - The game's clock for things that move between steps (arrows in flight, effects): the last finished
   - `mouse_world()` 254
 - **camera** (line 258)
-  - `_camera_input(delta)` 262
-  - `edge_push()` 285 - Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
-  - `edge_push_at(m, sz)` 297
-  - `_ramp(d, mg)` 304
-  - `zoom_at(new_level, mouse)` 311 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
-  - `_clamp_camera()` 324 - The view kept over the map (its four corners, wherever the view has turned them).
+  - `_camera_input(delta)` 263
+  - `edge_push()` 286 - Edge panning: how hard the mouse pushes the view (0-1 each way). Starts EDGE_MARGIN pixels in and
+  - `edge_push_at(m, sz)` 300
+  - `_ramp(d, mg)` 307
+  - `zoom_at(new_level, mouse)` 314 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
+  - `_clamp_camera()` 327 - The view kept over the map (its four corners, wherever the view has turned them).
 
 ## game/game_input.gd (1153 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
@@ -817,47 +817,47 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `toggle_big_map()` 510
   - `toggle_tree()` 517
 
-## ui/hud_top.gd (915 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
+## ui/hud_top.gd (918 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
   - `_make_top_bar(root)` 20 - The resource bar at the top centre, the food dial in its middle, and the match clock with its buttons at the
   - `_even_sides(sides)` 91
   - `_fill_dial()` 104 - The food's number, its gatherers and the tags under the dial.
-  - `_make_research_button(parent)` 130 - The research points on a clay tablet: a click opens the Upgrades window.
-  - `_make_clock(root)` 157 - The match clock with the menu button, and the small buttons in a column under it.
-  - `_make_strip(root)` 196 - The strip down the left edge (scripts/ui/hud_strip.gd).
-  - `_make_messages(root)` 207 - The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
-  - `_snug(st, room)` 241 - The same frame with other room inside (the pieces of UITheme are made for windows).
-  - `_res_icon(r)` 250
-  - `_picture(parent, picture, side)` 254
-  - `_bar_field(parent, picture, width)` 266 - One dark field of the bar: [the field, its number, the row under the number, its icon].
-  - `_small_count(parent, picture)` 291 - A tiny figure and how many: returns the number.
-  - `_tag_place(place, under)` 304 - Under this field (or the dial) tags can hang.
-  - `_tag(place, what, text, colour)` 321 - A tag hanging under the bar: a rate or a warning ("" takes it away). Returns its label.
-  - `_say(l, text)` 352 - (texts and colours are only handed to a label when they change: each makes Godot lay it out again)
-  - `_paint(l, colour)` 357
-  - `_tipped(c, icon)` 371
-  - `_tip(c, text)` 376 - The first line is the heading.
-  - `_make_bar_tip()` 380
-  - `_update_bar_tip(delta)` 409 - Every frame: is the mouse on something of the bar?
-  - `_update_amounts(p)` 433 - The numbers of the bar, with every update of the interface.
-  - `_update_clock(sim)` 451
-  - `_update_messages()` 458
-  - `_say_center(text)` 483
-  - `food_rates(sim, p)` 491 - My food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim)` 507
-  - `_res_name(r)` 517
-  - `_res_text(r)` 521
-  - `_census_run(job, nat)` 532
-  - `_census_take(job)` 536
-  - `_census(sim, aside)` 545 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
-  - `_update_res_tips(sim, p)` 605 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
-  - `_update_food(sim, p)` 669
-  - `_num(x)` 721
-  - `_update_season(sim)` 726 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
-  - `_build_disaster_box(root)` 767
-  - `_check_disaster(sim, delta)` 829
-  - `_disaster_show_me()` 857 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim, counted)` 883 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 899
+  - `_make_research_button(parent)` 129 - The research points on a clay tablet: a click opens the Upgrades window.
+  - `_make_clock(root)` 156 - The match clock with the menu button, and the small buttons in a column under it.
+  - `_make_strip(root)` 195 - The strip down the left edge (scripts/ui/hud_strip.gd).
+  - `_make_messages(root)` 206 - The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
+  - `_snug(st, room)` 240 - The same frame with other room inside (the pieces of UITheme are made for windows).
+  - `_res_icon(r)` 250 - The interface's own picture of a material; one that a mod adds has only its own icon.
+  - `_picture(parent, picture, side)` 256
+  - `_bar_field(parent, picture, width)` 268 - One dark field of the bar: [the field, its number, the row under the number, its icon].
+  - `_small_count(parent, picture)` 293 - A tiny figure and how many: returns the number.
+  - `_tag_place(place, under)` 306 - Under this field (or the dial) tags can hang.
+  - `_tag(place, what, text, colour)` 323 - A tag hanging under the bar: a rate or a warning ("" takes it away). Returns its label.
+  - `_say(l, text)` 354 - (texts and colours are only handed to a label when they change: each makes Godot lay it out again)
+  - `_paint(l, colour)` 359
+  - `_tipped(c, icon)` 373
+  - `_tip(c, text)` 378 - The first line is the heading.
+  - `_make_bar_tip()` 382
+  - `_update_bar_tip(delta)` 411 - Every frame: is the mouse on something of the bar?
+  - `_update_amounts(p)` 435 - The numbers of the bar, with every update of the interface.
+  - `_update_clock(sim)` 453
+  - `_update_messages()` 460
+  - `_say_center(text)` 485
+  - `food_rates(sim, p)` 493 - My food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim)` 509
+  - `_res_name(r)` 519
+  - `_res_text(r)` 523
+  - `_census_run(job, nat)` 534
+  - `_census_take(job)` 538
+  - `_census(sim, aside)` 547 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
+  - `_update_res_tips(sim, p)` 607 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
+  - `_update_food(sim, p)` 671
+  - `_num(x)` 723
+  - `_update_season(sim)` 728 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
+  - `_build_disaster_box(root)` 769
+  - `_check_disaster(sim, delta)` 832
+  - `_disaster_show_me()` 860 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim, counted)` 886 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 902
 
 ## ui/hud_selection.gd (743 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
   - `_fighting_all(sim, sel)` 18

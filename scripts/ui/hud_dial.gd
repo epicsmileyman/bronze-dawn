@@ -4,9 +4,9 @@ extends Control
 ## tools/art/gen_hud_top.py) with a groove that fills up with colour: how long the food lasts.
 ## The coloured part is made of whole art pixels and drawn again only when one more of them fills or empties.
 
-const ART := 54                 # the picture's size in art pixels (2 screen pixels each), and its groove
-const GROOVE_OUT := 22.0
-const GROOVE_IN := 18.5
+const ART := 58                 # the picture's size in art pixels (2 screen pixels each), and its groove
+const GROOVE_OUT := 24.0
+const GROOVE_IN := 20.5
 
 static var _ring_px: Array = []  # [angle 0..1 clockwise from the top, pixel, on the lit outer edge?], in that order
 

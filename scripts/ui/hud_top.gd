@@ -10,7 +10,7 @@ const WARN := Color8(255, 186, 84)
 const BAD := Color8(255, 112, 84)
 const COLD := Color8(176, 214, 255)
 const RING_MINUTES := 10.0       # food for this long, or longer: the ring round the food is full
-const MAP_ROOM := 236.0          # kept free at the bottom left for the map: the strip and the messages end above it
+const MAP_ROOM := 132.0          # kept free at the bottom left for the map: the strip and the messages end above it
 var _tags := {}                  # place under the bar -> its column of tags, see _tag()
 var _had := {}                   # the materials you have had some of: from then on they're no longer dimmed
 
@@ -19,7 +19,7 @@ var _had := {}                   # the materials you have had some of: from then
 ## top right. The bar hangs from the edge of the screen: its upper frame lies outside.
 func _make_top_bar(root: Control) -> void:
 	top_bar = PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel(), Vector4(14, 14, 14, 9)))
+	top_bar.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel_thin(), Vector4(14, 14, 14, 12)))
 	top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	top_bar.offset_top = -10
@@ -51,11 +51,11 @@ func _make_top_bar(root: Control) -> void:
 	for side in sides:
 		side.minimum_size_changed.connect(_even_sides.bind(sides))
 	# people: how many of how many, villagers and soldiers under it
-	var people := _bar_field(sides[0], Mods.team_tex(Mods.data.units.get("villager", {}).get("icon", ""), Mods.team_color(game.my_slot)), 42)
+	var people := _bar_field(sides[0], UIIcons.ui_icon("stat_people"), 42)
 	pop_panel = people[0]
 	_tipped(pop_panel, people[3])
 	pop_label = people[1]
-	for picture in ["hud_people", "hud_soldier"]:
+	for picture in ["stat_workers", "stat_soldiers"]:
 		pop_split.append(_small_count(people[2], picture))
 	_tag_place("people", pop_panel)
 	# the materials: three left of the dial, the others right of it
@@ -67,7 +67,7 @@ func _make_top_bar(root: Control) -> void:
 		_tipped(f[0], f[3])
 		f[0].modulate.a = 0.55
 		res_labels[r] = f[1]
-		res_hands[r] = _small_count(f[2], "hud_people")
+		res_hands[r] = _small_count(f[2], "stat_workers")
 	if res_panels.has("wood"):
 		_tag_place("wood", res_panels.wood)
 	_fill_dial()
@@ -103,25 +103,24 @@ func _even_sides(sides: Array[HBoxContainer]) -> void:
 ## The food's number, its gatherers and the tags under the dial.
 func _fill_dial() -> void:
 	res_panels["food"] = food_panel
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -3)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	food_panel.add_child(v)
-	var ic := _picture(v, _res_icon("food"), 30)
-	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var across := food_panel.custom_minimum_size.x
+	var ic := _picture(food_panel, _res_icon("food"), 48)
+	ic.position = Vector2(across / 2.0 - 24.0, 13)
 	_tipped(food_panel, ic)
 	var l := _hud_label(19)
 	l.add_theme_font_override("font", UITheme.bold_font())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
+	l.position = Vector2(0, 53)
+	l.size.x = across
+	food_panel.add_child(l)
 	res_labels["food"] = l
 	var low := HBoxContainer.new()
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
 	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(low)
-	res_hands["food"] = _small_count(low, "hud_people")
+	low.position = Vector2(0, 76)
+	low.size.x = across
+	food_panel.add_child(low)
+	res_hands["food"] = _small_count(low, "stat_workers")
 	_tag_place("food", food_panel)
 	food_rate = _tag("food", "rate", "...", UITheme.MUTED)
 
@@ -140,7 +139,7 @@ func _make_research_button(parent: Control) -> void:
 	row.add_theme_constant_override("separation", 3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
-	_tipped(b, _picture(row, _res_icon("research"), 28))
+	_tipped(b, _picture(row, _res_icon("research"), 24))
 	var l := Label.new()
 	l.add_theme_font_override("font", UITheme.bold_font())
 	l.add_theme_font_size_override("font_size", 19)
@@ -156,7 +155,7 @@ func _make_research_button(parent: Control) -> void:
 ## The match clock with the menu button, and the small buttons in a column under it.
 func _make_clock(root: Control) -> void:
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel(), Vector4(10, 14, 14, 9)))
+	frame.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel_thin(), Vector4(13, 14, 14, 12)))
 	frame.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	frame.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	frame.offset_top = -10
@@ -181,15 +180,15 @@ func _make_clock(root: Control) -> void:
 	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(col)
-	for it in [["hud_menu", "Menu (Esc)", "", toggle_menu], ["hud_score", "Scoreboard (%s)", "scoreboard", func(): toggle_scoreboard()],
-			["hud_map", "Full map (%s)", "toggle_map", func(): toggle_big_map()],
-			["hud_note", "Bug note (%s): a picture of the game and a line about what's wrong", "bug_note", func(): game.open_bug_note()]]:
-		var b := UITheme.tablet_button(load(UITheme.UI + it[0] + ".png"), 32)
+	for it in [["menu", "Menu (Esc)", "", toggle_menu], ["scoreboard", "Scoreboard (%s)", "scoreboard", func(): toggle_scoreboard()],
+			["map", "Full map (%s)", "toggle_map", func(): toggle_big_map()],
+			["bug", "Bug note (%s): a picture of the game and a line about what's wrong", "bug_note", func(): game.open_bug_note()]]:
+		var b := UITheme.tablet_button(UIIcons.ui_icon(it[0]), 32)
 		var say := func(): b.tooltip_text = UITheme.tip(it[1] % Settings.key_name(it[2]) if it[2] != "" else it[1])
 		say.call()
 		_on_settings(say)
 		b.pressed.connect(it[3])
-		(row if it[0] == "hud_menu" else col).add_child(b)
+		(row if it[0] == "menu" else col).add_child(b)
 
 
 ## The strip down the left edge (scripts/ui/hud_strip.gd).
@@ -247,7 +246,10 @@ func _snug(st: StyleBox, room: Vector4) -> StyleBox:
 	return s
 
 
+## The interface's own picture of a material; one that a mod adds has only its own icon.
 func _res_icon(r: String) -> Texture2D:
+	if ResourceLoader.exists(UIIcons.DIR + "res_" + r + ".png"):
+		return UIIcons.ui_icon("res_" + r)
 	return Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
 
 
@@ -271,7 +273,7 @@ func _bar_field(parent: Control, picture: Texture2D, width: int) -> Array:
 	row.add_theme_constant_override("separation", 3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(row)
-	var ic := _picture(row, picture, 26)
+	var ic := _picture(row, picture, 24 if picture == null or picture.get_width() == 24 else 32)     # (whole multiples of the picture)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", -3)
@@ -281,7 +283,7 @@ func _bar_field(parent: Control, picture: Texture2D, width: int) -> Array:
 	l.custom_minimum_size.x = width
 	v.add_child(l)
 	var low := HBoxContainer.new()
-	low.add_theme_constant_override("separation", 5)
+	low.add_theme_constant_override("separation", 4)
 	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(low)
 	return [p, l, low, ic]
@@ -290,10 +292,10 @@ func _bar_field(parent: Control, picture: Texture2D, width: int) -> Array:
 ## A tiny figure and how many: returns the number.
 func _small_count(parent: Control, picture: String) -> Label:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 3)
+	h.add_theme_constant_override("separation", 1)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(h)
-	_picture(h, load(UITheme.UI + picture + ".png"), 12)
+	_picture(h, UIIcons.ui_icon(picture), 16)
 	var l := _hud_label(12)
 	l.add_theme_color_override("font_color", UITheme.MUTED)
 	h.add_child(l)
@@ -379,7 +381,7 @@ func _tip(c: Control, text: String) -> void:
 
 func _make_bar_tip() -> void:
 	bar_tip = PanelContainer.new()
-	bar_tip.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel(), Vector4(16, 12, 16, 14)))
+	bar_tip.theme_type_variation = "TooltipPanel"
 	bar_tip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	bar_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -390,16 +392,16 @@ func _make_bar_tip() -> void:
 	v.add_theme_constant_override("separation", 7)
 	bar_tip.add_child(v)
 	var head := PanelContainer.new()
-	head.add_theme_stylebox_override("panel", _snug(UITheme.plaque(), Vector4(8, 3, 14, 3)))
+	head.add_theme_stylebox_override("panel", UITheme.tip_title())
 	v.add_child(head)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	head.add_child(row)
-	_bar_tip_icon = _picture(row, null, 28)
+	_bar_tip_icon = _picture(row, null, 24)
 	_bar_tip_title = UITheme.title("", 16)
 	row.add_child(_bar_tip_title)
 	_bar_tip_text = Label.new()
-	_bar_tip_text.add_theme_font_size_override("font_size", 15)
+	_bar_tip_text.theme_type_variation = "TooltipLabel"
 	v.add_child(_bar_tip_text)
 	for c in bar_tip.find_children("*", "Control", true, false):
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -730,7 +732,7 @@ func _update_season(sim: Sim) -> void:
 	var sd: Dictionary = sim.season_def()
 	if sn != _season_shown:
 		_season_shown = sn
-		season_icon.texture = Mods.tex(sd.get("icon", ""))
+		season_icon.texture = UIIcons.ui_icon("season_" + sn) if ResourceLoader.exists(UIIcons.DIR + "season_" + sn + ".png") else Mods.tex(sd.get("icon", ""))
 		var cols := {"spring": Color8(170, 230, 140), "summer": Color8(255, 220, 110), "autumn": Color8(240, 160, 80), "winter": Color8(190, 220, 255)}
 		season_label.add_theme_color_override("font_color", cols.get(sn, Color.WHITE))
 		season_bar.colour = cols.get(sn, Color.WHITE).darkened(0.15)
@@ -773,7 +775,8 @@ func _build_disaster_box(root: Control) -> void:
 	disaster_box.add_theme_stylebox_override("panel", UITheme.stone_panel())
 	disaster_box.visible = false
 	disaster_box.custom_minimum_size = Vector2(560, 0)
-	disaster_box.position = Vector2(-280, 176)      # (under the food dial and its tags)
+	disaster_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	disaster_box.offset_top = 176      # (under the food dial and its tags)
 	holder.add_child(disaster_box)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -839,7 +842,7 @@ func _check_disaster(sim: Sim, delta: float) -> void:
 		disaster_box.visible = true
 		disaster_box.modulate.a = 0.0
 		disaster_box.scale = Vector2(0.85, 0.85)
-		disaster_box.pivot_offset = Vector2(280, 0)
+		disaster_box.pivot_offset = Vector2(disaster_box.size.x / 2.0, 0)
 		var tw: Tween = create_tween().set_parallel()
 		tw.set_speed_scale(1.0 / maxf(Engine.time_scale, 0.01))     # same speed at any game speed
 		tw.tween_property(disaster_box, "modulate:a", 1.0, 0.35)

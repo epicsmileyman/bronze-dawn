@@ -25,7 +25,7 @@ func _ready() -> void:
 	check(g.edge_push() == Vector2.ZERO, "nothing once the mouse has left the window")
 	g._mouse_in_window = true
 	# the HUD: hovering the resource bar along the top doesn't move the map; the very top edge does
-	point(Vector2(60, 14))
+	point(Vector2(g.hud.pop_panel.get_global_rect().get_center().x, 14))
 	for i in 3:
 		await frame(g)
 	var over_bar: bool = stage.gui_get_hovered_control() != null
@@ -33,8 +33,8 @@ func _ready() -> void:
 	point(Vector2(sz.x / 2, 1))
 	for i in 3:
 		await frame(g)
-	check(stage.gui_get_hovered_control() == null and g.edge_push().y < -0.5 or not DisplayServer.window_is_focused(),
-		"right at the top edge, above the bar, it still pans up")
+	check(g.edge_push().y < -0.5 or not DisplayServer.window_is_focused(),
+		"right at the top edge, on the bar too, it still pans up")
 	point(sz / 2)          # (back in the middle, or the rest would pan away)
 	for i in 3:
 		await frame(g)
