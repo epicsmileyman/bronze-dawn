@@ -1,5 +1,5 @@
-"""The stone the small map is set into (sprites/ui/map_corner.png), the raised step on top of the windows
-(window_step.png) and the light arrow of a bargain (sign_arrow.png). Laid with the masonry of gen_stone_ui.py.
+"""The stone the small map is set into (sprites/ui/map_corner.png) and the light arrow of a bargain (sign_arrow.png).
+Laid with the masonry of gen_stone_ui.py.
 
 scripts/ui/map_corner.gd counts on the measures of the corner (screen pixels): the picture is 240x128, flush with the
 screen's lower left corner; the map's diamond is 224x112 at (8, 6). Stone only below its two lower edges, with room for
