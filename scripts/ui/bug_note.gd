@@ -8,10 +8,11 @@ extends PanelContainer
 signal sent(note: String, shot: Image)
 
 const MARK := Color(1.0, 0.15, 0.1)
-const PIC_W := 560.0
+const PIC_W := 640.0
 const HINT := "Drag on the picture to mark the spot. Enter sends, Esc cancels."
 
 var shot: Image
+var slot := 0                   # whose colours the window has
 var info := ""                  # what was on screen when F1 was pressed (the game fills it in)
 var strokes: Array = []         # each a PackedVector2Array of points, 0..1 across the picture
 var _pic: TextureRect
@@ -26,10 +27,9 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	add_child(v)
-	var title := Label.new()
-	title.text = "Bug note"
-	title.add_theme_font_size_override("font_size", 20)
-	v.add_child(title)
+	v.add_child(StoneWindow.head("BUG NOTE", slot, close))
+	var frame := StoneWindow.field(0)
+	v.add_child(frame.get_parent())
 	_pic = TextureRect.new()
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_pic.stretch_mode = TextureRect.STRETCH_SCALE
@@ -37,15 +37,14 @@ func _ready() -> void:
 	_pic.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pic.mouse_default_cursor_shape = Control.CURSOR_CROSS
 	_pic.gui_input.connect(_on_pic_input)
-	v.add_child(_pic)
+	frame.add_child(_pic)
 	_marks = Control.new()
 	_marks.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marks.draw.connect(_draw_marks)
 	_pic.add_child(_marks)
-	_hint = Label.new()
-	_hint.text = HINT
-	_hint.modulate = Color(1, 1, 1, 0.7)
+	_hint = StoneWindow.label(HINT, 14, UITheme.MUTED)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_hint)
 	_edit = LineEdit.new()
 	_edit.placeholder_text = "What's wrong here?"
@@ -54,7 +53,6 @@ func _ready() -> void:
 	v.add_child(_edit)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)
 	var clear := Button.new()
 	clear.text = "Clear marks"
@@ -62,12 +60,16 @@ func _ready() -> void:
 		strokes.clear()
 		_marks.queue_redraw())
 	row.add_child(clear)
+	var gap := Control.new()             # (what throws the marks away stands apart from what sends them)
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
 	var cancel := Button.new()
 	cancel.text = "Cancel"
 	cancel.pressed.connect(close)
 	row.add_child(cancel)
 	var send := Button.new()
 	send.text = "Send"
+	send.custom_minimum_size = Vector2(130, 0)
 	send.pressed.connect(_send)
 	row.add_child(send)
 
