@@ -23,8 +23,8 @@ func _snap(name: String) -> void:
 
 func _ready() -> void:
 	await start({"seed": 7}, 1)
-	Settings.values["ui_auto"] = true
-	Settings.apply_ui_scale()
+	Settings.set_v("ui_auto", true)
+	Settings.set_v("resolution", maxi(0, Settings.RESOLUTIONS.find(DisplayServer.screen_get_size())))
 	g.ais.clear()
 	var st: Vector2i = s.start_tiles[me]
 	var tc := {}
@@ -49,7 +49,7 @@ func _ready() -> void:
 	for i in workers.size():
 		var best := s.nearest_resource(Vector2i(st.x * Sim.M, st.y * Sim.M), ["palm", "cedar", "clay", "bush", "bush"][i], 40)
 		if not best.is_empty():
-			g.send({"t": "work", "ids": [workers[i]], "tgt": best.id})
+			g.send({"t": "gather", "ids": [workers[i]], "tgt": best.id})
 	g.hud.strip.groups = {1: army.slice(1, 10), 2: army.slice(10, 17), 5: army.slice(17)}
 	g.cam.position = g.iso(st.x + 4, st.y + 2)
 	Input.warp_mouse(Vector2(get_viewport().get_visible_rect().size) * 0.6)
@@ -60,10 +60,12 @@ func _ready() -> void:
 	for what in ["wood", "food", "research"]:
 		Input.warp_mouse(g.hud.res_panels[what].get_global_rect().get_center() * get_tree().root.content_scale_factor)
 		await _snap("tip_" + what)
+		print("  the mouse is on ", get_viewport().gui_get_hovered_control(), " at ", get_viewport().get_mouse_position())
 		check(g.hud.bar_tip != null and g.hud.bar_tip.visible, "%s: its description shows under the bar" % what)
 	Input.warp_mouse(Vector2(700, 500))
 	# the hungry winter
-	s.season_ticks = maxi(1, int(s.tick / 3.4))
+	while s.season() != "winter":
+		s.season_shift += 1
 	s.recompute(me)
 	p.res.food = 0
 	p.res.wood = 0
