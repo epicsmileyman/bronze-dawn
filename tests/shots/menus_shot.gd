@@ -69,9 +69,12 @@ func _ready() -> void:
 	Net.host("Matt")
 	for i in 7:
 		Net.add_ai()
-	main.hidden_open = true
+	Net.invite_code = "K7QM-3XPA-9TRD"
+	Net.lan_code = "B2FF-0C1D-77AA"
+	Net.vpn_code = "9XQ1-MM4T-30PD"
 	main._refresh_lobby()
 	await _snap("lobby_online")
+	main.hidden_open = true
 	Net.blocked = true
 	Net.upnp_state = "Your internet provider doesn't let friends connect in to this PC."
 	main._refresh_lobby()

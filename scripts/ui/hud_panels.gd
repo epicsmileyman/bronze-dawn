@@ -204,7 +204,7 @@ func _refresh_players() -> void:
 		c.queue_free()
 	var sim: Sim = game.sim
 	for p in sim.players:
-		var row := MenuKit.strip(player_rows, 28)
+		var row := MenuKit.strip(player_rows, 26)
 		var sw := ColorRect.new()
 		sw.color = Mods.team_color(p.slot)
 		sw.custom_minimum_size = Vector2(16, 16)

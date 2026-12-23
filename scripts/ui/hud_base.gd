@@ -40,7 +40,7 @@ var tree
 var msg_box: VBoxContainer
 var msg_frame: PanelContainer
 var center_label: Label
-var menu_panel: PanelContainer
+var menu_panel: StoneWindow
 var settings_panel: SettingsPanel
 var market: MarketWindow
 var fps_label: Label
@@ -317,10 +317,9 @@ func _make_center_label(root: Control) -> void:
 ## and the keys. Also the settings (the same window as on the main menu) and "Leave this match?".
 func _make_pause_menu(root: Control) -> void:
 	menu_shade = _shade(root)
-	var window := UITheme.window("MENU", func(): menu_panel.visible = false)
-	window.color = Mods.team_color(game.my_slot)
-	var mv := window.content
-	menu_panel = window
+	menu_panel = UITheme.window("MENU", func(): menu_panel.visible = false)
+	menu_panel.color = Mods.team_color(game.my_slot)
+	var mv := menu_panel.content
 	menu_panel.visible = false
 	_centered(root).add_child(menu_panel)
 	var list := VBoxContainer.new()
@@ -351,12 +350,10 @@ func _make_pause_menu(root: Control) -> void:
 		paused.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		list.add_child(paused)
 
-	info.add_child(_menu_title("Players"))
 	player_rows = VBoxContainer.new()
-	player_rows.add_theme_constant_override("separation", 3)
+	player_rows.add_theme_constant_override("separation", 2)
 	info.add_child(player_rows)
 	# this map's seed, to play it again later (type it into the lobby's Seed box)
-	info.add_child(_menu_title("Map"))
 	var sr := MenuKit.option_row(info, "", "map")
 	var seed_lbl: Label = sr.get_child(1)
 	var cs := Button.new()
@@ -364,8 +361,7 @@ func _make_pause_menu(root: Control) -> void:
 	cs.tooltip_text = UITheme.tip("Type it into the lobby's Seed box (same environment, size and number of players) to play this map again.")
 	cs.pressed.connect(func(): DisplayServer.clipboard_set(str(game.sim.map_seed)); cs.text = "Copied!")
 	sr.add_child(cs)
-	info.add_child(_menu_title("Keys"))
-	var help := MenuKit.small(_help_text(), 14, UITheme.TEXT)
+	var help := MenuKit.small(_help_text(), 13, UITheme.TEXT)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_on_settings(func(): help.text = _help_text())
@@ -392,12 +388,7 @@ func _make_pause_menu(root: Control) -> void:
 func _menu_page(which: int) -> void:
 	for i in menu_pages.size():
 		menu_pages[i].visible = i == which
-
-
-func _menu_title(text: String) -> Label:
-	var l := UITheme.title(text.to_upper(), 14)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	return l
+	menu_panel.title = ["MENU", "PLAYERS, MAP AND KEYS"][which]
 
 
 ## Darkens everything made before it; clicks go through.
@@ -553,10 +544,10 @@ func _on_resign() -> void:   # -> hud_panels.gd
 	pass
 func _refresh_players() -> void:   # -> hud_panels.gd
 	pass
-func menu_open() -> bool:   # -> hud_panels.gd
-	return false
 func close_big_map() -> void:   # -> hud_panels.gd
 	pass
+func menu_open() -> bool:   # -> hud_panels.gd
+	return false
 func open_big_map() -> void:   # -> hud_panels.gd
 	pass
 func show_scoreboard() -> void:   # -> hud_panels.gd

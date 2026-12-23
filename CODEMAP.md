@@ -763,28 +763,34 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud_base.gd (515 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
-  - `_ready()` 60
-  - `_centered(root)` 380 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
-  - `_bar_icon(plate, picture)` 388
-  - `_on_settings(f)` 407
-  - `_exit_tree()` 412
-  - `_plate(parent)` 420 - A small see-through chip on the top bar; returns the row inside it for its icon and text.
-  - `_compact_button(b)` 441 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 466
-  - `_over_buttons()` 477 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 484
-  - `_help_text()` 492
-  - `_on_resign()` 494
-  - `_refresh_players()` 496
-  - `close_big_map()` 498
-  - `open_big_map()` 500
-  - `show_scoreboard()` 502
-  - `toggle_menu()` 504
-  - `toggle_tree()` 506
-  - `_build_disaster_box(root)` 508
-  - `_on_idle_click(ev)` 510
-  - `_res_name(r)` 512
+## ui/hud_base.gd (566 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+  - `_ready()` 63
+  - `_make_center_label(root)` 306 - The big line near the top: paused, waiting for someone, who won. On a plaque of its own.
+  - `_make_pause_menu(root)` 318 - The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
+  - `_menu_page(which)` 388
+  - `_shade(root)` 395 - Darkens everything made before it; clicks go through.
+  - `_make_leave_window(root)` 406 - A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
+  - `_centered(root)` 429 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
+  - `_bar_icon(plate, picture)` 437
+  - `_on_settings(f)` 456
+  - `_exit_tree()` 461
+  - `_plate(parent)` 469 - A small see-through chip on the top bar; returns the row inside it for its icon and text.
+  - `_compact_button(b)` 490 - Top bar buttons: same see-through chip look, smaller text.
+  - `_hud_label(size)` 515
+  - `_over_buttons()` 526 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 533
+  - `_help_text()` 541
+  - `_on_resign()` 543
+  - `_refresh_players()` 545
+  - `close_big_map()` 547
+  - `menu_open()` 549
+  - `open_big_map()` 551
+  - `show_scoreboard()` 553
+  - `toggle_menu()` 555
+  - `toggle_tree()` 557
+  - `_build_disaster_box(root)` 559
+  - `_on_idle_click(ev)` 561
+  - `_res_name(r)` 563
 
 ## ui/hud_panels.gd (289 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
@@ -841,12 +847,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_upgrade_button(sim, parts)` 692
   - `_add_button(icon_path, tip, enabled, cb, parent)` 731
 
-## ui/hud.gd (254 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (255 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
   - `_job_now(job)` 45 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
   - `_process_inner(delta)` 59
-  - `_make_hover_tip()` 193
-  - `_update_hover_tip(delta)` 207
+  - `_make_hover_tip()` 194
+  - `_update_hover_tip(delta)` 208
 
 ## sim/ai.gd (1181 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -873,6 +879,54 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_pal_lapsed(sim, res, cost)` 1139 - Saving for the Palace counts as lapsed after 3 minutes with no progress (the wood and metal held
   - `_spare(sim, cost, type)` 1158 - Can we pay for this building and still have what we're saving up for (the barracks)? The barracks
   - `_afford(sim, cost)` 1175 - Like can_afford, but keeps about half a minute of food so the people don't go hungry.
+
+## main.gd (1159 lines) - Main menu and lobby. Starts a match when the host presses Start.
+  - `_ready()` 57
+  - `_build_menu()` 76
+  - `_full_scroll()` 128
+  - `_centre_in(parent)` 137 - A box that keeps what's put in it in the middle of `parent`.
+  - `_say(text)` 148 - The line that says what's going on; without a text its strip is gone too.
+  - `_column(sep)` 153
+  - `_build_home()` 161 - The first screen: a slim stone panel down the left edge (title, a boxed column of buttons, the mods), the town
+  - `_show_updates()` 228
+  - `_mods_text()` 233
+  - `_build_join()` 244 - The Multiplayer window: open a lobby of your own, or join one with its code.
+  - `_show_join(on)` 271
+  - `_wrapped(text)` 276
+  - `_build_lobby()` 284 - The match setup, one window: a row of drop-downs, the players on the left with the map beside them, then the
+  - `_fit_lobby()` 350 - The lobby window: as big as the screen has room for, up to a size where it would only get emptier.
+  - `_build_seats(left)` 364 - Left part of the lobby: the players' rows, adding computers, the codes for friends.
+  - `_build_map(right)` 418 - Beside the players: the map that will be played, and its seed.
+  - `_icon_button(icon, tip)` 463 - A small button with only an icon (still reached with the keyboard, unlike the HUD's tablets).
+  - `_build_rules(foot)` 472 - Bottom left of the lobby: the match's rules, a strip each, two side by side.
+  - `_apply_seed()` 495 - The host typed a seed: use it (digits only; anything else puts the current one back).
+  - `_section(text)` 505
+  - `_build_version_notice()` 512 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
+  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 540
+  - `_on_updater()` 547
+  - `_join()` 555
+  - `show_settings(on)` 561
+  - `_slot_color(slot)` 573 - Lobby colour of the player in this slot (slots follow the lobby's player order).
+  - `_team_picker(pid, host)` 580 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
+  - `_grey_button_tex(name)` 599 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
+  - `_color_button(pid, host)` 618 - The colour tablet at the start of a lobby row, in the player's colour.
+  - `_open_colors(anchor, pid)` 653
+  - `_refresh_codes()` 673
+  - `_unhandled_key_input(ev)` 752 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option. Esc closes the Multiplaye
+  - `_picker(parent, key, options, width)` 765 - The drop-down for one of the match's settings (`width` 0: as wide as there is room).
+  - `_switch(parent, key, sides)` 784 - ... or a switch, for one with two choices: [[value, word], [value, word]].
+  - `_refresh_lobby()` 796
+  - `_seat(pid, host)` 879 - One player's row in the lobby: colour, name, civilization, team, and a computer's level.
+  - `_update_preview()` 934 - Draws the actual map that will be played, from the same seed and settings.
+  - `_on_game_started(seed_value)` 979
+  - `start_replay(rep)` 989 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
+  - `_open_game(seed_value, rep)` 996 - From the menu into a game (`rep`: a recording to play back).
+  - `_bench_client()` 1012 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
+  - `_auto_bench()` 1028 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
+  - `_save_text(path, text)` 1075
+  - `run_benchmark(which, full, secs)` 1086
+  - `_show_benchmark(report, path)` 1096
+  - `_back_to_menu()` 1153
 
 ## bench/benchmark.gd (950 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 72 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
@@ -909,36 +963,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_unpause(g)` 918 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
   - `_time_jobs(g)` 930 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
-## main.gd (946 lines) - Main menu and lobby. Starts a match when the host presses Start.
-  - `_ready()` 43
-  - `_build_menu()` 62
-  - `_apply_seed()` 322 - The host typed a seed: use it (digits only; anything else puts the current one back).
-  - `_section(text)` 332
-  - `_build_version_notice(v)` 339 - The red notice for a player whose game is out of date (shown in the lobby or on the menu).
-  - `_on_version_mismatch(mine, theirs, out_of_date, other)` 382
-  - `_on_updater()` 389
-  - `_join()` 397
-  - `show_settings(on)` 403
-  - `_slot_color(slot)` 413 - Lobby colour of the player in this slot (slots follow the lobby's player order).
-  - `_team_picker(pid, host)` 420 - Team dropdown in a lobby row: "-" (no team) or Team 1-4. Teammates are allies and win together.
-  - `_grey_button_tex(name)` 439 - The theme's button frame turned grey, so tinting it gives any colour while keeping its bevel and rim.
-  - `_color_button(pid, host)` 458 - The "Color" button at the start of a lobby row: framed like the team picker, filled with the player's colour.
-  - `_open_colors(anchor, pid)` 507
-  - `_refresh_codes()` 527
-  - `_unhandled_key_input(ev)` 610 - The hidden menu: Ctrl+Shift+H in the lobby (host) shows or hides the Slavery option.
-  - `_setting_row(grid, label, key, options)` 618
-  - `_refresh_lobby()` 633
-  - `_update_preview()` 725 - Draws the actual map that will be played, from the same seed and settings.
-  - `_on_game_started(seed_value)` 767
-  - `start_replay(rep)` 777 - Watch a recorded match (Replay.load_file). Used by tests/manual/replay.tscn.
-  - `_open_game(seed_value, rep)` 784 - From the menu into a game (`rep`: a recording to play back).
-  - `_bench_client()` 800 - The second copy of the game in the benchmark's two-computer game (started by scripts/bench/benchmark.gd
-  - `_auto_bench()` 816 - The benchmark run from the command line, with no one at the keyboard: the game starts, runs it,
-  - `_save_text(path, text)` 863
-  - `run_benchmark(which, full, secs)` 874
-  - `_show_benchmark(report, path)` 884
-  - `_back_to_menu()` 940
-
 ## game/wildlife.gd (820 lines) - The small life of each map type, only for looks: river - herons, ducks, dragonflies; desert - lizards, a vulture
   - `setup(g)` 83
   - `limit()` 100 - How many there may be now: 0 = none at all.
@@ -969,34 +993,38 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw()` 726
   - `_draw_sky()` 792
 
-## ui/settings_panel.gd (616 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates, Benchmark.
-  - `_init(from_game)` 42
-  - `_ready()` 46
-  - `close()` 132 - Back / Esc. With changes not applied yet, asks first.
-  - `apply_changes()` 143
-  - `discard_changes()` 152
-  - `_show_leave(on)` 157
-  - `_refresh_apply()` 162
-  - `show_tab(name)` 173
-  - `_rebuild()` 187 - Every page made again, showing what the options are now.
-  - `_build_pages()` 192
-  - `_page_graphics(g)` 216
-  - `_page_audio(g)` 289
-  - `_page_controls(g)` 299
-  - `_page_gameplay(g)` 329
-  - `_page_benchmark(g)` 357 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
-  - `_page_updates(g)` 391
-  - `_bar()` 436
-  - `_refresh_updates()` 456
-  - `_label(g, text, tip)` 497
-  - `_muted(text)` 506
-  - `_check(g, text, key, tip)` 516
-  - `_option(g, text, key, labels, tip)` 525
-  - `_choice(g, text, key, vals, labels, tip)` 530 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
-  - `_refresh_keys()` 585
-  - `_start_capture(action)` 590
-  - `_input(ev)` 595
-  - `_unhandled_key_input(ev)` 612
+## ui/settings_panel.gd (651 lines) - The tabbed settings window: Graphics, Audio, Controls, Gameplay, Updates, Benchmark.
+  - `_init(from_game)` 46
+  - `_ready()` 50
+  - `_fit()` 136 - As tall as the screen has room for (the pages scroll).
+  - `close()` 141 - Back / Esc. With changes not applied yet, asks first.
+  - `apply_changes()` 152
+  - `discard_changes()` 161
+  - `_show_leave(on)` 166
+  - `_refresh_apply()` 171
+  - `show_tab(name)` 182
+  - `_rebuild()` 194 - Every page made again, showing what the options are now.
+  - `_build_pages()` 199
+  - `_page_graphics(g)` 222
+  - `_page_audio(g)` 299
+  - `_page_controls(g)` 311
+  - `_page_gameplay(g)` 334
+  - `_page_benchmark(g)` 363 - The benchmark: mock games of growing size, played by the game itself, with a report of where the
+  - `_page_updates(g)` 402
+  - `_bar()` 451
+  - `_refresh_updates()` 459
+  - `_row(g, text, tip)` 501 - One option: its name in the middle, a thin line under it; its control goes between them (add it to what's retu
+  - `_key_row(g, text, control)` 519 - A key and what it does, side by side (there are many of them).
+  - `_line(g)` 531
+  - `_head(g, text)` 540 - The name of a group of rows.
+  - `_muted(text)` 544
+  - `_check(g, text, key, tip)` 554
+  - `_option(g, text, key, labels, tip)` 562
+  - `_choice(g, text, key, vals, labels, tip)` 567 - Like _option, but stores the value itself (e.g. 1.5) instead of the index.
+  - `_refresh_keys()` 620
+  - `_start_capture(action)` 625
+  - `_input(ev)` 630
+  - `_unhandled_key_input(ev)` 647
 
 ## ui/techtree.gd (695 lines) - The Upgrades window: a tree of every upgrade with full details, plus the
   - `_ready()` 31
@@ -1079,6 +1107,46 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_exit_tree()` 672
   - `_split_host_port(text)` 681 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 695 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
+
+## ui/ui_theme.gd (523 lines) - The game's look, "carved stone at dawn" (docs/UI_STYLE.md), built from the pixel-art pieces in sprites/ui (made by
+  - `get_theme()` 29
+  - `font()` 36 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
+  - `bold_font()` 42
+  - `title_font()` 49 - Titles: Cinzel, carved Roman-style capitals.
+  - `_load_font(path)` 59
+  - `tex_box(name, margin, content, -1, -1, -1)` 71 - A piece cut in nine: `margin` screen pixels at each side stay as they are, the rest repeats. content: the room
+  - `panel_style(pad)` 87
+  - `slot_style(tint)` 91
+  - `_bar_fill(color)` 96 - The colouring of a bar, lying inside its frame.
+  - `_clay(t, cls, pad, looks, margin)` 104 - The five looks of a clay button: `pad` is the room round its text or icon (pressed: it sinks a pixel).
+  - `_ink(t, cls, color, off)` 113
+  - `_label_style(t, name, f, size, color, outline)` 119
+  - `build()` 129
+  - `title(text, size, color)` 263 - A big title in the carved display font with a dark outline.
+  - `apply_cursor()` 278
+  - `tip(text)` 288
+  - `stone_panel(pad)` 325 - A HUD piece or window: cut sandstone blocks (18 thick) round a dark inside. pad: the room kept free inside the
+  - `stone_panel_thin()` 330 - The same with a slim frame (10 thick), for small things: a strip, a tag, a list.
+  - `inset()` 335 - A dark inset field on a stone panel (a number, a stat, the portrait).
+  - `plaque()` 340 - The small dark plaque a heading stands on.
+  - `tip_title()` 345 - The strip a description's title stands on, inside a "TooltipPanel" box.
+  - `trim(color, 100, 200)` 351 - The narrow painted band along the top of a panel, in a player's colour: rising half suns (24 high). A TeamTrim
+  - `band()` 358 - The band where it stands for nobody (menus, under titles).
+  - `ornament(small)` 363 - The game's sign, a sun rising over the horizon; small: for the corner of a card (researched).
+  - `tablet_button(icon, size)` 373 - A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
+  - `set_active(b, on)` 387 - Shows that what a button stands for is on (gold-yellow), for buttons that aren't toggles. Tablets and text but
+  - `close_button(size)` 393 - The red tablet with a cross at a window's top right corner.
+  - `window(title, on_close)` 402 - A whole window: stone with a raised step on its top edge, painted bands, the title strip, the red close tablet
+  - `title_strip(text, size)` 411 - The dark strip along the top of a panel with a name on a thin rule; its `text` can be changed. In a panel with
+  - `menu_button(text)` 419 - A big button of a menu, with carved letters.
+  - `side_tab(text, group)` 428 - The button of one page of a window (a toggle: give them all the same group); the open page's is grey.
+  - `cost_box(icon, text, ground)` 438 - One part of a price: the icon over the number. ground: "ok" (green: there's enough), "short" (red) or "plain" 
+  - `word_switch(off_word, on_word, on)` 460 - A choice between two words: No [ ] Yes. Its `switch` is the CheckButton (toggled, button_pressed, disabled).
+  - `life_bar(numbers)` 468 - A life bar: set_life(now, full); green, yellow, red by itself. `numbers`: writes "35 / 60" on it.
+  - `map_stone()` 479
+  - `label(text, style)` 489 - A text in one of the styles: "HeadingLabel" (carved gold capitals), "NumberLabel" (bold, outlined), "SmallLabe
+  - `heading(text, size)` 497 - A heading on its plaque with a thin rule running out to both sides.
+  - `rule()` 515 - A thin line with a bead at both ends, as long as there's room.
 
 ## game/vision.gd (641 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
@@ -1172,29 +1240,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_rebuild(sim)` 289
   - `_work(sim, us)` 304 - Goes on with it for about `us` (0: to the end).
   - `_draw()` 364
-
-## ui/ui_theme.gd (318 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
-  - `get_theme()` 21
-  - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
-  - `bold_font()` 34
-  - `title_font()` 41 - Titles: Cinzel, carved Roman-style capitals.
-  - `_load_font(path)` 51
-  - `tex_box(name, margin, content, -1, -1, -1)` 61
-  - `panel_style()` 74
-  - `slot_style(tint)` 81
-  - `build()` 85
-  - `title(text, size, color)` 174 - A big title in the carved display font with a dark outline.
-  - `ornament()` 189
-  - `band()` 197
-  - `apply_cursor()` 207
-  - `tip(text)` 217
-  - `_flat(bg, edge, pad)` 258
-  - `stone_panel()` 268 - A HUD piece or window: cut stone blocks round a dark inside.
-  - `inset()` 273 - A dark inset field on a stone panel (a number, a stat, the portrait).
-  - `plaque()` 278 - The small dark plaque a heading stands on.
-  - `trim(_color, 100, 200)` 283 - The narrow painted band along the top of a panel, in a player's colour (24 high at most).
-  - `tablet_button(icon, size)` 288 - A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
-  - `heading(text, size)` 300 - A heading on its plaque with a thin rule running out to both sides.
 
 ## autoload/updater.gd (351 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 43
@@ -1299,14 +1344,22 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `micro()` 203
   - `report()` 223
 
-## game/warm_up.gd (193 lines) - The first moments of a game, behind a plain cover: everything the graphics card meets for the first time
+## game/warm_up.gd (198 lines) - The first moments of a game, behind a plain cover: everything the graphics card meets for the first time
   - `wanted(tree)` 28
   - `setup(g)` 91
-  - `_probe(what, mat)` 112
-  - `_view(angle, zoom)` 125
-  - `_process(_delta)` 133
-  - `_back()` 176 - The view as the player left it.
-  - `_done()` 186
+  - `_probe(what, mat)` 117
+  - `_view(angle, zoom)` 130
+  - `_process(_delta)` 138
+  - `_back()` 181 - The view as the player left it.
+  - `_done()` 191
+
+## ui/menu_bg.gd (187 lines) - Decorative backdrop for the menus: a little mud-brick town by a river,
+  - `_ready()` 18
+  - `_random_spot()` 49
+  - `_process(delta)` 57
+  - `_is_water(x, y)` 91
+  - `_iso(x, y)` 96
+  - `_draw()` 100
 
 ## bench/frame_log.gd (145 lines) - Where every single frame went, for finding what the slowest ones are made of (the benchmark and
   - `start(game)` 28
@@ -1330,14 +1383,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_refresh()` 164
   - `_do_trade()` 197
   - `_do_send()` 202
-
-## ui/menu_bg.gd (180 lines) - Decorative backdrop for the menus: a little mud-brick town by a river,
-  - `_ready()` 17
-  - `_random_spot()` 48
-  - `_process(delta)` 56
-  - `_is_water(x, y)` 90
-  - `_iso(x, y)` 95
-  - `_draw()` 99
 
 ## game/replay.gd (167 lines) - Records a match so it can be played back exactly (the sim is deterministic: same seed + same
   - `start(seed_value, plist, colors, settings, players, my_peer)` 26
@@ -1386,6 +1431,15 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `ground(map_type, key)` 44
   - `map_tone(map_type, kind, c)` 51 - The minimap's (and the lobby preview's) colour of a kind of ground, moved the way the ground itself is.
 
+## ui/menu_kit.gd (100 lines) - What the menus (main menu, lobby, settings, pause menu) share on top of UITheme's pieces: wide clay buttons with
+  - `wide_button(text, icon, height, font_size)` 8 - A wide clay button with an icon and a carved name.
+  - `light(b, on)` 29 - Lights a wide button up in gold (the open window, Start) or back to plain clay.
+  - `strip(parent, height)` 34 - A dark strip across the window; returns the row inside it. Its parent is the strip itself.
+  - `option_row(parent, text, icon, tip)` 50 - A strip for one option: icon, name, and room for its control on the right.
+  - `icon_box(name)` 64 - An icon on dark ground: the coloured ones as they are, the pressed-in ones on a small clay tablet.
+  - `picture(tex, size)` 81 - A pixel-art picture at a fixed size.
+  - `small(text, size, color)` 94 - Small quiet text.
+
 ## game/post_fx.gd (101 lines) - Post-processing over the world (not the menus), by the "Post-processing" quality:
   - `_ready()` 74
   - `_apply()` 88
@@ -1405,15 +1459,42 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_rect_region(ci, rect, src, modulate, transpose, _clip_uv)` 44
   - `full_image()` 50 - The picture at full size, as an image (made once).
 
+## ui/stone_window.gd (63 lines) - A window (UITheme.window): a stone frame with a raised step in the middle of its top edge, a painted band and the
+  - `_init()` 28
+  - `_draw()` 56
+
 ## ui/cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
   - `_art(name)` 14
   - `pixel_size()` 25
   - `set_cursor(name, force)` 29
   - `refresh()` 50 - Called when the UI scale changes.
 
+## ui/life_bar.gd (42 lines) - A life bar in a bronze frame (UITheme.life_bar): green, yellow under two thirds, red under one third.
+  - `_init()` 13
+  - `set_life(now, full)` 17
+  - `_draw()` 25
+
+## ui/word_switch.gd (34 lines) - A choice between two words with a switch between them: No [ ] Yes (UITheme.word_switch). The chosen word is lit; a
+  - `_init()` 10
+  - `set_words(off_word, on_word)` 26
+  - `_light(on)` 31
+
+## ui/team_trim.gd (29 lines) - The painted band of rising half suns in a player's colour (UITheme.trim). Two pictures that repeat along it: the
+  - `_init()` 17
+  - `_draw()` 24
+
+## ui/ui_icons.gd (25 lines) - The interface's own icons by name: UIIcons.ui_icon("attack_move"). All names and what they mean are in
+  - `ui_icon(name)` 14 - The icon called `name` (without the "ui_" of its file), or null if there is none.
+
+## ui/dial.gd (24 lines) - The big round dial (96x96): a stone ring with a groove that fills clockwise from the top. `value` 0..1 is how full it
+  - `_init()` 14
+
 ## game/fog_layer.gd (20 lines) - Draws the fog of war over the world (a child of the game, so it goes on top of the units).
   - `_process(_delta)` 8
   - `_draw()` 14
+
+## ui/title_strip.gd (23 lines) - The dark strip along the top of a panel or window, with a name on a thin rule (UITheme.title_strip).
+  - `_init()` 13
 
 ## game/overlay.gd (12 lines) - Screen-space layer between the world and the HUD: crisp progress bars that
   - `_process(_d)` 6

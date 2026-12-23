@@ -26,6 +26,7 @@ var status_label: Label
 var civ_ids: Array = []
 var ai_button: Button
 var code_box: VBoxContainer
+var code_scroll: ScrollContainer
 var main_panel: PanelContainer
 var players_scroll: ScrollContainer
 var home_box: HBoxContainer
@@ -33,7 +34,7 @@ var join_window: StoneWindow   # Multiplayer: host or join
 var multi_btn: Button
 var lobby_frame: CenterContainer
 var lobby_window: StoneWindow
-var status_lobby: VBoxContainer    # the lobby's Start corner; the status line goes there too
+var status_lobby: VBoxContainer    # where the status line goes in the lobby (above the rules)
 var start_why: Label              # what's missing before the game can start
 var leave_btn: Button
 var civ_row: Control
@@ -115,6 +116,7 @@ func _build_menu() -> void:
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status_label.add_theme_font_size_override("font_size", 15)
 	status_label.add_theme_stylebox_override("normal", UITheme.plaque())
 	status_home.add_child(status_label)
 	_say("")
@@ -322,33 +324,44 @@ func _build_lobby() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 14)
 	lobby_box.add_child(foot)
-	_build_rules(foot)
-	status_lobby = _column(4)
-	status_lobby.custom_minimum_size = Vector2(SIDE, 0)
+	status_lobby = _column(6)
+	status_lobby.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_lobby.alignment = BoxContainer.ALIGNMENT_END
 	foot.add_child(status_lobby)
+	_build_rules(status_lobby)
+	var go := _column(4)
+	go.custom_minimum_size = Vector2(SIDE, 0)
+	go.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_child(go)
 	start_why = _wrapped("")
 	start_why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	start_why.add_theme_color_override("font_color", Color8(244, 150, 120))
-	status_lobby.add_child(start_why)
+	go.add_child(start_why)
 	start_btn = MenuKit.wide_button("Start Game", "", 50, 22)
 	MenuKit.light(start_btn, true)
 	start_btn.pressed.connect(func(): Net.start_game())
-	status_lobby.add_child(start_btn)
+	go.add_child(start_btn)
 	leave_btn = MenuKit.wide_button("Leave Lobby", "", 32, 13)
 	leave_btn.pressed.connect(func(): Net.leave())
-	status_lobby.add_child(leave_btn)
+	go.add_child(leave_btn)
 
 
 ## The lobby window: as big as the screen has room for, up to a size where it would only get emptier.
 func _fit_lobby() -> void:
-	if lobby_window != null and is_instance_valid(lobby_window):
-		lobby_window.custom_minimum_size = Vector2(minf(menu.size.x - 20, 1100), minf(menu.size.y - 28, 700 if Net.online else 660))
+	if menu == null or lobby_window == null or not is_instance_valid(lobby_window):
+		return
+	var high := minf(menu.size.y - 28, 700 if Net.online else 660)
+	# the codes for friends get what's left when three players show, and scroll beyond that
+	code_scroll.visible = code_box.get_child_count() > 0
+	code_scroll.custom_minimum_size.y = 0
+	lobby_window.custom_minimum_size = Vector2(minf(menu.size.x - 36, 1100), 0)
+	var spare := high - lobby_window.get_combined_minimum_size().y - SEAT_HIGH
+	code_scroll.custom_minimum_size.y = minf(code_box.get_combined_minimum_size().y, maxf(44, spare))
+	lobby_window.custom_minimum_size.y = high
 
 
 ## Left part of the lobby: the players' rows, adding computers, the codes for friends.
 func _build_seats(left: VBoxContainer) -> void:
-	left.add_child(_section("Players"))
 	var heads := HBoxContainer.new()
 	heads.add_theme_constant_override("separation", 8)
 	var heads_in := MarginContainer.new()              # (as far in as the rows' contents)
@@ -356,11 +369,13 @@ func _build_seats(left: VBoxContainer) -> void:
 	heads_in.add_theme_constant_override("margin_right", 28)
 	heads_in.add_child(heads)
 	left.add_child(heads_in)
-	for h in SEAT_COLUMNS:
+	var title := _section("Players")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heads.add_child(title)
+	for h in SEAT_COLUMNS.slice(2):
 		var l := MenuKit.small(h[0], 12)
 		l.custom_minimum_size = Vector2(h[1], 0)
-		if h[0] == "Player":
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_END
 		heads.add_child(l)
 	players_box = _column(4)
 	players_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -368,7 +383,7 @@ func _build_seats(left: VBoxContainer) -> void:
 	players_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	players_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	players_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	players_scroll.custom_minimum_size = Vector2(0, 3 * SEAT_HIGH)
+	players_scroll.custom_minimum_size = Vector2(0, 2 * SEAT_HIGH)
 	var players_in := MarginContainer.new()
 	players_in.add_theme_constant_override("margin_right", 8)
 	players_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -389,11 +404,13 @@ func _build_seats(left: VBoxContainer) -> void:
 		civ_pick.add_item(Mods.data.civs[c].get("name", c))
 	civ_pick.item_selected.connect(func(i): Net.set_civ(civ_ids[i]))
 	h3.add_child(civ_pick)
+	code_scroll = ScrollContainer.new()
+	code_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(code_scroll)
 	code_box = _column(4)
-	left.add_child(code_box)
-	civ_desc = _wrapped("")
-	civ_desc.add_theme_color_override("font_color", UITheme.TEXT)
-	left.add_child(civ_desc)
+	code_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	code_box.minimum_size_changed.connect(_fit_lobby)
+	code_scroll.add_child(code_box)
 	mods_lobby = left
 
 
@@ -436,6 +453,9 @@ func _build_map(right: VBoxContainer) -> void:
 	reroll_btn.tooltip_text = "Reroll: a new random seed, same environment"
 	reroll_btn.pressed.connect(func(): Net.reroll_map())
 	seedrow.add_child(reroll_btn)
+	civ_desc = _wrapped("")
+	civ_desc.add_theme_color_override("font_color", UITheme.TEXT)
+	right.add_child(civ_desc)
 	mods_lobby = right
 
 
@@ -449,7 +469,7 @@ func _icon_button(icon: String, tip: String) -> Button:
 
 
 ## Bottom left of the lobby: the match's rules, a strip each, two side by side.
-func _build_rules(foot: HBoxContainer) -> void:
+func _build_rules(foot: Container) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -793,7 +813,7 @@ func _refresh_lobby() -> void:
 		if in_lobby:
 			if not Net.online:
 				_say("")                               # (a wrong code typed before is old news)
-			status_lobby.move_child(status_label, 0)     # (above Start)
+			status_lobby.move_child(status_label, 0)     # (above the rules)
 	var host := Net.is_host()
 
 	for c in players_box.get_children():
