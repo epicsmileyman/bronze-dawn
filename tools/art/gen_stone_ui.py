@@ -221,6 +221,7 @@ CLAY = {   # face, light edge, dark edge, lip (the side of the tablet seen from 
     "active": ((243, 201, 88), (255, 236, 156), (212, 158, 54), (158, 104, 34)),
     "pressed": ((224, 174, 74), (184, 128, 48), (240, 200, 110), (158, 104, 34)),
     "disabled": ((140, 131, 122), (160, 151, 141), (122, 113, 105), (94, 86, 80)),
+    "open": ((104, 96, 90), (74, 67, 62), (128, 119, 111), (74, 67, 62)),
     "red_normal": ((178, 62, 44), (222, 112, 82), (142, 42, 32), (100, 28, 24)),
     "red_hover": ((206, 80, 56), (246, 144, 108), (166, 54, 40), (120, 36, 28)),
     "red_pressed": ((150, 46, 34), (108, 30, 24), (184, 74, 54), (100, 28, 24)),
@@ -233,7 +234,7 @@ def tablet(look, seed=11):
     face, light, dark, lip = CLAY[look]
     a = canvas(S, S)
     rnd = random.Random(seed)
-    down = look.endswith("pressed")
+    down = look.endswith("pressed") or look == "open"
     fill(a, 0, 0, S - 1, S - 1, INK)
     fill(a, 1, 1, S - 2, S - 2, face)
     for y in range(4, S - 4):
@@ -257,6 +258,23 @@ def tablet(look, seed=11):
     cut(a, 1)
     for y, x in ((1, 1), (1, S - 2), (S - 2, 1), (S - 2, S - 2)):
         put(a, x, y, INK)
+    return a
+
+
+def wide(look):
+    """40x32, corners of 8: a big tablet with a line scratched into the clay all round, for the menus' buttons."""
+    face, light, dark, lip = CLAY[look]
+    small = tablet(look)
+    a = canvas(40, 32)
+    a[:, :16] = small[:, :16]; a[:, 24:] = small[:, 16:]
+    a[:, 16:24] = small[:, 8:16]
+    y1 = 27 if look != "pressed" else 28
+    line, glow = mix(face, dark, 0.95), mix(face, light, 0.6)
+    ring(a, 4, 4, 35, y1 - 1, glow)
+    ring(a, 3, 3, 34, y1 - 2, line)
+    for x0, y0 in ((3, 3), (33, 3), (3, y1 - 4), (33, y1 - 4)):        # small squares in the corners
+        fill(a, x0, y0, x0 + 2, y0 + 2, line)
+        put(a, x0 + 1, y0 + 1, glow)
     return a
 
 
@@ -355,6 +373,55 @@ def tip_title():
     fill(a, 0, 0, 11, 11, (84, 62, 45))
     for x in range(12):
         put(a, x, 0, (108, 82, 58)); put(a, x, 10, (186, 158, 114)); put(a, x, 11, (25, 19, 17))
+    return a
+
+
+def title_strip():
+    """The dark strip along the top of a panel or window that a name stands on."""
+    a = canvas(12, 16)
+    fill(a, 0, 0, 11, 15, (43, 34, 30))
+    for x in range(12):
+        put(a, x, 0, (26, 20, 17)); put(a, x, 1, (35, 27, 24)); put(a, x, 14, (150, 122, 84)); put(a, x, 15, (32, 25, 21))
+    return a
+
+
+def cost(ground):
+    """A box for one part of a price: green ground: there's enough of it, red: too little, plain: a time, a number."""
+    face, light, dark = {"ok": ((58, 98, 46), (112, 160, 84), (36, 64, 30)), "short": ((140, 42, 32), (212, 98, 74), (92, 26, 22)),
+                         "plain": ((64, 52, 45), (132, 108, 82), (40, 32, 28))}[ground]
+    a = canvas(16, 16)
+    fill(a, 0, 0, 15, 15, face)
+    ring(a, 0, 0, 15, 15, INK)
+    ring(a, 1, 1, 14, 14, light, dark)
+    cut(a, 1)
+    return a
+
+
+def step():
+    """The raised step in the middle of a window's top edge: a course of three blocks, 72x11; its corners of 24 stay, so
+    the middle block takes all the length. It covers the edge under it."""
+    W, H = 72, 11
+    a, ids = canvas(W, H), np.zeros((H, W), int)
+    for y in range(H):
+        for x in range(W):
+            low = y >= 5
+            if (x < 6 or x >= W - 6) and not low:
+                continue            # the step's own shoulders
+            if y == H - 1 or y == 0 or x in (0, W - 1):
+                put(a, x, y, INK)
+            elif low and (x < 6 or x >= W - 6):
+                ids[y, x] = 1 if x < 6 else 2
+            else:
+                ids[y, x] = -1 if x in (22, W - 23) else (3 if x < 22 else (5 if x > W - 23 else 4))
+    masonry(a, ids, 17)
+    for x in list(range(0, 6)) + list(range(W - 6, W)):
+        put(a, x, 4, INK)
+    for y in range(0, 5):
+        put(a, 5, y, INK); put(a, W - 6, y, INK)
+    for x in range(24, W - 24):          # (this stretch repeats: only streaks along it)
+        for y in range(3, H - 3):
+            put(a, x, y, mul(STONES[0], 0.95 if y % 3 == 0 else 1.0))
+    disc(a, 14.5, 5.5, 2.5, BRONZE, BRONZE_L, BRONZE_D); disc(a, W - 14.5, 5.5, 2.5, BRONZE, BRONZE_L, BRONZE_D)
     return a
 
 
@@ -567,56 +634,35 @@ def dial():
 
 
 def map_stone():
-    """The stone the map's diamond (128x64) lies in, for the bottom left corner of the screen: 152x86, the diamond's box
-    begins at (12, 10). The rim follows the diamond; below its middle the blocks fill the corners down to the ground,
-    with room for a small button (14x14) at the foot of both sides. The diamond itself is a hole."""
-    W, H = 152, 86; ox, oy = 12, 10
+    """The stone the small map lies on, flush with the bottom left corner of the screen: 126x73. The diamond (120x60, its
+    box begins at (2, 3)) is a hole; blocks only below its two lower edges, with room for two small buttons (14x14) in
+    a row at the foot of both sides; along the upper edges just a thin bronze line."""
+    W, H = 126, 73; ox, oy = 2, 3
     a, ids = canvas(W, H), np.zeros((H, W), int)
-    rim = 7.5          # thickness of the rim, measured up and down
-    courses = [(43, 54), (54, 65), (65, 76), (76, 85)]
-    rnd = random.Random(21)
-    joints = [sorted(rnd.sample(range(6, 146, 7), 9)) for _ in courses]
-    inside = np.zeros((H, W), bool)
+    rim = 6.5          # thickness of the rim, measured up and down
+    courses = [(30, 43), (43, 55), (55, 73)]
+    joints = [[13, 118], [20, 44, 84, 107], [32, 62, 96]]
     for y in range(H):
         for x in range(W):
-            u = abs(x + 0.5 - (ox + 64)) / 64.0; v = (y + 0.5 - (oy + 32)) / 32.0
-            m = u + abs(v)
-            if m <= 1.0:
-                inside[y, x] = True
+            u = abs(x + 0.5 - (ox + 60)) / 60.0; v = (y + 0.5 - (oy + 30)) / 30.0
+            over = (u + abs(v) - 1.0) * 30.0            # how far outside the diamond, up and down
+            if over <= 0:
                 continue
-            over = (m - 1.0) * 32.0            # how far outside, up and down
-            if over <= rim:
-                # the rim's blocks: cut across it
-                along = (x - ox) / 11.5
-                n = int(along + (0.5 if v > 0 else 0))
-                edge = abs((along + (0.5 if v > 0 else 0)) % 1.0) * 11.5
-                ids[y, x] = -1 if edge < 1.0 or over > rim - 1.0 and v > 0 else 200 + n + (100 if v > 0 else 0)
-                if v <= 0 and over > rim - 1.0:
-                    ids[y, x] = 0
-                    put(a, x, y, INK)
-            elif v > 0 and y < H - 1:
+            if v < 0:
+                if over <= 3.0:
+                    put(a, x, y, BRONZE_L if 1.0 < over <= 2.0 else INK)
+            elif over <= 1.0 or x in (0, W - 1) or y == H - 1:
+                put(a, x, y, INK)
+            elif over <= rim:
+                along = abs(x - (ox + 59.5)) / 12.0 + 0.5            # the same to both sides, a keystone in the middle
+                n = int(along)
+                edge = (along - n) * 12.0
+                ids[y, x] = -1 if edge < 1.0 or over > rim - 1.0 else 200 + n + (50 if x > ox + 60 and n else 0)
+            else:
                 for k, (y0, y1) in enumerate(courses):
                     if y0 <= y < y1:
-                        left = [j for j in joints[k] if j <= x]
-                        ids[y, x] = -1 if y == y1 - 1 or x in joints[k] else 1000 + k * 100 + len(left)
-    # the sides of the foot
-    for y in range(H):
-        for x in (0, W - 1):
-            if ids[y, x]:
-                ids[y, x] = 0
-                put(a, x, y, INK)
+                        ids[y, x] = -1 if (y == y1 - 1 and k < 2) or x in joints[k] else 1000 + k * 100 + sum(1 for j in joints[k] if j <= x)
     masonry(a, ids, 13)
-    for x in range(W):
-        put(a, x, H - 1, INK)
-    solid = a[:, :, 3] > 0
-    for y in range(1, H - 1):
-        for x in range(1, W - 1):
-            if solid[y, x] and (inside[y + 1, x] or inside[y - 1, x] or inside[y, x + 1] or inside[y, x - 1]):
-                put(a, x, y, INK)
-            elif not solid[y, x] and not inside[y, x] and (ids[y + 1, x] or ids[y, x - 1] or ids[y, x + 1]):
-                put(a, x, y, INK)
-    for cx, cy in ((ox + 64, 5), (5, oy + 32), (W - 6, oy + 32)):
-        pin(a, cx, cy)
     return a
 
 
@@ -678,7 +724,7 @@ def emblem_small():
 if __name__ == "__main__":
     pieces = {"panel": stone_panel(14, 48, 9), "panel_thin": stone_panel(9, 24, 5, False, 6),
               "inset": inset(), "field": field(False), "field_focus": field(True), "plaque": plaque(),
-              "tip_box": tip_box(), "tip_title": tip_title(), "rule": rule(), "cross": cross(),
+              "tip_box": tip_box(), "tip_title": tip_title(), "rule": rule(), "title_strip": title_strip(), "step": step(), "cross": cross(),
               "bar_frame": bar_frame(), "bar_fill": bar_fill(), "scroll_track": scroll("track"),
               "scroll_normal": scroll("normal"), "scroll_hover": scroll("hover"),
               "grabber": grabber("normal"), "grabber_hover": grabber("hover"),
@@ -692,6 +738,10 @@ if __name__ == "__main__":
         pieces["button_" + look] = tablet(look)
     for look in ("normal", "hover", "active"):
         pieces["tab_" + look] = tab(look)
+    for look in ("normal", "hover", "pressed", "disabled"):
+        pieces["wide_" + look] = wide(look)
+    for ground in ("ok", "short", "plain"):
+        pieces["cost_" + ground] = cost(ground)
     pieces["trim_paint"], pieces["trim_lines"] = trim()
     pieces["dial"], pieces["dial_fill"] = dial()
     sheet = Image.new("RGBA", (1300, 1000), (96, 120, 80, 255))

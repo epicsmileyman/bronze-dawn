@@ -83,8 +83,9 @@ static func tex_box(name: String, margin: int, content: Vector4 = Vector4(-1, -1
 	return s
 
 
-static func panel_style() -> StyleBoxTexture:
-	return tex_box("panel", 28, Vector4(24, 22, 24, 22))
+const FRAME := 18.0             # how thick a panel's stone frame is
+static func panel_style(pad := 5.0) -> StyleBoxTexture:
+	return tex_box("panel", 28, Vector4.ONE * (FRAME + pad))
 
 
 static func slot_style(tint := Color.WHITE) -> StyleBoxTexture:
@@ -100,12 +101,12 @@ static func _bar_fill(color: Color) -> StyleBoxTexture:
 
 
 ## The five looks of a clay button: `pad` is the room round its text or icon (pressed: it sinks a pixel).
-static func _clay(t: Theme, cls: String, pad: Vector4, looks: Array) -> void:
+static func _clay(t: Theme, cls: String, pad: Vector4, looks: Array, margin := 8) -> void:
 	var low := pad + Vector4(0, 2, 0, -2)
 	for i in 5:
 		var name: String = looks[i]
 		t.set_stylebox(["normal", "hover", "pressed", "hover_pressed", "disabled"][i], cls,
-			tex_box(name, 8, low if name.ends_with("pressed") else pad))
+			tex_box(name, margin, low if name.ends_with("pressed") or name.ends_with("open") else pad))
 	t.set_stylebox("focus", cls, StyleBoxEmpty.new())
 
 
@@ -148,12 +149,24 @@ static func build() -> Theme:
 	# square ones with a picture (tablet_button); IconButton: the same with light, outlined text over the picture
 	for cls in ["TabletButton", "TabletButtonOn", "IconButton", "CloseButton"]:
 		t.set_type_variation(cls, "Button")
-		_clay(t, cls, Vector4(4, 3, 4, 5), {"TabletButtonOn": CLAY_ON, "CloseButton": RED}.get(cls, CLAY))
+		_clay(t, cls, Vector4(2, 1, 2, 3) if cls != "IconButton" else Vector4(4, 3, 4, 5), {"TabletButtonOn": CLAY_ON, "CloseButton": RED}.get(cls, CLAY))
 		_ink(t, cls, TEXT_DARK, off_ink)
 		t.set_color("icon_disabled_color", cls, Color(0.62, 0.6, 0.58, 0.75))
 	_ink(t, "IconButton", TEXT_LIGHT, Color8(206, 196, 180))
 	t.set_color("font_outline_color", "IconButton", Color8(30, 20, 14))
 	t.set_constant("outline_size", "IconButton", 5)
+	# the menus' big buttons (menu_button)
+	t.set_type_variation("WideButton", "Button")
+	_clay(t, "WideButton", Vector4(18, 9, 18, 11), ["wide_normal", "wide_hover", "wide_pressed", "wide_pressed", "wide_disabled"], 16)
+	_ink(t, "WideButton", TEXT_DARK, off_ink)
+	t.set_font("font", "WideButton", title_font())
+	t.set_font_size("font_size", "WideButton", 17)
+	# a window's pages beside it (side_tab): the open one lies deep and grey
+	t.set_type_variation("SideTab", "Button")
+	_clay(t, "SideTab", Vector4(14, 6, 14, 8), ["button_normal", "button_hover", "button_open", "button_open", "button_disabled"])
+	_ink(t, "SideTab", TEXT_DARK, off_ink)
+	t.set_color("font_pressed_color", "SideTab", TEXT)
+	t.set_color("font_hover_pressed_color", "SideTab", TEXT)
 	# tabs: tablets standing on the page under them (toggle buttons in a group, or a TabBar)
 	t.set_type_variation("TabButton", "Button")
 	_clay(t, "TabButton", Vector4(14, 6, 14, 8), ["tab_normal", "tab_hover", "tab_active", "tab_active", "tab_normal"])
@@ -307,9 +320,10 @@ static func tip(text: String) -> String:
 
 
 # ---------------------------------------------------------------- the shared pieces
-## A HUD piece or window: cut sandstone blocks (18 thick) round a dark inside.
-static func stone_panel() -> StyleBox:
-	return panel_style()
+## A HUD piece or window: cut sandstone blocks (18 thick) round a dark inside. pad: the room kept free inside the frame
+## (0: for a title strip or a band that reaches from side to side).
+static func stone_panel(pad := 5.0) -> StyleBox:
+	return panel_style(pad)
 
 
 ## The same with a slim frame (10 thick), for small things: a strip, a tag, a list.
@@ -334,14 +348,14 @@ static func tip_title() -> StyleBox:
 
 ## The narrow painted band along the top of a panel, in a player's colour: rising half suns (24 high). A TeamTrim:
 ## set its `color` to paint it again.
-static func trim(color := Color8(60, 100, 200)) -> Control:
+static func trim(color := Color8(60, 100, 200)) -> TeamTrim:
 	var t := TeamTrim.new()
 	t.color = color
 	return t
 
 
 ## The band where it stands for nobody (menus, under titles).
-static func band() -> Control:
+static func band() -> TeamTrim:
 	return trim(BAND)
 
 
@@ -355,11 +369,14 @@ static func ornament(small := false) -> TextureRect:
 
 
 ## A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
+## The icon is shown at a whole multiple of its size, so its pixels stay sharp: 24 up to size 51, 48 from 52 on.
 static func tablet_button(icon: Texture2D, size := 40) -> Button:
 	var b := Button.new()
 	b.theme_type_variation = "TabletButton"
 	b.icon = icon
 	b.expand_icon = true
+	if icon != null:
+		b.add_theme_constant_override("icon_max_width", icon.get_width() * maxi(1, (size - 4) / icon.get_width()))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(size, size)
 	b.focus_mode = Control.FOCUS_NONE
@@ -380,6 +397,73 @@ static func close_button(size := 28) -> Button:
 	return b
 
 
+## A whole window: stone with a raised step on its top edge, painted bands, the title strip, the red close tablet on the
+## corner. What's in it goes into its `content` (a VBoxContainer); `title`, `color` (the bands) can be changed.
+static func window(title: String, on_close: Callable) -> StoneWindow:
+	var w := StoneWindow.new()
+	w.title = title
+	w.closed.connect(on_close)
+	return w
+
+
+## The dark strip along the top of a panel with a name on a thin rule; its `text` can be changed. In a panel with
+## stone_panel(0) it reaches from side to side.
+static func title_strip(text: String, size := 17) -> TitleStrip:
+	var s := TitleStrip.new()
+	s.text = text
+	s.label.add_theme_font_size_override("font_size", size)
+	return s
+
+
+## A big button of a menu, with carved letters.
+static func menu_button(text: String) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "WideButton"
+	b.text = text
+	b.custom_minimum_size = Vector2(140, 42)
+	return b
+
+
+## The button of one page of a window (a toggle: give them all the same group); the open page's is grey.
+static func side_tab(text: String, group: ButtonGroup) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "SideTab"
+	b.text = text
+	b.toggle_mode = true
+	b.button_group = group
+	return b
+
+
+## One part of a price: the icon over the number. ground: "ok" (green: there's enough), "short" (red) or "plain" (a time).
+static func cost_box(icon: Texture2D, text: String, ground := "ok") -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", tex_box("cost_" + ground, 6, Vector4(6, 5, 6, 3)))
+	p.custom_minimum_size = Vector2(44, 0)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	var r := TextureRect.new()
+	r.texture = icon
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(r)
+	var l := label(text, "NumberLabel")
+	l.add_theme_font_size_override("font_size", 15)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	return p
+
+
+## A choice between two words: No [ ] Yes. Its `switch` is the CheckButton (toggled, button_pressed, disabled).
+static func word_switch(off_word: String, on_word: String, on := false) -> WordSwitch:
+	var w := WordSwitch.new()
+	w.set_words(off_word, on_word)
+	w.switch.button_pressed = on
+	return w
+
+
 ## A life bar: set_life(now, full); green, yellow, red by itself. `numbers`: writes "35 / 60" on it.
 static func life_bar(numbers := false) -> LifeBar:
 	var b := LifeBar.new()
@@ -389,7 +473,9 @@ static func life_bar(numbers := false) -> LifeBar:
 
 
 ## The stone the small map lies in, for the bottom left corner of the screen. MAP_HOLE: where the diamond goes on it.
-const MAP_HOLE := Rect2(24, 20, 256, 128)
+## MAP_BUTTONS: places for small (28) buttons on its foot: two at the left, two at the right.
+const MAP_HOLE := Rect2(4, 6, 240, 120)
+const MAP_BUTTONS := [Vector2(6, 112), Vector2(37, 112), Vector2(187, 112), Vector2(218, 112)]
 static func map_stone() -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = load(UI + "map_stone.png")
@@ -412,19 +498,25 @@ static func heading(text: String, size := 18) -> Control:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
-	for i in 3:
-		var p := PanelContainer.new()
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if i == 1:
-			p.add_theme_stylebox_override("panel", plaque())
-			var l := label(text, "HeadingLabel")
-			l.add_theme_font_size_override("font_size", size)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			p.add_child(l)
-		else:
-			p.add_theme_stylebox_override("panel", tex_box("rule", 6, Vector4(0, 0, 0, 0)))
-			p.custom_minimum_size = Vector2(24, 10)
-			p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(p)
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", plaque())
+	var l := label(text, "HeadingLabel")
+	l.add_theme_font_size_override("font_size", size)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	row.add_child(rule())
+	row.add_child(p)
+	row.add_child(rule())
 	return row
+
+
+## A thin line with a bead at both ends, as long as there's room.
+static func rule() -> Control:
+	var p := Panel.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", tex_box("rule", 6))
+	p.custom_minimum_size = Vector2(16, 10)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return p
