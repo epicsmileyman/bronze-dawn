@@ -1080,6 +1080,46 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_split_host_port(text)` 681 - "name.at.ply.gg:12345" or "1.2.3.4:12345" -> {ip, port}; {} if it isn't an address.
   - `set_tunnel_address(text)` 695 - The host pastes the public address their tunnel app gave them; it becomes the invite code.
 
+## ui/ui_theme.gd (523 lines) - The game's look, "carved stone at dawn" (docs/UI_STYLE.md), built from the pixel-art pieces in sprites/ui (made by
+  - `get_theme()` 29
+  - `font()` 36 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
+  - `bold_font()` 42
+  - `title_font()` 49 - Titles: Cinzel, carved Roman-style capitals.
+  - `_load_font(path)` 59
+  - `tex_box(name, margin, content, -1, -1, -1)` 71 - A piece cut in nine: `margin` screen pixels at each side stay as they are, the rest repeats. content: the room
+  - `panel_style(pad)` 87
+  - `slot_style(tint)` 91
+  - `_bar_fill(color)` 96 - The colouring of a bar, lying inside its frame.
+  - `_clay(t, cls, pad, looks, margin)` 104 - The five looks of a clay button: `pad` is the room round its text or icon (pressed: it sinks a pixel).
+  - `_ink(t, cls, color, off)` 113
+  - `_label_style(t, name, f, size, color, outline)` 119
+  - `build()` 129
+  - `title(text, size, color)` 263 - A big title in the carved display font with a dark outline.
+  - `apply_cursor()` 278
+  - `tip(text)` 288
+  - `stone_panel(pad)` 325 - A HUD piece or window: cut sandstone blocks (18 thick) round a dark inside. pad: the room kept free inside the
+  - `stone_panel_thin()` 330 - The same with a slim frame (10 thick), for small things: a strip, a tag, a list.
+  - `inset()` 335 - A dark inset field on a stone panel (a number, a stat, the portrait).
+  - `plaque()` 340 - The small dark plaque a heading stands on.
+  - `tip_title()` 345 - The strip a description's title stands on, inside a "TooltipPanel" box.
+  - `trim(color, 100, 200)` 351 - The narrow painted band along the top of a panel, in a player's colour: rising half suns (24 high). A TeamTrim
+  - `band()` 358 - The band where it stands for nobody (menus, under titles).
+  - `ornament(small)` 363 - The game's sign, a sun rising over the horizon; small: for the corner of a card (researched).
+  - `tablet_button(icon, size)` 373 - A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
+  - `set_active(b, on)` 387 - Shows that what a button stands for is on (gold-yellow), for buttons that aren't toggles. Tablets and text but
+  - `close_button(size)` 393 - The red tablet with a cross at a window's top right corner.
+  - `window(title, on_close)` 402 - A whole window: stone with a raised step on its top edge, painted bands, the title strip, the red close tablet
+  - `title_strip(text, size)` 411 - The dark strip along the top of a panel with a name on a thin rule; its `text` can be changed. In a panel with
+  - `menu_button(text)` 419 - A big button of a menu, with carved letters.
+  - `side_tab(text, group)` 428 - The button of one page of a window (a toggle: give them all the same group); the open page's is grey.
+  - `cost_box(icon, text, ground)` 438 - One part of a price: the icon over the number. ground: "ok" (green: there's enough), "short" (red) or "plain" 
+  - `word_switch(off_word, on_word, on)` 460 - A choice between two words: No [ ] Yes. Its `switch` is the CheckButton (toggled, button_pressed, disabled).
+  - `life_bar(numbers)` 468 - A life bar: set_life(now, full); green, yellow, red by itself. `numbers`: writes "35 / 60" on it.
+  - `map_stone()` 479
+  - `label(text, style)` 489 - A text in one of the styles: "HeadingLabel" (carved gold capitals), "NumberLabel" (bold, outlined), "SmallLabe
+  - `heading(text, size)` 497 - A heading on its plaque with a thin rule running out to both sides.
+  - `rule()` 515 - A thin line with a bead at both ends, as long as there's room.
+
 ## game/vision.gd (641 lines) - What this player has explored and can see right now, for the minimap and the full map.
   - `native_view()` 65 - The library's part for the view, or null (BD_NATIVE as for "draw", see game_units.gd _nat_draw_load).
   - `_nat_job()` 77 - How far each kind sees right now (a blizzard changes it), and who counts as ours: for the library.
@@ -1172,29 +1212,6 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_rebuild(sim)` 289
   - `_work(sim, us)` 304 - Goes on with it for about `us` (0: to the end).
   - `_draw()` 364
-
-## ui/ui_theme.gd (318 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
-  - `get_theme()` 21
-  - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
-  - `bold_font()` 34
-  - `title_font()` 41 - Titles: Cinzel, carved Roman-style capitals.
-  - `_load_font(path)` 51
-  - `tex_box(name, margin, content, -1, -1, -1)` 61
-  - `panel_style()` 74
-  - `slot_style(tint)` 81
-  - `build()` 85
-  - `title(text, size, color)` 174 - A big title in the carved display font with a dark outline.
-  - `ornament()` 189
-  - `band()` 197
-  - `apply_cursor()` 207
-  - `tip(text)` 217
-  - `_flat(bg, edge, pad)` 258
-  - `stone_panel()` 268 - A HUD piece or window: cut stone blocks round a dark inside.
-  - `inset()` 273 - A dark inset field on a stone panel (a number, a stat, the portrait).
-  - `plaque()` 278 - The small dark plaque a heading stands on.
-  - `trim(_color, 100, 200)` 283 - The narrow painted band along the top of a panel, in a player's colour (24 high at most).
-  - `tablet_button(icon, size)` 288 - A clay-tablet button with a pressed-in icon. Sizes: 40 (commands), 28 (small). Theme variation "TabletButton".
-  - `heading(text, size)` 300 - A heading on its plaque with a thin rule running out to both sides.
 
 ## autoload/updater.gd (351 lines) - Updates the game from GitHub (autoload "Updater").
   - `_ready()` 43
@@ -1405,15 +1422,42 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_rect_region(ci, rect, src, modulate, transpose, _clip_uv)` 44
   - `full_image()` 50 - The picture at full size, as an image (made once).
 
+## ui/stone_window.gd (63 lines) - A window (UITheme.window): a stone frame with a raised step in the middle of its top edge, a painted band and the
+  - `_init()` 28
+  - `_draw()` 56
+
 ## ui/cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
   - `_art(name)` 14
   - `pixel_size()` 25
   - `set_cursor(name, force)` 29
   - `refresh()` 50 - Called when the UI scale changes.
 
+## ui/life_bar.gd (42 lines) - A life bar in a bronze frame (UITheme.life_bar): green, yellow under two thirds, red under one third.
+  - `_init()` 13
+  - `set_life(now, full)` 17
+  - `_draw()` 25
+
+## ui/word_switch.gd (34 lines) - A choice between two words with a switch between them: No [ ] Yes (UITheme.word_switch). The chosen word is lit; a
+  - `_init()` 10
+  - `set_words(off_word, on_word)` 26
+  - `_light(on)` 31
+
+## ui/team_trim.gd (29 lines) - The painted band of rising half suns in a player's colour (UITheme.trim). Two pictures that repeat along it: the
+  - `_init()` 17
+  - `_draw()` 24
+
+## ui/ui_icons.gd (25 lines) - The interface's own icons by name: UIIcons.ui_icon("attack_move"). All names and what they mean are in
+  - `ui_icon(name)` 14 - The icon called `name` (without the "ui_" of its file), or null if there is none.
+
+## ui/dial.gd (24 lines) - The big round dial (96x96): a stone ring with a groove that fills clockwise from the top. `value` 0..1 is how full it
+  - `_init()` 14
+
 ## game/fog_layer.gd (20 lines) - Draws the fog of war over the world (a child of the game, so it goes on top of the units).
   - `_process(_delta)` 8
   - `_draw()` 14
+
+## ui/title_strip.gd (23 lines) - The dark strip along the top of a panel or window, with a name on a thin rule (UITheme.title_strip).
+  - `_init()` 13
 
 ## game/overlay.gd (12 lines) - Screen-space layer between the world and the HUD: crisp progress bars that
   - `_process(_d)` 6
