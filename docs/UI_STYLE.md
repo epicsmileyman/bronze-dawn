@@ -39,3 +39,26 @@ Never save a screenshot of it in the repo, and never aim for "the same picture":
 - Looks only: no change in scripts/sim. The HUD may not get slower (it refreshes one part per frame, `_job_now`): keep it that way.
 - Public names other files or tests use stay (or change the tests in the same commit).
 - `UITheme.stone_panel() inset() plaque() trim(color) tablet_button(icon, size) heading(text) tip(text)` are the shared pieces. Only KIT changes them inside.
+
+## More on layout and flow (seen in the reference game on Matt's PC; measures at 1280x720)
+- **Main menu**: a slim full-height panel down the left edge (about 155 wide): logo and version at the top, a boxed column of five wide buttons in the
+  middle, links/credits at the bottom. The picture (our living village) fills the rest. Sub-menus open as small windows in the middle.
+- **Windows**: stone top edge with a small raised step in the middle, painted band under it, dark title strip with the name on a thin rule, red close
+  button at the top right corner, painted band at the bottom. Behind a window opened in a match everything is darkened strongly.
+- **Settings**: window about 215 wide, centred; its tabs are a separate small panel of buttons attached to its LEFT side (the open one grey). Rows are
+  centred: label over its control, a thin line between rows. Two-way choices are a small switch between two words (No [ ] Yes).
+- **Match setup**: one window about 410x275: heading plaque "Map Settings", dropdowns in a row (size, place, type), then player rows: colour dropdown, name or
+  AI dropdown, team dropdown at the right; the own row is lit; rules as switches bottom left; big Start button bottom right (grey, saying what's missing).
+- **Pause menu**: narrow window, only five buttons (resume, save, settings, resign, main menu). (Ours also needs scoreboard, players, seed, keys: put the
+  last three on their own page or fold them, so the first view is calm.)
+- **Selection panel**: about 172x90; dark title strip along its top: portrait 24 at the left overlapping the strip, name centred on a rule, under it life
+  bar + "100/100" + heart; then two rows of four stats (icon in a box, number right of it). A building shows life, its work in progress as a bar with a
+  percent and the icon of the job, and queue slots.
+- **Command panel**: the same height right beside it, touching. Orders top left, stances top right (the active one yellow), build buttons as WIDE tablets
+  (tools + what they build), delete/dismiss bottom right. Pressing a build button swaps the panel for that list with a back arrow first.
+- **Hover box**: always at the same place: directly ABOVE the command panel, same width, fixed height (about 120): title strip with the hotkey at its
+  right, text in the middle, cost boxes along the bottom (icon over number, green ground = enough, red = too little, also build time).
+  For the top bar the box hangs under the bar, centred.
+- **Map corner**: about 210x105, flush with the screen's bottom left corner, stone only below the diamond's two lower edges; - and + at the left,
+  "next idle villager" and "all idle villagers (4)" at the right.
+- **Building pictures' names**: things that can't be done now are grey tablets, not hidden.
