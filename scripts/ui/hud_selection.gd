@@ -395,7 +395,7 @@ func _garrison_row(first: Dictionary, d: Dictionary, cap: int) -> void:
 		_add_button(title, _team_pic(ud), "%s inside\n%s. Click to let them out." % [ud.get("name", u.type),
 			"Writing research" if d.has("research_per_worker") else ("Safe, and helping to shoot" if villagers else "Shooting from the tower")], true,
 			func(): game.send({"t": "ungarrison", "b": bid, "u": uid}), {"box": queue_box})
-	for i in cap - inside.size():
+	for i in (cap - inside.size() if cap <= 7 else 0):       # (of many places only the number is shown)
 		var free := Panel.new()
 		free.add_theme_stylebox_override("panel", UITheme.inset())
 		free.custom_minimum_size = Vector2(SMALL, SMALL)

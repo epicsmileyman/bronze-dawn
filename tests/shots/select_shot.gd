@@ -23,10 +23,10 @@ func _ready() -> void:
 	Input.parse_input_event(mm)
 	await get_tree().create_timer(1.0).timeout
 	save_shot(get_viewport().get_texture().get_image(), "select_types")
-	var btns: Array = g.hud.buttons.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())
+	var btns: Array = (g.hud.buttons.get_children() + g.hud.queue_box.get_children()).filter(func(b): return b is Button and not b.is_queued_for_deletion())
 	check(btns.filter(func(b): return _tip(b).contains("select only these")).size() == 5, "five type buttons")
 	check(btns.any(func(b): return _tip(b).begins_with("To arms")), "a call-to-arms button for the villagers")
-	check(g.hud.info_detail.text.contains("8 Archers") and g.hud.info_detail.text.contains("10 Spearmen"), "counts listed: " + g.hud.info_detail.text)
+	check(btns.any(func(b): return _tip(b).begins_with("8 Archers")) and btns.any(func(b): return _tip(b).begins_with("10 Spearmen")), "counts listed")
 	# click the archer button
 	var arch: Button = null
 	for b in btns:
@@ -45,7 +45,7 @@ func _ready() -> void:
 	# shift-click drops a type
 	g.selected = ids
 	await get_tree().create_timer(0.5).timeout
-	btns = g.hud.buttons.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())
+	btns = (g.hud.buttons.get_children() + g.hud.queue_box.get_children()).filter(func(b): return b is Button and not b.is_queued_for_deletion())
 	Input.parse_input_event(_shift(true))
 	await get_tree().process_frame
 	await get_tree().process_frame

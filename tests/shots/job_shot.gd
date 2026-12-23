@@ -24,7 +24,7 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	save_shot(get_viewport().get_texture().get_image(), "select_jobs")
 	var jb: Array = g.hud.queue_box.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())
-	print("jobs: ", g.hud.info_detail.text.split("\n")[-1], "  buttons ", jb.size())
+	print("jobs: ", jb.map(func(b): return str(b.get_meta("tip", "")).split("\n")[0]))
 	check(jb.size() >= 2, "job buttons shown")
 	check(g.hud.buttons.get_child_count() >= 8, "build menu still there")
 	var wood: Button = null

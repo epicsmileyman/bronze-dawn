@@ -10,6 +10,12 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	await start({"slavery": true}, 1)
+	# (the settings made the window 1280x720 in the middle of the screen: all of it again, at the scale that goes with it)
+	get_window().position = Vector2i.ZERO
+	get_window().size = DisplayServer.screen_get_size()
+	await pause(g, 0.5)
+	Settings.apply_ui_scale()
+	print("window %s, scale %.2f" % [get_window().size, get_tree().root.content_scale_factor])
 	g.ais.clear()
 	g.vision.reveal_all = true
 	var foe := 1 - me
@@ -104,14 +110,14 @@ func _slave() -> Dictionary:
 
 ## Selects these, looks at the panels, puts the mouse on the tablet whose description begins so (or "portrait").
 func _look(name: String, ids: Array, tip := "", page := "") -> void:
-	Input.warp_mouse(Vector2(20, 300))
+	get_viewport().warp_mouse(Vector2(20, 300))
 	await pause(g, 0.1)
 	await show_panel(g, ids)
 	if page != "":
 		g.hud._set_page(page)
+		await wait_for(g, func(): return g.hud._sig != "")
 	await pause(g, 0.4)
 	var hud: Node = g.hud
-	var sc: float = get_tree().root.content_scale_factor
 	if tip != "":
 		var on: Control = hud.info_portrait if tip == "portrait" else null
 		for b in hud.buttons.get_children() + hud.queue_box.get_children():
@@ -119,8 +125,9 @@ func _look(name: String, ids: Array, tip := "", page := "") -> void:
 				on = b
 		check(on != null, "%s: a tablet for %s" % [name, tip])
 		if on != null:
-			Input.warp_mouse(on.get_global_rect().get_center() * sc)
-			await pause(g, 0.5)
+			get_viewport().warp_mouse(on.get_global_rect().get_center())
+			await wait_for(g, func(): return hud.hover_tip != null and hud.hover_tip.visible, 5.0)
+			await pause(g, 0.2)
 			check(hud.hover_tip != null and hud.hover_tip.visible, "%s: %s has its description" % [name, tip])
 	await RenderingServer.frame_post_draw
 	save_shot(get_viewport().get_texture().get_image(), name)
