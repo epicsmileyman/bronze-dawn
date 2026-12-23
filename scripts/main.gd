@@ -349,7 +349,7 @@ func _build_lobby() -> void:
 func _fit_lobby() -> void:
 	if menu == null or lobby_window == null or not is_instance_valid(lobby_window):
 		return
-	var high := minf(menu.size.y - 28, 700 if Net.online else 660)
+	var high := minf(menu.size.y - 28, 700)
 	# the codes for friends get what's left when three players show, and scroll beyond that
 	code_scroll.visible = code_box.get_child_count() > 0
 	code_scroll.custom_minimum_size.y = 0

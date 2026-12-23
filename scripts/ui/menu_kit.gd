@@ -32,7 +32,8 @@ static func light(b: Button, on: bool) -> void:
 
 ## A dark strip across the window; returns the row inside it. Its parent is the strip itself.
 static func strip(parent: Control, height := 38) -> HBoxContainer:
-	var p := PanelContainer.new()
+	var row := WindowParts.field()
+	var p: PanelContainer = row.get_parent()
 	var face := UITheme.inset()
 	face.content_margin_left = 6
 	face.content_margin_right = 8
@@ -40,9 +41,6 @@ static func strip(parent: Control, height := 38) -> HBoxContainer:
 	p.custom_minimum_size = Vector2(0, height)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(p)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	p.add_child(row)
 	return row
 
 
@@ -63,7 +61,7 @@ static func option_row(parent: Control, text: String, icon: String, tip := "") -
 ## An icon on dark ground: the coloured ones as they are, the pressed-in ones on a small clay tablet.
 static func icon_box(name: String) -> Control:
 	var tex := UIIcons.ui_icon(name)
-	var pic := picture(tex, tex.get_size() * (2.0 if tex.get_width() == 16 else 1.0))
+	var pic := WindowParts.icon(tex, 32.0 if tex.get_width() == 16 else 24.0)
 	pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var box := PanelContainer.new()
 	var face: StyleBox = StyleBoxEmpty.new()
@@ -77,23 +75,10 @@ static func icon_box(name: String) -> Control:
 	return box
 
 
-## A pixel-art picture at a fixed size.
-static func picture(tex: Texture2D, size: Vector2) -> TextureRect:
+## BRONZE DAWN under the rising sun (tools/art/gen_menu_ui.py).
+static func logo() -> TextureRect:
 	var r := TextureRect.new()
-	r.texture = tex
-	r.custom_minimum_size = size
-	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	r.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.texture = load(UITheme.UI + "menu_logo.png")
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
-
-
-## Small quiet text.
-static func small(text: String, size := 13, color := UITheme.MUTED) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	return l
