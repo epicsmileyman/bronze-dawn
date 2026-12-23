@@ -204,9 +204,7 @@ func _refresh_players() -> void:
 		c.queue_free()
 	var sim: Sim = game.sim
 	for p in sim.players:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		player_rows.add_child(row)
+		var row := MenuKit.strip(player_rows, 28)
 		var sw := ColorRect.new()
 		sw.color = Mods.team_color(p.slot)
 		sw.custom_minimum_size = Vector2(16, 16)
@@ -219,7 +217,9 @@ func _refresh_players() -> void:
 		elif p.peer == 1 and Net.online:
 			tag = "  (host)"
 		nm.text = p.name + tag
-		nm.custom_minimum_size = Vector2(190, 0)
+		nm.custom_minimum_size = Vector2(150, 0)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.clip_text = true
 		nm.add_theme_color_override("font_color", Mods.team_color(p.slot).lightened(0.35))
 		row.add_child(nm)
 		var cv := Label.new()

@@ -104,7 +104,7 @@ func _draw() -> void:
 	if tiles.is_empty():
 		return
 	var pan := Vector2(sin(_t * 0.05) * 30.0, 0)
-	draw_set_transform(Vector2(sz.x * 0.74, sz.y * 0.42) + pan - _iso(10, 11), 0, Vector2.ONE)
+	draw_set_transform(Vector2(sz.x * 0.62, sz.y * 0.42) + pan - _iso(10, 11), 0, Vector2.ONE)
 	var has_shore := ResourceLoader.exists(SHORE % [15, 0])
 	for y in range(LO, HI):
 		for x in range(LO, HI):
@@ -180,14 +180,7 @@ func _draw() -> void:
 	if calm:
 		draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.05, 0.03, 0.62))
 		return
-	# morning light from the upper right, and shade on the left where the title and the buttons stand
+	# morning light from the upper right
 	var glow := Color(1.0, 0.72, 0.36, 0.26)
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(sz.x, 0), sz, Vector2(0, sz.y)]),
 		PackedColorArray([Color(0.3, 0.12, 0.16, 0.2), glow, Color(0.5, 0.2, 0.14, 0.12), Color(0.1, 0.05, 0.1, 0.35)]))
-	var dark := Color(0.08, 0.05, 0.03, 0.86)
-	var none := Color(0.08, 0.05, 0.03, 0.0)
-	var solid := 300.0
-	var end := maxf(700.0, sz.x * 0.55)
-	draw_rect(Rect2(0, 0, solid, sz.y), dark)
-	draw_polygon(PackedVector2Array([Vector2(solid, 0), Vector2(end, 0), Vector2(end, sz.y), Vector2(solid, sz.y)]),
-		PackedColorArray([dark, none, none, dark]))

@@ -28,14 +28,15 @@ var ai_button: Button
 var code_box: VBoxContainer
 var main_panel: PanelContainer
 var players_scroll: ScrollContainer
-var home_box: MarginContainer
+var home_box: HBoxContainer
 var join_window: PanelContainer   # Multiplayer: host or join
 var multi_btn: Button
-var version_line: Label
 var lobby_frame: CenterContainer
 var lobby_window: PanelContainer
-var lobby_titles: Array = []      # its heading in single player, and online
-var lobby_foot: HBoxContainer
+var lobby_title: Label
+var status_lobby: VBoxContainer    # the lobby's Start corner; the status line goes there too
+var start_why: Label              # what's missing before the game can start
+var leave_btn: Button
 var civ_row: Control
 var status_home: MarginContainer
 var mods_label: Label
@@ -47,10 +48,10 @@ var version_notice: PanelContainer
 var version_text: Label
 var version_update: Button
 
-const COLUMN := 360               # width of the home screen's column of buttons
-const SIDE := 440                 # ... and of the lobby's map and rules
+const COLUMN := 286               # width of what's in the home screen's left panel
+const SIDE := 320                 # ... and of the lobby's map
 const SEAT_HIGH := 44             # a player's row in the lobby
-const SEAT_COLUMNS := [["", 60], ["Player", 90], ["Civilization", 128], ["Team", 104], ["Level", 144]]   # name, width
+const SEAT_COLUMNS := [["", 60], ["Player", 110], ["Civilization", 126], ["Team", 132], ["Level", 164]]   # name, width
 
 
 func _ready() -> void:
@@ -105,7 +106,7 @@ func _build_menu() -> void:
 	status_home.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	status_home.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	status_home.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_home.add_theme_constant_override("margin_left", 48 + COLUMN + 40)
+	status_home.add_theme_constant_override("margin_left", COLUMN + 90)
 	status_home.add_theme_constant_override("margin_right", 48)
 	status_home.add_theme_constant_override("margin_bottom", 28)
 	menu.add_child(status_home)
@@ -154,64 +155,78 @@ func _column(sep: int) -> VBoxContainer:
 	return v
 
 
-## The first screen: our title and a column of clay tablets on the left, the town on the right; Multiplayer
-## opens its window beside the column.
+## The first screen: a slim stone panel down the left edge (title, a boxed column of buttons, the mods), the town
+## in all the rest. Multiplayer opens its window in the middle.
 func _build_home() -> void:
-	home_box = MarginContainer.new()
+	home_box = HBoxContainer.new()
 	home_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	home_box.add_theme_constant_override("margin_left", 48)
-	for side in ["top", "bottom", "right"]:
-		home_box.add_theme_constant_override("margin_" + side, 14)
 	main_panel.add_child(home_box)
-	var across := HBoxContainer.new()
-	across.add_theme_constant_override("separation", 40)
-	across.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	home_box.add_child(across)
-	var v := _column(8)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UITheme.stone_panel())
+	home_box.add_child(panel)
+	var v := _column(6)
 	v.custom_minimum_size = Vector2(COLUMN, 0)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	across.add_child(v)
-	v.add_child(MenuKit.picture(load(UITheme.UI + "menu_logo.png"), Vector2(COLUMN, 216)))
-	var sub := MenuKit.small("a moddable Bronze Age RTS", 14)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sub)
-
-	var named := MenuKit.option_row(v, "Your name", "one")
-	name_edit = LineEdit.new()
-	name_edit.placeholder_text = "Your name"
-	name_edit.text = Settings.player_name if Settings.player_name != "" else "Player%d" % (randi() % 100)
-	name_edit.custom_minimum_size = Vector2(190, 0)
-	name_edit.text_changed.connect(func(t): Settings.player_name = t; Settings.save_settings())
-	named.add_child(name_edit)
+	panel.add_child(v)
+	var logo: Texture2D = load(UITheme.UI + "menu_logo.png")
+	v.add_child(MenuKit.picture(logo, logo.get_size()))
+	var version := MenuKit.small("Version %s" % Updater.current(), 14)
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(version)
 	# shown when the startup check finds a newer version on GitHub
-	update_btn = MenuKit.slab_button("", "renew", 48, 14)
+	update_btn = MenuKit.wide_button("", "download", 40, 13)
 	MenuKit.light(update_btn, true)
 	update_btn.visible = false
-	update_btn.pressed.connect(func():
-		show_settings(true)
-		settings_panel.show_tab("Updates"))
+	update_btn.pressed.connect(_show_updates)
 	v.add_child(update_btn)
-	if not Updater.changed.is_connected(_on_updater):     # (the menu is rebuilt when the interface size changes)
+	if not Updater.changed.is_connected(_on_updater):     # (the menu is built again after each match)
 		Updater.changed.connect(_on_updater)
 	if bool(Settings.get_v("update_check")) and not Updater.checked_once and Updater.repo() != "" \
 			and OS.get_environment("BD_TEST") == "" and not OS.has_feature("editor"):
 		Updater.check()
-	for entry in [["Single Player", "one", func(): Net.single_player(name_edit.text)],
-			["Multiplayer", "many", func(): _show_join(not join_window.visible)],
-			["Settings", "wheel", func(): show_settings(true)], ["Quit", "gate", func(): get_tree().quit()]]:
-		var b := MenuKit.slab_button(entry[0], entry[1])
+
+	var middle := _column(8)
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(middle)
+	var named := HBoxContainer.new()
+	named.add_theme_constant_override("separation", 8)
+	middle.add_child(named)
+	named.add_child(MenuKit.small("Name", 14))
+	name_edit = LineEdit.new()
+	name_edit.placeholder_text = "Your name"
+	name_edit.text = Settings.player_name if Settings.player_name != "" else "Player%d" % (randi() % 100)
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.text_changed.connect(func(t): Settings.player_name = t; Settings.save_settings())
+	named.add_child(name_edit)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UITheme.inset())
+	middle.add_child(box)
+	var inside := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		inside.add_theme_constant_override("margin_" + side, 6)
+	box.add_child(inside)
+	var list := _column(8)
+	inside.add_child(list)
+	for entry in [["Single Player", "play", func(): Net.single_player(name_edit.text)],
+			["Multiplayer", "group", func(): _show_join(not join_window.visible)],
+			["Settings", "settings", func(): show_settings(true)],
+			["Updates", "download", _show_updates],
+			["Quit", "quit", func(): get_tree().quit()]]:
+		var b := MenuKit.wide_button(entry[0], entry[1])
 		b.pressed.connect(entry[2])
-		v.add_child(b)
+		list.add_child(b)
 		if entry[0] == "Multiplayer":
 			multi_btn = b
-	version_line = MenuKit.small("Version %s" % Updater.current(), 13, UITheme.TEXT)
-	v.add_child(version_line)
 	mods_label = MenuKit.small(_mods_text(), 12)
 	mods_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mods_label.custom_minimum_size = Vector2(COLUMN, 0)
 	v.add_child(mods_label)
 	mods_home = v
-	_build_join(across)
+	_build_join()
+
+
+func _show_updates() -> void:
+	show_settings(true)
+	settings_panel.show_tab("Updates")
 
 
 func _mods_text() -> String:
@@ -225,20 +240,19 @@ func _mods_text() -> String:
 
 
 ## The Multiplayer window: open a lobby of your own, or join one with its code.
-func _build_join(across: Control) -> void:
-	join_window = PanelContainer.new()
-	join_window.add_theme_stylebox_override("panel", UITheme.stone_panel())
-	join_window.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+func _build_join() -> void:
+	var middle := CenterContainer.new()
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_box.add_child(middle)
+	var v := MenuKit.window("MULTIPLAYER", func(): _show_join(false))
+	join_window = v.get_parent()
 	join_window.visible = false
-	across.add_child(join_window)
-	var v := _column(10)
-	v.custom_minimum_size = Vector2(470, 0)
-	join_window.add_child(v)
-	v.add_child(UITheme.trim())
-	v.add_child(UITheme.heading("MULTIPLAYER", 22))
+	middle.add_child(join_window)
+	v.custom_minimum_size = Vector2(430, 0)
 	v.add_child(_section("Host a game"))
 	v.add_child(_wrapped("Opens a lobby on this PC and gives you a code to send to your friends."))
-	var hostb := MenuKit.slab_button("Open Lobby", "gate")
+	var hostb := MenuKit.wide_button("Open Lobby", "host")
 	hostb.pressed.connect(func(): Net.host(name_edit.text))
 	v.add_child(hostb)
 	v.add_child(_section("Join a game"))
@@ -248,9 +262,10 @@ func _build_join(across: Control) -> void:
 	ip_edit.text = Settings.last_code
 	ip_edit.text_submitted.connect(func(_t): _join())
 	v.add_child(ip_edit)
-	var joinb := MenuKit.slab_button("Join Lobby", "many")
+	var joinb := MenuKit.wide_button("Join Lobby", "join")
 	joinb.pressed.connect(_join)
 	v.add_child(joinb)
+	v.add_child(UITheme.band())
 
 
 func _show_join(on: bool) -> void:
@@ -264,60 +279,74 @@ func _wrapped(text: String) -> Label:
 	return l
 
 
-## The lobby: who plays on the left, the map and the match's rules on the right, Start at the bottom right.
+## The match setup, one window: a row of drop-downs, the players on the left with the map beside them, then the
+## rules and, at the bottom right, Start.
 func _build_lobby() -> void:
 	lobby_frame = _centre_in(main_panel)
-	var window := PanelContainer.new()
-	window.add_theme_stylebox_override("panel", UITheme.stone_panel())
-	lobby_frame.add_child(window)
-	lobby_window = window
-	lobby_box = _column(8)
-	window.add_child(lobby_box)
-	lobby_box.add_child(UITheme.trim())
-	lobby_titles = [UITheme.heading("SINGLE PLAYER", 22), UITheme.heading("MULTIPLAYER LOBBY", 22)]
-	for t in lobby_titles:
-		lobby_box.add_child(t)
+	lobby_box = MenuKit.window("SINGLE PLAYER", func(): Net.leave())
+	lobby_window = lobby_box.get_parent()
+	lobby_frame.add_child(lobby_window)
+	lobby_title = lobby_box.find_children("*", "Label", true, false)[0]
+	setting_pickers = {}
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation", 14)
+	lobby_box.add_child(choices)
+	for r in [["Environment", "map", "map", Sim.MAP_TYPES],
+			["Map size", "zoom_in", "size", {"small": "Small (2)", "medium": "Medium (2-4)", "large": "Large (4-6)", "huge": "Huge (6-8)"}],
+			["Resources", "res_wood", "resources", {"scarce": "Scarce", "normal": "Normal", "rich": "Rich", "very_rich": "Very rich"}],
+			["Stockpile", "stat_carry", "start_res", {"low": "Low", "standard": "Standard", "high": "High", "very_high": "Very high"}]]:
+		var c := HBoxContainer.new()
+		c.add_theme_constant_override("separation", 6)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choices.add_child(c)
+		c.add_child(MenuKit.icon_box(r[1]))
+		var named := _column(0)
+		named.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.add_child(named)
+		named.add_child(MenuKit.small(r[0], 13))
+		_picker(named, r[2], r[3], 0)
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", 14)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lobby_box.add_child(cols)
-	var left := _column(6)
+	var left := _column(5)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left)
 	_build_seats(left)
-	# (on the smallest screens the rules scroll)
+	# (on the smallest screens this side scrolls)
 	var side := ScrollContainer.new()
 	side.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	side.custom_minimum_size = Vector2(SIDE, 0)
 	cols.add_child(side)
-	var right := _column(5)
+	var right := _column(6)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side.add_child(right)
-	_build_rules(right)
-
-	lobby_foot = HBoxContainer.new()
-	lobby_foot.add_theme_constant_override("separation", 16)
-	lobby_box.add_child(lobby_foot)
-	var leaveb := MenuKit.slab_button("Leave Lobby", "back", 52, 16)
-	leaveb.size_flags_horizontal = Control.SIZE_FILL
-	leaveb.pressed.connect(func(): Net.leave())
-	lobby_foot.add_child(leaveb)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lobby_foot.add_child(gap)
-	start_btn = MenuKit.slab_button("Start Game", "sword", 52, 24)
+	_build_map(right)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	lobby_box.add_child(foot)
+	_build_rules(foot)
+	status_lobby = _column(4)
+	status_lobby.custom_minimum_size = Vector2(SIDE, 0)
+	status_lobby.alignment = BoxContainer.ALIGNMENT_END
+	foot.add_child(status_lobby)
+	start_why = _wrapped("")
+	start_why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	start_why.add_theme_color_override("font_color", Color8(244, 150, 120))
+	status_lobby.add_child(start_why)
+	start_btn = MenuKit.wide_button("Start Game", "", 50, 22)
 	MenuKit.light(start_btn, true)
-	start_btn.size_flags_horizontal = Control.SIZE_FILL
-	start_btn.custom_minimum_size.x = SIDE
-	start_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	start_btn.pressed.connect(func(): Net.start_game())
-	lobby_foot.add_child(start_btn)
+	status_lobby.add_child(start_btn)
+	leave_btn = MenuKit.wide_button("Leave Lobby", "", 32, 13)
+	leave_btn.pressed.connect(func(): Net.leave())
+	status_lobby.add_child(leave_btn)
 
 
-## The lobby window fills the screen, up to a size where the rows would only get longer.
+## The lobby window: as big as the screen has room for, up to a size where it would only get emptier.
 func _fit_lobby() -> void:
 	if lobby_window != null and is_instance_valid(lobby_window):
-		lobby_window.custom_minimum_size = Vector2(minf(menu.size.x - 24, 1380), minf(menu.size.y - 20, 800))
+		lobby_window.custom_minimum_size = Vector2(minf(menu.size.x - 16, 1080), minf(menu.size.y - 12, 720 if Net.online else 660))
 
 
 ## Left part of the lobby: the players' rows, adding computers, the codes for friends.
@@ -325,7 +354,11 @@ func _build_seats(left: VBoxContainer) -> void:
 	left.add_child(_section("Players"))
 	var heads := HBoxContainer.new()
 	heads.add_theme_constant_override("separation", 8)
-	left.add_child(heads)
+	var heads_in := MarginContainer.new()              # (as far in as the rows' contents)
+	heads_in.add_theme_constant_override("margin_left", 4)
+	heads_in.add_theme_constant_override("margin_right", 12)
+	heads_in.add_child(heads)
+	left.add_child(heads_in)
 	for h in SEAT_COLUMNS:
 		var l := MenuKit.small(h[0], 12)
 		l.custom_minimum_size = Vector2(h[1], 0)
@@ -338,14 +371,19 @@ func _build_seats(left: VBoxContainer) -> void:
 	players_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	players_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	players_scroll.custom_minimum_size = Vector2(0, 3 * SEAT_HIGH)
-	players_scroll.add_child(players_box)
+	var players_in := MarginContainer.new()
+	players_in.add_theme_constant_override("margin_right", 8)
+	players_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	players_in.add_child(players_box)
+	players_scroll.add_child(players_in)
 	left.add_child(players_scroll)
 	ai_button = Button.new()
-	ai_button.text = "+ Add Computer Opponent"
+	ai_button.text = "Add Computer Opponent"
+	ai_button.icon = UIIcons.ui_icon("add_ai")
 	ai_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	ai_button.pressed.connect(func(): Net.add_ai())
 	left.add_child(ai_button)
-	var h3 := MenuKit.option_row(left, "Your civilization", "column")
+	var h3 := MenuKit.option_row(left, "Your civilization", "capital")
 	civ_row = h3.get_parent()
 	civ_pick = OptionButton.new()
 	civ_ids = Mods.data.civs.keys()
@@ -361,80 +399,78 @@ func _build_seats(left: VBoxContainer) -> void:
 	mods_lobby = left
 
 
-## Right part of the lobby: the map with its preview, then one strip for each rule of the match.
-func _build_rules(right: VBoxContainer) -> void:
+## Beside the players: the map that will be played, and its seed.
+func _build_map(right: VBoxContainer) -> void:
 	right.add_child(_section("Map"))
-	setting_pickers = {}
-	var map_row := HBoxContainer.new()
-	map_row.add_theme_constant_override("separation", 8)
-	right.add_child(map_row)
 	var pframe := PanelContainer.new()
 	pframe.add_theme_stylebox_override("panel", UITheme.inset())
-	map_row.add_child(pframe)
+	right.add_child(pframe)
 	preview = TextureRect.new()
-	preview.custom_minimum_size = Vector2(208, 104)
+	preview.custom_minimum_size = Vector2(SIDE - 20, 142)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS     # (a big map made small)
 	pframe.add_child(preview)
-	var kind := _column(4)
-	kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	kind.alignment = BoxContainer.ALIGNMENT_CENTER
-	map_row.add_child(kind)
-	_picker(_sign_row(kind, "land", "Environment"), "map", Sim.MAP_TYPES)
-	_picker(_sign_row(kind, "size", "Map size"), "size", {"small": "Small (2)", "medium": "Medium (2-4)", "large": "Large (4-6)", "huge": "Huge (6-8)"})
-	preview_note = MenuKit.small("", 12)
+	preview_note = MenuKit.small("", 13)
 	preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	kind.add_child(preview_note)
+	right.add_child(preview_note)
 	# the map's seed: shown so a map you like can be played again (type it back in: same seed, same
 	# environment, size and number of players = the same map). Only the host can change it.
-	var seedrow := MenuKit.option_row(right, "Seed", "seed")
+	var seedrow := HBoxContainer.new()
+	seedrow.add_theme_constant_override("separation", 6)
+	right.add_child(seedrow)
+	seedrow.add_child(MenuKit.small("Seed", 14))
 	seed_edit = LineEdit.new()
-	seed_edit.custom_minimum_size = Vector2(118, 0)
+	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_edit.max_length = 10
 	seed_edit.tooltip_text = UITheme.tip("This map's seed. The same seed with the same environment, map size and number of players makes the same map: type one in and press Enter to play a map again.")
 	seed_edit.text_submitted.connect(func(_t): _apply_seed())
 	seed_edit.focus_exited.connect(_apply_seed)
 	seedrow.add_child(seed_edit)
-	var copyb := Button.new()
-	copyb.text = "Copy"
-	copyb.tooltip_text = "Copy the seed"
+	var copyb := _icon_button("copy", "Copy the seed")
 	copyb.pressed.connect(func():
 		DisplayServer.clipboard_set(str(Net.settings.get("seed", "")))
 		_say("Seed %s copied." % str(Net.settings.get("seed", ""))))
 	seedrow.add_child(copyb)
 	reroll_btn = Button.new()
 	reroll_btn.text = "New Map"
+	reroll_btn.icon = UIIcons.ui_icon("dice")
 	reroll_btn.tooltip_text = "Reroll: a new random seed, same environment"
 	reroll_btn.pressed.connect(func(): Net.reroll_map())
 	seedrow.add_child(reroll_btn)
+	mods_lobby = right
 
-	right.add_child(_section("Match rules"))
-	for r in [["Resources", "ore", "resources", {"scarce": "Scarce", "normal": "Normal", "rich": "Rich", "very_rich": "Very rich"}],
-			["Stockpile", "jar", "start_res", {"low": "Low", "standard": "Standard", "high": "High", "very_high": "Very high"}],
-			["Seasons", "seasons", "seasons", {"1": "Every 1 min", "5": "Every 5 min", "10": "Every 10 min", "20": "Every 20 min", "off": "Off"}],
-			["Disasters", "storm", "disasters", {"off": "Off", "on": "On (%d%% a season)" % int(Mods.data.game.disasters.chance)}],
-			["Fog of war", "eye", "fog", {"explored": "Explored stays visible", "sight": "Enemies only in sight"}],
-			["Population", "people", "pop_limit", {"150": "150 each", "300": "300 each", "500": "500 each", "1000": "1000 each"}],
-			["Slavery", "chain", "slavery", {"off": "Off", "on": "On: Slavers capture villagers"}]]:
-		_picker(MenuKit.option_row(right, r[0], r[1]), r[2], r[3])
-	var slavery: OptionButton = setting_pickers["slavery"]
+
+## A small button with only an icon (still reached with the keyboard, unlike the HUD's tablets).
+func _icon_button(icon: String, tip: String) -> Button:
+	var b := UITheme.tablet_button(UIIcons.ui_icon(icon), 34)
+	b.focus_mode = Control.FOCUS_ALL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.tooltip_text = tip
+	return b
+
+
+## Bottom left of the lobby: the match's rules, a strip each, two side by side.
+func _build_rules(foot: HBoxContainer) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_SHRINK_END
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 5)
+	foot.add_child(grid)
+	_picker(MenuKit.option_row(grid, "Seasons", "season_summer"), "seasons", {"1": "Every 1 min", "5": "Every 5 min", "10": "Every 10 min", "20": "Every 20 min", "off": "Off"}, 150)
+	_picker(MenuKit.option_row(grid, "Population", "stat_people"), "pop_limit", {"150": "150 each", "300": "300 each", "500": "500 each", "1000": "1000 each"}, 150)
+	var chance := int(Mods.data.game.disasters.chance)
+	_switch(MenuKit.option_row(grid, "Disasters", "stat_warmth", "On: a %d%% chance of a natural disaster each season." % chance),
+		"disasters", [["off", "Off"], ["on", "On (%d%%)" % chance]])
+	_switch(MenuKit.option_row(grid, "Fog", "stat_sight", "Fog of war.\nExplored: explored ground stays visible.\nIn sight: enemies show only in sight."),
+		"fog", [["explored", "Explored"], ["sight", "In sight"]])
+	var slavery := _picker(MenuKit.option_row(grid, "Slavery", "locked"), "slavery", {"off": "Off", "on": "On: Slavers capture villagers"}, 200)
 	hidden_rows = [slavery.get_parent().get_parent(), slavery]      # (its strip and its picker)
 	slavery.tooltip_text = UITheme.tip("Barracks train Slavers. A villager a Slaver beats below 40% health becomes its slave:\nworks like a villager, needs no house or food (walks 20% slower), can't fight, and dies in a blizzard.")
 	for nd in hidden_rows:
 		nd.visible = false
-
-
-## A sign beside its picker, without a name of its own (that's in the tooltip).
-func _sign_row(parent: Control, icon: String, tip: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	parent.add_child(row)
-	var s := MenuKit.sign(icon, true)
-	s.mouse_filter = Control.MOUSE_FILTER_STOP
-	s.tooltip_text = tip
-	row.add_child(s)
-	return row
 
 
 ## The host typed a seed: use it (digits only; anything else puts the current one back).
@@ -456,13 +492,9 @@ func _section(text: String) -> Label:
 
 ## The red notice for a player whose game is out of date (shown in the lobby or on the menu).
 func _build_version_notice() -> void:
-	version_notice = PanelContainer.new()
+	var col := MenuKit.window("VERSIONS DON'T MATCH", func(): version_notice.visible = false, Color8(170, 44, 30))
+	version_notice = col.get_parent()
 	version_notice.visible = false
-	version_notice.add_theme_stylebox_override("panel", UITheme.stone_panel())
-	var col := _column(10)
-	version_notice.add_child(col)
-	col.add_child(UITheme.trim(Color8(170, 44, 30)))
-	col.add_child(UITheme.title("Your game version doesn't match", 20, Color8(244, 150, 120)))
 	version_text = Label.new()
 	version_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	version_text.custom_minimum_size = Vector2(440, 0)
@@ -471,7 +503,7 @@ func _build_version_notice() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
-	version_update = MenuKit.slab_button("Update the game", "renew", 48, 16)
+	version_update = MenuKit.wide_button("Update the game", "download", 48, 16)
 	version_update.pressed.connect(func():
 		version_notice.visible = false
 		show_settings(true)
@@ -479,7 +511,7 @@ func _build_version_notice() -> void:
 		if not Updater.busy() and Updater.state != Updater.DOWNLOADED:
 			Updater.check())
 	row.add_child(version_update)
-	var ok := MenuKit.slab_button("Dismiss", "", 48, 16)
+	var ok := MenuKit.wide_button("Dismiss", "", 48, 16)
 	ok.size_flags_horizontal = Control.SIZE_FILL
 	ok.pressed.connect(func(): version_notice.visible = false)
 	row.add_child(ok)
@@ -570,12 +602,12 @@ func _color_button(pid: int, host: bool) -> Control:
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var col := Net.color_of(pid)
 	var editable := pid == Net.my_id() or (host and pid < 0)
-	var looks := {"normal": ["slab_normal", col], "hover": ["slab_hover", col.lightened(0.15)], "pressed": ["slab_pressed", col.darkened(0.1)],
-		"hover_pressed": ["slab_pressed", col.darkened(0.1)], "disabled": ["slab_normal", col.darkened(0.15)]}
+	var looks := {"normal": ["button_normal", col], "hover": ["button_hover", col.lightened(0.15)], "pressed": ["button_pressed", col.darkened(0.1)],
+		"hover_pressed": ["button_pressed", col.darkened(0.1)], "disabled": ["button_normal", col.darkened(0.15)]}
 	for st in looks:
 		var sb := StyleBoxTexture.new()
 		sb.texture = _grey_button_tex(looks[st][0])
-		sb.set_texture_margin_all(16)
+		sb.set_texture_margin_all(8)
 		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 		var c: Color = looks[st][1]
 		sb.modulate_color = Color(c.r * 1.25, c.g * 1.25, c.b * 1.25)
@@ -710,22 +742,31 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## The drop-down for one of the match's settings, at the end of its row.
-func _picker(row: HBoxContainer, key: String, options: Dictionary) -> void:
+## The drop-down for one of the match's settings (`width` 0: as wide as there is room).
+func _picker(parent: Control, key: String, options: Dictionary, width: int) -> OptionButton:
 	var ob := OptionButton.new()
 	ob.clip_text = true
 	ob.fit_to_longest_item = false
-	ob.custom_minimum_size = Vector2(232, 0) if row.get_parent() is PanelContainer else Vector2(150, 0)
+	ob.custom_minimum_size = Vector2(width, 0)
 	ob.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if not row.get_parent() is PanelContainer:
+	if width == 0:
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var keys: Array = options.keys()
 	for k in keys:
 		ob.add_item(options[k])
 	ob.item_selected.connect(func(i): Net.set_setting(key, keys[i]))
 	ob.set_meta("keys", keys)
-	row.add_child(ob)
+	parent.add_child(ob)
 	setting_pickers[key] = ob
+	return ob
+
+
+## ... or a switch, for one with two choices: [[value, word], [value, word]].
+func _switch(parent: Control, key: String, sides: Array) -> void:
+	var c := MenuKit.two_way(parent, sides[0][1], sides[1][1])
+	c.pressed.connect(func(): Net.set_setting(key, sides[1 if c.button_pressed else 0][0]))
+	c.set_meta("keys", [sides[0][0], sides[1][0]])
+	setting_pickers[key] = c
 
 
 func _refresh_lobby() -> void:
@@ -735,19 +776,20 @@ func _refresh_lobby() -> void:
 	lobby_box.visible = in_lobby
 	lobby_frame.visible = in_lobby
 	home_box.visible = not in_lobby
-	lobby_titles[0].visible = not Net.online
-	lobby_titles[1].visible = Net.online
+	lobby_title.text = "MULTIPLAYER" if Net.online else "SINGLE PLAYER"
 	backdrop.calm = in_lobby or settings_panel.visible
 	_fit_lobby()
 	# the mods line and the status line are on whichever of the two screens is up
 	var mods_parent: Node = mods_lobby if in_lobby else mods_home
 	if mods_label.get_parent() != mods_parent:
 		mods_label.reparent(mods_parent)
-	var status_parent: Node = lobby_foot if in_lobby else status_home
+	var status_parent: Node = status_lobby if in_lobby else status_home
 	if status_label.get_parent() != status_parent:
 		status_label.reparent(status_parent)
 		if in_lobby:
-			lobby_foot.move_child(status_label, 1)       # (between Leave and Start)
+			if not Net.online:
+				_say("")                               # (a wrong code typed before is old news)
+			status_lobby.move_child(status_label, 0)     # (above Start)
 	var host := Net.is_host()
 
 	for c in players_box.get_children():
@@ -757,7 +799,7 @@ func _refresh_lobby() -> void:
 	for pid in ids:
 		_seat(pid, host)
 	# a few empty places, so it shows that more can join
-	for i in range(ids.size(), 4 if Net.online else 6):
+	for i in range(ids.size(), 3 if Net.online else 5):
 		var row := MenuKit.strip(players_box, SEAT_HIGH - 4)
 		row.get_parent().modulate.a = 0.55
 		var l := MenuKit.small("Empty place", 14)
@@ -765,10 +807,14 @@ func _refresh_lobby() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(l)
 	for key in setting_pickers:
-		var ob: OptionButton = setting_pickers[key]
-		var keys: Array = ob.get_meta("keys")
-		ob.select(maxi(0, keys.find(str(Net.settings.get(key, "")))))
-		ob.disabled = not host
+		var control: BaseButton = setting_pickers[key]
+		var keys: Array = control.get_meta("keys")
+		var at := maxi(0, keys.find(str(Net.settings.get(key, ""))))
+		if control is OptionButton:
+			control.select(at)
+		else:
+			control.button_pressed = at == 1
+		control.disabled = not host
 	var slavery_on := str(Net.settings.get("slavery", "off")) == "on"
 	for nd in hidden_rows:
 		if is_instance_valid(nd):
@@ -778,6 +824,11 @@ func _refresh_lobby() -> void:
 	if not seed_edit.has_focus():
 		seed_edit.text = str(Net.settings.get("seed", ""))
 	start_btn.visible = host and in_lobby
+	var missing := Net.teams_problem() if in_lobby else ""
+	start_btn.disabled = missing != ""
+	start_why.text = missing if host else "The host starts the game."
+	start_why.visible = start_why.text != ""
+	leave_btn.text = "Leave Lobby" if Net.online else "Back to the menu"
 	ai_button.visible = host
 	_refresh_codes()
 	_update_preview()
@@ -804,6 +855,13 @@ func _refresh_lobby() -> void:
 func _seat(pid: int, host: bool) -> void:
 	var p: Dictionary = Net.players[pid]
 	var row := MenuKit.strip(players_box, SEAT_HIGH - 4)
+	if pid == Net.my_id():
+		var own := StyleBoxFlat.new()              # (your own row is lit)
+		own.bg_color = Color8(104, 80, 52)
+		own.border_color = UITheme.GOLD
+		own.set_border_width_all(2)
+		own.set_content_margin_all(4)
+		row.get_parent().add_theme_stylebox_override("panel", own)
 	row.add_child(_color_button(pid, host))
 	var nl := Label.new()
 	nl.text = "%s%s" % [p.name, "  (host)" if pid == 1 and Net.online else ("  (you)" if pid == Net.my_id() else "")]
@@ -841,10 +899,7 @@ func _seat(pid: int, host: bool) -> void:
 	dob.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dob.item_selected.connect(func(k): Net.set_ai_difficulty(pid, diffs[k]))
 	last.add_child(dob)
-	var rm := Button.new()
-	rm.text = "X"
-	rm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rm.tooltip_text = "Remove this computer player"
+	var rm := _icon_button("cross", "Remove this computer player")
 	rm.pressed.connect(func(): Net.remove_ai(pid))
 	last.add_child(rm)
 
@@ -1033,7 +1088,7 @@ func _show_benchmark(report: String, path: String) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(UITheme.trim())
+	v.add_child(UITheme.band())
 	v.add_child(UITheme.heading("BENCHMARK REPORT", 22))
 	var where := Label.new()
 	where.text = "Saved to " + path
