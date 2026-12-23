@@ -19,7 +19,7 @@ var _had := {}                   # the materials you have had some of: from then
 ## top right. The bar hangs from the edge of the screen: its upper frame lies outside.
 func _make_top_bar(root: Control) -> void:
 	top_bar = PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel(), Vector4(14, 14, 14, 9)))
+	top_bar.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel_thin(), Vector4(14, 14, 14, 12)))
 	top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	top_bar.offset_top = -10
@@ -155,7 +155,7 @@ func _make_research_button(parent: Control) -> void:
 ## The match clock with the menu button, and the small buttons in a column under it.
 func _make_clock(root: Control) -> void:
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel(), Vector4(10, 14, 14, 9)))
+	frame.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel_thin(), Vector4(13, 14, 14, 12)))
 	frame.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	frame.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	frame.offset_top = -10
@@ -381,7 +381,7 @@ func _tip(c: Control, text: String) -> void:
 
 func _make_bar_tip() -> void:
 	bar_tip = PanelContainer.new()
-	bar_tip.add_theme_stylebox_override("panel", _snug(UITheme.stone_panel(), Vector4(16, 12, 16, 14)))
+	bar_tip.theme_type_variation = "TooltipPanel"
 	bar_tip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	bar_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -392,7 +392,7 @@ func _make_bar_tip() -> void:
 	v.add_theme_constant_override("separation", 7)
 	bar_tip.add_child(v)
 	var head := PanelContainer.new()
-	head.add_theme_stylebox_override("panel", _snug(UITheme.plaque(), Vector4(8, 3, 14, 3)))
+	head.add_theme_stylebox_override("panel", UITheme.tip_title())
 	v.add_child(head)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -401,7 +401,7 @@ func _make_bar_tip() -> void:
 	_bar_tip_title = UITheme.title("", 16)
 	row.add_child(_bar_tip_title)
 	_bar_tip_text = Label.new()
-	_bar_tip_text.add_theme_font_size_override("font_size", 15)
+	_bar_tip_text.theme_type_variation = "TooltipLabel"
 	v.add_child(_bar_tip_text)
 	for c in bar_tip.find_children("*", "Control", true, false):
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -775,7 +775,8 @@ func _build_disaster_box(root: Control) -> void:
 	disaster_box.add_theme_stylebox_override("panel", UITheme.stone_panel())
 	disaster_box.visible = false
 	disaster_box.custom_minimum_size = Vector2(560, 0)
-	disaster_box.position = Vector2(-280, 176)      # (under the food dial and its tags)
+	disaster_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	disaster_box.offset_top = 176      # (under the food dial and its tags)
 	holder.add_child(disaster_box)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -841,7 +842,7 @@ func _check_disaster(sim: Sim, delta: float) -> void:
 		disaster_box.visible = true
 		disaster_box.modulate.a = 0.0
 		disaster_box.scale = Vector2(0.85, 0.85)
-		disaster_box.pivot_offset = Vector2(280, 0)
+		disaster_box.pivot_offset = Vector2(disaster_box.size.x / 2.0, 0)
 		var tw: Tween = create_tween().set_parallel()
 		tw.set_speed_scale(1.0 / maxf(Engine.time_scale, 0.01))     # same speed at any game speed
 		tw.tween_property(disaster_box, "modulate:a", 1.0, 0.35)

@@ -446,11 +446,13 @@ rising in the water (how much of it depends on the Effects quality). No decorati
 or carries berries (those are Fruit Bushes you gather). Settings > Graphics: *Ground* (Natural / Classic tiles)
 and *Scenery and wildlife* (on / off).
 
-**The look.** The interface is dark brown marble with gold: deep brown marble panels (lighter brown and gold veins)
-framed in gold mouldings, gold-leaf buttons, dark marble icon slots and top-bar plates (so icons and numbers stand
-out), gold switches in the settings, marble tooltips, an egg-and-dart band under titles, a laurel wreath on the
-title screen and carved Cinzel capitals. Text is cream and gold; text over the map has a dark outline. `tools/art/gen_marble_ui.py`
-draws all of it. Keep the panel picture small (72x72 before doubling): a much bigger one has crashed Godot.
+**The look.** The interface is carved stone at dawn: panels of warm sandstone blocks with bronze pins round a dark
+inside, baked clay tablets for buttons (gold-yellow when on, grey when off), dark inset fields for numbers, a painted
+band of rising half suns in the player's colour, carved Cinzel capitals on small plaques and a rising sun as the
+emblem. Text is cream and gold on the dark, brown ink on clay; text over the map has a dark outline.
+`tools/art/gen_stone_ui.py` draws all of it, `scripts/ui/ui_theme.gd` holds the pieces (guide: `docs/UI_STYLE.md`), and
+`tests/shots/kit_shot.tscn` shows every piece in every state. Keep the panel picture small (76x76 before doubling): a
+much bigger one has crashed Godot.
 
 **Spawn points.** Select a building that trains units (Village Center, Barracks, Archery Range...) and
 click the **Spawn point** button (the flag): the cursor turns into a flag; click anywhere on the map to plant
@@ -758,7 +760,7 @@ resources spawn and how many, tile art and team colours.
   the other scripts in `tools/art/` draw the rest, and the first lines of each say what. **Always run
   `python3 tools/art/gen_buildings_all.py` after `gen_art.py`**: it draws every building (base and each civilization, all stages,
   walls, bridges, ruins) lit and from every angle, about 12 minutes; without it gen_art.py's plain drafts stay. Then `gen_elite.py`
-  (Elite troops), `gen_slaver.py`, `gen_trade_art.py` and `gen_marble_ui.py`.
+  (Elite troops), `gen_slaver.py`, `gen_trade_art.py` and `gen_stone_ui.py`.
 * **256 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_turn.png` is a sheet of all 256
   angles (16 across, 16 down, 1.4 degrees apart), each at half size: the art is made
   of 2x2 pixel blocks, so the game draws them twice as big (`tools/art/views16.py` draws them from a
