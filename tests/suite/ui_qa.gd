@@ -118,7 +118,9 @@ func _ready() -> void:
 	await wait_for(g, func(): return vsel.any(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build"))
 	var builders: Array = vsel.filter(func(id): return g.sim.ents.has(id) and g.sim.ents[id].st == "build")
 	check(builders.size() > 0, "villagers help build")
-	# upgrades window
+	# upgrades window (the mouse off the map's tablets: with a tooltip open, Godot lets the first Esc close just that)
+	point(stage.get_visible_rect().size / 2)
+	await frames(2)
 	await key(KEY_T)
 	check(g.hud.tree.visible, "T opens the upgrades window")
 	g.hud.tree._select("tech:bronze_age")
