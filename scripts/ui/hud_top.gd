@@ -10,7 +10,7 @@ const WARN := Color8(255, 186, 84)
 const BAD := Color8(255, 112, 84)
 const COLD := Color8(176, 214, 255)
 const RING_MINUTES := 10.0       # food for this long, or longer: the ring round the food is full
-const MAP_ROOM := 236.0          # kept free at the bottom left for the map: the strip and the messages end above it
+const MAP_ROOM := 132.0          # kept free at the bottom left for the map: the strip and the messages end above it
 var _tags := {}                  # place under the bar -> its column of tags, see _tag()
 var _had := {}                   # the materials you have had some of: from then on they're no longer dimmed
 
@@ -51,11 +51,11 @@ func _make_top_bar(root: Control) -> void:
 	for side in sides:
 		side.minimum_size_changed.connect(_even_sides.bind(sides))
 	# people: how many of how many, villagers and soldiers under it
-	var people := _bar_field(sides[0], Mods.team_tex(Mods.data.units.get("villager", {}).get("icon", ""), Mods.team_color(game.my_slot)), 42)
+	var people := _bar_field(sides[0], UIIcons.ui_icon("stat_people"), 42)
 	pop_panel = people[0]
 	_tipped(pop_panel, people[3])
 	pop_label = people[1]
-	for picture in ["hud_people", "hud_soldier"]:
+	for picture in ["stat_workers", "stat_soldiers"]:
 		pop_split.append(_small_count(people[2], picture))
 	_tag_place("people", pop_panel)
 	# the materials: three left of the dial, the others right of it
@@ -67,7 +67,7 @@ func _make_top_bar(root: Control) -> void:
 		_tipped(f[0], f[3])
 		f[0].modulate.a = 0.55
 		res_labels[r] = f[1]
-		res_hands[r] = _small_count(f[2], "hud_people")
+		res_hands[r] = _small_count(f[2], "stat_workers")
 	if res_panels.has("wood"):
 		_tag_place("wood", res_panels.wood)
 	_fill_dial()
@@ -106,10 +106,10 @@ func _fill_dial() -> void:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -3)
+	v.add_theme_constant_override("separation", -8)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	food_panel.add_child(v)
-	var ic := _picture(v, _res_icon("food"), 30)
+	var ic := _picture(v, _res_icon("food"), 48)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_tipped(food_panel, ic)
 	var l := _hud_label(19)
@@ -121,7 +121,7 @@ func _fill_dial() -> void:
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
 	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(low)
-	res_hands["food"] = _small_count(low, "hud_people")
+	res_hands["food"] = _small_count(low, "stat_workers")
 	_tag_place("food", food_panel)
 	food_rate = _tag("food", "rate", "...", UITheme.MUTED)
 
@@ -140,7 +140,7 @@ func _make_research_button(parent: Control) -> void:
 	row.add_theme_constant_override("separation", 3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(row)
-	_tipped(b, _picture(row, _res_icon("research"), 28))
+	_tipped(b, _picture(row, _res_icon("research"), 24))
 	var l := Label.new()
 	l.add_theme_font_override("font", UITheme.bold_font())
 	l.add_theme_font_size_override("font_size", 19)
@@ -181,15 +181,15 @@ func _make_clock(root: Control) -> void:
 	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(col)
-	for it in [["hud_menu", "Menu (Esc)", "", toggle_menu], ["hud_score", "Scoreboard (%s)", "scoreboard", func(): toggle_scoreboard()],
-			["hud_map", "Full map (%s)", "toggle_map", func(): toggle_big_map()],
-			["hud_note", "Bug note (%s): a picture of the game and a line about what's wrong", "bug_note", func(): game.open_bug_note()]]:
-		var b := UITheme.tablet_button(load(UITheme.UI + it[0] + ".png"), 32)
+	for it in [["menu", "Menu (Esc)", "", toggle_menu], ["scoreboard", "Scoreboard (%s)", "scoreboard", func(): toggle_scoreboard()],
+			["map", "Full map (%s)", "toggle_map", func(): toggle_big_map()],
+			["bug", "Bug note (%s): a picture of the game and a line about what's wrong", "bug_note", func(): game.open_bug_note()]]:
+		var b := UITheme.tablet_button(UIIcons.ui_icon(it[0]), 32)
 		var say := func(): b.tooltip_text = UITheme.tip(it[1] % Settings.key_name(it[2]) if it[2] != "" else it[1])
 		say.call()
 		_on_settings(say)
 		b.pressed.connect(it[3])
-		(row if it[0] == "hud_menu" else col).add_child(b)
+		(row if it[0] == "menu" else col).add_child(b)
 
 
 ## The strip down the left edge (scripts/ui/hud_strip.gd).
@@ -247,7 +247,10 @@ func _snug(st: StyleBox, room: Vector4) -> StyleBox:
 	return s
 
 
+## The interface's own picture of a material; one that a mod adds has only its own icon.
 func _res_icon(r: String) -> Texture2D:
+	if ResourceLoader.exists(UIIcons.DIR + "res_" + r + ".png"):
+		return UIIcons.ui_icon("res_" + r)
 	return Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
 
 
@@ -271,7 +274,7 @@ func _bar_field(parent: Control, picture: Texture2D, width: int) -> Array:
 	row.add_theme_constant_override("separation", 3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(row)
-	var ic := _picture(row, picture, 26)
+	var ic := _picture(row, picture, 24 if picture == null or picture.get_width() == 24 else 32)     # (whole multiples of the picture)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", -3)
@@ -281,7 +284,7 @@ func _bar_field(parent: Control, picture: Texture2D, width: int) -> Array:
 	l.custom_minimum_size.x = width
 	v.add_child(l)
 	var low := HBoxContainer.new()
-	low.add_theme_constant_override("separation", 5)
+	low.add_theme_constant_override("separation", 4)
 	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(low)
 	return [p, l, low, ic]
@@ -290,10 +293,10 @@ func _bar_field(parent: Control, picture: Texture2D, width: int) -> Array:
 ## A tiny figure and how many: returns the number.
 func _small_count(parent: Control, picture: String) -> Label:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 3)
+	h.add_theme_constant_override("separation", 1)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(h)
-	_picture(h, load(UITheme.UI + picture + ".png"), 12)
+	_picture(h, UIIcons.ui_icon(picture), 16)
 	var l := _hud_label(12)
 	l.add_theme_color_override("font_color", UITheme.MUTED)
 	h.add_child(l)
@@ -395,7 +398,7 @@ func _make_bar_tip() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	head.add_child(row)
-	_bar_tip_icon = _picture(row, null, 28)
+	_bar_tip_icon = _picture(row, null, 24)
 	_bar_tip_title = UITheme.title("", 16)
 	row.add_child(_bar_tip_title)
 	_bar_tip_text = Label.new()
@@ -730,7 +733,7 @@ func _update_season(sim: Sim) -> void:
 	var sd: Dictionary = sim.season_def()
 	if sn != _season_shown:
 		_season_shown = sn
-		season_icon.texture = Mods.tex(sd.get("icon", ""))
+		season_icon.texture = UIIcons.ui_icon("season_" + sn) if ResourceLoader.exists(UIIcons.DIR + "season_" + sn + ".png") else Mods.tex(sd.get("icon", ""))
 		var cols := {"spring": Color8(170, 230, 140), "summer": Color8(255, 220, 110), "autumn": Color8(240, 160, 80), "winter": Color8(190, 220, 255)}
 		season_label.add_theme_color_override("font_color", cols.get(sn, Color.WHITE))
 		season_bar.colour = cols.get(sn, Color.WHITE).darkened(0.15)

@@ -73,7 +73,42 @@ func _ready() -> void:
 			g._unhandled_input(mb)
 		var want: Array = [v.id, v2.id] if mods[1] else [v2.id]
 		check(g.selected == want, "%s-click on another villager: selection %s (want %s)" % [mods[0], g.selected, want])
+	# control groups: Ctrl+3 makes one, 3 selects it, 3 again goes there; its button on the left edge does the same
+	sync_view()
+	g.selected = [v.id, v2.id]
+	await _press(KEY_3, true)
+	g.selected = []
+	await _press(KEY_4)
+	check(g.selected.is_empty(), "a group never made: nothing happens")
+	g.cam.position = g.iso(st.x + 15, st.y + 15)
+	var away: Vector2 = g.cam.position
+	await _press(KEY_3)
+	check(g.selected == [v.id, v2.id], "3 selects the group (%s)" % [g.selected])
+	check(g.cam.position == away, "... and leaves the view where it is")
+	await _press(KEY_3)
+	check(g.cam.position.distance_to(g.unit_screen(g.sim.ents[v.id])) < 60.0, "3 again goes there")
+	check(await wait_for(g, func(): return g.hud.strip._slots.has("g3")), "the group has its button")
+	g.selected = []
+	if g.hud.strip._slots.has("g3"):
+		await frame(g)
+		await click(g.hud.strip._slots.g3.button.get_global_rect().get_center())
+		check(g.selected == [v.id, v2.id], "a click on it selects the group (%s)" % [g.selected])
+	s = real(g)
+	s.kill(s.ents[v.id])
+	s.kill(s.ents[v2.id])
+	check(await wait_for(g, func(): return not g.hud.strip._slots.has("g3")), "nobody left: the button goes")
 	finish("select_qa")
+
+
+func _press(key: Key, ctrl := false) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = key
+		e.physical_keycode = key
+		e.ctrl_pressed = ctrl
+		e.pressed = down
+		stage.push_input(e, true)
+		await frame(g)
 
 
 func UNIT_H_TEST() -> float:

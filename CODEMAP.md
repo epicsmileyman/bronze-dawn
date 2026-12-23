@@ -763,28 +763,25 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud_base.gd (515 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
-  - `_ready()` 60
-  - `_centered(root)` 380 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
-  - `_bar_icon(plate, picture)` 388
-  - `_on_settings(f)` 407
-  - `_exit_tree()` 412
-  - `_plate(parent)` 420 - A small see-through chip on the top bar; returns the row inside it for its icon and text.
-  - `_compact_button(b)` 441 - Top bar buttons: same see-through chip look, smaller text.
-  - `_hud_label(size)` 466
-  - `_over_buttons()` 477 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 484
-  - `_help_text()` 492
-  - `_on_resign()` 494
-  - `_refresh_players()` 496
-  - `close_big_map()` 498
-  - `open_big_map()` 500
-  - `show_scoreboard()` 502
-  - `toggle_menu()` 504
-  - `toggle_tree()` 506
-  - `_build_disaster_box(root)` 508
-  - `_on_idle_click(ev)` 510
-  - `_res_name(r)` 512
+## ui/hud_base.gd (370 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+  - `_ready()` 68
+  - `_centered(root)` 293 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
+  - `_on_settings(f)` 309
+  - `_exit_tree()` 314
+  - `_hud_label(size)` 321
+  - `_over_buttons()` 332 - Is the mouse on one of the selection panel's buttons?
+  - `_cost_text(cost)` 339
+  - `_help_text()` 347
+  - `_on_resign()` 349
+  - `_refresh_players()` 351
+  - `close_big_map()` 353
+  - `open_big_map()` 355
+  - `show_scoreboard()` 357
+  - `_build_disaster_box(root)` 359
+  - `_make_messages(root)` 361
+  - `_make_strip(root)` 363
+  - `_make_top_bar(root)` 365
+  - `_res_name(r)` 367
 
 ## ui/hud_panels.gd (289 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
@@ -802,23 +799,47 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `toggle_big_map()` 277
   - `toggle_tree()` 284
 
-## ui/hud_top.gd (405 lines) - The interface, part 3: the top bar: materials and their hover cards, head count, food, the season,
-  - `food_rates(sim, p)` 9 - My food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim)` 25
-  - `_res_name(r)` 35
-  - `_res_text(r)` 39
-  - `_census_run(job, nat)` 50
-  - `_census_take(job)` 54
-  - `_census(sim, aside)` 63 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
-  - `_update_res_tips(sim, p)` 123 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
-  - `_update_food(sim, p)` 169
-  - `_num(x)` 212
-  - `_update_season(sim)` 217 - The season box: its name and the time left, or the disaster going on.
-  - `_build_disaster_box(root)` 258
-  - `_check_disaster(sim, delta)` 320
-  - `_disaster_show_me()` 348 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim, counted)` 373 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 389
+## ui/hud_top.gd (918 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
+  - `_make_top_bar(root)` 20 - The resource bar at the top centre, the food dial in its middle, and the match clock with its buttons at the
+  - `_even_sides(sides)` 91
+  - `_fill_dial()` 104 - The food's number, its gatherers and the tags under the dial.
+  - `_make_research_button(parent)` 130 - The research points on a clay tablet: a click opens the Upgrades window.
+  - `_make_clock(root)` 157 - The match clock with the menu button, and the small buttons in a column under it.
+  - `_make_strip(root)` 196 - The strip down the left edge (scripts/ui/hud_strip.gd).
+  - `_make_messages(root)` 207 - The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
+  - `_snug(st, room)` 241 - The same frame with other room inside (the pieces of UITheme are made for windows).
+  - `_res_icon(r)` 251 - The interface's own picture of a material; one that a mod adds has only its own icon.
+  - `_picture(parent, picture, side)` 257
+  - `_bar_field(parent, picture, width)` 269 - One dark field of the bar: [the field, its number, the row under the number, its icon].
+  - `_small_count(parent, picture)` 294 - A tiny figure and how many: returns the number.
+  - `_tag_place(place, under)` 307 - Under this field (or the dial) tags can hang.
+  - `_tag(place, what, text, colour)` 324 - A tag hanging under the bar: a rate or a warning ("" takes it away). Returns its label.
+  - `_say(l, text)` 355 - (texts and colours are only handed to a label when they change: each makes Godot lay it out again)
+  - `_paint(l, colour)` 360
+  - `_tipped(c, icon)` 374
+  - `_tip(c, text)` 379 - The first line is the heading.
+  - `_make_bar_tip()` 383
+  - `_update_bar_tip(delta)` 412 - Every frame: is the mouse on something of the bar?
+  - `_update_amounts(p)` 436 - The numbers of the bar, with every update of the interface.
+  - `_update_clock(sim)` 454
+  - `_update_messages()` 461
+  - `_say_center(text)` 486
+  - `food_rates(sim, p)` 494 - My food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim)` 510
+  - `_res_name(r)` 520
+  - `_res_text(r)` 524
+  - `_census_run(job, nat)` 535
+  - `_census_take(job)` 539
+  - `_census(sim, aside)` 548 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
+  - `_update_res_tips(sim, p)` 608 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
+  - `_update_food(sim, p)` 672
+  - `_num(x)` 724
+  - `_update_season(sim)` 729 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
+  - `_build_disaster_box(root)` 770
+  - `_check_disaster(sim, delta)` 832
+  - `_disaster_show_me()` 860 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim, counted)` 886 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 902
 
 ## ui/hud_selection.gd (743 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
   - `_fighting_all(sim, sel)` 18
@@ -841,12 +862,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_upgrade_button(sim, parts)` 692
   - `_add_button(icon_path, tip, enabled, cb, parent)` 731
 
-## ui/hud.gd (254 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (226 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
-  - `_job_now(job)` 45 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
-  - `_process_inner(delta)` 59
-  - `_make_hover_tip()` 193
-  - `_update_hover_tip(delta)` 207
+  - `_job_now(job)` 46 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
+  - `_process_inner(delta)` 60
+  - `_make_hover_tip()` 165
+  - `_update_hover_tip(delta)` 179
 
 ## sim/ai.gd (1181 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -1299,6 +1320,19 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `micro()` 203
   - `report()` 223
 
+## ui/hud_strip.gd (214 lines) - The strip down the left edge: the leader, the champion and the control groups, each a tablet with a portrait and
+  - `_init()` 43
+  - `_small(text)` 50
+  - `_slot(what, picture)` 61
+  - `refresh(sim, counts)` 82 - counts: how many of each kind of unit are out on the map (the census of hud_top.gd). A few times a second.
+  - `_find_heads(sim, counts)` 108 - The leader and the champion: looked for among my things only when their number changed or one is gone.
+  - `_is_head(type)` 123
+  - `_show(sim, key, ids, hint, group)` 129 - One slot as it is now: the picture of what there is most of, the life of all of them together.
+  - `_clicked(key)` 169
+  - `pick_group(n)` 181
+  - `make_group(n)` 195
+  - `_unhandled_key_input(ev)` 202
+
 ## game/warm_up.gd (193 lines) - The first moments of a game, behind a plain cover: everything the graphics card meets for the first time
   - `wanted(tree)` 28
   - `setup(g)` 91
@@ -1405,11 +1439,20 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_draw_rect_region(ci, rect, src, modulate, transpose, _clip_uv)` 44
   - `full_image()` 50 - The picture at full size, as an image (made once).
 
+## ui/hud_dial.gd (57 lines) - The big round dial in the middle of the resource bar: a stone ring (sprites/ui/hud_dial.png, made by
+  - `_init()` 19
+  - `set_ring(part, colour)` 35 - part: 0 empty .. 1 full.
+  - `_draw()` 48
+  - `_has_point(p)` 55 - Only the round part is the dial: beside it the mouse is on the map.
+
 ## ui/cursors.gd (52 lines) - The mouse cursor: the bronze arrow, or a tool showing what a right-click will do
   - `_art(name)` 14
   - `pixel_size()` 25
   - `set_cursor(name, force)` 29
   - `refresh()` 50 - Called when the UI scale changes.
+
+## ui/ui_icons.gd (25 lines) - The interface's own icons by name: UIIcons.ui_icon("attack_move"). All names and what they mean are in
+  - `ui_icon(name)` 14 - The icon called `name` (without the "ui_" of its file), or null if there is none.
 
 ## game/fog_layer.gd (20 lines) - Draws the fog of war over the world (a child of the game, so it goes on top of the units).
   - `_process(_delta)` 8
