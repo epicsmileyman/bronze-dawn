@@ -65,7 +65,7 @@ func _refresh_selection() -> void:
 		shape += ("L" if e.get("locked", false) else "") + str(e.get("stance", ""))
 		if e.get("k", "") == "u":
 			sig += villager_job(sim, e) + ("!" if not e.get("prev", {}).is_empty() else "") + (str(e.st) if sel.size() == 1 else "")
-	sig += "f%d" % _fighting_all(sim, sel) + shape
+	sig += "f%dj%d" % [_fighting_all(sim, sel), sel.slice(0, 60).filter(func(id): return sim.ents.has(id) and sim.has_job_to_resume(sim.ents[id])).size()] + shape
 	# while the mouse rests on the commands they stay as they are (only the left panel follows the game), unless
 	# the click itself changed them: another page, a stance. They catch up when the mouse moves off.
 	var hold: bool = same and _over(buttons) and (shape == _sig_shape or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
@@ -712,16 +712,20 @@ func _job_row(sim: Sim, sel: Array) -> void:
 		_count_badge(b, ids.size())
 
 
-## "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+## "To arms" beside "gather last resource": for the selected villagers, or (from the Village Center) for all: those
+## it called to arms.
 func _arms_buttons(sim: Sim, sel: Array, everyone: bool) -> void:
 	var vils := []
 	var fighting := 0
+	var away := 0            # have a job to go back to
 	for id in (sim.active if everyone else sel):
 		var e: Dictionary = sim.ents.get(id, {})
 		if not e.is_empty() and e.k == "u" and e.owner == game.my_slot and "civilian" in sim.udef(e).get("tags", []):
 			vils.append(id)
 			if not e.get("prev", {}).is_empty():
 				fighting += 1
+			if not everyone and sim.has_job_to_resume(e):
+				away += 1
 	if vils.is_empty():
 		return
 	var key := Settings.key_name("call_to_arms")
@@ -730,7 +734,15 @@ func _arms_buttons(sim: Sim, sel: Array, everyone: bool) -> void:
 		"\nWhen it's clear they go back to the job they were doing.\nHotkey: %s (with nobody selected: every villager)" % key
 	_add_button("Orders", UIIcons.ui_icon("to_arms"), tip, true,
 		func(): game.send({"t": "to_arms", "all": true} if everyone else {"t": "to_arms", "ids": vils}), {"key": key})
-	if fighting > 0:
+	if not everyone:
+		var again := Settings.key_name("back_to_work")
+		var back := _add_button("Orders", UIIcons.ui_icon("back_to_work"),
+			"Gather last resource\nBack to the job they had before you sent them to fight or walk: the resource they gathered, or the building they were at.%s\nHotkey: %s" \
+			% ["" if away > 0 else "\nNobody here needs it: they are at work, or had no job yet.", again], away > 0,
+			func(): game.send({"t": "back_to_work", "ids": vils}), {"key": again})
+		if away > 0:
+			_count_badge(back, away)
+	elif fighting > 0:
 		var w := _add_button("Orders", UIIcons.ui_icon("back_to_work"),
 			"Back to work\n%d villager%s stop fighting and go back to their jobs." % [fighting, "" if fighting == 1 else "s"], true,
 			func(): game.send({"t": "back_to_work", "all": true} if everyone else {"t": "back_to_work", "ids": vils}))

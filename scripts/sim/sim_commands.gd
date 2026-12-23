@@ -11,6 +11,10 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 		return
 	var t: String = str(c.get("t", ""))
 	var us := _own_units(slot, c.get("ids", []))
+	# sent away from their work (to fight, say): they remember it, for "back_to_work"
+	if t in ["move", "stop", "attack", "garrison"]:
+		for u in us:
+			_remember_job(u)
 	# any new order (except queueing another building) forgets the villager's build list
 	if t in ["move", "stop", "gather", "attack", "work"] or (t == "build" and not c.get("q", false)):
 		for u in us:
@@ -182,6 +186,8 @@ func apply_cmd(peer: int, c: Dictionary) -> void:
 			for u in who:
 				if not u.get("prev", {}).is_empty():
 					_back_to_work(u)
+				elif not c.get("all", false):
+					_resume_job(u)
 		"garrison":
 			# archers into a tower: {ids, tgt}
 			var tw := ent(int(c.get("tgt", 0)))

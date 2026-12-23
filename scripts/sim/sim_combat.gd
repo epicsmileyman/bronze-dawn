@@ -112,7 +112,7 @@ func _enslave(t: Dictionary, slot: int) -> void:
 	t["bq"] = []
 	t["prev"] = {}
 	t["carry_n"] = 0
-	for k in ["job", "bjob", "awol", "kiting", "gpt", "stance", "sk_t"]:
+	for k in ["job", "bjob", "awol", "kiting", "gpt", "stance", "sk_t", "was_st", "was_tgt"]:
 		t.erase(k)
 	emit_event(slot, "Your slaver captured a villager.")
 	emit_event(was, "A slaver carried off one of your villagers!")
@@ -174,6 +174,53 @@ func _back_to_work(e: Dictionary) -> void:
 		# their tree/bush ran out meanwhile: the nearest of the same
 		if not _retarget(e, _job_t(e, "wood")):
 			e["st"] = "idle"
+
+
+## The work a villager is at when an order of yours takes them off it (from both versions of apply_cmd).
+const WORK := ["gather", "return", "build", "craft"]
+func _remember_job(u: Dictionary) -> void:
+	var from: Dictionary = u
+	var p: Dictionary = u.get("prev", {})
+	if not p.is_empty():
+		from = p            # (called to arms: the job set aside)
+	var st := str(from.get("st", ""))
+	if WORK.has(st):
+		u["was_st"] = st
+		u["was_tgt"] = int(from.get("tgt", 0))
+
+
+## Whether _resume_job has something to send this unit back to.
+func has_job_to_resume(u: Dictionary) -> bool:
+	if u["k"] != "u" or WORK.has(str(u["st"])) or int(udef(u).get("carry", 0)) <= 0:
+		return false
+	var p: Dictionary = u.get("prev", {})
+	return not p.is_empty() or str(u.get("was_st", "")) != "" or str(u.get("gather_t", "")) != "" or str(u.get("carry_t", "")) != ""
+
+
+## Back to the last job ("back_to_work" for villagers you sent to fight or walk): what they gathered, the building
+## they were at, the workshop; if that is finished or gone, the nearest of the resource they last gathered.
+func _resume_job(u: Dictionary) -> void:
+	if not has_job_to_resume(u):
+		return
+	var st := str(u.get("was_st", ""))
+	var tgt := int(u.get("was_tgt", 0))
+	if st == "build" and not _is_site(u, ent(tgt)):
+		if _next_in_job(u):
+			tgt = int(u["tgt"])       # (the rest of the wall)
+		else:
+			st = ""
+	if st == "craft":
+		var shop := ent(tgt)
+		if shop.is_empty() or shop["k"] != "b" or int(shop["owner"]) != int(u["owner"]):
+			st = ""
+	if st == "":
+		if _job_t(u, "") == "":
+			return
+		st = "gather"
+		tgt = 0
+	u["timer"] = 0
+	u["prev"] = {"st": st, "tgt": tgt}
+	_back_to_work(u)
 
 
 func _do_attack(e: Dictionary) -> void:

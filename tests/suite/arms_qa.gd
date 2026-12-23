@@ -50,4 +50,53 @@ func _ready() -> void:
 	var sp := s.spawn_unit(0, "spearman", spot.x - 1, spot.y)
 	s.apply_cmd(-1, {"t": "to_arms", "ids": [sp.id]})
 	check(sp.get("prev", {}).is_empty(), "only villagers answer the bell")
+	_last_job(s, tree, raider2)
 	finish("arms_qa")
+
+
+## Villagers sent to fight by hand stay where the fight ended; "back_to_work" sends them to their last job.
+func _last_job(s: Sim, tree: Dictionary, raider2: Dictionary) -> void:
+	s.kill(raider2)
+	var t := s.nearest_free(Vector2i(tree.tx + 1, tree.ty + 1), 5)
+	var v := s.spawn_unit(0, "villager", t.x, t.y)
+	check(not s.has_job_to_resume(v), "a new villager has no job to go back to")
+	s.apply_cmd(-1, {"t": "back_to_work", "ids": [v.id]})
+	check(v.st == "idle", "... and stays idle when told to")
+	s.apply_cmd(-1, {"t": "gather", "ids": [v.id], "tgt": tree.id})
+	sim_steps(s, 20)
+	check(not s.has_job_to_resume(v), "at work: nothing to go back to")
+	var foe := s.spawn_unit(1, "villager", t.x + 2, t.y)
+	foe.hp = 1
+	s.apply_cmd(-1, {"t": "attack", "ids": [v.id], "tgt": foe.id})
+	check(v.st == "attack", "sent to fight")
+	sim_steps(s, 20)
+	s.kill(foe)
+	sim_steps(s, 30)
+	check(not s.ents.has(foe.id) and v.st == "idle", "after a fight you sent them to they stay there (%s)" % v.st)
+	check(s.has_job_to_resume(v), "they have a job to go back to")
+	s.apply_cmd(-1, {"t": "back_to_work", "ids": [v.id]})
+	check(v.st in ["gather", "return"] and s._job_t(v, "") == "wood", "gather last resource: back to the wood")
+	# walked away in two orders: the job before the first one counts
+	s.apply_cmd(-1, {"t": "move", "ids": [v.id], "x": t.x + 6, "y": t.y})
+	s.apply_cmd(-1, {"t": "stop", "ids": [v.id]})
+	check(int(v.was_tgt) == int(v.tgt) or v.was_st in ["gather", "return"], "a second order doesn't lose the job")
+	# their tree is gone meanwhile: another one
+	v.was_st = "gather"
+	v.was_tgt = 0
+	s.apply_cmd(-1, {"t": "back_to_work", "ids": [v.id]})
+	var now := s.ent(int(v.tgt))
+	check(v.st == "gather" and not now.is_empty() and s._rtype(now) == "wood", "the tree is gone: the nearest other wood")
+	# a building site, and one that was finished meanwhile
+	var at := find_spot(s, 0, "house", s.start_tiles[0], 1)
+	var site := s.spawn_building(0, "house", at.x, at.y, false)
+	s.apply_cmd(-1, {"t": "work", "ids": [v.id], "tgt": site.id})
+	s.apply_cmd(-1, {"t": "move", "ids": [v.id], "x": t.x, "y": t.y})
+	s.apply_cmd(-1, {"t": "back_to_work", "ids": [v.id]})
+	check(v.st == "build" and int(v.tgt) == int(site.id), "back to the building they were at")
+	s.apply_cmd(-1, {"t": "move", "ids": [v.id], "x": t.x, "y": t.y})
+	site.done = true
+	s.apply_cmd(-1, {"t": "back_to_work", "ids": [v.id]})
+	check(v.st == "gather", "that is finished: back to gathering (%s)" % v.st)
+	var sold := s.spawn_unit(0, "spearman", t.x, t.y)
+	s.apply_cmd(-1, {"t": "back_to_work", "ids": [sold.id]})
+	check(sold.st == "idle" and not s.has_job_to_resume(sold), "soldiers have no job")

@@ -117,6 +117,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			hud.toggle_big_map()
 		elif ev.is_action("call_to_arms"):
 			call_to_arms()
+		elif ev.is_action("back_to_work"):
+			back_to_work()
 		elif ev.is_action("idle_villager"):
 			if next_idle_villager():
 				Sfx.play("ui_select")

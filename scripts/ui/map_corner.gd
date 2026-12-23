@@ -1,5 +1,5 @@
 extends Control
-## The lower left corner of the screen: the small map (minimap.gd) set into cut stone, with small tablets at its foot:
+## The lower right corner of the screen: the small map (minimap.gd) set into cut stone, with small tablets at its foot:
 ## zooming the view at the left, villagers without a job at the right. The stone catches the mouse; beside it the game
 ## is played as ever. The picture and where things lie in it: tools/art/gen_map_corner.py.
 
@@ -66,6 +66,6 @@ func _tablet(sign_name: String, x: float) -> Button:
 func _has_point(p: Vector2) -> bool:
 	if not Rect2(Vector2.ZERO, size).has_point(p):
 		return false
-	if (p.x < 2.0 or p.y >= size.y - 2.0) and Input.get_mouse_button_mask() == 0:
+	if (p.x >= size.x - 2.0 or p.y >= size.y - 2.0) and Input.get_mouse_button_mask() == 0:
 		return false
 	return _stone == null or _stone.get_bitv(Vector2i(p)) or minimap._has_point(p - minimap.position)

@@ -25,6 +25,7 @@ const KEY_ACTIONS := {
 	"select_capital": ["Go to Village Center / Leader", KEY_H],
 	"idle_villager": ["Next idle villager", KEY_PERIOD],
 	"call_to_arms": ["Call villagers to arms", KEY_B],
+	"back_to_work": ["Villagers: gather last resource", KEY_N],
 	"toggle_map": ["Full map", KEY_M],
 	"jump_alert": ["Go to last alert", KEY_SPACE],
 	"delete_selected": ["Delete selected", KEY_DELETE],

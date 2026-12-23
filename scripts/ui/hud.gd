@@ -148,14 +148,15 @@ func _process_inner(delta: float) -> void:
 
 ## The two panels at the bottom: in the middle of the screen, but never over the map's corner. Their widths don't
 ## change, so they stand still whatever is selected; only the height follows what is in them.
-const MAP_WIDE := 246.0         # the map's corner at the bottom left (map_corner.gd: 240), with a gap
+const MAP_WIDE := 246.0         # the map's corner at the bottom right (map_corner.gd: 240), with a gap
 const EDGE := 6.0
 func _place_command_panel() -> void:
 	if not command_panel.visible:
 		return
 	var need := command_panel.get_combined_minimum_size()
 	var both: float = selection_panel.get_combined_minimum_size().x + commands_panel.get_combined_minimum_size().x
-	var x := floorf(maxf(MAP_WIDE, (command_panel.get_viewport_rect().size.x - both) / 2.0))
+	var wide := command_panel.get_viewport_rect().size.x
+	var x := floorf(maxf(EDGE, minf((wide - both) / 2.0, wide - MAP_WIDE - both)))
 	if command_panel.offset_top != -EDGE - need.y or command_panel.offset_right != x + need.x or command_panel.offset_left != x:
 		command_panel.offset_left = x
 		command_panel.offset_right = x + need.x

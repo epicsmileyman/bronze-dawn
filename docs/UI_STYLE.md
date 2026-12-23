@@ -20,11 +20,11 @@ Never save a screenshot of it in the repo, and never aim for "the same picture":
   A resource you have never had may be dimmed, not hidden.
 - **Top right**: match clock with the menu button; under it small buttons in a column (scoreboard, full map, bug note).
 - **Left edge, middle**: a slim strip with a portrait button for the leader/heroes, idle villagers (with count) and control groups, life bar under each.
-- **Bottom left: the map** as a diamond set into a stone corner, small zoom buttons (-, +, full map) on the stone.
+- **Bottom right: the map** (Matt wanted it there) as a diamond set into a stone corner, small zoom buttons (-, +, full map) on the stone.
 - **Bottom centre: two panels side by side**: left what's selected (portrait, name on a rule, life bar with numbers, a grid of small stats: attack,
   range, armour, speed, food eaten...), right its commands as tablet buttons in groups (orders, stances, build, train, research) with cost on hover;
   the training queue in the left panel. Nothing selected: both are hidden.
-- **Messages**: left, above the map, quiet text on a dark strip.
+- **Messages**: bottom left, above the panels, quiet text on a dark strip.
 - **Descriptions** on hover: dark box with a title plaque, cost with icons, text. Never wider than 340.
 
 ## Windows
@@ -59,7 +59,7 @@ Never save a screenshot of it in the repo, and never aim for "the same picture":
 - **Hover box**: always at the same place: directly ABOVE the command panel, same width, fixed height (about 120): title strip with the hotkey at its
   right, text in the middle, cost boxes along the bottom (icon over number, green ground = enough, red = too little, also build time).
   For the top bar the box hangs under the bar, centred.
-- **Map corner**: about 210x105, flush with the screen's bottom left corner, stone only below the diamond's two lower edges; - and + at the left,
+- **Map corner**: about 210x105, flush with the screen's bottom corner (ours: the right one), stone only below the diamond's two lower edges; - and + at the left,
   "next idle villager" and "all idle villagers (4)" at the right.
 - **Building pictures' names**: things that can't be done now are grey tablets, not hidden.
 

@@ -340,6 +340,12 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
     let ids_v = { let v = c.get(key!("ids")); if v.is_nil() { new_list() } else { v } };
     let mut us = own_units(cx, slot, &ids_v);
     let q = c.flag(key!("q"));
+    // sent away from their work (to fight, say): they remember it, for "back_to_work"
+    if matches!(t, "move" | "stop" | "attack" | "garrison") {
+        for u in us.iter() {
+            cx.call(sn!("_remember_job"), &[u.var()]);
+        }
+    }
     // any new order (except queueing another building) forgets the villager's build list
     if matches!(t, "move" | "stop" | "gather" | "attack" | "work") || (t == "build" && !q) {
         for u in us.iter_mut() {
@@ -578,6 +584,8 @@ pub fn apply_cmd(cx: &mut Ctx, peer: i64, c: &Ent) {
                 for u in who.iter() {
                     if !u.dict_or_empty(key!("prev")).is_empty() {
                         cx.call(sn!("_back_to_work"), &[u.var()]);
+                    } else if !c.flag(key!("all")) {
+                        cx.call(sn!("_resume_job"), &[u.var()]);
                     }
                 }
                 return;

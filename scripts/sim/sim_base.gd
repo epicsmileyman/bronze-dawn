@@ -727,6 +727,10 @@ func _die_inside(u: Dictionary) -> void:   # -> sim_combat.gd
 	pass
 func _find_enemy(e: Dictionary, radius: int, units_first: bool, spread := false) -> Dictionary:   # -> sim_combat.gd
 	return {}
+func _remember_job(u: Dictionary) -> void:   # -> sim_combat.gd
+	pass
+func _resume_job(u: Dictionary) -> void:   # -> sim_combat.gd
+	pass
 func can_garrison(slot: int, b: Dictionary) -> bool:   # -> sim_combat.gd
 	return false
 func eject(b: Dictionary, who := 0) -> void:   # -> sim_combat.gd
@@ -741,6 +745,8 @@ func _is_site(e: Dictionary, t: Dictionary) -> bool:   # -> sim_economy.gd
 	return false
 func _job_t(e: Dictionary, fallback: String) -> String:   # -> sim_economy.gd
 	return ""
+func _next_in_job(e: Dictionary) -> bool:   # -> sim_economy.gd
+	return false
 func _retarget(e: Dictionary, rtype: String) -> bool:   # -> sim_economy.gd
 	return false
 func _rtype(t: Dictionary) -> String:   # -> sim_economy.gd

@@ -360,7 +360,7 @@ fn enslave(cx: &mut Ctx, t: &mut Ent, slot: i64) {
     t.set(key!("bq"), &VarArray::new().to_variant());
     t.set(key!("prev"), &VarDictionary::new().to_variant());
     t.set_int(key!("carry_n"), 0);
-    for k in [key!("job"), key!("bjob"), key!("awol"), key!("kiting"), key!("gpt"), key!("stance"), key!("sk_t")] {
+    for k in [key!("job"), key!("bjob"), key!("awol"), key!("kiting"), key!("gpt"), key!("stance"), key!("sk_t"), key!("was_st"), key!("was_tgt")] {
         t.erase(k);
     }
     core::emit(cx, slot, "Your slaver captured a villager.");

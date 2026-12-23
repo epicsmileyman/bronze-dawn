@@ -2,7 +2,7 @@
 Laid with the masonry of gen_stone_ui.py.
 
 scripts/ui/map_corner.gd counts on the measures of the corner (screen pixels): the picture is 240x128, flush with the
-screen's lower left corner; the map's diamond is 224x112 at (8, 6). Stone only below its two lower edges, with room for
+screen's lower right corner; the map's diamond is 224x112 at (8, 6). Stone only below its two lower edges, with room for
 two tablets of 28 at each side; the upper edges have just a slim bronze rim.
 Run: python3 tools/art/gen_map_corner.py
 """
@@ -46,11 +46,14 @@ def map_corner():
     masonry(a, ids, 13)
     for (x, y), c in rim.items():
         put(a, x, y, c)
-    # the right end, against the game
+    # the left end, against the game
     for y in range(H):
-        if ids[y, W - 1]:
-            put(a, W - 1, y, INK)
+        if ids[y, 0]:
+            put(a, 0, y, INK)
     return a
+
+
+ARROW = ["..........", ".....#....", ".....##...", ".....###..", "#########.", "##########", "#########.", ".....###..", ".....##...", ".....#...."]
 
 
 def sign_arrow():

@@ -312,13 +312,14 @@ func _make_command_panels(root: Control) -> void:
 	hint.add_child(hint_label)
 
 
-## The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
+## The small map, set into the stone corner at the bottom right, with its tablets (map_corner.gd).
 func _make_minimap(root: Control) -> void:
 	minimap = preload("res://scripts/ui/minimap.gd").new()
 	minimap.game = game
 	minimap.want_big.connect(open_big_map)
 	map_corner = preload("res://scripts/ui/map_corner.gd").new(minimap)
-	map_corner.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	map_corner.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	map_corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	map_corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(map_corner)
 	map_corner.zoom_out.tooltip_text = "Zoom the view out (mouse wheel)"

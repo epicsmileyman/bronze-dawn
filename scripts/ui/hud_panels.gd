@@ -326,10 +326,10 @@ func settings_open() -> bool:
 
 func _help_text() -> String:
 	var k := func(a): return Settings.key_name(a)
-	return "Left-drag: select   Right-click: move / gather / attack / build\n%s%s%s%s / arrows / screen edge: scroll   Wheel: zoom\n%s: village center / leader   %s: upgrades   %s: idle villager   %s: delete\n%s: call villagers to arms   %s: full map   %s: last alert   %s: pause   %s: scoreboard   Esc: menu\nWhile placing: %s rotates, Shift-click places several\nCtrl+1-9: make the selection a group   1-9: select it, twice: go there\n%s: bug note (picture + what's wrong)   %s: full bug report" % [
+	return "Left-drag: select   Right-click: move / gather / attack / build\n%s%s%s%s / arrows / screen edge: scroll   Wheel: zoom\n%s: village center / leader   %s: upgrades   %s: idle villager   %s: delete\n%s: call villagers to arms   %s: villagers gather last resource\n%s: full map   %s: last alert   %s: pause   %s: scoreboard   Esc: menu\nWhile placing: %s rotates, Shift-click places several\nCtrl+1-9: make the selection a group   1-9: select it, twice: go there\n%s: bug note (picture + what's wrong)   %s: full bug report" % [
 		k.call("cam_up"), k.call("cam_left"), k.call("cam_down"), k.call("cam_right"),
 		k.call("select_capital"), k.call("open_upgrades"), k.call("idle_villager"), k.call("delete_selected"),
-		k.call("call_to_arms"), k.call("toggle_map"), k.call("jump_alert"), k.call("toggle_pause"), k.call("scoreboard"), k.call("rotate_building"), k.call("bug_note"), k.call("bug_report")]
+		k.call("call_to_arms"), k.call("back_to_work"), k.call("toggle_map"), k.call("jump_alert"), k.call("toggle_pause"), k.call("scoreboard"), k.call("rotate_building"), k.call("bug_note"), k.call("bug_report")]
 
 
 func _on_resign() -> void:

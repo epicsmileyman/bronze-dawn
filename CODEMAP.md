@@ -2,7 +2,7 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (775 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+## sim/sim_base.gd (781 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
   - `_base_price(r)` 181
   - `_price(r)` 188 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
   - `_nat_load()` 257 - Called first thing by Sim._init.
@@ -63,28 +63,31 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_back_to_work(e)` 724
   - `_die_inside(u)` 726
   - `_find_enemy(e, radius, units_first, spread)` 728
-  - `can_garrison(slot, b)` 730
-  - `eject(b, who)` 732
-  - `unit_fits(b, u)` 734
-  - `_dist_pt(from, t)` 736
-  - `_is_gatherable(e, t)` 738
-  - `_is_site(e, t)` 740
-  - `_job_t(e, fallback)` 742
-  - `_retarget(e, rtype)` 744
-  - `_rtype(t)` 746
-  - `_learn(slot, tech, cost)` 748
-  - `_spawn_spot(b)` 750
-  - `demolish(slot, b)` 752
-  - `queue_refund(b, i)` 754
-  - `_go_awol(slot)` 756
-  - `_has_or_can_make_villager(p)` 758
-  - `_heal(e)` 760
-  - `_prof(key, t0)` 762
-  - `_regen(e)` 764
-  - `_villager_types()` 766
-  - `is_enemy(a, b)` 768
-  - `side_of(slot)` 770
-  - `step()` 772
+  - `_remember_job(u)` 730
+  - `_resume_job(u)` 732
+  - `can_garrison(slot, b)` 734
+  - `eject(b, who)` 736
+  - `unit_fits(b, u)` 738
+  - `_dist_pt(from, t)` 740
+  - `_is_gatherable(e, t)` 742
+  - `_is_site(e, t)` 744
+  - `_job_t(e, fallback)` 746
+  - `_next_in_job(e)` 748
+  - `_retarget(e, rtype)` 750
+  - `_rtype(t)` 752
+  - `_learn(slot, tech, cost)` 754
+  - `_spawn_spot(b)` 756
+  - `demolish(slot, b)` 758
+  - `queue_refund(b, i)` 760
+  - `_go_awol(slot)` 762
+  - `_has_or_can_make_villager(p)` 764
+  - `_heal(e)` 766
+  - `_prof(key, t0)` 768
+  - `_regen(e)` 770
+  - `_villager_types()` 772
+  - `is_enemy(a, b)` 774
+  - `side_of(slot)` 776
+  - `step()` 778
 
 ## sim/sim_map.gd (939 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 8 - Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases
@@ -204,19 +207,19 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `approach_tile(e, t)` 509 - The walkable tile next to t that is closest to unit e.
   - `_move_near(e, t)` 552
 
-## sim/sim_commands.gd (601 lines) - Player commands (apply_cmd): every action a player or AI can take.
+## sim/sim_commands.gd (607 lines) - Player commands (apply_cmd): every action a player or AI can take.
   - `apply_cmd(peer, c)` 5
-  - `rule_allows(ud)` 473 - Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
-  - `_own_units(slot, ids)` 483
-  - `_all_units(slot)` 496 - Every unit of this player out on the map.
-  - `_share_sites(builders, placed, queue)` 501 - A line of sites shared out: each builder starts at a different spot along it and works round it.
-  - `_give_sites(u, sites, queue)` 508 - Sites for a builder to work on, in this order; `queue`: after those they already have.
-  - `_formation(dest, n)` 518
-  - `_count_units(slot, type)` 536
-  - `tech_buildings(tech)` 555 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
-  - `_research_anywhere(slot, tech)` 564
-  - `_tech_queued(slot, tech)` 577
-  - `_queue_need(b, q)` 589 - How many ticks the first item in a building's queue takes (as _work_queue counts them).
+  - `rule_allows(ud)` 479 - Units that only exist under a lobby rule ("rule": "slavery" -> the Slaver).
+  - `_own_units(slot, ids)` 489
+  - `_all_units(slot)` 502 - Every unit of this player out on the map.
+  - `_share_sites(builders, placed, queue)` 507 - A line of sites shared out: each builder starts at a different spot along it and works round it.
+  - `_give_sites(u, sites, queue)` 514 - Sites for a builder to work on, in this order; `queue`: after those they already have.
+  - `_formation(dest, n)` 524
+  - `_count_units(slot, type)` 542
+  - `tech_buildings(tech)` 561 - The building types that research this upgrade ([] = none: bought from the Upgrades window).
+  - `_research_anywhere(slot, tech)` 570
+  - `_tech_queued(slot, tech)` 583
+  - `_queue_need(b, q)` 595 - How many ticks the first item in a building's queue takes (as _work_queue counts them).
 
 ## sim/sim_seasons.gd (855 lines) - Seasons, winter cold, eating, famine (hunting, cannibalism) and firewood.
   - `season()` 6 - Spring, summer, autumn, winter, each season_ticks long, round and round. "" when seasons are off.
@@ -251,25 +254,28 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `firewood_per_min(slot)` 833 - Wood a minute this player's homes burn in winter.
   - `_freeze_slaves()` 844 - Each second of a blizzard: slaves, with no home to shelter in, freeze (dead in SLAVE_BLIZZARD_SECONDS).
 
-## sim/sim_combat.gd (545 lines) - Finding enemies, attacking, damage, call to arms, garrisons, walls in the way.
+## sim/sim_combat.gd (592 lines) - Finding enemies, attacking, damage, call to arms, garrisons, walls in the way.
   - `_find_enemy(e, radius, units_first, spread)` 8 - The closest enemy (units before buildings if units_first). With spread, an enemy that other soldiers
   - `_find_enemy_in(e, radius, units_first, spread)` 17
   - `_enslave(t, slot)` 102 - A villager captured by a Slaver: now the captor's slave. It works like a villager but takes 1 house
   - `_deal_damage(a, t)` 121
   - `_back_to_work(e)` 163
-  - `_do_attack(e)` 179
-  - `_next_target(e)` 285 - Who to take on next, by stance: Aggressive looks far for the closest enemy unit; Guard Area only
-  - `_back_to_post(e)` 302 - Guard Area: back to the spot once there's nothing left to fight near it.
-  - `_close_enemy_unit(e, radius)` 321
-  - `_step_back(e, t, full)` 396 - A shooter with a hand-to-hand enemy right on it steps two tiles away (once in a while), if the spot
-  - `can_garrison(slot, b)` 432 - Can this player put units in this building (their own finished tower with room)?
-  - `unit_fits(b, u)` 437
-  - `_do_garrison(e)` 445
-  - `_leave_map(e)` 468 - A unit leaves the map without dying.
-  - `_do_retire(e)` 479 - A Leader walking into the Village Center he founded: once at the door he's gone for good
-  - `_die_inside(u)` 493 - A unit dying inside a building (of hunger): just gone from the list of those inside.
-  - `eject(b, who)` 502 - Put units back outside next to the tower. who = a unit id, or 0 for everyone.
-  - `_wall_in_way(e)` 526 - The nearest enemy wall, gate or tower right next to this unit.
+  - `_remember_job(u)` 181
+  - `has_job_to_resume(u)` 193 - Whether _resume_job has something to send this unit back to.
+  - `_resume_job(u)` 202 - Back to the last job ("back_to_work" for villagers you sent to fight or walk): what they gathered, the buildin
+  - `_do_attack(e)` 226
+  - `_next_target(e)` 332 - Who to take on next, by stance: Aggressive looks far for the closest enemy unit; Guard Area only
+  - `_back_to_post(e)` 349 - Guard Area: back to the spot once there's nothing left to fight near it.
+  - `_close_enemy_unit(e, radius)` 368
+  - `_step_back(e, t, full)` 443 - A shooter with a hand-to-hand enemy right on it steps two tiles away (once in a while), if the spot
+  - `can_garrison(slot, b)` 479 - Can this player put units in this building (their own finished tower with room)?
+  - `unit_fits(b, u)` 484
+  - `_do_garrison(e)` 492
+  - `_leave_map(e)` 515 - A unit leaves the map without dying.
+  - `_do_retire(e)` 526 - A Leader walking into the Village Center he founded: once at the door he's gone for good
+  - `_die_inside(u)` 540 - A unit dying inside a building (of hunger): just gone from the list of those inside.
+  - `eject(b, who)` 549 - Put units back outside next to the tower. who = a unit id, or 0 for everyone.
+  - `_wall_in_way(e)` 573 - The nearest enemy wall, gate or tower right next to this unit.
 
 ## sim/sim_economy.gd (631 lines) - Gathering, carrying back, farms and their claims, building sites.
   - `_gather_ticks(e, rtype)` 5
@@ -532,61 +538,61 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `zoom_at(new_level, mouse)` 314 - Zoom so the spot under the mouse stays under the mouse (CAM-2).
   - `_clamp_camera()` 327 - The view kept over the map (its four corners, wherever the view has turned them).
 
-## game/game_input.gd (1153 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
+## game/game_input.gd (1155 lines) - Part 4: mouse and keys, commands, sounds and alerts, cursor, placing buildings and walls.
 - **input** (line 8)
   - `_input(ev)` 11
   - `_exit_tree()` 27
   - `_unhandled_input(ev)` 35
-  - `_cancel_placing()` 138 - Right-click or Esc while placing something: one step back. False if nothing was being placed.
-  - `call_to_arms()` 153 - Villagers fight: the selected ones, or every villager if none are selected.
-  - `back_to_work(all)` 162
-  - `next_idle_villager()` 171 - Select the next villager with nothing to do (cycling through them) and look at them.
-  - `_go_capital()` 188
-- **sounds and alerts** (line 203)
-  - `_event_sound(ev)` 204
-  - `_update_cursor()` 218
-  - `cursor_for(units, tg)` 235 - Which tool cursor to show for these units over this target.
-  - `_make_slot_icons()` 256 - Two little villager figures made from the villager sprite: one filled in, one just an outline.
-  - `worker_slots(b)` 288 - How many villager spots to show over a building: a farm's worker limit, or for a
-  - `_draw_worker_slots(ci)` 301
-  - `_draw_build_lists(ci)` 355 - Selected villagers with several buildings to put up: a dotted path through the sites, numbered in order.
-  - `_view_tiles()` 389 - The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
-  - `_view_rect()` 393
-  - `_after_tick()` 405 - Runs after a step, only on this computer: sounds, attack and idle warnings. With multi-core once
-  - `_screen_sounds(view, combat, work)` 551 - Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
-  - `_near_job(ents, grid)` 602 - What the library's `near` is handed: it adds `on`, the units on screen, and `acts`, [id, 1 struck / 2 worked, 
-  - `_unit_sound(e, combat, work)` 612 - The sound of one unit that struck or worked.
-  - `_snd_play(sound, db)` 639
-  - `pick(world)` 649 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
-  - `_finish_select(add)` 686
-  - `pick_radius()` 718 - How far (in world units) a click may be from a unit's body and still pick it.
-  - `unit_hit_distance(e, world)` 723 - Distance from a world point to a unit's body: the line from its feet up to its head.
-  - `in_kiln(e)` 732 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
-  - `unit_rect(e)` 737 - The screen box a unit's picture takes up.
-  - `box_units(r)` 744 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
-  - `connected_wall(start)` 754 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
-  - `_my_selected_units()` 774
-  - `_context_command()` 778
-  - `_refuse(msg)` 856 - Why an order wasn't given: a message and the error sound.
-  - `start_placing(type)` 861
-  - `start_rally(ids)` 869 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
-  - `_place_rally(keep)` 874
-  - `wall_mask(x, y, slot, extra)` 894 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
-  - `_draw_wall_turned(e, pattern, shadow_only)` 916 - A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
-  - `_wall_parts(e, pattern)` 933 - A wall piece's post and arms, those behind first: [[depth, picture, its own turn in VIEW_ANGLES], ...];
-  - `_wall_mask_of(e)` 954
-  - `wall_plan()` 968 - The wall pieces a click right now would place: the line from the first click to the cursor,
-  - `_place_wall(keep)` 982
-  - `_placement_tile()` 1013
-  - `_place_building(keep)` 1019
-  - `row_plan()` 1041 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
-  - `_place_row(keep)` 1071
-  - `shortage_text(cost)` 1092 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
-  - `_res_label(r)` 1102
-  - `_shortage_alerts(now)` 1108 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
-  - `rot_steps(type)` 1136 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
-  - `can_rotate(type)` 1140
-  - `_turn_placing()` 1147
+  - `_cancel_placing()` 140 - Right-click or Esc while placing something: one step back. False if nothing was being placed.
+  - `call_to_arms()` 155 - Villagers fight: the selected ones, or every villager if none are selected.
+  - `back_to_work(all)` 164
+  - `next_idle_villager()` 173 - Select the next villager with nothing to do (cycling through them) and look at them.
+  - `_go_capital()` 190
+- **sounds and alerts** (line 205)
+  - `_event_sound(ev)` 206
+  - `_update_cursor()` 220
+  - `cursor_for(units, tg)` 237 - Which tool cursor to show for these units over this target.
+  - `_make_slot_icons()` 258 - Two little villager figures made from the villager sprite: one filled in, one just an outline.
+  - `worker_slots(b)` 290 - How many villager spots to show over a building: a farm's worker limit, or for a
+  - `_draw_worker_slots(ci)` 303
+  - `_draw_build_lists(ci)` 357 - Selected villagers with several buildings to put up: a dotted path through the sites, numbered in order.
+  - `_view_tiles()` 391 - The tiles on screen (a rectangle in tile coordinates around the screen's diamond).
+  - `_view_rect()` 395
+  - `_after_tick()` 407 - Runs after a step, only on this computer: sounds, attack and idle warnings. With multi-core once
+  - `_screen_sounds(view, combat, work)` 553 - Units on screen after a step: their sounds of work and fighting, and who is there (_on_screen, to
+  - `_near_job(ents, grid)` 604 - What the library's `near` is handed: it adds `on`, the units on screen, and `acts`, [id, 1 struck / 2 worked, 
+  - `_unit_sound(e, combat, work)` 614 - The sound of one unit that struck or worked.
+  - `_snd_play(sound, db)` 641
+  - `pick(world)` 651 - What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
+  - `_finish_select(add)` 688
+  - `pick_radius()` 720 - How far (in world units) a click may be from a unit's body and still pick it.
+  - `unit_hit_distance(e, world)` 725 - Distance from a world point to a unit's body: the line from its feet up to its head.
+  - `in_kiln(e)` 734 - A villager at work inside a kiln: not drawn, and not picked by clicking or dragging (the kiln's
+  - `unit_rect(e)` 739 - The screen box a unit's picture takes up.
+  - `box_units(r)` 746 - Box select: every unit of mine whose picture the box touches (not just its middle), so units right on
+  - `connected_wall(start)` 756 - Every wall piece, gate and tower joined to this one (4-way neighbours, same owner).
+  - `_my_selected_units()` 776
+  - `_context_command()` 780
+  - `_refuse(msg)` 858 - Why an order wasn't given: a message and the error sound.
+  - `start_placing(type)` 863
+  - `start_rally(ids)` 871 - The "Spawn point" button: the cursor becomes a flag; a click on the map sets where new troops
+  - `_place_rally(keep)` 876
+  - `wall_mask(x, y, slot, extra)` 896 - Which neighbours of a tile are wall pieces of this player (bits: 1 N, 2 E, 4 S, 8 W).
+  - `_draw_wall_turned(e, pattern, shadow_only)` 918 - A wall piece drawn from parts, so it turns smoothly with the view: its post (the middle of the tile)
+  - `_wall_parts(e, pattern)` 935 - A wall piece's post and arms, those behind first: [[depth, picture, its own turn in VIEW_ANGLES], ...];
+  - `_wall_mask_of(e)` 956
+  - `wall_plan()` 970 - The wall pieces a click right now would place: the line from the first click to the cursor,
+  - `_place_wall(keep)` 984
+  - `_placement_tile()` 1015
+  - `_place_building(keep)` 1021
+  - `row_plan()` 1043 - A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
+  - `_place_row(keep)` 1073
+  - `shortage_text(cost)` 1094 - "Not enough wood (20 more)": which materials are short for this cost, and by how much (UI-1).
+  - `_res_label(r)` 1104
+  - `_shortage_alerts(now)` 1110 - Out-of-material and housing alerts (UI-1): once when it happens, not again until it has cleared
+  - `rot_steps(type)` 1138 - How many ways a building can be turned while placing it: gates 2 (across or along), others 4.
+  - `can_rotate(type)` 1142
+  - `_turn_placing()` 1149
 
 ## game/game_draw.gd (782 lines) - Part 5: drawing the world (ground, units, buildings, walls, gates, bridges), their pictures and shadows.
   - `_perf(key, t0)` 30
@@ -763,35 +769,35 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud_base.gd (464 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+## ui/hud_base.gd (465 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
   - `_ready()` 78
   - `_make_pause_menu(root)` 125 - The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
   - `_menu_page(which)` 198
   - `_make_leave_window(root)` 205 - A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
   - `_make_command_panels(root)` 232 - Bottom centre: what is selected on the left, its commands on the right, touching (hud_selection.gd fills them,
-  - `_make_minimap(root)` 316 - The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
-  - `_make_big_map(root)` 341 - The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
-  - `_make_scoreboard(root)` 365 - The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
-  - `_make_bug_note(root)` 375 - The F1 bug note: a picture of the game as it was, a line to type, Send.
-  - `_centered(root)` 385 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
-  - `_on_settings(f)` 401
-  - `_exit_tree()` 406
-  - `_hud_label(size)` 413
-  - `_over(box)` 424 - Is the mouse on one of the tablets in this box (buttons or queue_box)?
-  - `_cost_text(cost)` 429
-  - `_fill_map_corners(field)` 437
-  - `_help_text()` 439
-  - `_on_resign()` 441
-  - `_refresh_players()` 443
-  - `_zoom_step(f)` 445
-  - `close_big_map()` 447
-  - `open_big_map()` 449
-  - `show_scoreboard()` 451
-  - `_build_disaster_box(root)` 453
-  - `_make_messages(root)` 455
-  - `_make_strip(root)` 457
-  - `_make_top_bar(root)` 459
-  - `_on_idle_click(ev)` 461
+  - `_make_minimap(root)` 316 - The small map, set into the stone corner at the bottom right, with its tablets (map_corner.gd).
+  - `_make_big_map(root)` 342 - The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
+  - `_make_scoreboard(root)` 366 - The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
+  - `_make_bug_note(root)` 376 - The F1 bug note: a picture of the game as it was, a line to type, Send.
+  - `_centered(root)` 386 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
+  - `_on_settings(f)` 402
+  - `_exit_tree()` 407
+  - `_hud_label(size)` 414
+  - `_over(box)` 425 - Is the mouse on one of the tablets in this box (buttons or queue_box)?
+  - `_cost_text(cost)` 430
+  - `_fill_map_corners(field)` 438
+  - `_help_text()` 440
+  - `_on_resign()` 442
+  - `_refresh_players()` 444
+  - `_zoom_step(f)` 446
+  - `close_big_map()` 448
+  - `open_big_map()` 450
+  - `show_scoreboard()` 452
+  - `_build_disaster_box(root)` 454
+  - `_make_messages(root)` 456
+  - `_make_strip(root)` 458
+  - `_make_top_bar(root)` 460
+  - `_on_idle_click(ev)` 462
 
 ## ui/hud_panels.gd (522 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
@@ -821,14 +827,14 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `toggle_big_map()` 510
   - `toggle_tree()` 517
 
-## ui/hud_top.gd (918 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
+## ui/hud_top.gd (919 lines) - The interface, part 3: the top of the screen: the resource bar with the food dial, its hover cards and the
   - `_make_top_bar(root)` 20 - The resource bar at the top centre, the food dial in its middle, and the match clock with its buttons at the
   - `_even_sides(sides)` 91
   - `_fill_dial()` 104 - The food's number, its gatherers and the tags under the dial.
   - `_make_research_button(parent)` 129 - The research points on a clay tablet: a click opens the Upgrades window.
   - `_make_clock(root)` 156 - The match clock with the menu button, and the small buttons in a column under it.
   - `_make_strip(root)` 195 - The strip down the left edge (scripts/ui/hud_strip.gd).
-  - `_make_messages(root)` 206 - The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
+  - `_make_messages(root)` 206 - The last messages, quiet, at the bottom left; and the big one under the food dial (paused, waiting, won...).
   - `_snug(st, room)` 240 - The same frame with other room inside (the pieces of UITheme are made for windows).
   - `_res_icon(r)` 250 - The interface's own picture of a material; one that a mod adds has only its own icon.
   - `_picture(parent, picture, side)` 256
@@ -845,25 +851,25 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_amounts(p)` 435 - The numbers of the bar, with every update of the interface.
   - `_update_clock(sim)` 453
   - `_update_messages()` 460
-  - `_say_center(text)` 485
-  - `food_rates(sim, p)` 493 - My food per minute: what came in, what everyone eats, and the difference.
-  - `_upkeep_now(sim)` 509
-  - `_res_name(r)` 519
-  - `_res_text(r)` 523
-  - `_census_run(job, nat)` 534
-  - `_census_take(job)` 538
-  - `_census(sim, aside)` 547 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
-  - `_update_res_tips(sim, p)` 607 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
-  - `_update_food(sim, p)` 671
-  - `_num(x)` 723
-  - `_update_season(sim)` 728 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
-  - `_build_disaster_box(root)` 769
-  - `_check_disaster(sim, delta)` 832
-  - `_disaster_show_me()` 860 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
-  - `_update_idle(sim, counted)` 886 - Count the villagers with no job and light the box up when there are any.
-  - `_on_idle_click(ev)` 902
+  - `_say_center(text)` 486
+  - `food_rates(sim, p)` 494 - My food per minute: what came in, what everyone eats, and the difference.
+  - `_upkeep_now(sim)` 510
+  - `_res_name(r)` 520
+  - `_res_text(r)` 524
+  - `_census_run(job, nat)` 535
+  - `_census_take(job)` 539
+  - `_census(sim, aside)` 548 - `aside`: only begun, on a helper core (game_base.gd read_aside); _census_take has the answer.
+  - `_update_res_tips(sim, p)` 608 - Hover popups for wood, clay, metal, research and People (food has its own, with the eating breakdown).
+  - `_update_food(sim, p)` 672
+  - `_num(x)` 724
+  - `_update_season(sim)` 729 - The season's field: its name, the time left and the bar; under it who's cold, and the disaster going on.
+  - `_build_disaster_box(root)` 770
+  - `_check_disaster(sim, delta)` 833
+  - `_disaster_show_me()` 861 - Move the camera to the disaster (the flood: the flooded ground nearest your Village Center).
+  - `_update_idle(sim, counted)` 887 - Count the villagers with no job and light the box up when there are any.
+  - `_on_idle_click(ev)` 903
 
-## ui/hud_selection.gd (999 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
+## ui/hud_selection.gd (1011 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
   - `_fighting_all(sim, sel)` 22
   - `_refresh_selection()` 43
   - `_show_hint(sim)` 119
@@ -894,33 +900,33 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `villager_job(sim, e)` 652 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
   - `_doing(sim, e)` 671 - What one unit is doing, in words ("" = nothing worth a line).
   - `_job_row(sim, sel)` 690 - Several villagers: what they're all doing, one small tablet per job (click = just those).
-  - `_arms_buttons(sim, sel, everyone)` 716 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 741 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 749
-  - `_count_badge(b, n)` 762 - How many, in the bottom right corner of a tablet.
-  - `_badge(b, txt)` 767 - A little word in the bottom corner of a tablet (AUTO, ON), over its picture.
-  - `_corner_text(b, txt, size, across, down)` 771
-  - `_corner_mark(b, pic, size, tint)` 791 - A small picture in the top right corner of a tablet: locked, what is missing, cancel.
-  - `_set_page(pg)` 810
-  - `_stance_ids(sim, sel)` 816 - The soldiers of mine among these (not the Leader): the ones that have a stance.
-  - `_stance_of(sim, ids)` 822 - The stance they all have, or "mixed".
-  - `_stance_buttons(sim, sel)` 828 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_set_auto(sim, u)` 844 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 858 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 898 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 910
-  - `_team_pic(def)` 949 - The picture of a unit, building or upgrade in my colour.
-  - `_add_button(group, pic, tip, enabled, cb, opts)` 957 - A tablet in one of the groups of the right panel, or of the box given. More can be said about it in opts:
+  - `_arms_buttons(sim, sel, everyone)` 717 - "To arms" beside "gather last resource": for the selected villagers, or (from the Village Center) for all: tho
+  - `_pick_type(ids)` 753 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 761
+  - `_count_badge(b, n)` 774 - How many, in the bottom right corner of a tablet.
+  - `_badge(b, txt)` 779 - A little word in the bottom corner of a tablet (AUTO, ON), over its picture.
+  - `_corner_text(b, txt, size, across, down)` 783
+  - `_corner_mark(b, pic, size, tint)` 803 - A small picture in the top right corner of a tablet: locked, what is missing, cancel.
+  - `_set_page(pg)` 822
+  - `_stance_ids(sim, sel)` 828 - The soldiers of mine among these (not the Leader): the ones that have a stance.
+  - `_stance_of(sim, ids)` 834 - The stance they all have, or "mixed".
+  - `_stance_buttons(sim, sel)` 840 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_set_auto(sim, u)` 856 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 870 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 910 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 922
+  - `_team_pic(def)` 961 - The picture of a unit, building or upgrade in my colour.
+  - `_add_button(group, pic, tip, enabled, cb, opts)` 969 - A tablet in one of the groups of the right panel, or of the box given. More can be said about it in opts:
 
-## ui/hud.gd (299 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (300 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
   - `_job_now(job)` 46 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
   - `_process_inner(delta)` 60
   - `_place_command_panel()` 153
-  - `_make_hover_tip()` 184
-  - `_tip_under(mp)` 225 - Which tablet, portrait or number the mouse is on: [where, its description, the tablet], or [] for none.
-  - `_update_hover_tip(delta)` 246
-  - `_fill_tip(tip, cost, time, key)` 269 - The first line of a description is its title; the cost stands in boxes (green: enough, red: too little), and w
+  - `_make_hover_tip()` 185
+  - `_tip_under(mp)` 226 - Which tablet, portrait or number the mouse is on: [where, its description, the tablet], or [] for none.
+  - `_update_hover_tip(delta)` 247
+  - `_fill_tip(tip, cost, time, key)` 270 - The first line of a description is its title; the cost stands in boxes (green: enough, red: too little), and w
 
 ## sim/ai.gd (1181 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -1267,39 +1273,39 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `can_see(e)` 622 - Can I see this unit/building now? Mine and my allies' always; others only in sight.
   - `building_known(e)` 635 - Have I seen any of where this building stands (its corners or middle)?
 
-## autoload/settings.gd (478 lines) - Player settings, saved to user://settings.cfg.
-  - `_ready()` 129
-  - `set_quality(i)` 148 - Pick a preset: sets all its options at once.
-  - `_notification(what)` 155
-  - `_apply_fps()` 166
-  - `get_v(key)` 176
-  - `default_of(key)` 185 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
-  - `set_v(key, v)` 195 - Change one option, apply it right away and save.
-  - `peek(key)` 214
-  - `has_pending()` 218
-  - `pending_count()` 223 - How many options would change on Apply (picking something and picking it back counts as none).
-  - `stage(key, v)` 233
-  - `stage_name(n)` 240
-  - `stage_quality(i)` 246 - A graphics preset: all its options at once.
-  - `stage_key(action, keycode)` 255 - A new key for an action; whoever had that key before gets the action's old key.
-  - `staged_key_for(action)` 265
-  - `staged_key_name(action)` 269
-  - `stage_reset(keys)` 274 - "Reset this tab": the defaults, waiting for Apply like any other change.
-  - `apply_pending()` 282
-  - `discard_pending()` 299
-  - `_quality_of(read)` 306 - Which preset these options match (3 = Custom).
-  - `load_settings()` 313
-  - `_load_file()` 318
-  - `save_settings()` 359
-  - `_apply_env_overrides()` 378
-  - `reset_section(keys)` 401
-  - `effective_ui_scale()` 407 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
-  - `apply_ui_scale()` 417
-  - `apply()` 426
-  - `key_for(action)` 451
-  - `bind_key(action, keycode)` 456
-  - `apply_keys()` 461
-  - `key_name(action)` 476
+## autoload/settings.gd (479 lines) - Player settings, saved to user://settings.cfg.
+  - `_ready()` 130
+  - `set_quality(i)` 149 - Pick a preset: sets all its options at once.
+  - `_notification(what)` 156
+  - `_apply_fps()` 167
+  - `get_v(key)` 177
+  - `default_of(key)` 186 - An option's default on THIS computer. The same as DEFAULTS but for multi_core: on
+  - `set_v(key, v)` 196 - Change one option, apply it right away and save.
+  - `peek(key)` 215
+  - `has_pending()` 219
+  - `pending_count()` 224 - How many options would change on Apply (picking something and picking it back counts as none).
+  - `stage(key, v)` 234
+  - `stage_name(n)` 241
+  - `stage_quality(i)` 247 - A graphics preset: all its options at once.
+  - `stage_key(action, keycode)` 256 - A new key for an action; whoever had that key before gets the action's old key.
+  - `staged_key_for(action)` 266
+  - `staged_key_name(action)` 270
+  - `stage_reset(keys)` 275 - "Reset this tab": the defaults, waiting for Apply like any other change.
+  - `apply_pending()` 283
+  - `discard_pending()` 300
+  - `_quality_of(read)` 307 - Which preset these options match (3 = Custom).
+  - `load_settings()` 314
+  - `_load_file()` 319
+  - `save_settings()` 360
+  - `_apply_env_overrides()` 379
+  - `reset_section(keys)` 402
+  - `effective_ui_scale()` 408 - How big the menus and HUD are drawn. Auto: 100% at 720p, 150% at 1080p, 200% at 1440p.
+  - `apply_ui_scale()` 418
+  - `apply()` 427
+  - `key_for(action)` 452
+  - `bind_key(action, keycode)` 457
+  - `apply_keys()` 462
+  - `key_name(action)` 477
 
 ## game/ground.gd (432 lines) - The ground, drawn by one shader instead of a grid of diamond tiles: grass, sand and dirt run into
   - `setup(g)` 221
@@ -1590,7 +1596,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `field(sep)` 62 - A dark field (UITheme.inset) with a row inside: returns the row; its parent is the field.
   - `word_tablet(text, min_size, toggle)` 74 - A tablet with words on it: a choice that stays pressed (toggle) or a plain button.
 
-## ui/map_corner.gd (72 lines) - The lower left corner of the screen: the small map (minimap.gd) set into cut stone, with small tablets at its foot:
+## ui/map_corner.gd (72 lines) - The lower right corner of the screen: the small map (minimap.gd) set into cut stone, with small tablets at its foot:
   - `_init(map)` 20
   - `_tablet(sign_name, x)` 51
   - `_has_point(p)` 66 - Stone (and the map in it) only. The outermost pixels let a resting mouse through, so that pushing it into the

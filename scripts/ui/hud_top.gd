@@ -10,7 +10,7 @@ const WARN := Color8(255, 186, 84)
 const BAD := Color8(255, 112, 84)
 const COLD := Color8(176, 214, 255)
 const RING_MINUTES := 10.0       # food for this long, or longer: the ring round the food is full
-const MAP_ROOM := 132.0          # kept free at the bottom left for the map: the strip and the messages end above it
+const PANEL_ROOM := 172.0        # kept free at the bottom for the panels: on a narrow screen they reach under the strip
 var _tags := {}                  # place under the bar -> its column of tags, see _tag()
 var _had := {}                   # the materials you have had some of: from then on they're no longer dimmed
 
@@ -198,11 +198,11 @@ func _make_strip(root: Control) -> void:
 	strip.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	strip.offset_left = 6
 	strip.offset_top = 60
-	strip.offset_bottom = -MAP_ROOM
+	strip.offset_bottom = -PANEL_ROOM
 	root.add_child(strip)
 
 
-## The last messages, quiet, above the map; and the big one under the food dial (paused, waiting, won...).
+## The last messages, quiet, at the bottom left; and the big one under the food dial (paused, waiting, won...).
 func _make_messages(root: Control) -> void:
 	msg_frame = PanelContainer.new()
 	var st := StyleBoxFlat.new()
@@ -472,13 +472,14 @@ func _update_messages() -> void:
 		if i < want:
 			_say(l, UITheme.tip(game.messages[i][0]))
 	msg_frame.visible = want > 0
-	# (it hugs its lines, right of the strip and with its foot above the map)
+	# (it hugs its lines, right of the strip, at the foot of the screen or just above the panels)
 	var sz := msg_frame.get_combined_minimum_size()
 	var x := strip.offset_left + strip.size.x + 8.0
-	if msg_frame.size != sz or msg_frame.offset_left != x:
+	var foot := -8.0 - (command_panel.size.y + 6.0 if command_panel.visible else 0.0)
+	if msg_frame.size != sz or msg_frame.offset_left != x or msg_frame.offset_bottom != foot:
 		msg_frame.offset_left = x
 		msg_frame.offset_right = x + sz.x
-		msg_frame.offset_bottom = -MAP_ROOM - 8.0
+		msg_frame.offset_bottom = foot
 		msg_frame.offset_top = msg_frame.offset_bottom - sz.y
 
 
