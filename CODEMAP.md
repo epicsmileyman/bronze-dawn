@@ -763,34 +763,35 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
 
 ## game/game.gd (5 lines) - One match: runs the lockstep loop, draws the world and handles mouse/keys. Split by topic into
 
-## ui/hud_base.gd (419 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
-  - `_ready()` 71
-  - `_make_pause_menu(root)` 163 - The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
-  - `_menu_page(which)` 236
-  - `_make_leave_window(root)` 243 - A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
-  - `_make_minimap(root)` 269 - The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
-  - `_make_big_map(root)` 294 - The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
-  - `_make_scoreboard(root)` 318 - The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
-  - `_make_bug_note(root)` 328 - The F1 bug note: a picture of the game as it was, a line to type, Send.
-  - `_centered(root)` 338 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
-  - `_on_settings(f)` 354
-  - `_exit_tree()` 359
-  - `_hud_label(size)` 366
-  - `_over_buttons()` 377 - Is the mouse on one of the selection panel's buttons?
-  - `_cost_text(cost)` 384
-  - `_fill_map_corners(field)` 392
-  - `_help_text()` 394
-  - `_on_resign()` 396
-  - `_refresh_players()` 398
-  - `_zoom_step(f)` 400
-  - `close_big_map()` 402
-  - `open_big_map()` 404
-  - `show_scoreboard()` 406
-  - `_build_disaster_box(root)` 408
-  - `_make_messages(root)` 410
-  - `_make_strip(root)` 412
-  - `_make_top_bar(root)` 414
-  - `_on_idle_click(ev)` 416
+## ui/hud_base.gd (464 lines) - The interface, part 1: everything it keeps track of, building the widgets, and small helpers.
+  - `_ready()` 78
+  - `_make_pause_menu(root)` 125 - The menu in a match (Esc): a narrow window with five buttons, and a second page with who plays, the map's seed
+  - `_menu_page(which)` 198
+  - `_make_leave_window(root)` 205 - A small Yes / No over the menu (closing the menu, with Esc too, closes it as well).
+  - `_make_command_panels(root)` 232 - Bottom centre: what is selected on the left, its commands on the right, touching (hud_selection.gd fills them,
+  - `_make_minimap(root)` 316 - The small map, set into the stone corner at the bottom left, with its tablets (map_corner.gd).
+  - `_make_big_map(root)` 341 - The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
+  - `_make_scoreboard(root)` 365 - The scoreboard: comes up when the game is won (and from the menu any time). Filled in hud_panels.gd.
+  - `_make_bug_note(root)` 375 - The F1 bug note: a picture of the game as it was, a line to type, Send.
+  - `_centered(root)` 385 - A place in the middle of the screen for one window; clicks beside the window go through to the game.
+  - `_on_settings(f)` 401
+  - `_exit_tree()` 406
+  - `_hud_label(size)` 413
+  - `_over(box)` 424 - Is the mouse on one of the tablets in this box (buttons or queue_box)?
+  - `_cost_text(cost)` 429
+  - `_fill_map_corners(field)` 437
+  - `_help_text()` 439
+  - `_on_resign()` 441
+  - `_refresh_players()` 443
+  - `_zoom_step(f)` 445
+  - `close_big_map()` 447
+  - `open_big_map()` 449
+  - `show_scoreboard()` 451
+  - `_build_disaster_box(root)` 453
+  - `_make_messages(root)` 455
+  - `_make_strip(root)` 457
+  - `_make_top_bar(root)` 459
+  - `_on_idle_click(ev)` 461
 
 ## ui/hud_panels.gd (522 lines) - The interface, part 2: the windows opened from the top bar: scoreboard, menu, player list, the big map,
   - `toggle_scoreboard()` 9 - Tab: the scoreboard on or off. While it's up during a match it keeps itself up to date.
@@ -862,33 +863,64 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_update_idle(sim, counted)` 886 - Count the villagers with no job and light the box up when there are any.
   - `_on_idle_click(ev)` 902
 
-## ui/hud_selection.gd (743 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
-  - `_fighting_all(sim, sel)` 18
-  - `_refresh_selection()` 39
-  - `_requires_text(def)` 395
-  - `villager_job(sim, e)` 405 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
-  - `_job_row(sim, sel)` 423
-  - `_job_label(j)` 459
-  - `_arms_buttons(sim, sel, everyone)` 464 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
-  - `_pick_type(ids)` 490 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
-  - `_plural(name, n)` 498
-  - `_count_badge(b, n, size)` 507 - A small number in the corner of a button.
-  - `_set_page(pg)` 528
-  - `_wall_panel(sim, sel, mine)` 534 - Several wall pieces selected (double-click a wall): totals and one button to upgrade them all.
-  - `_stance_buttons(sim, sel)` 586 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
-  - `_badge(b, txt)` 612 - A little label in the bottom corner of a button (AUTO, ON), over its picture.
-  - `_set_auto(sim, u)` 629 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
-  - `_demolish_button(sim, parts)` 643 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
-  - `_gate_button(sim, parts)` 680 - Open / close gates: one button that does the opposite of what the (first) gate is now.
-  - `_upgrade_button(sim, parts)` 692
-  - `_add_button(icon_path, tip, enabled, cb, parent)` 731
+## ui/hud_selection.gd (999 lines) - The interface, part 4: the selection panel: what is selected, and its buttons (build, train, jobs,
+  - `_fighting_all(sim, sel)` 22
+  - `_refresh_selection()` 43
+  - `_show_hint(sim)` 119
+  - `_stat(pic, text, tip, color)` 141 - A small picture and a number in the grid of stats; tip says what it is.
+  - `_owner_stat(sim, slot)` 146 - Whose this is, when it isn't mine.
+  - `_life_bar(hp, most)` 151
+  - `_portrait(pic, def, type, text_key)` 157 - The picture, with what it is on hover.
+  - `_name(text)` 163 - The name on its strip (a long one a little smaller).
+  - `_by_type(sim, sel, kind)` 170 - What is selected by type, in the order of the game's lists: type -> ids.
+  - `_type_row(by_type, defs)` 188 - Several kinds selected: a portrait for each with how many. Click = keep only those, Shift-click = leave those 
+  - `_unit_info(sim, sel, first)` 196
+  - `_building_info(sim, sel, first)` 264
+  - `_craft_info(sim, first, d)` 332 - A workshop: what it makes, and how far it is.
+  - `_queue_row(sim, first, d)` 353 - What is being trained, researched, made or upgraded, the first with its progress. Click = cancel.
+  - `_garrison_row(first, d, cap)` 381 - Who is inside a tower, a palace or the Village Center (click one to let them out), and the places still free.
+  - `_resource_info(first)` 407
+  - `_resource_portrait(rd)` 421
+  - `_buildings_info(sim, sel, d)` 436 - Several buildings that are no wall: how many of what, and their life together. (The commands are the first one
+  - `_wall_info(sim, sel)` 453 - Several wall pieces selected (double-click a wall): totals.
+  - `_pieces(sim, sel)` 482 - The buildings among what is selected.
+  - `_unit_commands(sim, sel)` 487
+  - `_build_group(bd)` 531 - Under which title a building stands in the build menu.
+  - `_building_commands(sim, sel, first)` 537
+  - `_working_commands(sim, sel, first, d)` 553 - What a finished building can do: orders, then training, research and making things.
+  - `_training_orders(sim, sel, first, trains)` 613 - Auto-train (AUTO-1/2), one tablet to switch it on or off, and where the new units go.
+  - `_auto_wait(wait)` 637 - Why auto-training stands still.
+  - `_requires_text(def)` 642
+  - `villager_job(sim, e)` 652 - What a villager is busy with: a resource, "build", "idle" ("" for units that don't gather).
+  - `_doing(sim, e)` 671 - What one unit is doing, in words ("" = nothing worth a line).
+  - `_job_row(sim, sel)` 690 - Several villagers: what they're all doing, one small tablet per job (click = just those).
+  - `_arms_buttons(sim, sel, everyone)` 716 - "To arms" and "back to work" buttons: for the selected villagers, or (from the Village Center) for all.
+  - `_pick_type(ids)` 741 - Narrow the selection to one kind of unit (or, with Shift held, take that kind out).
+  - `_plural(name, n)` 749
+  - `_count_badge(b, n)` 762 - How many, in the bottom right corner of a tablet.
+  - `_badge(b, txt)` 767 - A little word in the bottom corner of a tablet (AUTO, ON), over its picture.
+  - `_corner_text(b, txt, size, across, down)` 771
+  - `_corner_mark(b, pic, size, tint)` 791 - A small picture in the top right corner of a tablet: locked, what is missing, cancel.
+  - `_set_page(pg)` 810
+  - `_stance_ids(sim, sel)` 816 - The soldiers of mine among these (not the Leader): the ones that have a stance.
+  - `_stance_of(sim, ids)` 822 - The stance they all have, or "mixed".
+  - `_stance_buttons(sim, sel)` 828 - Stances for the soldiers selected (CMB-1): Guard Area and Aggressive, each a toggle (off = normal).
+  - `_set_auto(sim, u)` 844 - Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
+  - `_demolish_button(sim, parts)` 858 - Demolish: pulls down these buildings of mine (built or still going up) for half of what they cost.
+  - `_gate_button(sim, parts)` 898 - Open / close gates: one button that does the opposite of what the (first) gate is now.
+  - `_upgrade_button(sim, parts)` 910
+  - `_team_pic(def)` 949 - The picture of a unit, building or upgrade in my colour.
+  - `_add_button(group, pic, tip, enabled, cb, opts)` 957 - A tablet in one of the groups of the right panel, or of the box given. More can be said about it in opts:
 
-## ui/hud.gd (226 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (299 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
   - `_job_now(job)` 46 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
   - `_process_inner(delta)` 60
-  - `_make_hover_tip()` 165
-  - `_update_hover_tip(delta)` 179
+  - `_place_command_panel()` 153
+  - `_make_hover_tip()` 184
+  - `_tip_under(mp)` 225 - Which tablet, portrait or number the mouse is on: [where, its description, the tablet], or [] for none.
+  - `_update_hover_tip(delta)` 246
+  - `_fill_tip(tip, cost, time, key)` 269 - The first line of a description is its title; the cost stands in boxes (green: enough, red: too little), and w
 
 ## sim/ai.gd (1181 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -1522,6 +1554,15 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `ground(map_type, key)` 44
   - `map_tone(map_type, kind, c)` 51 - The minimap's (and the lobby preview's) colour of a kind of ground, moved the way the ground itself is.
 
+## ui/command_grid.gd (103 lines) - Tablets in groups, each under a small title with a thin rule: the commands of what is selected, and in the
+  - `set_progress(title, part)` 21 - Shows how far a group's first thing has got, in the group's title (cleared by clear()).
+  - `clear()` 27 - Everything out. (Freed at the end of the frame: this may be called by one of the buttons.)
+  - `_get_minimum_size()` 35
+  - `is_filled()` 39
+  - `_notification(what)` 43
+  - `_lay_out(place)` 50 - Puts every tablet in its place (or only measures); returns how high it all is.
+  - `_draw()` 90
+
 ## game/post_fx.gd (101 lines) - Post-processing over the world (not the menus), by the "Post-processing" quality:
   - `_ready()` 74
   - `_apply()` 88
@@ -1533,6 +1574,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `option_row(parent, text, icon, tip)` 48 - A strip for one option: icon, name, and room for its control on the right.
   - `icon_box(name)` 62 - An icon on dark ground: the coloured ones as they are, the pressed-in ones on a small clay tablet.
   - `logo()` 79 - BRONZE DAWN under the rising sun (tools/art/gen_menu_ui.py).
+
+## ui/stat_card.gd (83 lines) - The numbers of what is selected: bars (life, building, making something) with their text on them, and under
+  - `_init()` 17
+  - `show_numbers(bars, stats)` 23 - What to show from now on. Set custom_minimum_size.x first: it is the width to fill.
+  - `tip_at(p)` 47 - The stat under this place on the screen: [its number, its description], or [] when there is none.
+  - `_draw()` 55
 
 ## ui/window_parts.gd (80 lines) - What the windows over the game (market, scoreboard, full map, bug note) have in common besides their stone frame
   - `dress(w, text, slot, on_close)` 10 - Makes `w` a stone window (StoneWindow) and returns the box its contents go into.

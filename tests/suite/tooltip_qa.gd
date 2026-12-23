@@ -78,6 +78,7 @@ func _ready() -> void:
 	await pause(g, 2.0)
 	save_shot(stage.get_texture().get_image(), "tooltip_up")
 	var box: Control = g.hud.hover_tip
+	var text_label: Label = g.hud._tip_text
 	check(box.get_theme_stylebox("panel") == UITheme.get_theme().get_stylebox("panel", "TooltipPanel"), "the description's box has the game's look")
 	check(box.size.x < 400.0, "... and is no wider than 400 (%d)" % box.size.x)
 	var wide := []
@@ -87,7 +88,7 @@ func _ready() -> void:
 			var broken := UITheme.tip(text)
 			check(broken.replace("\n", " ") == text.replace("\n", " "), "%s: no word lost" % k)
 			for line in broken.split("\n"):
-				if box.get_child(0).get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, box.get_child(0).get_theme_font_size("font_size")).x > UITheme.TIP_WIDTH + 1.0:
+				if text_label.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, text_label.get_theme_font_size("font_size")).x > UITheme.TIP_WIDTH + 1.0:
 					wide.append(k)
 	check(wide.is_empty(), "every description fits its box: %s" % str(wide))
 	var q0: int = tc.qprog
