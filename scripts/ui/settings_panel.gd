@@ -54,20 +54,25 @@ func _ready() -> void:
 	across.add_theme_constant_override("separation", -4)
 	add_child(across)
 	var tab_panel := PanelContainer.new()
-	tab_panel.add_theme_stylebox_override("panel", UITheme.stone_panel())
+	tab_panel.add_theme_stylebox_override("panel", UITheme.stone_panel_thin())
 	tab_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	across.add_child(tab_panel)
 	var tabs := VBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
-	tabs.custom_minimum_size = Vector2(186, 0)
+	tabs.custom_minimum_size = Vector2(160, 0)
 	tab_panel.add_child(tabs)
+	var group := ButtonGroup.new()
 	for name in TABS:
-		var b := MenuKit.wide_button(name, TAB_ICONS[name], 44, 15)
+		var b := UITheme.side_tab(name, group)
+		b.icon = UIIcons.ui_icon(TAB_ICONS[name])
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_constant_override("h_separation", 10)
 		b.pressed.connect(show_tab.bind(name))
 		tabs.add_child(b)
 		tab_buttons[name] = b
-	var v := MenuKit.window("SETTINGS", close)
-	across.add_child(v.get_parent())
+	var window := UITheme.window("SETTINGS", close)
+	across.add_child(window)
+	var v := window.content
 	_page_box = MarginContainer.new()
 	v.add_child(_page_box)
 	_build_pages()
@@ -182,7 +187,7 @@ func show_tab(name: String) -> void:
 		pages[n].visible = n == name
 	for n in tab_buttons:
 		var b: Button = tab_buttons[n]
-		b.disabled = n == name           # (the open one is grey)
+		b.set_pressed_no_signal(n == name)      # (the open one is grey)
 
 
 ## Every page made again, showing what the options are now.
@@ -547,8 +552,9 @@ func _muted(text: String) -> Label:
 
 
 func _check(g: VBoxContainer, text: String, key: String, tip := "") -> void:
-	var c := MenuKit.two_way(_row(g, text, tip))
-	c.button_pressed = bool(Settings.peek(key))
+	var w := UITheme.word_switch("No", "Yes", bool(Settings.peek(key)))
+	_row(g, text, tip).add_child(w)
+	var c := w.switch
 	c.tooltip_text = UITheme.tip(tip)
 	c.toggled.connect(func(on): Settings.stage(key, on))
 

@@ -1,38 +1,12 @@
 class_name MenuKit
 extends RefCounted
-## What the menus (main menu, lobby, settings, pause menu) share on top of UITheme's pieces: their windows, wide
-## clay buttons with a carved name and an icon, the dark strips that hold one option each, the two-way switch.
-
-
-## A window: painted band, its name on a rule with the red close button at the right (`on_close`: Callable() for none).
-## Returns the column its content goes in; the window itself is the column's parent.
-static func window(title: String, on_close: Callable, color := Color.TRANSPARENT) -> VBoxContainer:
-	var w := PanelContainer.new()
-	w.add_theme_stylebox_override("panel", UITheme.stone_panel())
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	w.add_child(v)
-	v.add_child(UITheme.band() if color.a == 0.0 else UITheme.trim(color))
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	v.add_child(top)
-	var h := UITheme.heading(title, 20)
-	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(h)
-	if on_close.is_valid():
-		var x := UITheme.tablet_button(UIIcons.ui_icon("cross"), 32)
-		x.theme_type_variation = "CloseButton"
-		x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		x.tooltip_text = "Close"
-		x.pressed.connect(on_close)
-		top.add_child(x)
-	return v
+## What the menus (main menu, lobby, settings, pause menu) share on top of UITheme's pieces: wide clay buttons with
+## an icon and a carved name, and the dark strips that hold one option each.
 
 
 ## A wide clay button with an icon and a carved name.
 static func wide_button(text: String, icon := "", height := 46, font_size := 17) -> Button:
-	var b := Button.new()
-	b.text = text
+	var b := UITheme.menu_button(text)
 	b.custom_minimum_size = Vector2(0, height)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if icon != "":
@@ -46,40 +20,23 @@ static func wide_button(text: String, icon := "", height := 46, font_size := 17)
 	ring.draw_center = false
 	ring.border_color = UITheme.GOLD
 	ring.set_border_width_all(2)
-	ring.set_corner_radius_all(4)
 	ring.set_expand_margin_all(2)
 	b.add_theme_stylebox_override("focus", ring)
 	return b
 
 
-## Lights a button up in gold (the open window, Start) or back to plain clay.
+## Lights a wide button up in gold (the open window, Start) or back to plain clay.
 static func light(b: Button, on: bool) -> void:
-	b.theme_type_variation = "ButtonOn" if on else ""
-
-
-## A choice between two words with a switch between them: No [ ] Yes. Returns the switch.
-static func two_way(parent: Control, off := "No", on := "Yes") -> CheckButton:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
-	parent.add_child(row)
-	var words := [small(off, 14), small(on, 14)]
-	var c := CheckButton.new()
-	row.add_child(words[0])
-	row.add_child(c)
-	row.add_child(words[1])
-	var show := func(is_on: bool) -> void:      # (the chosen word is lit)
-		words[0].add_theme_color_override("font_color", UITheme.MUTED if is_on else UITheme.GOLD)
-		words[1].add_theme_color_override("font_color", UITheme.GOLD if is_on else UITheme.MUTED)
-	c.toggled.connect(show)
-	show.call(false)
-	return c
+	b.theme_type_variation = "ButtonOn" if on else "WideButton"
 
 
 ## A dark strip across the window; returns the row inside it. Its parent is the strip itself.
 static func strip(parent: Control, height := 38) -> HBoxContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UITheme.inset())
+	var face := UITheme.inset()
+	face.content_margin_left = 6
+	face.content_margin_right = 8
+	p.add_theme_stylebox_override("panel", face)
 	p.custom_minimum_size = Vector2(0, height)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(p)

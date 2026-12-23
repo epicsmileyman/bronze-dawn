@@ -317,8 +317,10 @@ func _make_center_label(root: Control) -> void:
 ## and the keys. Also the settings (the same window as on the main menu) and "Leave this match?".
 func _make_pause_menu(root: Control) -> void:
 	menu_shade = _shade(root)
-	var mv := MenuKit.window("MENU", func(): menu_panel.visible = false, Mods.team_color(game.my_slot))
-	menu_panel = mv.get_parent()
+	var window := UITheme.window("MENU", func(): menu_panel.visible = false)
+	window.color = Mods.team_color(game.my_slot)
+	var mv := window.content
+	menu_panel = window
 	menu_panel.visible = false
 	_centered(root).add_child(menu_panel)
 	var list := VBoxContainer.new()
@@ -413,8 +415,10 @@ func _shade(root: Control) -> ColorRect:
 func _make_leave_window(root: Control) -> void:
 	leave_window = _shade(root)
 	leave_window.mouse_filter = Control.MOUSE_FILTER_STOP
-	var v := MenuKit.window("LEAVE THIS MATCH?", func(): leave_window.visible = false)
-	_centered(leave_window).add_child(v.get_parent())
+	var window := UITheme.window("LEAVE THIS MATCH?", func(): leave_window.visible = false)
+	window.color = Mods.team_color(game.my_slot)
+	_centered(leave_window).add_child(window)
+	var v := window.content
 	var text := MenuKit.small("The match ends for everyone: you are the host." if Net.online and Net.is_host() \
 		else "You go back to the main menu.", 15, UITheme.TEXT)
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

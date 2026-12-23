@@ -29,11 +29,10 @@ var code_box: VBoxContainer
 var main_panel: PanelContainer
 var players_scroll: ScrollContainer
 var home_box: HBoxContainer
-var join_window: PanelContainer   # Multiplayer: host or join
+var join_window: StoneWindow   # Multiplayer: host or join
 var multi_btn: Button
 var lobby_frame: CenterContainer
-var lobby_window: PanelContainer
-var lobby_title: Label
+var lobby_window: StoneWindow
 var status_lobby: VBoxContainer    # the lobby's Start corner; the status line goes there too
 var start_why: Label              # what's missing before the game can start
 var leave_btn: Button
@@ -44,7 +43,7 @@ var mods_home: Node
 var mods_lobby: Node
 var settings_panel: SettingsPanel
 var update_btn: Button
-var version_notice: PanelContainer
+var version_notice: StoneWindow
 var version_text: Label
 var version_update: Button
 
@@ -245,8 +244,8 @@ func _build_join() -> void:
 	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_box.add_child(middle)
-	var v := MenuKit.window("MULTIPLAYER", func(): _show_join(false))
-	join_window = v.get_parent()
+	join_window = UITheme.window("MULTIPLAYER", func(): _show_join(false))
+	var v := join_window.content
 	join_window.visible = false
 	middle.add_child(join_window)
 	v.custom_minimum_size = Vector2(430, 0)
@@ -265,7 +264,6 @@ func _build_join() -> void:
 	var joinb := MenuKit.wide_button("Join Lobby", "join")
 	joinb.pressed.connect(_join)
 	v.add_child(joinb)
-	v.add_child(UITheme.band())
 
 
 func _show_join(on: bool) -> void:
@@ -283,10 +281,9 @@ func _wrapped(text: String) -> Label:
 ## rules and, at the bottom right, Start.
 func _build_lobby() -> void:
 	lobby_frame = _centre_in(main_panel)
-	lobby_box = MenuKit.window("SINGLE PLAYER", func(): Net.leave())
-	lobby_window = lobby_box.get_parent()
+	lobby_window = UITheme.window("SINGLE PLAYER", func(): Net.leave())
+	lobby_box = lobby_window.content
 	lobby_frame.add_child(lobby_window)
-	lobby_title = lobby_box.find_children("*", "Label", true, false)[0]
 	setting_pickers = {}
 	var choices := HBoxContainer.new()
 	choices.add_theme_constant_override("separation", 14)
@@ -346,7 +343,7 @@ func _build_lobby() -> void:
 ## The lobby window: as big as the screen has room for, up to a size where it would only get emptier.
 func _fit_lobby() -> void:
 	if lobby_window != null and is_instance_valid(lobby_window):
-		lobby_window.custom_minimum_size = Vector2(minf(menu.size.x - 16, 1080), minf(menu.size.y - 12, 720 if Net.online else 660))
+		lobby_window.custom_minimum_size = Vector2(minf(menu.size.x - 20, 1100), minf(menu.size.y - 28, 700 if Net.online else 660))
 
 
 ## Left part of the lobby: the players' rows, adding computers, the codes for friends.
@@ -355,8 +352,8 @@ func _build_seats(left: VBoxContainer) -> void:
 	var heads := HBoxContainer.new()
 	heads.add_theme_constant_override("separation", 8)
 	var heads_in := MarginContainer.new()              # (as far in as the rows' contents)
-	heads_in.add_theme_constant_override("margin_left", 4)
-	heads_in.add_theme_constant_override("margin_right", 12)
+	heads_in.add_theme_constant_override("margin_left", 6)
+	heads_in.add_theme_constant_override("margin_right", 28)
 	heads_in.add_child(heads)
 	left.add_child(heads_in)
 	for h in SEAT_COLUMNS:
@@ -369,6 +366,7 @@ func _build_seats(left: VBoxContainer) -> void:
 	players_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	players_scroll = ScrollContainer.new()
 	players_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	players_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	players_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	players_scroll.custom_minimum_size = Vector2(0, 3 * SEAT_HIGH)
 	var players_in := MarginContainer.new()
@@ -492,8 +490,9 @@ func _section(text: String) -> Label:
 
 ## The red notice for a player whose game is out of date (shown in the lobby or on the menu).
 func _build_version_notice() -> void:
-	var col := MenuKit.window("VERSIONS DON'T MATCH", func(): version_notice.visible = false, Color8(170, 44, 30))
-	version_notice = col.get_parent()
+	version_notice = UITheme.window("VERSIONS DON'T MATCH", func(): version_notice.visible = false)
+	version_notice.color = Color8(170, 44, 30)
+	var col := version_notice.content
 	version_notice.visible = false
 	version_text = Label.new()
 	version_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -763,8 +762,13 @@ func _picker(parent: Control, key: String, options: Dictionary, width: int) -> O
 
 ## ... or a switch, for one with two choices: [[value, word], [value, word]].
 func _switch(parent: Control, key: String, sides: Array) -> void:
-	var c := MenuKit.two_way(parent, sides[0][1], sides[1][1])
-	c.pressed.connect(func(): Net.set_setting(key, sides[1 if c.button_pressed else 0][0]))
+	var w := UITheme.word_switch(sides[0][1], sides[1][1])
+	parent.add_child(w)
+	var c := w.switch
+	c.toggled.connect(func(on: bool):
+		var value: String = sides[1 if on else 0][0]
+		if str(Net.settings.get(key, "")) != value:       # (not when it only shows what the host chose)
+			Net.set_setting(key, value))
 	c.set_meta("keys", [sides[0][0], sides[1][0]])
 	setting_pickers[key] = c
 
@@ -776,7 +780,7 @@ func _refresh_lobby() -> void:
 	lobby_box.visible = in_lobby
 	lobby_frame.visible = in_lobby
 	home_box.visible = not in_lobby
-	lobby_title.text = "MULTIPLAYER" if Net.online else "SINGLE PLAYER"
+	lobby_window.title = "MULTIPLAYER" if Net.online else "SINGLE PLAYER"
 	backdrop.calm = in_lobby or settings_panel.visible
 	_fit_lobby()
 	# the mods line and the status line are on whichever of the two screens is up
@@ -861,6 +865,8 @@ func _seat(pid: int, host: bool) -> void:
 		own.border_color = UITheme.GOLD
 		own.set_border_width_all(2)
 		own.set_content_margin_all(4)
+		own.content_margin_left = 6
+		own.content_margin_right = 8
 		row.get_parent().add_theme_stylebox_override("panel", own)
 	row.add_child(_color_button(pid, host))
 	var nl := Label.new()
@@ -940,8 +946,9 @@ func _update_preview() -> void:
 		var st: Vector2i = sim.start_tiles[i]
 		var px := (st.x - st.y) * 2 + n * 2
 		var py := st.x + st.y
-		img.fill_rect(Rect2i(px - 4, py - 3, 9, 7), Color(0.1, 0.07, 0.05))
-		img.fill_rect(Rect2i(px - 3, py - 2, 7, 5), _slot_color(i))
+		var r := maxi(4, n / 16)              # (the same size on the preview whatever the map's)
+		img.fill_rect(Rect2i(px - r, py - r, r * 2, r * 2), Color(0.1, 0.07, 0.05))
+		img.fill_rect(Rect2i(px - r * 2 / 3, py - r * 2 / 3, r * 4 / 3, r * 4 / 3), _slot_color(i))
 	img.generate_mipmaps()
 	preview.texture = ImageTexture.create_from_image(img)
 	preview_note.text = "%dx%d tiles" % [n, n]

@@ -30,6 +30,9 @@ func _ready() -> void:
 	if OS.get_environment("UI") != "":
 		Settings.set_v("ui_auto", false)
 		Settings.set_v("ui_scale", float(OS.get_environment("UI")))
+	await get_tree().create_timer(0.5).timeout
+	DisplayServer.window_set_position(Vector2i.ZERO)
+	DisplayServer.window_set_size(DisplayServer.screen_get_size())      # (the settings' own window size is 1280x720)
 	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
