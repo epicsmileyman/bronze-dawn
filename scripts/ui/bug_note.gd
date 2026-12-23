@@ -24,10 +24,7 @@ var _drawing := false
 
 func _ready() -> void:
 	visible = false
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	add_child(v)
-	v.add_child(StoneWindow.head("BUG NOTE", slot, close))
+	var v := StoneWindow.dress(self, "BUG NOTE", slot, close)
 	var frame := StoneWindow.field(0)
 	v.add_child(frame.get_parent())
 	_pic = TextureRect.new()

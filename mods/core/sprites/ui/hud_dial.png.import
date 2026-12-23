@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bn4cx2c3jhbda"
-path="res://.godot/imported/sign_close.png-39eaf704df8568e6c16703afc283dcee.ctex"
+uid="uid://oqvsc5ve1v65"
+path="res://.godot/imported/hud_dial.png-deda2724b4579e40b6a0e1bf7b26d73c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://mods/core/sprites/ui/sign_close.png"
-dest_files=["res://.godot/imported/sign_close.png-39eaf704df8568e6c16703afc283dcee.ctex"]
+source_file="res://mods/core/sprites/ui/hud_dial.png"
+dest_files=["res://.godot/imported/hud_dial.png-deda2724b4579e40b6a0e1bf7b26d73c.ctex"]
 
 [params]
 

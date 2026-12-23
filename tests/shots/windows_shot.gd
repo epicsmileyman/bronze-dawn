@@ -1,6 +1,6 @@
 extends Node
 ## The small map in its stone corner, the full map, market, scoreboard, both ends of a match and the bug note.
-## OUT=<folder>. One size a run: xvfb -screen 0 <w>x<h>x24, godot --resolution <w>x<h> (1280x720, 1920x1080, 2560x1440).
+## OUT=<folder>, AIS=<computer players, 3>. One size a run: xvfb -screen 0 <w>x<h>x24, godot --resolution <w>x<h> (1280x720, 1920x1080, 2560x1440).
 const Kit = preload("res://tests/kit.gd")
 
 var g
@@ -17,18 +17,18 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.load_settings()
 	Settings.set_v("multi_core", false)
+	Settings.set_v("resolution", maxi(0, Settings.RESOLUTIONS.find(DisplayServer.screen_get_size())))
 	OS.set_environment("BD_NOTES_DIR", "user://windows_shot")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
 	await get_tree().create_timer(1.0).timeout
 	Net.single_player("Matt")
-	for i in 3:
+	for i in (int(OS.get_environment("AIS")) if OS.has_environment("AIS") else 3):
 		Net.add_ai()
 	Net.set_setting("seed", "7")
 	Net.start_game()
 	await get_tree().create_timer(2.0).timeout
 	g = main.game
-	Settings.apply_ui_scale()
 	# (a few minutes played by the computer, so that there is something on the map)
 	g.ais.append(SimpleAI.new(g.my_slot, Net.my_id(), "hard"))
 	g.slice_steps = false
@@ -36,12 +36,12 @@ func _ready() -> void:
 	g.ais.pop_back()
 	g.hud.command_panel.modulate.a = 0.0
 	await get_tree().create_timer(0.5).timeout
-	print(DisplayServer.window_get_size(), Settings.effective_ui_scale(), Settings.get_v("ui_auto"), " ", get_tree().root.size)
+	print("window ", DisplayServer.window_get_size())
 	print("scale ", get_tree().root.content_scale_factor, " size ", g.hud.map_corner.get_global_rect())
 	var sim: Sim = g.sim
 	# a match under way: numbers of every length
 	for p in sim.players:
-		var k: int = [7, 41, 3, 18][p.slot % 4]
+		var k: int = [7, 41, 3, 18][p.slot % 4] + p.slot / 4
 		for r in sim.resources():
 			p.res[r] = 60 * k
 		p.food_eaten = 911 * k

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://7i7wdqq1yuto"
-path="res://.godot/imported/sign_sun.png-777eb0387280fc1de1018b3d94b700fc.ctex"
+uid="uid://lij6kcbwgrp8"
+path="res://.godot/imported/hud_soldier.png-ab8fb1bdf0a609bf99ec462921021fe9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://mods/core/sprites/ui/sign_sun.png"
-dest_files=["res://.godot/imported/sign_sun.png-777eb0387280fc1de1018b3d94b700fc.ctex"]
+source_file="res://mods/core/sprites/ui/hud_soldier.png"
+dest_files=["res://.godot/imported/hud_soldier.png-ab8fb1bdf0a609bf99ec462921021fe9.ctex"]
 
 [params]
 

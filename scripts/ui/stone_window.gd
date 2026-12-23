@@ -1,52 +1,75 @@
 class_name StoneWindow
 extends RefCounted
 ## What the windows over the game (market, scoreboard, full map, bug note) have in common, made of UITheme's pieces:
-## the head with its painted band and the red close button, icons, small texts, words on dark fields.
+## the stone round them with its band, name and close button, the veil behind, icons, small texts, dark fields.
 
 const UI := "res://mods/core/sprites/ui/"
 
 
-## One of the small pressed-in signs (tools/art/gen_map_corner.py): zoom_in, zoom_out, map, close, arrow, sun.
-static func sign_tex(name: String) -> Texture2D:
-	return load(UI + "sign_" + name + ".png")
-
-
-## The top of a window: the band in the player's colour, the heading in the middle, the close button at the right end.
-static func head(text: String, slot: int, on_close: Callable) -> VBoxContainer:
+## Makes `w` a stone window and returns the box its contents go into. From the top: a raised step on the stone, the band
+## in the player's colour with the red close button at its end, the dark strip with the name on a rule; the band again
+## at the foot.
+static func dress(w: PanelContainer, text: String, slot: int, on_close: Callable) -> VBoxContainer:
+	w.add_theme_stylebox_override("panel", UITheme.stone_panel())
+	var step: Texture2D = load(UI + "window_step.png")
+	w.draw.connect(func(): w.draw_texture(step, Vector2(floorf((w.size.x - step.get_width()) / 2.0), -14)))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(UITheme.trim(Mods.team_color(slot)))
+	w.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	v.add_child(top)
+	var band := UITheme.trim(Mods.team_color(slot))
+	band.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(band)
+	var x := UITheme.close_button()
+	x.tooltip_text = "Close (Esc)"
+	x.pressed.connect(on_close)
+	top.add_child(x)
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override("panel", UITheme.inset())
+	v.add_child(strip)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(row)
-	var x := close_button(on_close)
-	var pad := Control.new()             # (as wide as the button: the heading stands in the very middle)
-	pad.custom_minimum_size = x.custom_minimum_size
-	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(pad)
-	var h := UITheme.heading(text, 22)
-	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(h)
-	row.add_child(x)
-	return v
+	row.add_theme_constant_override("separation", 12)
+	strip.add_child(row)
+	row.add_child(_rule())
+	var name := UITheme.label(text, "HeadingLabel")
+	name.add_theme_font_size_override("font_size", 20)
+	row.add_child(name)
+	row.add_child(_rule())
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 6)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+	v.add_child(UITheme.trim(Mods.team_color(slot)))
+	return body
 
 
-## The red tablet that closes a window.
-static func close_button(on_close: Callable) -> Button:
-	var b := UITheme.tablet_button(sign_tex("close"), 32)
-	b.tooltip_text = "Close (Esc)"
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		var s := StyleBoxFlat.new()
-		s.bg_color = Color8(158, 52, 38) if st == "normal" else (Color8(196, 74, 52) if st == "hover" else Color8(116, 34, 28))
-		s.border_color = Color8(74, 24, 20)
-		s.set_border_width_all(2)
-		s.set_content_margin_all(5)
-		b.add_theme_stylebox_override(st, s)
-	b.pressed.connect(on_close)
-	return b
+static func _rule() -> HSeparator:
+	var r := HSeparator.new()
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return r
+
+
+## The dark veil over the game and the rest of the interface while the window `w`, standing in `place`, is open.
+static func veil(w: Control, place: Control) -> void:
+	var c := ColorRect.new()
+	c.color = Color(0.05, 0.03, 0.02, 0.62)
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE       # (clicks beside a window reach the game, as ever)
+	c.visible = w.visible
+	place.get_parent().add_child(c)
+	place.get_parent().move_child(c, place.get_index())
+	w.visibility_changed.connect(func(): c.visible = w.visible)
+
+
+## A resource's picture for a dark ground: the interface's own, or the one its mod brings. small: 16 pixels, not 24.
+static func res_icon(r: String, small := false) -> Texture2D:
+	var name := "res_" + r + ("_s" if small else "")
+	if ResourceLoader.exists(UIIcons.DIR + name + ".png"):
+		return UIIcons.ui_icon(name)
+	return Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
 
 
 ## A picture at a fixed size, its pixels kept sharp.

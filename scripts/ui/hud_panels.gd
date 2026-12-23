@@ -14,16 +14,16 @@ func toggle_scoreboard() -> void:
 		_score_ms = Time.get_ticks_msec()
 
 
-## The table's columns, in groups: [heading, [[key, picture, word under it, description], ...]].
+## The table's columns, in groups: [heading, [[key, picture (UIIcons), word under it, description], ...]].
 const SCORE_COLS := [
-	["GATHERED", [["food", "res_food", "Food", "Food gathered"], ["wood", "res_wood", "Wood", "Wood gathered"],
-		["clay", "res_clay", "Clay", "Clay gathered"], ["metal", "res_metal", "Metal", "Metal gathered"],
-		["made", "res_bricks", "Made", "Goods made: bricks, leather..."]]],
-	["USED", [["research", "res_research", "Research", "Research points earned"], ["eaten", "bld_farm", "Eaten", "Food eaten"]]],
-	["TRAINED", [["villagers_trained", "", "Villagers", "Villagers trained"], ["troops_trained", "bld_barracks", "Troops", "Troops trained"]]],
-	["KILLED", [["villagers_killed", "", "Villagers", "Villagers killed"], ["troops_killed", "cmd_aggressive", "Troops", "Troops killed"]]],
-	["BUILDINGS", [["buildings_built", "bld_house", "Built", "Buildings built"], ["buildings_destroyed", "cmd_demolish", "Destroyed", "Enemy buildings destroyed"]]],
-	["LOST", [["units_lost", "ruin_fort", "Units", "Units lost"]]],
+	["GATHERED", [["food", "res_food_s", "Food", "Food gathered"], ["wood", "res_wood_s", "Wood", "Wood gathered"],
+		["clay", "res_clay_s", "Clay", "Clay gathered"], ["metal", "res_metal_s", "Metal", "Metal gathered"],
+		["made", "res_bricks_s", "Made", "Goods made: bricks, leather..."]]],
+	["USED", [["research", "res_research_s", "Research", "Research points earned"], ["eaten", "stat_food", "Eaten", "Food eaten"]]],
+	["TRAINED", [["villagers_trained", "stat_workers", "Villagers", "Villagers trained"], ["troops_trained", "stat_soldiers", "Troops", "Troops trained"]]],
+	["KILLED", [["villagers_killed", "stat_workers", "Villagers", "Villagers killed"], ["troops_killed", "stat_attack", "Troops", "Troops killed"]]],
+	["BUILDINGS", [["buildings_built", "stat_house", "Built", "Buildings built"], ["buildings_destroyed", "stat_warmth", "Destroyed", "Enemy buildings destroyed"]]],
+	["LOST", [["units_lost", "stat_people", "Units", "Units lost"]]],
 ]
 const SCORE_W := 56.0          # a column's width
 const SCORE_GAP := 8.0         # before each group
@@ -53,7 +53,6 @@ func _build_scoreboard() -> void:
 	_score_say = {}
 	var over := sim.winner != -2
 	var hide_it := func(): score_panel.visible = false
-	score_box.add_child(StoneWindow.head("END OF THE MATCH" if over else "SCOREBOARD", game.my_slot, hide_it))
 	if over:
 		score_box.add_child(_end_banner(sim))
 	# the match in three numbers
@@ -151,7 +150,6 @@ func _score_header() -> Control:
 	who.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	who.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(who)
-	var man := Mods.tex(Mods.data.units.get("villager", {}).get("icon", ""))
 	for grp in SCORE_COLS + [["SCORE", [["score", "", "Total", "Everything gathered, made, researched, trained, built and beaten, in one number"]]]]:
 		row.add_child(_gap(SCORE_GAP))
 		var gv := VBoxContainer.new()
@@ -173,12 +171,10 @@ func _score_header() -> Control:
 			cv.custom_minimum_size = Vector2(SCORE_W, 0)
 			cv.add_theme_constant_override("separation", 0)
 			cv.tooltip_text = UITheme.tip(c[3])
-			var pic: Texture2D = load("res://mods/core/sprites/icons/%s.png" % c[1]) if c[1] != "" else man
-			if c[0] == "score":
-				pic = StoneWindow.sign_tex("sun")
-			var ic := StoneWindow.icon(pic, 28)
+			var ic := StoneWindow.icon(UIIcons.ui_icon(c[1]), 32) if c[1] != "" else UITheme.ornament(true)
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			cv.add_child(ic)
+			ic.custom_minimum_size.y = 32
 			var l := StoneWindow.label(c[2], 11, UITheme.MUTED)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cv.add_child(l)
@@ -191,7 +187,7 @@ func _score_row() -> Control:
 	var row := StoneWindow.field(0)
 	var d := {"cells": {}}
 	var who := HBoxContainer.new()
-	who.custom_minimum_size = Vector2(SCORE_NAME_W, 34)
+	who.custom_minimum_size = Vector2(SCORE_NAME_W, 34 if game.sim.players.size() <= 5 else 28)
 	who.add_theme_constant_override("separation", 6)
 	row.add_child(who)
 	var sw := ColorRect.new()
@@ -319,7 +315,7 @@ func settings_open() -> bool:
 
 func _help_text() -> String:
 	var k := func(a): return Settings.key_name(a)
-	return "Left-drag: select   Right-click: move / gather / attack / build\n%s%s%s%s / arrows / screen edge: scroll   Wheel: zoom\n%s: village center / leader   %s: upgrades   %s: idle villager   %s: delete\n%s: call villagers to arms   %s: full map   %s: last alert   %s: pause   %s: scoreboard   Esc: menu\nWhile placing: %s rotates, Shift-click places several\n%s: bug note (picture + what's wrong)   %s: full bug report" % [
+	return "Left-drag: select   Right-click: move / gather / attack / build\n%s%s%s%s / arrows / screen edge: scroll   Wheel: zoom\n%s: village center / leader   %s: upgrades   %s: idle villager   %s: delete\n%s: call villagers to arms   %s: full map   %s: last alert   %s: pause   %s: scoreboard   Esc: menu\nWhile placing: %s rotates, Shift-click places several\nCtrl+1-9: make the selection a group   1-9: select it, twice: go there\n%s: bug note (picture + what's wrong)   %s: full bug report" % [
 		k.call("cam_up"), k.call("cam_left"), k.call("cam_down"), k.call("cam_right"),
 		k.call("select_capital"), k.call("open_upgrades"), k.call("idle_villager"), k.call("delete_selected"),
 		k.call("call_to_arms"), k.call("toggle_map"), k.call("jump_alert"), k.call("toggle_pause"), k.call("scoreboard"), k.call("rotate_building"), k.call("bug_note"), k.call("bug_report")]

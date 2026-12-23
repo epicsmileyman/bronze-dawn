@@ -35,13 +35,8 @@ func _init(g) -> void:
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.stone_panel())
 	visible = false
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	add_child(v)
-	v.add_child(StoneWindow.head("MARKET", game.my_slot, func(): visible = false))
-
+	var v := StoneWindow.dress(self, "MARKET", game.my_slot, func(): visible = false)
 	v.add_child(UITheme.heading("TRADE", 15))
 	v.add_child(_row("You give", _give_btns, func(r): _give = r; _refresh()))
 	v.add_child(_row("You get", _get_btns, func(r): _get = r; _refresh()))
@@ -52,11 +47,11 @@ func _ready() -> void:
 	var bargain := StoneWindow.field(8)
 	bargain.alignment = BoxContainer.ALIGNMENT_CENTER
 	bargain.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_give_icon = StoneWindow.icon(null, 28)
+	_give_icon = StoneWindow.icon(null, 24)
 	_give_say = StoneWindow.label("", 18)
-	_get_icon = StoneWindow.icon(null, 28)
+	_get_icon = StoneWindow.icon(null, 24)
 	_get_say = StoneWindow.label("", 18, UITheme.GOLD_TEXT)
-	for c in [_give_icon, _give_say, StoneWindow.icon(StoneWindow.sign_tex("arrow"), 22), _get_icon, _get_say]:
+	for c in [_give_icon, _give_say, StoneWindow.icon(load(StoneWindow.UI + "sign_arrow.png"), 22), _get_icon, _get_say]:
 		bargain.add_child(c)
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 8)
@@ -113,9 +108,9 @@ func _row(label: String, store: Dictionary, cb: Callable) -> HBoxContainer:
 	h.add_child(_word(label))
 	for r in game.sim.tradeable():
 		var b := StoneWindow.word_tablet("0", TILE, true)
-		b.icon = Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, ""))
+		b.icon = StoneWindow.res_icon(r)
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.add_theme_constant_override("icon_max_width", 28)
+		b.add_theme_constant_override("icon_max_width", 24)
 		b.add_theme_font_size_override("font_size", 14)
 		b.tooltip_text = _name(r)
 		b.pressed.connect(func(): cb.call(r))
@@ -189,9 +184,8 @@ func _refresh() -> void:
 			b.set_pressed_no_signal(b.get_meta("n") == row[1])
 	var market := sim.has_market(game.my_slot)
 	var out := sim.trade_quote(_give, _get, _amount)
-	var icons: Dictionary = Mods.data.game.get("resource_icons", {})
-	_give_icon.texture = Mods.tex(icons.get(_give, ""))
-	_get_icon.texture = Mods.tex(icons.get(_get, ""))
+	_give_icon.texture = StoneWindow.res_icon(_give)
+	_get_icon.texture = StoneWindow.res_icon(_get)
 	_give_say.text = "%d %s" % [_amount, _name(_give)]
 	_get_say.text = "%d %s" % [out, _name(_get)]
 	_trade_btn.disabled = not market or _give == _get or int(res.get(_give, 0)) < _amount or out <= 0

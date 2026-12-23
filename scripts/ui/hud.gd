@@ -8,6 +8,7 @@ func _process(delta: float) -> void:
 	if game == null or game.sim == null:
 		return
 	_update_hover_tip(delta)
+	_update_bar_tip(delta)
 	# the top bar and panel are text: 15 updates a second look instant and cost a quarter of
 	# updating every frame (they count things across the whole map)
 	_hud_acc += delta
@@ -62,14 +63,7 @@ func _process_inner(delta: float) -> void:
 	_job_left = false
 	var sim: Sim = game.sim
 	var p: Dictionary = sim.players[game.my_slot]
-	for r in res_labels:
-		var txt := str(p.res.get(r, 0))
-		if res_labels[r].text != txt:
-			res_labels[r].text = txt
-	var starving: bool = p.get("starving", false)
-	if starving != _shown_starving:
-		_shown_starving = starving
-		res_labels.food.add_theme_color_override("font_color", Color8(240, 90, 70) if starving else UITheme.GOLD)
+	_update_amounts(p)
 	_food_t += delta
 	var _tq := Time.get_ticks_usec()
 	if _food_t > 0.5 and _job_now("food"):
@@ -77,14 +71,6 @@ func _process_inner(delta: float) -> void:
 		_update_food(sim, p)
 		_update_res_tips(sim, p)
 		game._perf("hud:food and tips", _tq)
-	# (texts are only handed to the labels when they change: setting one makes Godot lay it out again)
-	var pop_txt := "%d/%d" % [p["pop"], p["pop_cap"]]
-	if pop_label.text != pop_txt:
-		pop_label.text = pop_txt
-	var full: bool = p.pop >= p.pop_cap
-	if full != _shown_full:
-		_shown_full = full
-		pop_label.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if full else Color.WHITE)
 	# counting across the whole map (idle villagers, the cold): a few times a second is plenty
 	_census_t += delta
 	if _census_t > 0.3 and _one_job and not _cs.is_empty() and game.can_read_aside():
@@ -100,32 +86,18 @@ func _process_inner(delta: float) -> void:
 					_census_take(job)
 					_update_idle(sim, true)
 					_update_season(sim)
+					strip.refresh(sim, _cs.groups)
 				game._drop_later([job])
 	elif _census_t > 0.3 and _job_now("census"):
 		_census_t = 0.0
 		_update_idle(sim)
 		_update_season(sim)
+		strip.refresh(sim, _cs.groups)
 	_check_disaster(sim, delta)
 	_tq = Time.get_ticks_usec()
 
-	var now := Time.get_ticks_msec()
-	var keep := int(float(Settings.get_v("message_time")) * 1000)
-	game.messages = game.messages.filter(func(m): return now - m[1] < keep)
-	while game.messages.size() > 6:
-		game.messages.pop_front()
-	var want: int = game.messages.size()
-	while msg_box.get_child_count() < want:
-		var l := _hud_label(16)
-		l.add_theme_color_override("font_color", UITheme.TEXT_LIGHT)
-		msg_box.add_child(l)
-	for i in msg_box.get_child_count():
-		var l: Label = msg_box.get_child(i)
-		l.visible = i < want
-		if i < want:
-			l.text = game.messages[i][0]
-	msg_frame.visible = want > 0
-	msg_frame.reset_size()
-
+	_update_clock(sim)
+	_update_messages()
 	var ct := ""
 	if sim.winner != -2:
 		if sim.is_winner(game.my_slot):
@@ -144,7 +116,7 @@ func _process_inner(delta: float) -> void:
 		ct = "Waiting for other players..."
 	elif game.is_paused() and not menu_open():
 		ct = "Paused (%s to continue)" % Settings.key_name("toggle_pause")
-	center_label.text = ct if not score_panel.visible else ""
+	_say_center(ct if not score_panel.visible else "")
 	# an open scoreboard during the match: fresh numbers once a second
 	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000 and _job_now("scoreboard"):
 		_score_ms = Time.get_ticks_msec()

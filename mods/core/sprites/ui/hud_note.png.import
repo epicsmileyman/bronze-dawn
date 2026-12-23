@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ds0bn4pqw6l86"
-path="res://.godot/imported/sign_map.png-cf6becf33a2f9caecc843157cdaa342f.ctex"
+uid="uid://ctnnvp22bggkl"
+path="res://.godot/imported/hud_note.png-76813839f893e5aa5a285687c7c9e16e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://mods/core/sprites/ui/sign_map.png"
-dest_files=["res://.godot/imported/sign_map.png-cf6becf33a2f9caecc843157cdaa342f.ctex"]
+source_file="res://mods/core/sprites/ui/hud_note.png"
+dest_files=["res://.godot/imported/hud_note.png-76813839f893e5aa5a285687c7c9e16e.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b0el173vhsbg7"
-path="res://.godot/imported/sign_zoom_in.png-eb7cc547ccb36eaf450a0f9290213210.ctex"
+uid="uid://b2t41vvl31e3a"
+path="res://.godot/imported/hud_score.png-fd1041b06c343d1285746e68483d03c4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://mods/core/sprites/ui/sign_zoom_in.png"
-dest_files=["res://.godot/imported/sign_zoom_in.png-eb7cc547ccb36eaf450a0f9290213210.ctex"]
+source_file="res://mods/core/sprites/ui/hud_score.png"
+dest_files=["res://.godot/imported/hud_score.png-fd1041b06c343d1285746e68483d03c4.ctex"]
 
 [params]
 

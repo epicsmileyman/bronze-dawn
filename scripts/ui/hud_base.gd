@@ -6,19 +6,26 @@ extends CanvasLayer
 var game  # game.gd
 
 var res_labels: Dictionary = {}
-var res_panels: Dictionary = {}  # resource -> its plate on the top bar (for the hover popup)
+var res_panels: Dictionary = {}  # resource -> its field on the top bar (for the hover popup)
+var res_hands: Dictionary = {}   # resource -> how many gather it, small under the number
+var top_bar: PanelContainer
 var pop_panel: Control
+var pop_split: Array = []      # the villager and the soldier count under People
 var food_rate: Label           # "+42/min" next to the food count
 var research_rate: Label       # "+1/m" next to research
-var food_panel: Control        # the food plate (its tooltip has the full breakdown)
+var food_panel: HudDial        # the food dial (its tooltip has the full breakdown)
 var _food_hist: Array = []     # [tick, food_in, food_spent] samples for per-minute rates
 var _food_t := 0.0
 var pop_label: Label
-var idle_panel: Control
+var idle_panel: Control        # (made with the map's corner stone: a click there is _on_idle_click)
 var season_panel: Control
 var season_icon: TextureRect
 var season_label: Label
+var season_bar: HudStrip.Bar   # how much of the season is left
 var _season_shown := ""
+var clock_label: Label
+var _clock_shown := -1
+var strip: HudStrip            # the left edge: leader, champion, control groups
 var idle_label: Label
 var _idle_ids: Array = []
 var _census_t := 1.0
@@ -41,6 +48,7 @@ var tree
 var msg_box: VBoxContainer
 var msg_frame: PanelContainer
 var center_label: Label
+var center_frame: PanelContainer
 var menu_panel: PanelContainer
 var settings_panel: SettingsPanel
 var market: MarketWindow
@@ -65,84 +73,8 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# ---- top bar: no background, just small see-through chips floating over the map
-	var top := MarginContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "right", "top"]:
-		top.add_theme_constant_override("margin_" + side, 6)
-	root.add_child(top)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 5)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(hb)
-	for r in game.sim.resources():
-		var plate := _plate(hb)
-		res_panels[r] = plate.get_parent()
-		plate.get_parent().tooltip_text = _res_name(r)
-		_bar_icon(plate, Mods.tex(Mods.data.game.get("resource_icons", {}).get(r, "")))
-		var l := _hud_label(17)
-		l.custom_minimum_size = Vector2(32, 0)
-		l.add_theme_color_override("font_color", UITheme.GOLD)
-		plate.add_child(l)
-		res_labels[r] = l
-		if r == "research":
-			# research stands out: a blue-ish number and how fast it's coming in
-			l.add_theme_color_override("font_color", Color8(170, 210, 255))
-			research_rate = _hud_label(12)
-			research_rate.add_theme_color_override("font_color", Color8(170, 210, 255))
-			plate.add_child(research_rate)
-		if r == "food":
-			l.custom_minimum_size = Vector2(34, 0)
-			food_rate = _hud_label(12)
-			food_rate.custom_minimum_size = Vector2(44, 0)
-			plate.add_child(food_rate)
-			food_panel = plate.get_parent()
-			food_panel.tooltip_text = "Food"
-	var villager_icon := Mods.tex(Mods.data.units.get("villager", {}).get("icon", ""))
-	var pplate := _plate(hb)
-	pop_panel = pplate.get_parent()
-	pop_panel.tooltip_text = "People"
-	_bar_icon(pplate, villager_icon)
-	pop_label = _hud_label(17)
-	pplate.add_child(pop_label)
-	# villagers with nothing to do: a little box right beside People. Click to jump to one.
-	var iplate := _plate(hb)
-	idle_panel = iplate.get_parent()
-	idle_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	idle_panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	idle_panel.gui_input.connect(_on_idle_click)
-	var iic := _bar_icon(iplate, villager_icon)
-	var zz := _hud_label(11)
-	zz.text = "zz"
-	zz.add_theme_color_override("font_color", Color8(200, 200, 230))
-	zz.position = Vector2(14, -2)
-	iic.add_child(zz)
-	idle_label = _hud_label(17)
-	idle_label.custom_minimum_size = Vector2(12, 0)
-	iplate.add_child(idle_label)
-	# the season and how long it has left
-	var splate := _plate(hb)
-	season_panel = splate.get_parent()
-	season_icon = _bar_icon(splate, null)
-	season_label = _hud_label(15)
-	splate.add_child(season_label)
-	season_panel.visible = game.sim.season_ticks > 0
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(spacer)
-	var tbtn := Button.new()
-	tbtn.text = "Upgrades (%s)" % Settings.key_name("open_upgrades")
-	_on_settings(func(): tbtn.text = "Upgrades (%s)" % Settings.key_name("open_upgrades"))
-	tbtn.pressed.connect(toggle_tree)
-	_compact_button(tbtn)
-	hb.add_child(tbtn)
-	var mbtn := Button.new()
-	_compact_button(mbtn)
-	mbtn.text = "Menu"
-	mbtn.pressed.connect(toggle_menu)
-	hb.add_child(mbtn)
+	_make_top_bar(root)
+	_make_strip(root)
 
 	# ---- command panel (bottom left): only as wide and tall as what's selected needs
 	var bottom := PanelContainer.new()
@@ -193,26 +125,7 @@ func _ready() -> void:
 
 	_make_minimap(root)
 
-	# ---- messages + center text
-	msg_frame = PanelContainer.new()
-	var mst := StyleBoxFlat.new()
-	mst.bg_color = Color(0.11, 0.10, 0.09, 0.74)
-	mst.border_color = Color(0.72, 0.56, 0.24, 0.9)
-	mst.set_border_width_all(2)
-	mst.set_content_margin_all(8)
-	msg_frame.add_theme_stylebox_override("panel", mst)
-	msg_frame.position = Vector2(8, 42)
-	msg_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(msg_frame)
-	msg_box = VBoxContainer.new()
-	msg_box.add_theme_constant_override("separation", 2)
-	msg_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	msg_frame.add_child(msg_box)
-	center_label = UITheme.title("", 28)
-	center_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	center_label.position.y = 70
-	center_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	root.add_child(center_label)
+	_make_messages(root)
 
 	# ---- upgrade tree window
 	tree = preload("res://scripts/ui/techtree.gd").new()
@@ -298,6 +211,7 @@ func _ready() -> void:
 	var mc := _centered(root)
 	market = MarketWindow.new(game)
 	mc.add_child(market)
+	StoneWindow.veil(market, mc)
 
 	_make_big_map(root)
 	_make_scoreboard(root)
@@ -309,7 +223,7 @@ func _ready() -> void:
 	# ---- FPS counter
 	fps_label = _hud_label(14)
 	fps_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	fps_label.position = Vector2(-90, 40)
+	fps_label.position = Vector2(-210, 6)      # (left of the match clock)
 	fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	root.add_child(fps_label)
 
@@ -327,27 +241,30 @@ func _make_minimap(root: Control) -> void:
 	map_corner.zoom_in.tooltip_text = "Zoom the view in (mouse wheel)"
 	map_corner.zoom_out.pressed.connect(_zoom_step.bind(1.0 / 1.25))
 	map_corner.zoom_in.pressed.connect(_zoom_step.bind(1.25))
-	map_corner.full_map.pressed.connect(toggle_big_map)
-	var tip := func(): map_corner.full_map.tooltip_text = "Full map (%s)" % Settings.key_name("toggle_map")
+	map_corner.next_idle.pressed.connect(func():
+		if game.next_idle_villager():
+			Sfx.play("ui_select"))
+	var tip := func(): map_corner.next_idle.tooltip_text = "Next villager without a job (%s)" % Settings.key_name("idle_villager")
 	tip.call()
 	_on_settings(tip)
+	# (counted and described by _update_idle in hud_top.gd)
+	idle_panel = map_corner.all_idle
+	idle_label = map_corner.idle_count
+	idle_panel.gui_input.connect(_on_idle_click)
 
 
 ## The full map: the whole world on one screen, like its own tab (what stands round it: hud_panels.gd).
 func _make_big_map(root: Control) -> void:
 	big_map = PanelContainer.new()
-	big_map.add_theme_stylebox_override("panel", UITheme.stone_panel())
 	big_map.set_anchors_preset(Control.PRESET_FULL_RECT)
 	big_map.offset_left = 24
-	big_map.offset_top = 20
+	big_map.offset_top = 22
 	big_map.offset_right = -24
-	big_map.offset_bottom = -20
+	big_map.offset_bottom = -14
 	big_map.visible = false
 	root.add_child(big_map)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	big_map.add_child(v)
-	v.add_child(StoneWindow.head("MAP", game.my_slot, close_big_map))
+	StoneWindow.veil(big_map, big_map)
+	var v := StoneWindow.dress(big_map, "MAP", game.my_slot, close_big_map)
 	var field := PanelContainer.new()
 	field.add_theme_stylebox_override("panel", UITheme.inset())
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -364,12 +281,10 @@ func _make_big_map(root: Control) -> void:
 func _make_scoreboard(root: Control) -> void:
 	var c := _centered(root)
 	score_panel = PanelContainer.new()
-	score_panel.add_theme_stylebox_override("panel", UITheme.stone_panel())
 	score_panel.visible = false
 	c.add_child(score_panel)
-	score_box = VBoxContainer.new()
-	score_box.add_theme_constant_override("separation", 8)
-	score_panel.add_child(score_box)
+	StoneWindow.veil(score_panel, c)
+	score_box = StoneWindow.dress(score_panel, "SCOREBOARD", game.my_slot, func(): score_panel.visible = false)
 
 
 ## The F1 bug note: a picture of the game as it was, a line to type, Send.
@@ -377,8 +292,8 @@ func _make_bug_note(root: Control) -> void:
 	var c := _centered(root)
 	note = preload("res://scripts/ui/bug_note.gd").new()
 	note.slot = game.my_slot
-	note.add_theme_stylebox_override("panel", UITheme.stone_panel())
 	c.add_child(note)
+	StoneWindow.veil(note, c)
 	note.sent.connect(func(text, shot): game.save_bug_note(text, shot, note.info))
 
 
@@ -389,17 +304,6 @@ func _centered(root: Control) -> CenterContainer:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(c)
 	return c
-
-
-func _bar_icon(plate: Control, picture: Texture2D) -> TextureRect:
-	var ic := TextureRect.new()
-	ic.texture = picture
-	ic.custom_minimum_size = Vector2(22, 22)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_child(ic)
-	return ic
 
 
 var _hud_acc := 0.0
@@ -420,53 +324,6 @@ func _exit_tree() -> void:
 		if Settings.changed.is_connected(f):
 			Settings.changed.disconnect(f)
 	_settings_hooks.clear()
-
-
-## A small see-through chip on the top bar; returns the row inside it for its icon and text.
-func _plate(parent: Control) -> HBoxContainer:
-	var p := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color8(34, 31, 29, 215)      # dark marble, gold edge
-	st.border_color = Color8(214, 166, 70, 210)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(4)
-	st.content_margin_left = 5
-	st.content_margin_right = 7
-	st.content_margin_top = 0
-	st.content_margin_bottom = 0
-	p.add_theme_stylebox_override("panel", st)
-	parent.add_child(p)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(row)
-	return row
-
-
-## Top bar buttons: same see-through chip look, smaller text.
-func _compact_button(b: Button) -> void:
-	b.add_theme_font_size_override("font_size", 14)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color8(34, 31, 29, 215) if state == "normal" else (Color8(62, 56, 50, 225) if state == "hover" else Color8(24, 22, 20, 235))
-		st.border_color = Color8(214, 166, 70, 210) if state != "hover" else Color8(250, 214, 120)
-		st.set_border_width_all(1)
-		st.set_corner_radius_all(4)
-		st.content_margin_left = 8
-		st.content_margin_right = 8
-		st.content_margin_top = 2
-		st.content_margin_bottom = 2
-		b.add_theme_stylebox_override(state, st)
-	b.add_theme_color_override("font_color", UITheme.GOLD)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	# (once clicked, a button keeps the keyboard's attention, and the theme's text colour for that is
-	# dark: on these dark buttons the label vanished until something else was clicked)
-	b.add_theme_color_override("font_focus_color", UITheme.GOLD)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE)
-	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_color_override("font_outline_color", Color8(30, 20, 14))
-	b.add_theme_constant_override("outline_size", 4)
 
 
 func _hud_label(size: int) -> Label:
@@ -511,16 +368,14 @@ func open_big_map() -> void:   # -> hud_panels.gd
 	pass
 func show_scoreboard() -> void:   # -> hud_panels.gd
 	pass
-func toggle_big_map() -> void:   # -> hud_panels.gd
-	pass
-func toggle_menu() -> void:   # -> hud_panels.gd
-	pass
-func toggle_tree() -> void:   # -> hud_panels.gd
-	pass
 func _build_disaster_box(root: Control) -> void:   # -> hud_top.gd
+	pass
+func _make_messages(root: Control) -> void:   # -> hud_top.gd
+	pass
+func _make_strip(root: Control) -> void:   # -> hud_top.gd
+	pass
+func _make_top_bar(root: Control) -> void:   # -> hud_top.gd
 	pass
 func _on_idle_click(ev: InputEvent) -> void:   # -> hud_top.gd
 	pass
-func _res_name(r: String) -> String:   # -> hud_top.gd
-	return ""
 # ---- end of generated stubs ----
