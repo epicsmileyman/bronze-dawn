@@ -760,7 +760,7 @@ resources spawn and how many, tile art and team colours.
   the other scripts in `tools/art/` draw the rest, and the first lines of each say what. **Always run
   `python3 tools/art/gen_buildings_all.py` after `gen_art.py`**: it draws every building (base and each civilization, all stages,
   walls, bridges, ruins) lit and from every angle, about 12 minutes; without it gen_art.py's plain drafts stay. Then `gen_elite.py`
-  (Elite troops), `gen_slaver.py`, `gen_trade_art.py` and `gen_marble_ui.py`.
+  (Elite troops), `gen_slaver.py`, `gen_trade_art.py` and `gen_stone_ui.py`.
 * **256 angles:** a building's picture `<sprite>.png` is angle 0; `<sprite>_turn.png` is a sheet of all 256
   angles (16 across, 16 down, 1.4 degrees apart), each at half size: the art is made
   of 2x2 pixel blocks, so the game draws them twice as big (`tools/art/views16.py` draws them from a

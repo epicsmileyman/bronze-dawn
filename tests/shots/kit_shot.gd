@@ -220,13 +220,13 @@ func _ready() -> void:
 	# ---- a window with its pages beside it
 	var w := UITheme.window("Settings", func(): pass)
 	w.color = Color8(52, 104, 206)
-	w.position = Vector2(690, 482)
+	w.position = Vector2(676, 482)
 	w.custom_minimum_size = Vector2(240, 0)
 	add_child(w)
 	w.content.add_child(UITheme.word_switch("No", "Yes", true))
 	w.content.add_child(UITheme.rule())
 	w.content.add_child(UITheme.word_switch("Classic", "Natural"))
-	var side := _panel(Rect2(560, 500, 0, 0), UITheme.stone_panel_thin())
+	var side := _panel(Rect2(550, 500, 0, 0), UITheme.stone_panel_thin())
 	var group := ButtonGroup.new()
 	for t in ["Game", "Graphics", "Sound"]:
 		var b := UITheme.side_tab(t, group)
