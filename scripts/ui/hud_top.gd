@@ -103,24 +103,23 @@ func _even_sides(sides: Array[HBoxContainer]) -> void:
 ## The food's number, its gatherers and the tags under the dial.
 func _fill_dial() -> void:
 	res_panels["food"] = food_panel
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -8)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	food_panel.add_child(v)
-	var ic := _picture(v, _res_icon("food"), 48)
-	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var across := food_panel.custom_minimum_size.x
+	var ic := _picture(food_panel, _res_icon("food"), 48)
+	ic.position = Vector2(across / 2.0 - 24.0, 13)
 	_tipped(food_panel, ic)
 	var l := _hud_label(19)
 	l.add_theme_font_override("font", UITheme.bold_font())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
+	l.position = Vector2(0, 53)
+	l.size.x = across
+	food_panel.add_child(l)
 	res_labels["food"] = l
 	var low := HBoxContainer.new()
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
 	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(low)
+	low.position = Vector2(0, 76)
+	low.size.x = across
+	food_panel.add_child(low)
 	res_hands["food"] = _small_count(low, "stat_workers")
 	_tag_place("food", food_panel)
 	food_rate = _tag("food", "rate", "...", UITheme.MUTED)
