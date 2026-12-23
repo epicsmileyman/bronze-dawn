@@ -138,7 +138,7 @@ static func build() -> Theme:
 	const CLAY := ["button_normal", "button_hover", "button_pressed", "button_pressed", "button_disabled"]
 	const CLAY_ON := ["button_active", "button_active", "button_pressed", "button_pressed", "button_disabled"]
 	const RED := ["button_red_normal", "button_red_hover", "button_red_pressed", "button_red_pressed", "button_disabled"]
-	var off_ink := Color8(66, 58, 52)
+	var off_ink := Color8(62, 54, 48)
 	for cls in ["Button", "OptionButton", "ButtonOn", "RedButton"]:
 		if cls in ["ButtonOn", "RedButton"]:
 			t.set_type_variation(cls, "Button")
@@ -474,8 +474,8 @@ static func life_bar(numbers := false) -> LifeBar:
 
 ## The stone the small map lies in, for the bottom left corner of the screen. MAP_HOLE: where the diamond goes on it.
 ## MAP_BUTTONS: places for small (28) buttons on its foot: two at the left, two at the right.
-const MAP_HOLE := Rect2(4, 6, 240, 120)
-const MAP_BUTTONS := [Vector2(6, 112), Vector2(37, 112), Vector2(187, 112), Vector2(218, 112)]
+const MAP_HOLE := Rect2(4, 8, 240, 120)
+const MAP_BUTTONS := [Vector2(6, 114), Vector2(37, 114), Vector2(187, 114), Vector2(218, 114)]
 static func map_stone() -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = load(UI + "map_stone.png")

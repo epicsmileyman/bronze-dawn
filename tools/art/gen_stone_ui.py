@@ -220,7 +220,7 @@ CLAY = {   # face, light edge, dark edge, lip (the side of the tablet seen from 
     "hover": ((231, 190, 136), (255, 228, 180), (198, 150, 98), (156, 106, 64)),
     "active": ((243, 201, 88), (255, 236, 156), (212, 158, 54), (158, 104, 34)),
     "pressed": ((224, 174, 74), (184, 128, 48), (240, 200, 110), (158, 104, 34)),
-    "disabled": ((140, 131, 122), (160, 151, 141), (122, 113, 105), (94, 86, 80)),
+    "disabled": ((154, 145, 135), (176, 167, 156), (132, 123, 114), (100, 92, 85)),
     "open": ((104, 96, 90), (74, 67, 62), (128, 119, 111), (74, 67, 62)),
     "red_normal": ((178, 62, 44), (222, 112, 82), (142, 42, 32), (100, 28, 24)),
     "red_hover": ((206, 80, 56), (246, 144, 108), (166, 54, 40), (120, 36, 28)),
@@ -634,13 +634,13 @@ def dial():
 
 
 def map_stone():
-    """The stone the small map lies on, flush with the bottom left corner of the screen: 126x73. The diamond (120x60, its
-    box begins at (2, 3)) is a hole; blocks only below its two lower edges, with room for two small buttons (14x14) in
+    """The stone the small map lies on, flush with the bottom left corner of the screen: 126x74. The diamond (120x60, its
+    box begins at (2, 4)) is a hole; blocks only below its two lower edges, with room for two small buttons (14x14) in
     a row at the foot of both sides; along the upper edges just a thin bronze line."""
-    W, H = 126, 73; ox, oy = 2, 3
+    W, H = 126, 74; ox, oy = 2, 4
     a, ids = canvas(W, H), np.zeros((H, W), int)
     rim = 6.5          # thickness of the rim, measured up and down
-    courses = [(30, 43), (43, 55), (55, 73)]
+    courses = [(31, 44), (44, 56), (56, 74)]
     joints = [[13, 118], [20, 44, 84, 107], [32, 62, 96]]
     for y in range(H):
         for x in range(W):
@@ -649,8 +649,8 @@ def map_stone():
             if over <= 0:
                 continue
             if v < 0:
-                if over <= 3.0:
-                    put(a, x, y, BRONZE_L if 1.0 < over <= 2.0 else INK)
+                if over <= 4.0:
+                    put(a, x, y, INK if over <= 1.0 or over > 3.0 else (BRONZE if over <= 2.0 else BRONZE_L))
             elif over <= 1.0 or x in (0, W - 1) or y == H - 1:
                 put(a, x, y, INK)
             elif over <= rim:
