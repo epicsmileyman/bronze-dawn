@@ -202,3 +202,41 @@ static func apply_cursor() -> void:
 	Cursors.set_cursor("arrow", true)
 	if not Settings.ui_scale_changed.is_connected(Cursors.refresh):
 		Settings.ui_scale_changed.connect(Cursors.refresh)
+
+
+## A description broken into lines no wider than TIP_WIDTH (Godot's tooltips, and the command buttons' box, never
+## break a line themselves: a long one went right across the screen). Lines after a bullet keep its indent.
+const TIP_WIDTH := 340.0
+static var _tips := {}           # text -> broken text (the top bar sets the same ones several times a second)
+static func tip(text: String) -> String:
+	if text.length() < 40:
+		return text
+	if _tips.has(text):
+		return _tips[text]
+	var theme := get_theme()
+	var font: Font = theme.get_font("font", "TooltipLabel")
+	var size: int = theme.get_font_size("font_size", "TooltipLabel")
+	var out := PackedStringArray()
+	for line in text.split("\n"):
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= TIP_WIDTH:
+			out.append(line)
+			continue
+		var body: String = line.strip_edges(true, false)
+		var lead: String = line.substr(0, line.length() - body.length())
+		var indent := lead
+		if body.begins_with("•"):
+			indent += "     "
+		var cur := lead
+		var empty := true
+		for word in body.split(" "):
+			var more: String = cur + ("" if empty else " ") + word
+			if not empty and font.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > TIP_WIDTH:
+				out.append(cur)
+				more = indent + word
+			cur = more
+			empty = false
+		out.append(cur)
+	if _tips.size() > 300:
+		_tips.clear()
+	_tips[text] = "\n".join(out)
+	return _tips[text]

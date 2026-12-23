@@ -241,7 +241,7 @@ func _build_menu() -> void:
 	_setting_row(grid, "Population", "pop_limit", {"150": "150 each", "300": "300 each", "500": "500 each", "1000": "1000 each"})
 	_setting_row(grid, "Slavery", "slavery", {"off": "Off", "on": "On: Slavers capture villagers"})
 	hidden_rows = [grid.get_child(grid.get_child_count() - 2), grid.get_child(grid.get_child_count() - 1)]
-	hidden_rows[1].tooltip_text = "Barracks train Slavers. A villager a Slaver beats below 40% health becomes its slave:\nworks like a villager, needs no house or food (walks 20% slower), can't fight, and dies in a blizzard."
+	hidden_rows[1].tooltip_text = UITheme.tip("Barracks train Slavers. A villager a Slaver beats below 40% health becomes its slave:\nworks like a villager, needs no house or food (walks 20% slower), can't fight, and dies in a blizzard.")
 	for nd in hidden_rows:
 		nd.visible = false
 	preview = TextureRect.new()
@@ -269,7 +269,7 @@ func _build_menu() -> void:
 	seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_edit.custom_minimum_size = Vector2(110, 0)
 	seed_edit.max_length = 10
-	seed_edit.tooltip_text = "This map's seed. The same seed with the same environment, map size and number of players makes the same map: type one in and press Enter to play a map again."
+	seed_edit.tooltip_text = UITheme.tip("This map's seed. The same seed with the same environment, map size and number of players makes the same map: type one in and press Enter to play a map again.")
 	seed_edit.text_submitted.connect(func(_t): _apply_seed())
 	seed_edit.focus_exited.connect(_apply_seed)
 	seedrow.add_child(seed_edit)
@@ -427,7 +427,7 @@ func _team_picker(pid: int, host: bool) -> Control:
 	ob.disabled = not editable
 	ob.custom_minimum_size = Vector2(96, 0)
 	ob.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ob.tooltip_text = "Players on the same team are allies: they can't attack each other and win together."
+	ob.tooltip_text = UITheme.tip("Players on the same team are allies: they can't attack each other and win together.")
 	ob.item_selected.connect(func(i): Net.set_team(pid, i))
 	return ob
 

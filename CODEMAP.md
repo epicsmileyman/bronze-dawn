@@ -841,12 +841,12 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_upgrade_button(sim, parts)` 692
   - `_add_button(icon_path, tip, enabled, cb, parent)` 731
 
-## ui/hud.gd (252 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
+## ui/hud.gd (254 lines) - The interface over the game: top bar, selection panel with its buttons, windows, messages.
   - `_process(delta)` 7
   - `_job_now(job)` 45 - Whether this one of the bigger jobs may be done in this update. The one that has waited longest goes first: in
   - `_process_inner(delta)` 59
   - `_make_hover_tip()` 193
-  - `_update_hover_tip(delta)` 206
+  - `_update_hover_tip(delta)` 207
 
 ## sim/ai.gd (1181 lines) - A basic computer opponent. It runs on every player's machine from the
   - `_init(s, p, diff)` 27
@@ -1247,7 +1247,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `palette_size()` 318
   - `palette_name(i)` 322
 
-## ui/ui_theme.gd (205 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
+## ui/ui_theme.gd (243 lines) - Builds the game's look from the pixel-art pieces in sprites/ui (made by tools/art/gen_art.py):
   - `get_theme()` 21
   - `font()` 28 - Body text: Fira Sans, a clean sans-serif that stays readable at small sizes.
   - `bold_font()` 34
@@ -1261,6 +1261,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `ornament()` 183
   - `band()` 191
   - `apply_cursor()` 201
+  - `tip(text)` 211
 
 ## bench/core_probe.gd (242 lines) - A measuring stick for the multi-core option: the same fixed piece of game-like work, timed on the
   - `work(n)` 12 - Game-like work with nothing made or thrown away: reading and writing fields of a set of things.

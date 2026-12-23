@@ -88,7 +88,7 @@ func _refresh_selection() -> void:
 	if first.k == "u":
 		var d: Dictionary = sim.udef(first)
 		info_icon.texture = Mods.team_tex(d.get("icon", ""), Mods.team_color(first.owner if first.owner >= 0 else 0))
-		info_portrait.tooltip_text = "%s\n%s" % [d.get("name", first.type), d.get("description", "")]
+		info_portrait.tooltip_text = UITheme.tip("%s\n%s" % [d.get("name", first.type), d.get("description", "")])
 		if sel.size() > 1:
 			info_name.text = "%d units" % sel.size()
 		else:
@@ -204,7 +204,7 @@ func _refresh_selection() -> void:
 	elif first.k == "b":
 		var d: Dictionary = sim.bdef(first)
 		info_icon.texture = Mods.team_tex(d.get("icon", ""), Mods.team_color(first.owner if first.owner >= 0 else 0))
-		info_portrait.tooltip_text = "%s\n%s" % [d.get("name", first.type), d.get("description", "")]
+		info_portrait.tooltip_text = UITheme.tip("%s\n%s" % [d.get("name", first.type), d.get("description", "")])
 		info_name.text = d.get("name", first.type)
 		# an abandoned building: what it gives, and who holds it
 		if d.has("ruin"):
@@ -389,7 +389,7 @@ func _refresh_selection() -> void:
 		var sp: Array = rd.get("sprites", [])
 		if sp.size() > 0:
 			info_icon.texture = Mods.tex(sp[0])
-		info_portrait.tooltip_text = "%s\n%s" % [rd.get("name", first.type), rd.get("desc", "")]
+		info_portrait.tooltip_text = UITheme.tip("%s\n%s" % [rd.get("name", first.type), rd.get("desc", "")])
 
 
 func _requires_text(def: Dictionary) -> String:

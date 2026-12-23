@@ -80,7 +80,7 @@ func _ready() -> void:
 	_bottom = bottom
 	var reset := Button.new()
 	reset.text = "Reset this tab"
-	reset.tooltip_text = "Puts this tab back to how the game came (press Apply to keep it)."
+	reset.tooltip_text = UITheme.tip("Puts this tab back to how the game came (press Apply to keep it).")
 	reset.pressed.connect(func():
 		Settings.stage_reset(TAB_KEYS.get(current, []))
 		_rebuild())
@@ -221,7 +221,7 @@ func _page_graphics(g: GridContainer) -> void:
 	q.select(clampi(int(Settings.peek("quality")), 0, 3))
 	q.set_item_disabled(3, true)
 	q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	q.tooltip_text = "Sets the options below in one go. Changing one of them yourself makes it Custom."
+	q.tooltip_text = UITheme.tip("Sets the options below in one go. Changing one of them yourself makes it Custom.")
 	q.item_selected.connect(func(i):
 		Settings.stage_quality(i)
 		_rebuild.call_deferred())
@@ -373,7 +373,7 @@ func _page_benchmark(g: GridContainer) -> void:
 	bench_kind = OptionButton.new()
 	bench_kind.add_item("Quick")
 	bench_kind.add_item("Full (extra scenes, 2-3 minutes more)")
-	bench_kind.tooltip_text = "Full adds: the camera moving across the map, the full map open, every graphics setting tried in turn,\na battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background)."
+	bench_kind.tooltip_text = UITheme.tip("Full adds: the camera moving across the map, the full map open, every graphics setting tried in turn,\na battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background).")
 	row.add_child(bench_kind)
 	bench_go = Button.new()
 	bench_go.text = "Run benchmark"
@@ -497,7 +497,7 @@ func _refresh_updates() -> void:
 func _label(g: GridContainer, text: String, tip := "") -> void:
 	var l := Label.new()
 	l.text = text
-	l.tooltip_text = tip
+	l.tooltip_text = UITheme.tip(tip)
 	l.mouse_filter = Control.MOUSE_FILTER_STOP if tip != "" else Control.MOUSE_FILTER_IGNORE
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	g.add_child(l)
@@ -517,7 +517,7 @@ func _check(g: GridContainer, text: String, key: String, tip := "") -> void:
 	_label(g, text, tip)
 	var c := CheckButton.new()
 	c.button_pressed = bool(Settings.peek(key))
-	c.tooltip_text = tip
+	c.tooltip_text = UITheme.tip(tip)
 	c.toggled.connect(func(on): Settings.stage(key, on))
 	g.add_child(c)
 

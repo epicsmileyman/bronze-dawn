@@ -423,7 +423,7 @@ func refresh() -> void:
 			_:
 				b.modulate = Color(0.32, 0.3, 0.29)
 				n.mark.text = ""
-		b.tooltip_text = _hover_text(key, st)
+		b.tooltip_text = UITheme.tip(_hover_text(key, st))
 		n.label.add_theme_color_override("font_color", UITheme.GOLD_TEXT if key == selected_key else (UITheme.TEXT if st != "locked" else UITheme.MUTED))
 	canvas.queue_redraw()
 	if selected_key != "":

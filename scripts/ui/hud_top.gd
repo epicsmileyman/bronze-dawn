@@ -135,13 +135,13 @@ func _update_res_tips(sim: Sim, p: Dictionary) -> void:
 					scholars += sim.ents[id].get("garrison", []).size()
 			var rpm := sim.research_per_min(game.my_slot)
 			res_panels[r].tooltip_text = "RESEARCH:  %d\n\n%s\n\nWriting %s a minute (%d scholar%s in your Palace)%s" % [
-				int(p.res.get(r, 0)), _res_text(r), _num(rpm), scholars, "" if scholars == 1 else "s",
+				int(p.res.get(r, 0)), UITheme.tip(_res_text(r)), _num(rpm), scholars, "" if scholars == 1 else "s",
 				"" if rpm > 0 else "\nNothing is writing research yet: build a Village Center."]
 			if research_rate:
 				research_rate.text = "+%s/m" % _num(rpm)
 			continue
 		res_panels[r].tooltip_text = "%s:  %d\n\n%s\n\nVillagers gathering it:  %d" % [
-			_res_name(r).to_upper(), int(p.res.get(r, 0)), _res_text(r), on.get(r, 0)]
+			_res_name(r).to_upper(), int(p.res.get(r, 0)), UITheme.tip(_res_text(r)), on.get(r, 0)]
 		if r == "wood" and sim.season_def().get("cold", false):
 			res_panels[r].tooltip_text += "\nFirewood for your homes: %s a minute%s" % [_num(sim.firewood_per_min(game.my_slot)),
 				"  - OUT! Your homes are cold." if p.get("no_firewood", false) else ""]
@@ -160,7 +160,7 @@ func _update_res_tips(sim: Sim, p: Dictionary) -> void:
 		p.pop, p.pop_cap, vills, vills - on.values().reduce(func(a, b): return a + b, 0), soldiers,
 		("Inside towers and the Palace:  %d\n" % inside) if inside > 0 else ""]
 	tip += "\nNo room for more: build a House." if room <= 0 else "\nRoom for %d more." % room
-	pop_panel.tooltip_text = tip
+	pop_panel.tooltip_text = UITheme.tip(tip)
 
 
 var _food_gatherers := 0
@@ -206,7 +206,7 @@ func _update_food(sim: Sim, p: Dictionary) -> void:
 		lines.append("STARVING: units work, walk and fight slower, lose health and die until there's food.")
 	if int(p.get("despair_until", 0)) > game.sim.tick:
 		lines.append("Your people are shaken by the famine: villagers work 15%% slower (%d s)." % ((int(p.despair_until) - game.sim.tick) / Sim.TPS))
-	food_panel.tooltip_text = "\n".join(lines)
+	food_panel.tooltip_text = UITheme.tip("\n".join(lines))
 
 
 func _num(x: float) -> String:
@@ -235,12 +235,12 @@ func _update_season(sim: Sim) -> void:
 		season_icon.texture = Mods.tex(str(dd.get("icon", "")).replace(".png", "_small.png"))
 		season_label.add_theme_color_override("font_color", Color8(255, 130, 80))
 		_season_shown = ""          # put the season back when it's over
-		season_panel.tooltip_text = "%s\n\n%s" % [str(dd.get("name", "")).to_upper(), dd.get("text", "")]
+		season_panel.tooltip_text = UITheme.tip("%s\n\n%s" % [str(dd.get("name", "")).to_upper(), dd.get("text", "")])
 		return
 	var order_s: Array = Mods.data.game.seasons.order
 	var nxt: String = order_s[(order_s.find(sn) + 1) % order_s.size()]
 	var cold_n: int = _cs.get("cold", 0)
-	season_panel.tooltip_text = "%s\n\n%s\n\n%s in %d:%02d%s" % [str(sd.get("name", sn)).to_upper(), sd.get("text", ""),
+	season_panel.tooltip_text = "%s\n\n%s\n\n%s in %d:%02d%s" % [str(sd.get("name", sn)).to_upper(), UITheme.tip(sd.get("text", "")),
 		Mods.data.game.seasons.list[nxt].get("name", nxt), left / 60, left % 60,
 		("\n\nCold villagers right now: %d" % cold_n) if sd.get("cold", false) else ""]
 

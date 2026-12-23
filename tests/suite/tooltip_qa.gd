@@ -75,6 +75,19 @@ func _ready() -> void:
 	check(shown_at > 0 and shown_at <= 1.0, "command button: its description shows almost at once (%.1fs)" % shown_at)
 	await pause(g, 2.0)
 	save_shot(stage.get_texture().get_image(), "tooltip_up")
+	var box: Control = g.hud.hover_tip
+	check(box.get_theme_stylebox("panel") == UITheme.get_theme().get_stylebox("panel", "TooltipPanel"), "the description's box has the game's look")
+	check(box.size.x < 400.0, "... and is no wider than 400 (%d)" % box.size.x)
+	var wide := []
+	for kind in ["buildings", "units", "techs", "civs"]:
+		for k in Mods.data[kind]:
+			var text: String = str(Mods.data[kind][k].get("description", "")) if Mods.data[kind][k] is Dictionary else ""
+			var broken := UITheme.tip(text)
+			check(broken.replace("\n", " ") == text.replace("\n", " "), "%s: no word lost" % k)
+			for line in broken.split("\n"):
+				if box.get_child(0).get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, box.get_child(0).get_theme_font_size("font_size")).x > UITheme.TIP_WIDTH + 1.0:
+					wide.append(k)
+	check(wide.is_empty(), "every description fits its box: %s" % str(wide))
 	var q0: int = tc.qprog
 	var gone_at := -1.0
 	for i in 30:

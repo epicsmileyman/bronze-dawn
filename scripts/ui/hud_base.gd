@@ -269,7 +269,7 @@ func _ready() -> void:
 	sr.add_child(seed_lbl)
 	var cs := Button.new()
 	cs.text = "Copy seed"
-	cs.tooltip_text = "Type it into the lobby's Seed box (same environment, size and number of players) to play this map again."
+	cs.tooltip_text = UITheme.tip("Type it into the lobby's Seed box (same environment, size and number of players) to play this map again.")
 	cs.pressed.connect(func(): DisplayServer.clipboard_set(str(game.sim.map_seed)); cs.text = "Copied!")
 	sr.add_child(cs)
 	menu_panel.visibility_changed.connect(func():

@@ -192,6 +192,7 @@ const TIP_DELAY := 0.15
 
 func _make_hover_tip() -> void:
 	hover_tip = PanelContainer.new()
+	hover_tip.theme = UITheme.get_theme()          # (it lies beside the HUD's root, whose look it wouldn't get)
 	hover_tip.theme_type_variation = "TooltipPanel"
 	hover_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hover_tip.z_index = 100
@@ -238,6 +239,7 @@ func _update_hover_tip(delta: float) -> void:
 	_tip_t += delta
 	if _tip_t < TIP_DELAY:
 		return
+	tip = UITheme.tip(tip)
 	if _hover_tip_label.text != tip:
 		_hover_tip_label.text = tip
 		hover_tip.reset_size()
