@@ -518,6 +518,8 @@ func _unit_commands(sim: Sim, sel: Array) -> void:
 			tip += "\nClick the start, then the end: the wall fills in between. Shift-click to keep going (corners). Right-click to start over."
 		if bd.get("on_wall", false):
 			tip += "\nCan be built onto one of your walls."
+		if game.can_rotate(bt):
+			tip += "\n%s turns it while you place it." % Settings.key_name("rotate_building")
 		if bd.has("upgrade") and Mods.data.buildings.has(bd.upgrade.get("to", "")):
 			tip += "\nUpgrade to %s later for %s each." % [Mods.data.buildings[bd.upgrade.to].get("name", ""), _cost_text(bd.upgrade.get("cost", {}))]
 		_add_button(_build_group(bd), _team_pic(bd), tip, ok and sim.can_afford(game.my_slot, cost), func(): game.start_placing(bt),

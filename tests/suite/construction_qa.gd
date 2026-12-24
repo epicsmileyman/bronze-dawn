@@ -1,5 +1,5 @@
 extends "res://tests/kit.gd"
-## Construction (CON-1..5). PART=<n> runs one part only. OUT=<folder> saves pictures.
+## Construction (CON-1..5), and the card with the ways a building can face (6). PART=<n> runs one part only. OUT=<folder> saves pictures.
 
 var peer := 0
 
@@ -20,6 +20,8 @@ func _ready() -> void:
 		await con4()
 	if part == "" or part == "5":
 		await con5()
+	if part == "" or part == "6":
+		await turn_card()
 	finish("construction_qa")
 
 
@@ -272,3 +274,96 @@ func con5() -> void:
 	for i in 3:
 		await frame(g)
 	await picture("con5_splash", 0)
+
+
+## The card with the ways a building can face: only after a turn, gone again soon, never over the building in hand.
+func turn_card() -> void:
+	var st := start_tile()
+	g.vision.reveal_all = true
+	var v := s.spawn_unit(me, "villager", st.x, st.y + 2)
+	sync_view()
+	g.selected = [v.id]
+	g.row_anchor = Vector2i(-1, -1)
+	g.zoom_level = 1.5
+	g._apply_zoom()
+	g.cam.position = g.iso(st.x, st.y)
+	var vp: Vector2 = g.get_viewport_rect().size
+	point(vp / 2.0)
+	for i in 5:
+		await frame(g)
+	for type in ["barracks", "brick_gate"]:
+		g.start_placing(type)
+		check(g._rotate_alpha() == 0.0, "%s just picked: no card" % type)
+		var key := InputEventKey.new()
+		key.keycode = KEY_R
+		key.physical_keycode = KEY_R
+		key.pressed = true
+		stage.push_input(key, true)
+		check(g._rotate_alpha() == 1.0, "R pressed: the card shows (%s)" % type)
+		g._rot_t -= 2.3
+		check(g._rotate_alpha() > 0.0 and g._rotate_alpha() < 1.0, "it fades (%s, %.2f)" % [type, g._rotate_alpha()])
+		g._rot_t -= 0.3
+		check(g._rotate_alpha() == 0.0, "and is gone after 2.5 s (%s)" % type)
+	g._turn_placing()
+	g._cancel_placing()
+	check(g._rotate_alpha() == 0.0, "cancelled: no card")
+	g._turn_placing()
+	g.start_placing("house")
+	check(g._rotate_alpha() == 0.0, "another building picked: hidden again")
+	var shown := 0
+	var none := []
+	var bad := []
+	for type in ["barracks", "farm", "palace", "outpost", "brick_gate", "house"]:
+		g.start_placing(type)
+		for zoom in [0.5, 1.0, 2.0, 3.0]:
+			g.zoom_level = zoom
+			g._apply_zoom()
+			for a in [0.0, 0.7]:
+				g.set_view_angle(a)
+				g.view_target = a
+				for at in [Vector2(0.5, 0.5), Vector2(0.03, 0.5), Vector2(0.97, 0.5), Vector2(0.5, 0.04), Vector2(0.5, 0.96), Vector2(0.97, 0.96), Vector2(0.03, 0.04)]:
+					g.cam.position = g.iso(st.x, st.y)
+					g.cam.force_update_scroll()
+					point(vp * at)
+					g._turn_placing()
+					var ghost: Rect2 = g._ghost_rect()
+					var pt: Vector2i = g._placement_tile()
+					var card: Dictionary = g._rotate_card()
+					var what := "%s zoom %.1f angle %.1f at %s" % [type, zoom, a, at]
+					if not ghost.grow(1).has_point(g.to_screen(g.iso(pt.x + 0.5, pt.y + 0.5))) or not ghost.grow(1).has_point(vp * at):
+						bad.append(what + ": the building isn't where it is said to be")
+					if card.is_empty():
+						none.append(what)
+						continue
+					shown += 1
+					if card.rect.grow(20).intersects(ghost):
+						bad.append(what + ": over the building")
+					if not Rect2(Vector2.ZERO, vp).encloses(card.rect):
+						bad.append(what + ": off the screen")
+	g.set_view_angle(0.0)
+	g.view_target = 0.0
+	check(bad.is_empty(), "the card stays clear of the building and on the screen (%s)" % [bad.slice(0, 6)])
+	print("card shown at %d places, no room at %d: %s" % [shown, none.size(), none])
+	check(none.size() * 10 <= shown, "there is nearly always room for it (%d of %d without)" % [none.size(), none.size() + shown])
+	# a row of houses being dragged out: beside all of it
+	g.start_placing("house")
+	g.zoom_level = 1.0
+	g._apply_zoom()
+	g.cam.position = g.iso(st.x, st.y)
+	g.cam.force_update_scroll()
+	point(vp * Vector2(0.45, 0.5))
+	g.row_anchor = g._placement_tile() + Vector2i(-6, 0)
+	var row: Rect2 = g._ghost_rect()
+	check(row.has_point(g.to_screen(g.iso(g.row_anchor.x + 1, g.row_anchor.y + 1))) and not g._rotate_card().rect.intersects(row), "clear of a whole row of houses")
+	g.row_anchor = Vector2i(-1, -1)
+	# clear of the panels and the bar where there's room
+	g.start_placing("barracks")
+	g.zoom_level = 1.0
+	g._apply_zoom()
+	for i in 20:
+		await frame(g)
+	point(vp * Vector2(0.4, 0.6))
+	g._turn_placing()
+	var r: Rect2 = g._rotate_card().rect
+	check(g.hud.covered_rects().size() >= 5 and not g.hud.covered_rects().any(func(c): return c.intersects(r)), "clear of the panels (%s)" % r)
+	g._cancel_placing()
