@@ -1147,7 +1147,7 @@ func _place_row(keep: bool) -> void:
 		if plan[2][i]:
 			spots.append([plan[0][i].x, plan[0][i].y])
 	if spots.is_empty():
-		_refuse("Can't build there." if not plan[1].has(true) else shortage_text(sim.build_cost(my_slot, placing)))
+		_refuse(_why_not_there(plan[0][0]) if not plan[1].has(true) else shortage_text(sim.build_cost(my_slot, placing)))
 		return
 	send({"t": "build_many", "ids": builders, "b": placing, "spots": spots, "q": keep, "r": place_rot if can_rotate(placing) else 0})
 	Sfx.play("ui_place")
