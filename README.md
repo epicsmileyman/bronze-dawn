@@ -384,8 +384,9 @@ banner, awning, shield, sash, collar, fringe and plume on your buildings and peo
 
 Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`.
 
-**Music and sounds.** The files are in `sounds/` (where they come from: `sounds/CREDITS.md`), the player is
-`scripts/autoload/audio.gd`. Drop in more files and they join in, by their names:
+**Music and sounds.** The files are in `sounds/`, the player is `scripts/autoload/audio.gd`. Work, combat and
+interface sounds and the nature loops are cut from real CC0 recordings by `tools/audio/sfx.py`; `sounds/CREDITS.md` lists
+every source. Drop in more files and they join in, by their names:
 - `chop_1.wav`, `chop_2.wav`...: variants of one sound. One is picked each time, never the same twice running, a touch
   higher or lower and louder or softer. (`chop.wav`, without a number, works too.)
 - `music_calm_1.ogg`...: played in a shuffled order with 20-60 seconds of quiet between them. `music_menu_*` on the
