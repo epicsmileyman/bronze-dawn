@@ -503,7 +503,7 @@ func _make_housing_note(root: Control) -> void:
 	row.add_theme_constant_override("separation", 14)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	housing_frame.add_child(row)
-	var pic := WindowParts.icon(Mods.tex(str(Mods.data.buildings.get("house", {}).get("icon", ""))), 48.0)
+	var pic := WindowParts.icon(Mods.team_tex(str(Mods.data.buildings.get("house", {}).get("icon", "")), Mods.team_color(game.my_slot)), 48.0)
 	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(pic)
 	var lines := VBoxContainer.new()

@@ -125,6 +125,18 @@ func _ready() -> void:
 	var gsc: ScrollContainer = sp.pages["Graphics"]
 	gsc.scroll_vertical = 10000
 	await _snap("settings_graphics_bottom")
+	# Apply keeps the page where it was, in every frame drawn on the way
+	gsc.scroll_vertical = 150
+	var was: int = gsc.scroll_vertical
+	Settings.stage("contrast", 1.2)
+	sp.apply_changes()
+	var seen := []
+	for i in 6:
+		await RenderingServer.frame_post_draw
+		seen.append(sp.pages["Graphics"].scroll_vertical)
+	check(was > 0 and seen.all(func(y): return y == was), "Apply leaves the page where it was (%d, then %s)" % [was, seen])
+	Settings.set_v("contrast", 1.0)
+	gsc = sp.pages["Graphics"]
 	gsc.scroll_vertical = 0
 
 	# key rebinding, including swapping a key that's already used
