@@ -382,12 +382,13 @@ every other side is beaten. The game won't start with everyone on one team.
 colour can only be used once; the host can recolour computer players). Your colour is used for every
 banner, awning, shield, sash, collar, fringe and plume on your buildings and people.
 
-Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`. All music and sound effects are
-synthesized (no samples): edit `tools/art/gen_audio.py` and run it to change them.
+Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`. Work, combat
+and interface sounds and the ambience loops are cut from real CC0 recordings by `tools/audio/sfx.py`; `sounds/CREDITS.md`
+lists every source.
 
 **Music and sounds.** Three calm tracks (harp, held chords, a reed flute and, in some, a soft frame drum;
 about 2.5-3.5 minutes each) play in turn with 20-45 seconds of quiet between them. Interface sounds are soft
-wooden taps and marimba notes, and a button that has its own sound doesn't click on top of it. Each has its
+wooden and stone taps, and a button that has its own sound doesn't click on top of it. Each has its
 own volume slider in Settings > Audio. The music is written as Ogg Vorbis (`sounds/music_1.ogg`...): add
 `music_4.ogg` and so on and they join the rotation.
 
