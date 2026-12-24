@@ -75,9 +75,10 @@ const DEFAULTS := {
 	"vignette": false,         # darken the screen's corners a little
 	# audio
 	"vol_master": 0.8,
-	"vol_music": 0.45,
+	"vol_music": 0.55,
 	"vol_effects": 0.8,
-	"vol_ui": 0.55,
+	"vol_ambience": 0.5,       # nature sounds, as a part of vol_effects
+	"vol_ui": 0.7,
 	"mute_unfocused": true,
 	"combat_sounds": true,
 	"work_sounds": true,

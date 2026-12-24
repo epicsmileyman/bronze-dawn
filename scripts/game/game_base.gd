@@ -209,6 +209,7 @@ func _blend_draw(tex: Texture2D, over: Texture2D, t: float, at: Vector2, flip: b
 
 ## playback: a Dictionary from Replay.load_file() to watch a recorded match instead of playing.
 func setup(seed_value: int, playback: Dictionary = {}) -> void:
+	Sfx.world = self
 	if material == null:
 		var sh := Shader.new()
 		sh.code = TEAM_SHADER
