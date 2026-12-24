@@ -418,33 +418,17 @@ func _draw() -> void:
 		var pt := _placement_tile()
 		var ok := sim.can_place(my_slot, placing, pt.x, pt.y)
 		var farm := d.has("resource")
-		var here := sim.soil_of_area(pt.x, pt.y, n) if farm else 0
-		var ppath: String = d.sprites[2]
-		var gt: Array = []
-		if int(d.get("span", 1)) > 1:
-			gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, place_rot & 1)
-			if gt.size() < 2:
-				gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, 1 - (place_rot & 1))
+		var gt := _ghost_gate(pt)
 		if gt.size() == 2:
-			var gtex := Mods.team_tex(civ_art(my_slot, str(d.wide_sprites[2]) % (0 if gt[1].x != gt[0].x else 1)), Mods.team_color(my_slot))
+			var gtex := _ghost_gate_tex(gt)
 			if gtex:
 				draw_texture(gtex, sprite_pos(gt[0].x, gt[0].y, 2, gtex), Color(1, 1, 1, 0.6))
 			for t in gt:
 				var cell := PackedVector2Array([iso(t.x, t.y), iso(t.x + 1, t.y), iso(t.x + 1, t.y + 1), iso(t.x, t.y + 1)])
 				draw_colored_polygon(cell, Color(0.2, 1, 0.2, 0.25))
-		elif d.has("connect_sprites"):
-			ppath = str(d.connect_sprites[2]) % wall_mask(pt.x, pt.y, my_slot)
-		if farm and d.has("soil_sprites"):
-			var ss: Array = d.soil_sprites
-			ppath = ss[clampi(here * ss.size() / 101, 0, ss.size() - 1)]
-		var pflip := false
-		ppath = civ_art(my_slot, ppath)
-		if not d.has("connect_sprites") and not farm and not d.get("flat", false) and not d.get("bridge", false):
-			var pv := view_art(ppath, (place_rot if can_rotate(placing) else 0) * (VIEW_ANGLES / 4) + _va)
-			ppath = pv[0]
-			pflip = pv[1]
-		elif farm and d.get("flat", false):
-			pflip = place_rot == 1 and can_rotate(placing)      # (as it will lie: _flip_of)
+		var pic := _ghost_pic(pt)
+		var ppath: String = pic[0]
+		var pflip: bool = pic[1]
 		var tex := Mods.team_tex(ppath, Mods.team_color(my_slot))
 		if tex and row_anchor.x >= 0 and d.get("drag_row", false):
 			# dragging out a row: a see-through house on every spot (red where it can't go or can't be paid for)
@@ -508,6 +492,37 @@ func _draw() -> void:
 		if r.size.length() > 6:
 			draw_rect(r, Color(1, 1, 1, 0.12), true)
 			draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
+
+
+## The two tiles a gate in hand would take at pt (fewer: it doesn't fit there), and its picture on them.
+func _ghost_gate(pt: Vector2i) -> Array:
+	if int(Mods.data.buildings[placing].get("span", 1)) <= 1:
+		return []
+	var gt: Array = sim.gate_tiles(my_slot, placing, pt.x, pt.y, place_rot & 1)
+	if gt.size() < 2:
+		gt = sim.gate_tiles(my_slot, placing, pt.x, pt.y, 1 - (place_rot & 1))
+	return gt
+
+
+func _ghost_gate_tex(gt: Array) -> Texture2D:
+	var wide: Array = Mods.data.buildings[placing].wide_sprites
+	return Mods.team_tex(civ_art(my_slot, str(wide[2]) % (0 if gt[1].x != gt[0].x else 1)), Mods.team_color(my_slot))
+
+
+## The picture of the building in hand at pt, turned as it will stand: [path, mirrored?].
+func _ghost_pic(pt: Vector2i) -> Array:
+	var d: Dictionary = Mods.data.buildings[placing]
+	var farm := d.has("resource")
+	var path: String = d.sprites[2]
+	if d.has("connect_sprites") and _ghost_gate(pt).size() < 2:
+		path = str(d.connect_sprites[2]) % wall_mask(pt.x, pt.y, my_slot)
+	if farm and d.has("soil_sprites"):
+		var ss: Array = d.soil_sprites
+		path = ss[clampi(sim.soil_of_area(pt.x, pt.y, int(d.get("size", 1))) * ss.size() / 101, 0, ss.size() - 1)]
+	path = civ_art(my_slot, path)
+	if not d.has("connect_sprites") and not farm and not d.get("flat", false) and not d.get("bridge", false):
+		return view_art(path, (place_rot if can_rotate(placing) else 0) * (VIEW_ANGLES / 4) + _va)
+	return [path, farm and d.get("flat", false) and place_rot == 1 and can_rotate(placing)]      # (as it will lie: _flip_of)
 
 
 ## Wall preview: every piece of the line from the first click to the cursor, joined up,

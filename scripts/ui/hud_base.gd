@@ -24,6 +24,7 @@ var season_label: Label
 var season_bar: HudStrip.Bar   # how much of the season is left
 var _season_shown := ""
 var clock_label: Label
+var clock_corner: Array = []   # top right: the clock with the menu button, the small buttons under it
 var _clock_shown := -1
 var strip: HudStrip            # the left edge: leader, champion, control groups
 var idle_label: Label

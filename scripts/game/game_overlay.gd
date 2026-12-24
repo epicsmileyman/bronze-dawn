@@ -142,17 +142,27 @@ static func _ov_run(job: Dictionary, nat) -> void:
 ## A line of text on a dark plate edged in `col`, its text the same colour lightened, centred on c.
 func _label(ci: CanvasItem, c: Vector2, txt: String, col: Color, lighten := 0.3) -> void:
 	var f := UITheme.font()
-	var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var r := Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
+	var r := _label_rect(c, txt)
 	ci.draw_rect(r, Color(0.12, 0.08, 0.05, 0.85))
 	ci.draw_rect(r, col, false, 2.0)
-	ci.draw_string(f, Vector2(c.x - tw / 2.0, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(lighten))
+	ci.draw_string(f, Vector2(r.position.x + 8, c.y + 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(lighten))
 
 
-## Placing an outpost: which ruin it would claim, and what that gives.
+func _label_rect(c: Vector2, txt: String) -> Rect2:
+	var tw := UITheme.font().get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	return Rect2(c.x - tw / 2.0 - 8, c.y - 15, tw + 16, 22)
+
+
 func _draw_outpost_label(ci: CanvasItem) -> void:
+	var l := _outpost_label()
+	if not l.is_empty():
+		_label(ci, l[0], l[1], l[2])
+
+
+## Placing an outpost: which ruin it would claim, and what that gives. [middle, text, colour], [] for none.
+func _outpost_label() -> Array:
 	if placing == "" or not Mods.data.buildings.get(placing, {}).get("needs_ruin", false):
-		return
+		return []
 	var pt := _placement_tile()
 	var r := sim.ruin_for_outpost(pt.x, pt.y)
 	var txt := "Build right beside a ruin (yellow) to claim it"
@@ -161,8 +171,7 @@ func _draw_outpost_label(ci: CanvasItem) -> void:
 		var rd: Dictionary = sim.bdef(r)
 		txt = "Claims the %s: %s" % [rd.get("name", ""), rd.get("ruin", {}).get("bonus", "")]
 		col = Color8(150, 230, 120)
-	var c := to_screen(iso(pt.x + 0.5, pt.y + 0.5)) + Vector2(0, 30)
-	_label(ci, c, txt, col)
+	return [to_screen(iso(pt.x + 0.5, pt.y + 0.5)) + Vector2(0, 30), txt, col]
 
 
 func _draw_wall_label(ci: CanvasItem) -> void:
@@ -184,10 +193,16 @@ func _draw_wall_label(ci: CanvasItem) -> void:
 	_label(ci, c, txt, col)
 
 
-## While dragging out a row of houses: how many will be placed and what they cost altogether.
 func _draw_row_label(ci: CanvasItem) -> void:
+	var l := _row_label()
+	if not l.is_empty():
+		_label(ci, l[0], l[1], l[2])
+
+
+## While dragging out a row of houses: how many will be placed and what they cost altogether.
+func _row_label() -> Array:
 	if placing == "" or row_anchor.x < 0 or not Mods.data.buildings.get(placing, {}).get("drag_row", false):
-		return
+		return []
 	var plan := row_plan()
 	var n: int = plan[2].filter(func(b): return b).size()
 	var skipped: int = plan[0].size() - n
@@ -196,26 +211,32 @@ func _draw_row_label(ci: CanvasItem) -> void:
 	var txt := "%d %s%s  -  %s" % [n, nm, "" if n == 1 else "s", ", ".join(cost.keys().map(func(r): return "%d %s" % [int(cost[r]) * n, r]))]
 	if skipped > 0:
 		txt += "  (%d can't be placed)" % skipped
-	# above the middle of the row (the card for turning it sits by the mouse)
+	# above the middle of the row
 	var sp: Array = plan[0]
 	var mid: Vector2 = (Vector2(sp[0]) + Vector2(sp[sp.size() - 1])) / 2.0 + Vector2(1, 1)
 	var c := to_screen(iso(mid.x, mid.y)) - Vector2(0, 64)
 	var col := Color8(150, 230, 120) if skipped == 0 else Color8(240, 190, 100)
-	_label(ci, c, txt, col)
+	return [c, txt, col]
+
+
+func _draw_soil_label(ci: CanvasItem) -> void:
+	var l := _soil_label()
+	if not l.is_empty():
+		_label(ci, l[0], l[1], l[2], 0.35)
 
 
 ## Placing a farm: the soil under it and what that means for output.
-func _draw_soil_label(ci: CanvasItem) -> void:
+func _soil_label() -> Array:
 	if placing == "" or not Mods.data.buildings.get(placing, {}).has("resource"):
-		return
+		return []
 	var n := int(Mods.data.buildings[placing].get("size", 1))
 	var pt := _placement_tile()
 	if not sim.inb(pt.x, pt.y):
-		return
+		return []
 	var s := sim.soil_of_area(pt.x, pt.y, n)
 	var c := to_screen(iso(pt.x + n / 2.0, pt.y + n / 2.0)) + Vector2(0, 26)
 	var txt := "Soil %d%%  -  farm output %d%%" % [s, int(round(sim.soil_mul(s) * 100))]
-	_label(ci, c, txt, soil_color(s, 1.0), 0.35)
+	return [c, txt, soil_color(s, 1.0)]
 
 
 ## Someone fell in when a bridge went down: rings spreading on the water and a few drops thrown up.
@@ -465,55 +486,149 @@ func _draw_building_health(ci: CanvasItem) -> void:
 			ci.draw_string(f, Vector2(top.x - tw / 2.0, r.position.y - 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color8(250, 236, 200))
 
 
-## While placing a building that can turn: a little card by the cursor with both ways it can face,
-## the one it will be built facing framed in gold, and how to turn it.
-func _draw_rotate_hint(ci: CanvasItem) -> void:
+const CARD_SECS := 2.5       # how long the card with the ways to face stays after the last turn,
+const CARD_FADE := 0.3       # and the part of that in which it fades out
+const CARD_GAP := 24.0       # between it and the building in hand
+const CARD_PAD := Vector2(14, 13)
+const CARD_HEAD := 22.0      # its heading's line
+var _card_panel: StyleBoxTexture
+var _card_cell: StyleBoxTexture
+
+
+## How much of the card is there: 1 just after a turn, 0 before the first one and some time after the last.
+func _rotate_alpha() -> float:
 	if placing == "" or not can_rotate(placing) or not _over_world:
+		return 0.0
+	return clampf((CARD_SECS - (Time.get_ticks_msec() / 1000.0 - _rot_t)) / CARD_FADE, 0.0, 1.0)
+
+
+## Just turned the building in hand: a card beside it with every way it can face, the one it will be built facing
+## framed in gold. A gate has only the words.
+func _draw_rotate_hint(ci: CanvasItem) -> void:
+	var alpha := _rotate_alpha()
+	if alpha <= 0.0:
 		return
-	var f := UITheme.font()
-	var d: Dictionary = Mods.data.buildings.get(placing, {})
-	var sprites: Array = d.get("sprites", [])
-	var path := ""
-	if sprites.size() > 0 and int(d.get("span", 1)) <= 1:
-		path = civ_art(my_slot, sprites[sprites.size() - 1])
-	var m := get_viewport().get_mouse_position() + Vector2(22, 26)
-	var txt := "%s or Shift+wheel: turn" % Settings.key_name("rotate_building")
-	var tex: Texture2D = Mods.team_tex(path, Mods.team_color(my_slot)) if path != "" else null
-	if tex == null:
-		ci.draw_string_outline(f, m + Vector2(0, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color8(30, 20, 14))
-		ci.draw_string(f, m + Vector2(0, 4), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color8(250, 236, 200))
+	var card := _rotate_card()
+	if card.is_empty():
 		return
-	# the card: a thumbnail for each way it can face (as it will look from here), then the hint
-	var steps := rot_steps(placing)
-	var tw := 96.0 if steps == 2 else 72.0
-	var th := tw * tex.get_height() / tex.get_width()
-	th = clampf(th, 48.0, 96.0)
-	var box := Rect2(m, Vector2(maxf(tw * steps + 10 * (steps + 1), 230.0), th + 44))
-	var vp := get_viewport_rect().size
-	if box.end.x > vp.x - 6:
-		box.position.x = vp.x - 6 - box.size.x
-	if box.end.y > vp.y - 6:
-		box.position.y = get_viewport().get_mouse_position().y - box.size.y - 12
-	ci.draw_rect(box, Color8(236, 222, 190, 240))          # light, so dark buildings show up
-	ci.draw_rect(box, Color8(150, 104, 40), false, 2.0)
-	for k in steps:
-		var cell := Rect2(box.position + Vector2(10 + k * (tw + 10), 8), Vector2(tw, th))
-		var pv := view_art(path, k * (VIEW_ANGLES / 4) + _va)
-		var t2: Texture2D = Mods.team_tex(pv[0], Mods.team_color(my_slot))
-		if t2 == null:
-			continue
-		if pv[1]:
-			t2 = _flipped(t2)
+	if _card_panel == null:
+		_card_panel = UITheme.stone_panel_thin()
+		_card_cell = UITheme.inset()
+	var fade := Color(1, 1, 1, alpha)
+	_card_panel.modulate_color = fade
+	_card_cell.modulate_color = fade
+	var box: Rect2 = card.rect
+	ci.draw_style_box(_card_panel, box)
+	ci.draw_string(UITheme.bold_font(), box.position + CARD_PAD + Vector2(0, 14), _rotate_text(), HORIZONTAL_ALIGNMENT_CENTER,
+		box.size.x - CARD_PAD.x * 2.0, 15, Color(UITheme.GOLD_TEXT, alpha))
+	if card.path == "":
+		return
+	var cell: Vector2 = card.cell
+	for k in rot_steps(placing):
+		var at := box.position + CARD_PAD + Vector2(0, CARD_HEAD) + Vector2(k % int(card.cols), k / int(card.cols)) * (cell + Vector2(6, 6))
+		var r := Rect2(at, cell)
 		var cur := k == place_rot
-		ci.draw_rect(cell.grow(2), Color8(214, 196, 158) if cur else Color8(224, 210, 180))
-		var sc := minf(tw / t2.get_width(), th / t2.get_height())
-		var sz := Vector2(t2.get_width(), t2.get_height()) * sc
-		ci.draw_texture_rect(t2, Rect2(cell.position + (cell.size - sz) / 2.0, sz), false, Color(1, 1, 1, 1.0 if cur else 0.4))
+		ci.draw_style_box(_card_cell, r)
+		ci.draw_rect(r.grow(-3), Color(UITheme.STONE_LINE, (0.55 if cur else 0.2) * alpha))      # (lit, so a dark building shows up)
+		var pv := view_art(card.path, k * (VIEW_ANGLES / 4) + _va)      # (as it will look from here)
+		var tex := Mods.team_tex(pv[0], Mods.team_color(my_slot))
+		if tex != null:
+			if pv[1]:
+				tex = _flipped(tex)
+			var room := cell - Vector2(10, 10)
+			var sz := tex.get_size() * minf(room.x / tex.get_width(), room.y / tex.get_height())
+			ci.draw_texture_rect(tex, Rect2(at + (cell - sz) / 2.0, sz), false, Color(1, 1, 1, alpha * (1.0 if cur else 0.75)))
 		if cur:
-			ci.draw_rect(cell.grow(3), Color8(200, 140, 30), false, 3.0)
-			ci.draw_string(f, cell.position + Vector2(4, cell.size.y - 4), "will face", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color8(110, 60, 14))
-	var tp := box.position + Vector2(10, th + 30)
-	ci.draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 16, 14, Color8(52, 34, 20))
+			ci.draw_rect(r.grow(1), Color(UITheme.GOLD, alpha), false, 3.0)
+
+
+func _rotate_text() -> String:
+	return "%s: turn" % Settings.key_name("rotate_building")
+
+
+## The card's place and make: {rect, cols, cell (one picture's field), path (of the pictures, "" for only words)}.
+## {}: the building fills so much of the screen that there's no room beside it.
+func _rotate_card() -> Dictionary:
+	var d: Dictionary = Mods.data.buildings[placing]
+	var words := UITheme.bold_font().get_string_size(_rotate_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var path := ""
+	if int(d.get("span", 1)) <= 1 and not d.get("sprites", []).is_empty():
+		path = civ_art(my_slot, d.sprites[d.sprites.size() - 1])
+	var tex: Texture2D = Mods.team_tex(path, Mods.team_color(my_slot)) if path != "" else null
+	var cell := Vector2.ZERO
+	var makes := [1]      # how many pictures in a row: all in one, or two by two where that has no room
+	if tex != null:
+		cell = Vector2(82, 10.0 + clampf(72.0 * tex.get_height() / tex.get_width(), 40.0, 96.0))
+		makes = [4, 2]
+	else:
+		path = ""
+	var ghost := _ghost_rect()
+	var vp := get_viewport_rect().size
+	for covered: Array in [hud.covered_rects(), []]:       # (over a panel only if there's no other way: it would lie under it)
+		for cols: int in makes:
+			var inside := Vector2(words, CARD_HEAD - 4.0)
+			if path != "":
+				var rows := ceili(rot_steps(placing) / float(cols))
+				inside = Vector2(maxf(words, cols * (cell.x + 6.0) - 6.0), CARD_HEAD + rows * (cell.y + 6.0) - 6.0)
+			var r := _place_beside(ghost, inside + CARD_PAD * 2.0, vp, covered)
+			if r.has_area():
+				return {"rect": r, "cols": cols, "cell": cell, "path": path}
+	return {}
+
+
+## Room for something of this size beside `what`, on the screen and clear of the `covered` places: right of it, else
+## left, above or below; level with its middle, or moved along just past what is in the way. An empty Rect2: none.
+static func _place_beside(what: Rect2, size: Vector2, vp: Vector2, covered: Array) -> Rect2:
+	var screen := Rect2(Vector2.ZERO, vp).grow(-6)
+	var mid := what.get_center() - size / 2.0
+	for side in 4:
+		var along := 1 if side < 2 else 0        # (the way it may be moved: up and down beside it, sideways above it)
+		var at := mid
+		at[1 - along] = what.end[1 - along] + CARD_GAP if side == 0 or side == 3 else what.position[1 - along] - CARD_GAP - size[1 - along]
+		var tries := [mid[along]]
+		for c: Rect2 in covered:
+			tries.append(c.position[along] - size[along] - 6.0)
+			tries.append(c.end[along] + 6.0)
+		var best := Rect2()
+		var off := INF
+		for t: float in tries:
+			at[along] = clampf(t, screen.position[along], maxf(screen.position[along], screen.end[along] - size[along]))
+			var r := Rect2(at.round(), size)
+			if absf(at[along] - mid[along]) < off and screen.encloses(r) and not covered.any(func(c: Rect2): return c.intersects(r)):
+				best = r
+				off = absf(at[along] - mid[along])
+		if best.has_area():
+			return best
+	return Rect2()
+
+
+## What the building in hand takes on the screen: its footprint, its picture (every house of a row being dragged out)
+## and the label that goes with it.
+func _ghost_rect() -> Rect2:
+	var d: Dictionary = Mods.data.buildings[placing]
+	var n := int(d.get("size", 1))
+	var pt := _placement_tile()
+	var spots: Array = [pt]
+	var tex: Texture2D = null
+	var gt := _ghost_gate(pt)
+	if gt.size() == 2:
+		tex = _ghost_gate_tex(gt)
+	else:
+		tex = Mods.team_tex(_ghost_pic(pt)[0], Mods.team_color(my_slot))
+		if row_anchor.x >= 0 and d.get("drag_row", false):
+			spots = row_plan()[0]
+	var box := Rect2(iso(spots[0].x, spots[0].y), Vector2.ZERO)
+	for t in spots + gt:
+		for c in [Vector2i.ZERO, Vector2i(n, 0), Vector2i(n, n), Vector2i(0, n)]:
+			box = box.expand(iso(t.x + c.x, t.y + c.y))
+	if tex != null:
+		for t in spots if gt.size() < 2 else [gt[0]]:
+			box = box.merge(Rect2(sprite_pos(t.x, t.y, n if gt.size() < 2 else 2, tex), tex.get_size()))
+	var r := Rect2(to_screen(box.position), box.size * cam.zoom)
+	for l: Array in [_soil_label(), _outpost_label(), _row_label()]:
+		if not l.is_empty():
+			r = r.merge(_label_rect(l[0], l[1]))
+	return r
 
 
 func to_screen(world: Vector2) -> Vector2:

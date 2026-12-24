@@ -147,6 +147,12 @@ func _process_inner(delta: float) -> void:
 		game._perf("hud:panel", _tq)
 
 
+## Where on the screen the bar, the panels and the map lie now (something drawn on the map there would be under them).
+func covered_rects() -> Array:
+	return ([top_bar, food_panel, strip, command_panel, map_corner] + clock_corner).filter(func(c): return c.is_visible_in_tree()) \
+		.map(func(c): return c.get_global_rect())
+
+
 ## The two panels at the bottom: in the middle of the screen, but never over the map's corner. Their widths don't
 ## change, so they stand still whatever is selected; only the height follows what is in them.
 const PANELS_WIDE := 700.0      # what the two of them take, with their gaps

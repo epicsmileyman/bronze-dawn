@@ -862,6 +862,7 @@ func _refuse(msg: String) -> void:
 
 func start_placing(type: String) -> void:
 	placing = type
+	_rot_t = -10.0      # (the card with the ways it can face: not before it is turned)
 	rally_ids = []
 	wall_anchor = Vector2i(-1, -1)
 

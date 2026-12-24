@@ -160,6 +160,7 @@ func _make_clock(root: Control) -> void:
 	frame.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	frame.offset_top = -10
 	frame.offset_right = 6
+	clock_corner.append(frame)
 	root.add_child(frame)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5)
@@ -177,6 +178,7 @@ func _make_clock(root: Control) -> void:
 	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	col.offset_top = 56
 	col.offset_right = -6
+	clock_corner.append(col)
 	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(col)

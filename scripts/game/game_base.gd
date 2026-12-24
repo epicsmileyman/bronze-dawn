@@ -68,7 +68,7 @@ var vision: Vision          # what this player has explored / sees (the maps' fo
 var placing := ""            # building type being placed
 var rally_ids: Array = []    # placing a spawn point (flag cursor) for these buildings
 var place_rot := 0           # which way it will face (R while placing turns it; remembered for the next one)
-var _rot_t := -10.0         # when it was last turned (the ghost swings round for a moment)
+var _rot_t := -10.0         # when it was last turned (the ghost swings round, the card with its ways shows)
 var _view_t := 1.0           # time since the in-sight fog over the screen was last worked out
 var _view_last := Rect2i()
 var wall_anchor := Vector2i(-1, -1)   # walls: where the first click went (x < 0: not clicked yet)
