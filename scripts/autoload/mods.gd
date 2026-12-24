@@ -230,11 +230,17 @@ func team_tex(path: String, color: Color) -> Texture2D:
 	var base := tex(path)
 	if base == null:
 		return null
-	var img: Image = base.get_image()
+	# (one picture of a sheet: only that piece of it is repainted)
+	var frame := base as ScaledFrame
+	var img: Image = frame.sheet.get_image() if frame != null else base.get_image()
 	if img == null:
 		_team_cache[key] = base
 		return base
 	img = img.duplicate()
+	if frame != null:
+		if img.is_compressed():
+			img.decompress()
+		img = img.get_region(Rect2i(frame.region))
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
@@ -253,7 +259,9 @@ func team_tex(path: String, color: Color) -> Texture2D:
 			b[i + 1] = cg * r / 255
 			b[i + 2] = cb * r / 255
 	img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, b)
-	var t := ImageTexture.create_from_image(img)
+	var t: Texture2D = ImageTexture.create_from_image(img)
+	if frame != null:
+		t = ScaledFrame.new(t, Rect2(Vector2.ZERO, frame.region.size))
 	_team_cache[key] = t
 	return t
 

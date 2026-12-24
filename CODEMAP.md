@@ -1416,7 +1416,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_chunk_sig(k, n, worn)` 267
   - `_rebuild_all()` 279
 
-## autoload/mods.gd (325 lines) - Loads every mod folder and merges their JSON into one data set.
+## autoload/mods.gd (333 lines) - Loads every mod folder and merges their JSON into one data set.
   - `_ready()` 26
   - `load_all()` 30
   - `_read_json(path)` 101
@@ -1427,13 +1427,13 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `sheet_frame(path, k)` 190 - Picture k of a sheet, drawn 2x (null: no such sheet). Counted round, so never outside the sheet.
   - `tex(path)` 201
   - `team_tex(path, color)` 226 - Same sprite with its magenta pixels repainted in a team colour.
-  - `team_tex_slot(path, slot)` 264 - Team-coloured sprite for a player slot (fast path used while drawing).
-  - `civ_sprite(path, civ)` 280
-  - `set_slot_colors(cols)` 301
-  - `team_color(slot)` 306
-  - `palette_color(i)` 313 - Colour number i of the palette players choose from (team_colors in game.json).
-  - `palette_size()` 318
-  - `palette_name(i)` 322
+  - `team_tex_slot(path, slot)` 272 - Team-coloured sprite for a player slot (fast path used while drawing).
+  - `civ_sprite(path, civ)` 288
+  - `set_slot_colors(cols)` 309
+  - `team_color(slot)` 314
+  - `palette_color(i)` 321 - Colour number i of the palette players choose from (team_colors in game.json).
+  - `palette_size()` 326
+  - `palette_name(i)` 330
 
 ## ui/upgrade_card.gd (222 lines) - One card of the Upgrades window (techtree.gd): a clay tablet with a picture and a strip at its side with what it
   - `_init()` 39
