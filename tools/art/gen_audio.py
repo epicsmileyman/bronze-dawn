@@ -1,6 +1,7 @@
-"""Generates every sound effect and the music loop for Bronze Dawn.
+"""Generates the jingles and the music loop for Bronze Dawn (work, combat, interface sounds and
+ambience: tools/audio/sfx.py).
 
-All sounds are synthesized from scratch (no samples), so they are free to use and mod.
+All synthesized from scratch (no samples), so they are free to use and mod.
 Run:  python3 tools/art/gen_audio.py      -> writes sounds/*.wav
 """
 import os
@@ -101,46 +102,6 @@ def save(name, x, peak=0.85):
     print("wrote", name, "%.2fs" % (len(x) / SR))
 
 
-# ------------------------------------------------------------------ UI
-# Soft, short, woody: these play on every click, so they must never be harsh (no noise bursts,
-# no square waves, nothing above ~2 kHz to speak of).
-def soft_tap(f0, f1, sec, decay, partials=((1, 1.0), (2.0, 0.18), (3.9, 0.05))):
-    n = int(SR * sec)
-    f = np.linspace(f0, f1, n)
-    x = sum(tone(f * m, sec) * a * env(n, 0.002, decay / m) for m, a in partials)
-    return lowpass(x, 2500)
-
-
-def ui_click():
-    # a little wooden "tok"
-    return soft_tap(560, 470, 0.07, 0.025)
-
-
-def ui_select():
-    # one soft marimba note
-    return soft_tap(660, 660, 0.22, 0.09, ((1, 1.0), (4.0, 0.12)))
-
-
-def ui_command():
-    # a low, muted knock: "go"
-    return soft_tap(250, 205, 0.12, 0.05)
-
-
-def ui_error():
-    # two low, muted notes going down (not a buzzer)
-    a = soft_tap(220, 220, 0.16, 0.06)
-    b = soft_tap(175, 175, 0.22, 0.08)
-    return mix(a, at(b, 0.1))
-
-
-def ui_place():
-    # setting something down on earth: a soft thud
-    n = int(SR * 0.2)
-    th = tone(np.linspace(130, 70, n), 0.2) * env(n, 0.002, 0.08)
-    dust = lowpass(lowpass(noise(0.2), 500), 500) * env(n, 0.004, 0.04)
-    return th + dust * 0.5
-
-
 # ------------------------------------------------------------------ events
 def chime(notes, gap=0.09, length=0.9, bright=0.8):
     parts = [at(pluck(f, length, bright, 0.997) * env(int(SR * length), 0.001, length * 0.45), i * gap)
@@ -195,77 +156,6 @@ def victory():
 def defeat():
     return mix(horn([220, 208, 175, 147], [0.5, 0.5, 0.5, 1.6]) * 0.9,
                at(tone(np.linspace(80, 40, int(SR * 1.5)), 1.5) * env(int(SR * 1.5), 0.002, 0.6), 1.5) * 0.5)
-
-
-# ------------------------------------------------------------------ world
-def melee():
-    n = int(SR * 0.3)
-    parts = [tone(f, 0.3) * env(n, 0.0005, d) for f, d in [(1230, 0.12), (1874, 0.08), (2711, 0.05), (3460, 0.04)]]
-    clank = sum(parts) * 0.3
-    hit = highpass(noise(0.3), 2000) * env(n, 0.0005, 0.02)
-    return clank + hit * 0.8
-
-
-def melee2():
-    n = int(SR * 0.25)
-    thud = tone(np.linspace(160, 80, n), 0.25) * env(n, 0.0005, 0.05)
-    hit = lowpass(noise(0.25), 2500) * env(n, 0.0005, 0.03)
-    return thud + hit
-
-
-def arrow():
-    n = int(SR * 0.28)
-    x = noise(0.28)
-    sweep = np.linspace(3000, 900, n)
-    y = np.zeros(n)
-    acc = 0.0
-    for i in range(n):
-        a = np.exp(-2 * np.pi * sweep[i] / SR)
-        acc = (1 - a) * x[i] + a * acc
-        y[i] = acc
-    e = np.sin(np.linspace(0, np.pi, n)) ** 2
-    return highpass(y, 400) * e
-
-
-def chop():
-    n = int(SR * 0.14)
-    k = tone(np.linspace(420, 260, n), 0.14, "tri") * env(n, 0.0005, 0.03)
-    w = lowpass(noise(0.14), 1800) * env(n, 0.0005, 0.02)
-    return k * 0.7 + w
-
-
-def mine():
-    n = int(SR * 0.2)
-    ring = (tone(2300, 0.2) + tone(3170, 0.2) * 0.6) * env(n, 0.0005, 0.05)
-    tick = highpass(noise(0.2), 3000) * env(n, 0.0005, 0.01)
-    return ring * 0.4 + tick
-
-
-def hammer():
-    n = int(SR * 0.12)
-    k = tone(np.linspace(700, 500, n), 0.12, "tri") * env(n, 0.0005, 0.025)
-    w = lowpass(noise(0.12), 2500) * env(n, 0.0005, 0.015)
-    return k * 0.6 + w
-
-
-def farm():
-    n = int(SR * 0.2)
-    return lowpass(noise(0.2), 900) * env(n, 0.01, 0.06)
-
-
-def death():
-    n = int(SR * 0.4)
-    thud = tone(np.linspace(110, 45, n), 0.4) * env(n, 0.001, 0.15)
-    dust = lowpass(noise(0.4), 700) * env(n, 0.01, 0.12)
-    return thud + dust * 0.6
-
-
-def destroyed():
-    n = int(SR * 1.3)
-    rumble = lowpass(noise(1.3), 400) * env(n, 0.01, 0.6)
-    cracks = mix(*[at(highpass(noise(0.05), 1500) * env(int(SR * 0.05), 0.0005, 0.01) * rng.uniform(0.4, 1), rng.uniform(0, 0.8))
-                   for _ in range(9)])
-    return mix(rumble, cracks[:n] * 0.5)
 
 
 # ------------------------------------------------------------------ music
@@ -498,26 +388,12 @@ def save_ogg(name, st, peak=0.6):
 
 
 if __name__ == "__main__":
-    save("ui_click", ui_click(), 0.28)
-    save("ui_select", ui_select(), 0.3)
-    save("ui_command", ui_command(), 0.34)
-    save("ui_error", ui_error(), 0.36)
-    save("ui_place", ui_place(), 0.45)
     save("build_done", build_done())
     save("research_done", research_done())
     save("trained", trained(), 0.6)
     save("alert", alert(), 0.8)
     save("victory", victory())
     save("defeat", defeat())
-    save("melee", melee(), 0.6)
-    save("melee2", melee2(), 0.6)
-    save("arrow", arrow(), 0.5)
-    save("chop", chop(), 0.5)
-    save("mine", mine(), 0.45)
-    save("hammer", hammer(), 0.5)
-    save("farm", farm(), 0.4)
-    save("death", death(), 0.6)
-    save("destroyed", destroyed(), 0.7)
     save_ogg("music_1", track_river())
     save_ogg("music_2", track_fields())
     save_ogg("music_3", track_city())

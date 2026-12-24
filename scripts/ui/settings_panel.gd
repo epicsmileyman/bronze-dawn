@@ -18,7 +18,7 @@ const TAB_KEYS := {
 	"Graphics": ["window_mode", "resolution", "vsync", "multi_core", "fps_cap", "ui_scale", "ui_auto", "minimap_scale", "brightness", "show_fps", "unit_animations", "blood",
 		"quality", "weather", "ground_details", "chimney_smoke", "detail_level", "minimap_rate", "bg_fps",
 		"shadow_quality", "post_quality", "fx_quality", "ground_style", "scenery", "pixel_filter", "smooth_fog", "season_colors", "contrast", "saturation", "vignette"],
-	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
+	"Audio": ["vol_master", "vol_music", "vol_effects", "vol_ambience", "vol_ui", "mute_unfocused", "combat_sounds", "work_sounds"],
 	"Controls": ["scroll_speed", "edge_scroll", "zoom_speed", "invert_zoom", "default_zoom", "keys"],
 	"Gameplay": ["always_show_health", "show_progress_bars", "show_hints", "hover_info", "view_rotation", "attack_alerts", "idle_alerts",
 		"message_time", "game_speed", "pause_in_menu", "confirm_resign", "shortage_alerts"],
@@ -349,6 +349,7 @@ func _page_audio(page: VBoxContainer) -> void:
 	_slider(g, "Master volume", "vol_master", 0.0, 1.0, 0.05, "%d%%", 100.0)
 	_slider(g, "Music", "vol_music", 0.0, 1.0, 0.05, "%d%%", 100.0)
 	_slider(g, "Sound effects", "vol_effects", 0.0, 1.0, 0.05, "%d%%", 100.0, "build_done")
+	_slider(g, "Nature sounds", "vol_ambience", 0.0, 1.0, 0.05, "%d%%", 100.0)
 	_slider(g, "Interface sounds", "vol_ui", 0.0, 1.0, 0.05, "%d%%", 100.0, "ui_select")
 	g = cols[1]
 	_head(g, "Sounds")

@@ -351,7 +351,7 @@ Settings opens from the main menu or from the in-game menu (Esc). Changes take e
   Auto interface scale fits the 1280x720 layout to the window both ways (so 16:10, 4:3 and 5:4 screens don't cut off
   the right side), and the menus scroll if they ever don't fit (a big manual scale on a small window). The lobby's player
   list scrolls past 5 players. `sh tests/manual/fit_all.sh` checks every menu button is on screen at 14 screen sizes.
-- **Audio:** master, music, effects and interface volume; mute in the background; battle sounds; work sounds.
+- **Audio:** master, music, effects, nature and interface volume; mute in the background; battle sounds; work sounds.
 - **Controls:** scroll speed, edge scrolling, zoom speed, invert wheel, starting zoom, key rebinding.
 - **Updates:** the version, looking for and installing a new one (see "Updating the game").
 - **Gameplay:** player name, view rotation, health bars, construction bars, tips, attack and idle-villager warnings, message time, single-player game speed and pausing, resign confirmation.
@@ -382,14 +382,24 @@ every other side is beaten. The game won't start with everyone on one team.
 colour can only be used once; the host can recolour computer players). Your colour is used for every
 banner, awning, shield, sash, collar, fringe and plume on your buildings and people.
 
-Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`. All music and sound effects are
-synthesized (no samples): edit `tools/art/gen_audio.py` and run it to change them.
+Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`.
 
-**Music and sounds.** Three calm tracks (harp, held chords, a reed flute and, in some, a soft frame drum;
-about 2.5-3.5 minutes each) play in turn with 20-45 seconds of quiet between them. Interface sounds are soft
-wooden taps and marimba notes, and a button that has its own sound doesn't click on top of it. Each has its
-own volume slider in Settings > Audio. The music is written as Ogg Vorbis (`sounds/music_1.ogg`...): add
-`music_4.ogg` and so on and they join the rotation.
+**Music and sounds.** The files are in `sounds/`, the player is `scripts/autoload/audio.gd`. Work, combat and
+interface sounds and the nature loops are cut from real CC0 recordings by `tools/audio/sfx.py`; `sounds/CREDITS.md` lists
+every source. Drop in more files and they join in, by their names:
+- `chop_1.wav`, `chop_2.wav`...: variants of one sound. One is picked each time, never the same twice running, a touch
+  higher or lower and louder or softer. (`chop.wav`, without a number, works too.)
+- `music_calm_1.ogg`...: played in a shuffled order with 20-60 seconds of quiet between them. `music_menu_*` on the
+  menu and in the lobby; `music_battle_*` fades in when several of your units or buildings have been in a fight for some
+  seconds (a skirmish doesn't count), and back out about 20 seconds after it ends. With none of a kind, the calm ones
+  (or the older `music_1.ogg`...) stand in.
+- `amb_day`, `amb_desert`, `amb_water` (louder the more water is in view) and `amb_winter`: nature, very quietly under
+  a match.
+
+Work and fighting are heard from what is on screen: softer away from the middle and from high up, a little to the left or
+right, and only a few at a time, so a big village or battle is a murmur. Everything goes through a gentle compressor and
+limiter, and the music makes room for alarms, victory and defeat. Interface sounds: a button that has its own sound
+doesn't click on top of it. Volumes for music, effects, nature and interface are in Settings > Audio.
 
 **Founding a civilization:** everyone starts as **Wanderers**. Every research point you
 spend on upgrades earns a **civilization point** (no limit; the Upgrades window shows how many you have). At 15

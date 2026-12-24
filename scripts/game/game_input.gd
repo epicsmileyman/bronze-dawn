@@ -25,6 +25,8 @@ func _input(ev: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if Sfx.world == self:
+		Sfx.world = null
 	_stop_step_thread()      # (waits for a step still under way on the second core)
 	if rec and sim and sim.tick > 0:
 		rec.save("", true)
@@ -417,14 +419,14 @@ func _after_tick() -> void:
 	if combat:
 		for id in _on_screen:
 			if not sim.ents.has(id) and not sim.quiet_gone.has(id):
-				Sfx.play("death", -4.0, 0.1)
+				Sfx.play_at("death", Vector2(Sfx.rng.randf_range(-0.5, 0.5), 0.0), cam.zoom.x)
 				break
 	_on_screen.clear()
 	# someone fell in the water (a bridge went down) where we can see
 	for sf in sim.splash_fx:
 		if int(sf.tick) > last and view.has_point(iso(float(sf.x) / Sim.M, float(sf.y) / Sim.M)) \
-				and Sfx.streams.has("splash"):
-			Sfx.play("splash", -2.0, 0.1)
+				and Sfx.has("splash"):
+			Sfx.play_at("splash", _on_view(iso(float(sf.x) / Sim.M, float(sf.y) / Sim.M)), cam.zoom.x)
 			break
 	var attacked_at = null
 	var went_idle := false
@@ -514,6 +516,7 @@ func _after_tick() -> void:
 		_screen_due = true
 	else:
 		_screen_sounds(view, combat, work)
+	_watch_fight()
 	if new_units > 0:
 		Sfx.play("trained", -4.0)
 	if attacked_at != null and Settings.get_v("attack_alerts"):
@@ -552,7 +555,6 @@ func _after_tick() -> void:
 ## asking every unit on the map where it is.
 func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 	_screen_due = false
-	_snd_done.clear()
 	var vt := _view_tiles()
 	var cl: int = Sim.CELL
 	var tick: int = sim.tick
@@ -569,17 +571,9 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 		# (the library went through them, on another core when the step was made there)
 		for id in near["on"]:
 			_on_screen[id] = true
-		var acts: PackedInt64Array = near["acts"]
-		for i in range(0, acts.size(), 2):
-			if acts[i + 1] == 1:
-				if not combat or (_snd_done.has("arrow") and _snd_done.has("melee" if (acts[i] + tick) % 2 == 0 else "melee2")):
-					continue
-			elif not work or _snd_done.size() >= 4 and _snd_done.has("chop") and _snd_done.has("mine") and _snd_done.has("hammer") and _snd_done.has("farm"):
-				continue
-			var e = sim.ents.get(acts[i])
-			if e != null and e["act_tick"] > last:
-				_unit_sound(e, combat, work)
+		_play_acts(near["acts"], combat, work)
 		return
+	var acts := PackedInt64Array()
 	for gy in range(floori(float(vt.position.y - 2) / cl), floori(float(vt.end.y + 2) / cl) + 1):
 		for gx in range(floori(float(vt.position.x - 2) / cl), floori(float(vt.end.x + 2) / cl) + 1):
 			var ul = sim._grid.get(Vector2i(gx, gy))
@@ -593,7 +587,9 @@ func _screen_sounds(view: Rect2, combat: bool, work: bool) -> void:
 					continue
 				_on_screen[id] = true
 				if e["act_tick"] > last:
-					_unit_sound(e, combat, work)
+					acts.append(id)
+					acts.append(1 if e["st"] == "attack" else 2)
+	_play_acts(acts, combat, work)
 
 
 var _near := {}                # who is on screen after a step, found by the library: see _near_job
@@ -610,39 +606,98 @@ func _near_job(ents: Dictionary, grid: Dictionary) -> Dictionary:
 		"gy0": floori(float(vt.position.y - 2) / cl), "gy1": floori(float(vt.end.y + 2) / cl)}
 
 
-## The sound of one unit that struck or worked.
-func _unit_sound(e: Dictionary, combat: bool, work: bool) -> void:
+const ACTS_ASKED := 40         # of all who struck or worked on screen in a step, how many are looked at
+const FIGHT_SOUNDS := ["melee", "arrow"]
+const WORK_SOUNDS := ["chop", "mine", "hammer", "farm"]
+
+## The sounds of those on screen who struck or worked: [id, 1 struck / 2 worked, ...]. Sfx lets through a few at most;
+## who gets heard is picked from all over the view (some of them, evenly spread from a random one on, however many there are).
+func _play_acts(acts: PackedInt64Array, combat: bool, work: bool) -> void:
+	var n := acts.size() / 2
+	if n == 0:
+		return
+	combat = combat and FIGHT_SOUNDS.any(Sfx.ready_for)
+	work = work and WORK_SOUNDS.any(Sfx.ready_for)
+	if not combat and not work:
+		return
+	var by := maxi(1, n / ACTS_ASKED)
+	var from: int = Sfx.rng.randi_range(0, n - 1)
+	var tried := {}
+	for k in mini(n, ACTS_ASKED):
+		var i := (from + k * by) % n * 2
+		if not (combat if acts[i + 1] == 1 else work):
+			continue
+		var e = sim.ents.get(acts[i])
+		if e == null:
+			continue
+		var kind := _unit_sound(e)
+		if kind != "" and not tried.has(kind):
+			tried[kind] = true
+			Sfx.play_at(kind, _on_view(unit_screen(e)), cam.zoom.x)
+
+
+## The sound of one unit that struck or worked ("" for none).
+func _unit_sound(e: Dictionary) -> String:
 	var st: String = e["st"]
 	if st == "attack":
-		if combat:
-			# (a sound that already played in this pass is held back by its minimum gap for far
-			# longer than the pass takes: no need to work out which one this unit would make)
-			var mel := "melee" if (int(e["id"]) + sim.tick) % 2 == 0 else "melee2"
-			if _snd_done.has("arrow") and _snd_done.has(mel):
-				return
-			if sim.stat(e, "range", 1) > 2.0:
-				_snd_play("arrow", -6.0)
-			else:
-				_snd_play(mel, -5.0)
-	elif work and (st == "gather" or st == "build" or st == "craft"):
-		if _snd_done.size() >= 4 and _snd_done.has("chop") and _snd_done.has("mine") \
-				and _snd_done.has("hammer") and _snd_done.has("farm"):
-			return
+		return "arrow" if sim.stat(e, "range", 1) > 2.0 else "melee"
+	if st == "gather" or st == "build" or st == "craft":
 		match _work_action(e):
-			"chop", "butcher": _snd_play("chop", -12.0)
-			"mine", "dig": _snd_play("mine", -13.0)
-			"build": _snd_play("hammer", -11.0)
-			"farm", "pick": _snd_play("farm", -14.0)
+			"chop", "butcher": return "chop"
+			"mine", "dig": return "mine"
+			"build": return "hammer"
+			"farm", "pick": return "farm"
+	return ""
 
 
-## The sounds of units on screen that really played in this pass of _after_tick (Sfx counts each one
-## it plays): the same sound again in the same pass would fall inside its minimum gap.
-var _snd_done := {}
-func _snd_play(sound: String, db: float) -> void:
-	var c0: int = Sfx.counts.get(sound, 0)
-	Sfx.play(sound, db, 0.15)
-	if int(Sfx.counts.get(sound, 0)) != c0:
-		_snd_done[sound] = true
+## Where a point of the world is in the view: (0, 0) the middle, -1 and 1 the edges.
+func _on_view(p: Vector2) -> Vector2:
+	return (p - cam.position) / (get_viewport_rect().size / cam.zoom * 0.5)
+
+
+var _fight_turn := 0
+var _fight_count := 0
+
+## For the music: how many of my units and buildings are in a fight (striking someone's, or struck in the last
+## 2.5 s; a building counts for two). A tenth of them is looked at after each step, so Sfx hears about once a second.
+func _watch_fight() -> void:
+	if Sfx.silent:
+		return
+	var all: Dictionary = sim.ents
+	var since: int = sim.tick - 25
+	for i in range(_fight_turn, _mine.size(), 10):
+		if _fight_count >= 12:
+			break                    # (a battle, no doubt about it)
+		var e = all.get(_mine[i])
+		if e == null:
+			continue
+		if int(e.get("hurt", -100)) > since:
+			_fight_count += 1 if e["k"] == "u" else 2
+		elif e["k"] == "u" and e["st"] == "attack" and int(e["act_tick"]) > since:
+			var foe = all.get(e["tgt"])
+			if foe != null and int(foe.get("owner", -1)) >= 0:       # (hunting is no battle)
+				_fight_count += 1
+	_fight_turn += 1
+	if _fight_turn == 10:
+		_fight_turn = 0
+		Sfx.fighting(_fight_count)
+		_fight_count = 0
+
+
+## What the land in view sounds like, for Sfx (see its amb_levels): asked for about once a second.
+func sound_scene() -> Dictionary:
+	if sim == null or cam == null:
+		return {}
+	var view := _view_rect()
+	var wet := 0
+	for y in 6:
+		for x in 8:
+			var t := world_to_tile(view.position + view.size * Vector2((x + 0.5) / 8.0, (y + 0.5) / 6.0))
+			var tx := floori(t.x)
+			var ty := floori(t.y)
+			if sim.inb(tx, ty) and sim.terrain[sim.idx(tx, ty)] == 3:
+				wet += 1
+	return {"winter": bool(sim.season_def().get("cold", false)), "desert": sim.map_type == "desert", "water": wet / 48.0, "zoom": cam.zoom.x}
 
 
 ## What a click at this world point means (SEL-1): the unit nearest the mouse wins over any building or
@@ -1153,7 +1208,10 @@ func tell_housing(now: int) -> void:
 		return
 	_housing_ms = now
 	housing_note = now
-	Sfx.play("alert", -4.0)
+	if Sfx.has("housing"):
+		Sfx.play("housing")
+	else:
+		Sfx.play("alert", -4.0)
 
 
 ## Is any of my buildings holding a unit back (in its queue, or on auto-train) with the houses full?
