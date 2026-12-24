@@ -60,8 +60,10 @@ func _ready() -> void:
 	building("house", true)
 	building("house", true)
 	s._update_pop()
-	await pause(g, 0.1)
-	check(not g.hud.housing_frame.visible, "new houses: the notice is gone")
+	run(1)
+	sync_view()
+	await wait_for(g, func(): return not g.hud.housing_frame.visible)
+	check(Time.get_ticks_msec() - g.housing_note < 6000 and not g.hud.housing_frame.visible, "new houses: the notice is gone")
 	s.players[me].res.food = 0
 	s.apply_cmd(peer, {"t": "auto_train", "b": tc.id, "u": "villager"})
 	run(80)
