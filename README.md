@@ -293,7 +293,7 @@ the Upgrades window is a picture card with its cost beside it: clay = not yet, i
 Pottery, Irrigation, Palaces, Bartering, the civilizations' own upgrades...) are bought **straight from the Upgrades
 window (T)**, no building needed. Military, woodcutting and mining upgrades need their building (Smithy, Barracks, Archery
 Range, Temple). Many need the Bronze Age first. Buildings and units never cost research. You start with 5.
-- Each **Village Center** writes 2 research a minute.
+- Each **Village Center** writes 1 research a minute.
 - The upgrade **Palaces and World Landmarks** (Upgrades window, needs the Bronze Age) unlocks the **Palace**
   (200 wood, 100 bricks, 100 metal; 4x4, one per player, houses 5), your civilization's great landmark, built in its
   own style. It writes 2 a minute, and up to **3 villagers can work inside** as scholars (right-click it with villagers

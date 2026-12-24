@@ -79,6 +79,8 @@ var dragging := false
 var drag_start := Vector2.ZERO
 var click_marks: Array = []  # [world_pos, time]
 var messages: Array = []     # [text, time]
+var housing_note := -100000    # when the "Out of housing" notice was last called up (ms)
+var _housing_ms := -100000
 var cam: Camera2D
 var zoom_level := 2.0        # how big the world looks; kept apart from the UI scale
 var hud

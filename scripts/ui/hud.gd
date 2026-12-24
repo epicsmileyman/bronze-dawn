@@ -117,6 +117,7 @@ func _process_inner(delta: float) -> void:
 	elif game.is_paused() and not menu_open():
 		ct = "Paused (%s to continue)" % Settings.key_name("toggle_pause")
 	_say_center(ct if not score_panel.visible else "")
+	_update_housing_note(sim, p)
 	# an open scoreboard during the match: fresh numbers once a second
 	if score_panel.visible and sim.winner == -2 and Time.get_ticks_msec() - _score_ms > 1000 and _job_now("scoreboard"):
 		_score_ms = Time.get_ticks_msec()

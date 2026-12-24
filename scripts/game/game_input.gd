@@ -1026,7 +1026,7 @@ func _place_building(keep: bool) -> void:
 		return
 	var cost: Dictionary = sim.build_cost(my_slot, placing)
 	if not sim.can_place(my_slot, placing, pt.x, pt.y):
-		_refuse("Can't build there.")
+		_refuse(_why_not_there(pt))
 		return
 	if not sim.can_afford(my_slot, cost):
 		_refuse(shortage_text(cost))
@@ -1036,6 +1036,15 @@ func _place_building(keep: bool) -> void:
 	Sfx.play("ui_place")
 	if not keep:
 		placing = ""
+
+
+## Why the building in hand can't go on this tile.
+func _why_not_there(pt: Vector2i) -> String:
+	var d: Dictionary = Mods.data.buildings[placing]
+	var n := int(d.get("size", 1))
+	if not d.get("line", false) and not d.get("wall", false) and sim.animal_near(pt.x, pt.y, n):
+		return "An animal is in the way: hunt it, or build a tile further off."
+	return "Can't build there."
 
 
 ## A row of houses from where the drag started to the mouse (CON-4): along whichever way the drag
@@ -1114,7 +1123,10 @@ func _shortage_alerts(now: int) -> void:
 	var have := {}
 	# the houses are full
 	if int(p.pop_cap) > 0 and int(p.pop) >= int(p.pop_cap):
-		have["housing"] = "Your houses are full (%d/%d): build more houses to train more." % [p.pop, p.pop_cap]
+		have["housing"] = ""
+		# (told again every minute while someone is waiting to be trained)
+		if not _alerting.has("housing") or (now - _housing_ms > 60000 and _training_waits()):
+			tell_housing(now)
 	# something stalled for want of a material: auto-training, or a kiln with its worker standing idle
 	for id in sim.buildings_of(my_slot):
 		var b: Dictionary = sim.ents[id]
@@ -1127,11 +1139,31 @@ func _shortage_alerts(now: int) -> void:
 				if int(p.res.get(r, 0)) < int(cost[r]):
 					have["craft:" + r] = "The %s has run out of %s." % [str(sim.bdef(b).get("name", b["type"])).to_lower(), _res_label(r)]
 	for k in have:
-		if not _alerting.has(k) and now - int(_alert_ms.get(k, -100000)) > 30000:
+		if k != "housing" and not _alerting.has(k) and now - int(_alert_ms.get(k, -100000)) > 30000:
 			_alert_ms[k] = now
 			messages.append([have[k], now])
 			Sfx.play("ui_error", -6.0)
 	_alerting = have
+
+
+## The big "Out of housing" notice under the food dial (hud_top.gd shows it while housing_note is set).
+func tell_housing(now: int) -> void:
+	if not Settings.get_v("shortage_alerts"):
+		return
+	_housing_ms = now
+	housing_note = now
+	Sfx.play("alert", -4.0)
+
+
+## Is any of my buildings holding a unit back (in its queue, or on auto-train) with the houses full?
+func _training_waits() -> bool:
+	for id in sim.buildings_of(my_slot):
+		var b: Dictionary = sim.ents[id]
+		if str(b.get("auto_wait", "")) == "housing" and str(b.get("auto", "")) != "":
+			return true
+		if not b["queue"].is_empty() and b["queue"][0]["k"] == "u":
+			return true
+	return false
 
 
 ## How many ways a building can be turned while placing it: gates 2 (across or along), others 4.

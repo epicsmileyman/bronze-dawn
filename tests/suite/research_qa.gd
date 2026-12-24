@@ -38,7 +38,7 @@ func _ready() -> void:
 	var r_tc: int = p.res.research
 	for i in 600:
 		s.step()
-	check(p.res.research - r_tc == 2, "a Village Center writes 2 research a minute (%d)" % (p.res.research - r_tc))
+	check(p.res.research - r_tc == 1, "a Village Center writes 1 research a minute (%d)" % (p.res.research - r_tc))
 	p.techs["bronze_age"] = true
 	p.res.research = 40
 	s.recompute(0)
@@ -72,7 +72,7 @@ func _ready() -> void:
 	var r0: int = p.res.research
 	for i in 600:
 		s.step()
-	check(p.res.research - r0 == 4, "Village Center + Palace: 2 + 2 = 4 a minute (%d)" % (p.res.research - r0))
+	check(p.res.research - r0 == 3, "Village Center + Palace: 1 + 2 = 3 a minute (%d)" % (p.res.research - r0))
 	# scholars: villagers inside the Palace
 	var vs := []
 	for k in 6:
@@ -86,7 +86,7 @@ func _ready() -> void:
 	var r1: int = p.res.research
 	for i in 600:
 		s.step()
-	check(p.res.research - r1 == 7, "full Palace: 2 + 2 + 3x1 = 7 a minute (%d)" % (p.res.research - r1))
+	check(p.res.research - r1 == 6, "full Palace: 1 + 2 + 3x1 = 6 a minute (%d)" % (p.res.research - r1))
 	s.apply_cmd(-1, {"t": "ungarrison", "b": pal.id})
 	check(pal.garrison.is_empty() and vs.all(func(v): return s.ents.has(v.id)), "everyone comes back out")
 	s.apply_cmd(-1, {"t": "research", "b": tc.id, "tech": "wheel"})

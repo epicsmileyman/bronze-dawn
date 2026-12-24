@@ -230,9 +230,29 @@ func can_place(slot: int, type: String, tx: int, ty: int) -> bool:
 	# gates and towers can go onto a piece of your own wall (it's replaced)
 	if d.get("on_wall", false) and int(d.get("size", 1)) == 1 and not wall_piece_at(slot, tx, ty).is_empty():
 		return true
-	if d.get("needs_ruin", false):
-		return area_free(tx, ty, int(d.get("size", 1))) and not ruin_for_outpost(tx, ty).is_empty()
-	return area_free(tx, ty, int(d.get("size", 1)))
+	var n := int(d.get("size", 1))
+	if not area_free(tx, ty, n) or (d.get("needs_ruin", false) and ruin_for_outpost(tx, ty).is_empty()):
+		return false
+	# (walls may run right past animals: a gap in one would be no wall)
+	return d.get("wall", false) or d.get("line", false) or not animal_near(tx, ty, n)
+
+
+## A live animal on these n x n tiles or right beside them? It would stand half on whatever is built there.
+func animal_near(tx: int, ty: int, n: int) -> bool:
+	for y in range(ty - 1, ty + n + 1):
+		for x in range(tx - 1, tx + n + 1):
+			if not inb(x, y):
+				continue
+			var id: int = occ[idx(x, y)]
+			if id == 0:
+				continue
+			var e: Dictionary = ent(id)
+			if e.is_empty():
+				continue
+			var k: String = e["k"]
+			if k == "r" and e.get("alive", false):
+				return true
+	return false
 
 
 ## Research this building writes per minute (finished buildings only).

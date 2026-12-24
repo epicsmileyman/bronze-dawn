@@ -233,6 +233,7 @@ func _make_messages(root: Control) -> void:
 	root.add_child(center_frame)
 	center_label = UITheme.title("", 26)
 	center_frame.add_child(center_label)
+	_make_housing_note(root)
 
 
 # ---- the bar's pieces
@@ -481,6 +482,53 @@ func _update_messages() -> void:
 		msg_frame.offset_right = x + sz.x
 		msg_frame.offset_bottom = foot
 		msg_frame.offset_top = msg_frame.offset_bottom - sz.y
+
+
+## "Out of housing": a plaque with a house on it under the food dial, for as long as messages stay.
+var housing_frame: PanelContainer
+var housing_title: Label
+var housing_line: Label
+
+
+func _make_housing_note(root: Control) -> void:
+	housing_frame = PanelContainer.new()
+	housing_frame.add_theme_stylebox_override("panel", _snug(UITheme.plaque(), Vector4(20, 8, 24, 10)))
+	housing_frame.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	housing_frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	housing_frame.offset_top = 176
+	housing_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	housing_frame.visible = false
+	root.add_child(housing_frame)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	housing_frame.add_child(row)
+	var pic := WindowParts.icon(Mods.tex(str(Mods.data.buildings.get("house", {}).get("icon", ""))), 48.0)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pic)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 0)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(lines)
+	housing_title = UITheme.title("", 22)
+	lines.add_child(housing_title)
+	housing_line = _hud_label(15)
+	housing_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lines.add_child(housing_line)
+
+
+func _update_housing_note(sim: Sim, p: Dictionary) -> void:
+	var keep := int(float(Settings.get_v("message_time")) * 1000)
+	# (gone at once when there's room again; the bigger notices in the same place come first)
+	var on: bool = Time.get_ticks_msec() - game.housing_note < keep and p.pop >= p.pop_cap \
+		and not center_frame.visible and not disaster_box.visible
+	if on:
+		var most: bool = p.pop_cap >= sim.max_pop
+		_say(housing_title, "Population limit reached (%d/%d)" % [p.pop, p.pop_cap] if most else "Out of housing (%d/%d)" % [p.pop, p.pop_cap])
+		_say(housing_line, "This match allows no more people." if most else "Build a House to train more.")
+	if on != housing_frame.visible:
+		housing_frame.visible = on
+		housing_frame.reset_size()
 
 
 func _say_center(text: String) -> void:

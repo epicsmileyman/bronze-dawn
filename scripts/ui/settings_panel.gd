@@ -7,8 +7,9 @@ extends PanelContainer
 signal closed
 
 const TAB_ICONS := {"Graphics": "video", "Audio": "sound", "Controls": "controls", "Gameplay": "military", "Updates": "download", "Benchmark": "benchmark"}
-const PAGE_WIDTH := 500.0
-const CONTROL := 290               # width of a row's control
+const PAGE_WIDTH := 920.0          # two columns, side by side (narrower on a narrow screen: _fit)
+const TWO_COLUMNS := 760.0         # a page narrower than this has one column
+const CONTROL := 214               # width of a row's control
 
 signal benchmark_requested(which: String, full: bool)
 
@@ -31,6 +32,7 @@ var current := "Graphics"
 var _capturing := ""            # action waiting for a key press
 var _key_buttons: Dictionary = {}
 var _page_box: Control
+var _column_boxes: Array[BoxContainer] = []
 var apply_btn: Button
 var _pending_label: Label
 var _bottom: HBoxContainer
@@ -132,9 +134,12 @@ func _ready() -> void:
 			_rebuild())
 
 
-## As tall as the screen has room for (the pages scroll).
+## As big as the screen has room for (the pages scroll).
 func _fit() -> void:
-	_page_box.custom_minimum_size = Vector2(PAGE_WIDTH, clampf(get_viewport_rect().size.y - 215.0, 330.0, 560.0))
+	var room := get_viewport_rect().size
+	_page_box.custom_minimum_size = Vector2(clampf(room.x - 260.0, 500.0, PAGE_WIDTH), clampf(room.y - 215.0, 330.0, 600.0))
+	for box in _column_boxes:
+		box.vertical = _page_box.custom_minimum_size.x < TWO_COLUMNS
 
 
 ## Back / Esc. With changes not applied yet, asks first.
@@ -190,16 +195,35 @@ func show_tab(name: String) -> void:
 		b.set_pressed_no_signal(n == name)      # (the open one is grey)
 
 
-## Every page made again, showing what the options are now.
+## Every page made again, showing what the options are now, scrolled to where it was.
 func _rebuild() -> void:
+	var at := {}
+	for n in pages:
+		at[n] = pages[n].scroll_vertical
 	_build_pages()
 	show_tab(current)
+	for n in at:
+		if at[n] > 0:
+			_scroll_back(pages[n], at[n])
+
+
+## (A new page can only be scrolled once it knows how long it is: put back each time its length changes,
+## before it is first drawn, for the first two frames.)
+func _scroll_back(page: ScrollContainer, to: int) -> void:
+	var bar := page.get_v_scroll_bar()
+	var put := func(): bar.set_value(to)
+	bar.changed.connect(put)
+	for i in 2:
+		await get_tree().process_frame
+	if is_instance_valid(bar) and bar.changed.is_connected(put):
+		bar.changed.disconnect(put)
 
 
 func _build_pages() -> void:
 	for c in _page_box.get_children():
 		c.queue_free()
 	pages.clear()
+	_column_boxes.clear()
 	_key_buttons.clear()
 	for name in TABS:
 		var sc := ScrollContainer.new()
@@ -219,7 +243,27 @@ func _build_pages() -> void:
 
 
 # ------------------------------------------------------------------ pages
-func _page_graphics(g: VBoxContainer) -> void:
+## The page's two columns: [left, right] (one under the other on a narrow screen: _fit).
+func _columns(page: VBoxContainer) -> Array[VBoxContainer]:
+	var across := BoxContainer.new()
+	across.add_theme_constant_override("separation", 28)
+	across.vertical = _page_box.custom_minimum_size.x < TWO_COLUMNS
+	page.add_child(across)
+	_column_boxes.append(across)
+	var cols: Array[VBoxContainer] = []
+	for i in 2:
+		var c := VBoxContainer.new()
+		c.add_theme_constant_override("separation", 6)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.custom_minimum_size = Vector2(200, 0)
+		across.add_child(c)
+		cols.append(c)
+	return cols
+
+
+func _page_graphics(page: VBoxContainer) -> void:
+	var cols := _columns(page)
+	var g := cols[0]
 	_head(g, "Quality")
 	var qr := _row(g, "Graphics quality", "Low is for slow PCs and older laptops: it turns off the purely-for-looks effects and draws less when zoomed out.")
 	var q := OptionButton.new()
@@ -275,6 +319,7 @@ func _page_graphics(g: VBoxContainer) -> void:
 	_slider(g, "Minimap size", "minimap_scale", 0.5, 2.5, 0.05, "%d%%", 100.0)
 	_slider(g, "Brightness", "brightness", 0.6, 1.4, 0.05, "%d%%", 100.0)
 	_check(g, "Show FPS counter", "show_fps")
+	g = cols[1]
 	_head(g, "World")
 	_check(g, "Villager work animations", "unit_animations", "Chopping, mining, building and farming animations.")
 	_check(g, "Show blood", "blood", "Blood in famines, when the starving turn on each other.")
@@ -297,42 +342,54 @@ func _page_graphics(g: VBoxContainer) -> void:
 	_check(g, "Vignette", "vignette", "Darkens the corners of the screen a little, like an old photograph.")
 
 
-func _page_audio(g: VBoxContainer) -> void:
+func _page_audio(page: VBoxContainer) -> void:
+	var cols := _columns(page)
+	var g := cols[0]
 	_head(g, "Volume")
 	_slider(g, "Master volume", "vol_master", 0.0, 1.0, 0.05, "%d%%", 100.0)
 	_slider(g, "Music", "vol_music", 0.0, 1.0, 0.05, "%d%%", 100.0)
 	_slider(g, "Sound effects", "vol_effects", 0.0, 1.0, 0.05, "%d%%", 100.0, "build_done")
 	_slider(g, "Interface sounds", "vol_ui", 0.0, 1.0, 0.05, "%d%%", 100.0, "ui_select")
+	g = cols[1]
 	_head(g, "Sounds")
 	_check(g, "Mute when the game is in the background", "mute_unfocused")
 	_check(g, "Battle sounds", "combat_sounds", "Swords, arrows and falling soldiers on screen.")
 	_check(g, "Work sounds", "work_sounds", "Chopping, mining and hammering on screen.")
 
 
-func _page_controls(g: VBoxContainer) -> void:
+func _page_controls(page: VBoxContainer) -> void:
+	var cols := _columns(page)
+	var g := cols[0]
 	_head(g, "Camera")
 	_slider(g, "Camera scroll speed", "scroll_speed", 0.4, 2.5, 0.1, "%.1fx")
 	_check(g, "Scroll at screen edge", "edge_scroll")
 	_slider(g, "Zoom speed", "zoom_speed", 0.5, 2.0, 0.1, "%.1fx")
 	_check(g, "Invert mouse wheel zoom", "invert_zoom")
 	_slider(g, "Starting zoom", "default_zoom", 1.0, 4.0, 0.25, "%.2fx")
-	_head(g, "Keys")
-	var how := _muted("Click a key, then press the new one.")
-	how.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	g.add_child(how)
+	_head(g, "Always the same")
+	for fixed in [["Select / command", "Left-drag / right-click"], ["Place several buildings", "Shift + click"],
+			["Menu / cancel", "Esc"], ["Scroll", "Arrow keys"]]:
+		var how := _muted(fixed[1])
+		how.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_key_row(g, fixed[0], how)
+	_head(g, "Keys (click to change)")
+	var left := maxi(0, (Settings.KEY_ACTIONS.size() - 11) / 2)       # (the rows above take the room of 11 keys)
 	for a in Settings.KEY_ACTIONS:
+		if left == 0:
+			g = cols[1]
+			_head(g, "Keys")
+		left -= 1
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(170, 0)
+		b.custom_minimum_size = Vector2(140, 0)
 		b.pressed.connect(func(): _start_capture(a))
 		_key_row(g, Settings.KEY_ACTIONS[a][0], b)
 		_key_buttons[a] = b
 	_refresh_keys()
-	for fixed in [["Select / command", "Left-drag / right-click"], ["Place several buildings", "Shift + click"],
-			["Menu / cancel", "Esc"], ["Scroll (always)", "Arrow keys"]]:
-		_key_row(g, fixed[0], _muted(fixed[1]))
 
 
-func _page_gameplay(g: VBoxContainer) -> void:
+func _page_gameplay(page: VBoxContainer) -> void:
+	var cols := _columns(page)
+	var g := cols[0]
 	var ne := LineEdit.new()
 	ne.text = Settings.pending_name if Settings.pending_name != null else Settings.player_name
 	ne.max_length = 20
@@ -347,6 +404,7 @@ func _page_gameplay(g: VBoxContainer) -> void:
 	_option(g, "View rotation", "view_rotation", ["Off", "Quarter turns", "Free"],
 		"Turn the map to see it from another side. Quarter turns: tap %s / %s to turn it 90 degrees. Free: hold %s / %s to turn it smoothly to any angle. Off: always the usual view." % [Settings.key_name("view_left"), Settings.key_name("view_right"), Settings.key_name("view_left"), Settings.key_name("view_right")])
 	_check(g, "Info card when hovering", "hover_info", "Rest the mouse on a unit, building, animal or resource in the world to see what it is and what it does.")
+	g = cols[1]
 	_head(g, "Messages")
 	_check(g, "Warn me when I'm attacked", "attack_alerts", "A horn and a message. Press the alert key to jump there.")
 	_check(g, "Tell me when a villager goes idle", "idle_alerts")
@@ -361,11 +419,15 @@ func _page_gameplay(g: VBoxContainer) -> void:
 
 ## The benchmark: mock games of growing size, played by the game itself, with a report of where the
 ## time goes (scripts/bench/benchmark.gd). From the title screen only.
-func _page_benchmark(g: VBoxContainer) -> void:
+func _page_benchmark(page: VBoxContainer) -> void:
+	var cols := _columns(page)
+	var g := cols[0]
 	_head(g, "Benchmark")
 	var about := _muted("Plays mock games by itself (buildings, villagers at work, armies on the march) at four sizes, from 400 units up to the population cap of 8,000, watching each close up, at normal zoom, zoomed out and while the view turns.\n\nIt writes a report of frames a second, what each part of a frame costs and where the game's own time goes: send that file along when something runs slowly. Your graphics settings are used as they are; the frame cap and vsync are off while it runs. All four levels take about three minutes (Esc stops it).\n\nFull adds two to three minutes of extra scenes: the camera moving across the map, the full map open, every graphics setting tried in turn, a battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background; Windows may ask once to allow it on the network). Each report ends by comparing with the run before it.")
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	g.add_child(about)
+	g = cols[1]
+	_head(g, "Run it")
 	if in_game:
 		g.add_child(_muted("Run it from the title screen (not during a match)."))
 		return
@@ -376,13 +438,15 @@ func _page_benchmark(g: VBoxContainer) -> void:
 	bench_pick.add_item("All four levels")
 	for lv in Benchmark.LEVELS:
 		bench_pick.add_item("%s only: %d units" % [lv.name, int(lv.players) * (int(lv.villagers) + int(lv.soldiers))])
-	bench_pick.custom_minimum_size = Vector2(CONTROL, 0)
+	bench_pick.fit_to_longest_item = false
+	bench_pick.custom_minimum_size = Vector2(CONTROL + 40, 0)
 	_row(g, "Which games").add_child(bench_pick)
 	bench_kind = OptionButton.new()
 	bench_kind.add_item("Quick")
-	bench_kind.add_item("Full (extra scenes, 2-3 minutes more)")
+	bench_kind.add_item("Full (2-3 minutes more)")
 	bench_kind.tooltip_text = UITheme.tip("Full adds: the camera moving across the map, the full map open, every graphics setting tried in turn,\na battle, a winter storm, and a two-computer game (a second copy of the game joins this one in the background).")
-	bench_kind.custom_minimum_size = Vector2(CONTROL, 0)
+	bench_kind.fit_to_longest_item = false
+	bench_kind.custom_minimum_size = Vector2(CONTROL + 40, 0)
 	_row(g, "How much").add_child(bench_kind)
 	bench_go = Button.new()
 	bench_go.text = "Run benchmark"
@@ -400,8 +464,10 @@ func _page_benchmark(g: VBoxContainer) -> void:
 	g.add_child(row)
 
 
-func _page_updates(g: VBoxContainer) -> void:
+func _page_updates(page: VBoxContainer) -> void:
 	_up = {}
+	var cols := _columns(page)
+	var g := cols[0]
 	_head(g, "Version")
 	g.add_child(UITheme.title("v%s" % Updater.current(), 26))
 	var status := _muted("")
@@ -434,7 +500,7 @@ func _page_updates(g: VBoxContainer) -> void:
 	_row(g, "Install").add_child(inst)
 	var notes := _muted("")
 	notes.add_theme_color_override("font_color", UITheme.TEXT)
-	g.add_child(notes)
+	g = cols[1]
 	_head(g, "Where from")
 	_check(g, "Check for updates when the game starts", "update_check")
 	var re := LineEdit.new()
@@ -445,6 +511,7 @@ func _page_updates(g: VBoxContainer) -> void:
 	re.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	re.text_changed.connect(func(t): Settings.stage("update_repo", t.strip_edges()))
 	_row(g, "GitHub repository", "Where new versions come from: the owner and name of the game's GitHub page, like matt/bronze-dawn. New versions are that page's Releases.").add_child(re)
+	g.add_child(notes)
 	_up = {"check": chk, "status": status, "dl": dl, "inst": inst, "act": act, "hint": hint, "notes": notes}
 	_refresh_updates()
 
@@ -453,7 +520,7 @@ func _bar() -> ProgressBar:
 	var b := ProgressBar.new()
 	b.min_value = 0.0
 	b.max_value = 100.0
-	b.custom_minimum_size = Vector2(CONTROL + 60, 24)
+	b.custom_minimum_size = Vector2(CONTROL + 40, 24)
 	return b
 
 
@@ -498,14 +565,16 @@ func _refresh_updates() -> void:
 
 
 # ------------------------------------------------------------------ widgets
-## One option: its name in the middle, a thin line under it; its control goes between them (add it to what's returned).
+## One option: its name at the left, its control at the right (add it to what's returned), a thin line under them.
 func _row(g: VBoxContainer, text: String, tip := "") -> CenterContainer:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.custom_minimum_size = Vector2(0, 30)
 	g.add_child(box)
 	var l := Label.new()
 	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.tooltip_text = UITheme.tip(tip)
 	l.mouse_filter = Control.MOUSE_FILTER_PASS if tip != "" else Control.MOUSE_FILTER_IGNORE
@@ -524,7 +593,7 @@ func _key_row(g: VBoxContainer, text: String, control: Control) -> void:
 	l.text = text
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
-	control.custom_minimum_size.x = 170
+	control.custom_minimum_size.x = 140
 	h.add_child(control)
 	_line(g)
 
@@ -575,6 +644,7 @@ func _choice(g: VBoxContainer, text: String, key: String, vals: Array, labels: A
 		if absf(float(vals[i]) - cur) < absf(float(vals[best]) - cur):
 			best = i
 	o.select(best)
+	o.fit_to_longest_item = false
 	o.custom_minimum_size = Vector2(CONTROL, 0)
 	o.item_selected.connect(func(i): Settings.stage(key, vals[i]))
 	_row(g, text, tip).add_child(o)
@@ -589,7 +659,7 @@ func _slider(g: VBoxContainer, text: String, key: String, lo: float, hi: float, 
 	s.max_value = hi
 	s.step = step
 	s.value = float(Settings.peek(key))
-	s.custom_minimum_size = Vector2(200, 0)
+	s.custom_minimum_size = Vector2(120, 0)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(s)

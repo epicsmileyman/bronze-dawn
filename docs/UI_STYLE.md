@@ -45,8 +45,8 @@ Never save a screenshot of it in the repo, and never aim for "the same picture":
   middle, links/credits at the bottom. The picture (our living village) fills the rest. Sub-menus open as small windows in the middle.
 - **Windows**: stone top edge with a small raised step in the middle, painted band under it, dark title strip with the name on a thin rule, red close
   button at the top right corner, painted band at the bottom. Behind a window opened in a match everything is darkened strongly.
-- **Settings**: window about 215 wide, centred; its tabs are a separate small panel of buttons attached to its LEFT side (the open one grey). Rows are
-  centred: label over its control, a thin line between rows. Two-way choices are a small switch between two words (No [ ] Yes).
+- **Settings**: wide window (about 920 at 100%), centred; its tabs are a separate small panel of buttons attached to its LEFT side (the open one grey). Rows are
+  one line each (name left, control right) in two columns, one on a narrow screen, a thin line between rows. Two-way choices are a small switch between two words (No [ ] Yes).
 - **Match setup**: one window about 410x275: heading plaque "Map Settings", dropdowns in a row (size, place, type), then player rows: colour dropdown, name or
   AI dropdown, team dropdown at the right; the own row is lit; rules as switches bottom left; big Start button bottom right (grey, saying what's missing).
 - **Pause menu**: narrow window, only five buttons (resume, save, settings, resign, main menu). (Ours also needs scoreboard, players, seed, keys: put the

@@ -177,4 +177,34 @@ func _ready() -> void:
 		sim_steps(ks, 90 * Sim.TPS)
 		var moved_on: bool = kv.tgt == b2.id or b2.amount < int(Mods.data.resources.bush.amount)
 		check(moved_on == (gap < 20), "a bush %d tiles on: villager %s" % [gap, "keeps going" if gap < 20 else "stops (too far)"])
+	_room_for_animals()
 	finish("animals_qa")
+
+
+## Nothing is built on or right beside a live animal (it would stand half on it); walls may run past.
+func _room_for_animals() -> void:
+	var s := new_sim(9)
+	var st: Vector2i = s.start_tiles[0]
+	s.spawn_building(0, "town_center", st.x, st.y, true)
+	for id in s.order.duplicate():
+		if s.ents.has(id) and s.ents[id].k == "r":
+			s.kill(s.ents[id])
+	s.players[0].res.wood = 5000
+	var at := Vector2i(-1, -1)
+	for r in range(6, 20):
+		for d in DIRS:
+			var c: Vector2i = st + d * r
+			if at.x < 0 and s.area_free(c.x - 4, c.y - 4, 9):
+				at = c
+	check(at.x >= 0 and s.can_place(0, "farm", at.x, at.y), "open ground: a farm fits")
+	var a := s.spawn_resource("gazelle", at.x - 1, at.y)
+	check(not s.can_place(0, "farm", at.x, at.y), "not right beside a gazelle")
+	check(not s.can_place(0, "farm", at.x - 1, at.y), "nor on it")
+	check(s.can_place(0, "farm", at.x + 1, at.y), "a tile further off it fits")
+	check(s.can_place(0, "palisade", at.x - 1, at.y + 1), "a wall may run past it")
+	var v := villager(s)
+	var n: int = s.count_of(0, "farm")
+	s.apply_cmd(1, {"t": "build", "ids": [v.id], "b": "farm", "x": at.x, "y": at.y})
+	check(s.count_of(0, "farm") == n, "the order itself is refused too")
+	a["alive"] = false
+	check(s.can_place(0, "farm", at.x, at.y), "once it is dead it's no bar")

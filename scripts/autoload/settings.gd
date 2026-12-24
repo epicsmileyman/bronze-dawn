@@ -425,12 +425,22 @@ func apply_ui_scale() -> void:
 	ui_scale_changed.emit()
 
 
+var _applied_vsync := -1
+var _applied_window := Vector2i(-1, -1)      # window mode and window size
+
 func apply() -> void:
 	apply_ui_scale.call_deferred()
 	_apply_fps()
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if get_v("vsync") else DisplayServer.VSYNC_DISABLED)
+	# (only what has changed: asking for the fullscreen it already has makes the whole screen blink)
+	if _applied_vsync != int(get_v("vsync")):
+		_applied_vsync = int(get_v("vsync"))
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if get_v("vsync") else DisplayServer.VSYNC_DISABLED)
+	var window := Vector2i(int(get_v("window_mode")), int(get_v("resolution")))
+	if window == _applied_window or (window.x != 0 and window.x == _applied_window.x):
+		return
+	_applied_window = window
 	match int(get_v("window_mode")):
 		1:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)

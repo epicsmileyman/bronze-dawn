@@ -581,7 +581,7 @@ func _working_commands(sim: Sim, sel: Array, first: Dictionary, d: Dictionary) -
 		if not ok:
 			tip += _requires_text(ud)
 		tip += "\nRight-click: %s" % ("stop auto-training" if on_auto else "keep training these (auto)")
-		var tb := _add_button("Train", _team_pic(ud), tip, ok and sim.can_afford(game.my_slot, cost), func(): game.send({"t": "train", "b": bid, "u": u}),
+		var tb := _add_button("Train", _team_pic(ud), tip, ok and sim.can_afford(game.my_slot, cost), func(): _train(bid, u),
 			{"cost": cost, "locked": not ok, "time": sim.pstat(game.my_slot, "unit:" + u, "train_time", 10)})
 		tb.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
@@ -850,6 +850,13 @@ func _stance_buttons(sim: Sim, sel: Array) -> void:
 			func(): game.send({"t": "stance", "ids": ids, "s": "" if on else st}), {"on": on})
 		b.name = "Stance_" + st
 		b.set_meta("stance", st)
+
+
+func _train(bid: int, u: String) -> void:
+	game.send({"t": "train", "b": bid, "u": u})
+	var p: Dictionary = game.sim.players[game.my_slot]
+	if p.pop >= p.pop_cap:
+		game.tell_housing(Time.get_ticks_msec())      # (it's queued, but waits for a house)
 
 
 ## Auto-train on (a unit) or off (""), for every selected building of mine that can train it.
