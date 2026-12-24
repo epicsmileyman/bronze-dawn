@@ -1,10 +1,16 @@
-# Bronze Dawn - where it stands (2026-12-23)
+# Bronze Dawn - where it stands (2026-12-24)
 
 Read `HANDOFF.md` first (rules, layout, commands). This file: the current state, numbers, proofs, pitfalls, open points.
 
 ## State
-- Latest build: **v1.46** (2026-12-23). GitHub `main` holds v1.46 (pushed with Matt's OK); no releases or tags there by agents.
-- New in it: the whole interface (docs/UI_STYLE.md: layout close to TFC2's, all artwork our own): resource bar with the food dial
+- Latest build: **v1.47** (2026-12-24). GitHub `main` holds v1.47 (pushed with Matt's OK); no releases or tags there by agents.
+- New in it: all music and sounds are recordings (sounds/CREDITS.md: CC0 and MIT sources only; tools/audio/; player and mix in
+  scripts/autoload/audio.gd: variants, distance, battle music, nature); settings in two columns (settings_panel.gd); `Settings.apply`
+  touches the window only when its mode or size changed; big "Out of housing" notice (hud_top.gd, `tell_housing`); no building on or
+  beside a live animal (`animal_near` in sim_space.gd); the turn card only after R; Village Center 1 research a minute (computer
+  players reach the Bronze Age about minute 14 instead of 7: Matt was told and built it so). Matt wants NO further sounds
+  (unit voices, footsteps, building or animal sounds): don't add them.
+- New in v1.46: the whole interface (docs/UI_STYLE.md: layout close to TFC2's, all artwork our own): resource bar with the food dial
   (hud_top.gd, hud_dial.gd), leader and control groups (hud_strip.gd, new: Ctrl+1-9 / 1-9), the map's corner at the bottom RIGHT
   (map_corner.gd, sized by the setting `minimap_scale`), selection and command panels (hud_selection.gd, command_grid.gd, stat_card.gd),
   Upgrades window with a picture card each (techtree.gd, upgrade_card.gd, tools/art/gen_cards.py), menus (main.gd, menu_kit.gd), one

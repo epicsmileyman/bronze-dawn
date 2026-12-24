@@ -30,6 +30,7 @@ timeout 900 "$G" --headless --path . --export-release "Windows Desktop" build/Br
 echo "== packing"
 rm -rf build/pkg && mkdir -p build/pkg/BronzeDawn
 cp build/BronzeDawn.exe README.md build/pkg/BronzeDawn/
+cp sounds/CREDITS.md build/pkg/BronzeDawn/SOUND_CREDITS.md
 if [ "${NATIVE:-1}" != 0 ]; then
   # (Godot's export puts the libraries a .gdextension names beside the exe; without it the game still
   # runs, on the GDScript sim, so a release missing it would go unnoticed: stop here instead)
