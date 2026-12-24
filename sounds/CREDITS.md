@@ -16,3 +16,10 @@ All cut from real recordings that are CC0 / public domain. No credit is required
 | amb_day, amb_desert, amb_winter | "Wind on bushes with muffled gust of wind, twig branch, close to desert ground", freesound.org/s/711106 | felix.blume | CC0 | same |
 | amb_water | "Crashing Waves - Pacific Ocean", freesound.org/s/817075 | SecureSubset | CC0 | same |
 | amb_winter | "Wind", freesound.org/s/217506 | felix.blume | CC0 | github.com/rafaelmardojai/blanket (SOUNDS_LICENSING.md) |
+
+## Battle music and jingles
+Files: music_battle_1..3, victory, defeat, alert, housing, research_done, trained_1..3, build_done_1..3.
+Our own melodies, rendered by tools/audio/battle.py and battle_jingles.py from these recordings:
+- VSCO 2 Community Edition (Versilian Studios, Sam Gossner and others), https://github.com/sgossner/VSCO-2-CE, CC0 1.0:
+  horn, celli, violas, double bass, harp, plucked strings, clarinet, marimba, log drum, kettledrums, hand drums.
+- FluidR3 GM soundfont (Frank Wen), MIT licence: guitar (as oud), English horn (as duduk), choir.
