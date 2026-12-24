@@ -17,7 +17,7 @@ func _ready() -> void:
 	for r in range(6, 20):
 		for dx in range(-r, r + 1):
 			for dy in [-r, r]:
-				if spot.x < 0 and s.area_free(st.x + dx, st.y + dy, 3):
+				if spot.x < 0 and s.area_free(st.x + dx, st.y + dy, 3) and not s.animal_near(st.x + dx, st.y + dy, 3):
 					spot = Vector2i(st.x + dx, st.y + dy)
 	check(spot.x >= 0, "found room for a market")
 	# can't place the market before Bartering
