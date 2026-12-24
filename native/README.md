@@ -15,7 +15,6 @@ the library must stay in step with one that is not).
       src/routes.rs           Godot's AStarGrid2D.get_id_path, tile for tile, for movement.rs
       src/space.rs            sim_space.gd     -> class BdSpace
       src/combat.rs           sim_combat.gd    -> class BdCombat
-      src/buildings.rs        sim_buildings.gd -> class BdBuildings
       src/spawn.rs seasons.rs commands.rs      -> BdSpawn, BdSeasons, BdCommands
       src/step.rs             the step's own loop over units and buildings (BdCore.step_units)
       src/slots.rs            BD_NATIVE_SLOTS: where units' hot fields are (on trial, see the end)
@@ -48,12 +47,12 @@ an extension built for 4.7 loads in 4.8 (`compatibility_minimum = 4.7`).
 `sim_base.gd` `_nat_load()` (called first thing by `Sim._init`) makes one native object per system that
 (a) exists in the loaded library and (b) is wanted, and keeps it in `_n_<system>`:
 
-    _n_core _n_space _n_spawn _n_movement _n_commands _n_seasons _n_combat _n_economy _n_buildings
+    _n_core _n_space _n_spawn _n_movement _n_commands _n_seasons _n_combat _n_economy
 
 They are `null` when the library is missing, was built for another boundary (`NAT_ABI` != the library's
 `ABI`), or switched off. What is wanted:
 
-    BD_NATIVE unset or "all"        every system but those in NAT_DEFAULT_OFF (buildings)   (what players get)
+    BD_NATIVE unset or "all"        every system   (what players get)
     BD_NATIVE=off                   none: all GDScript
     BD_NATIVE=economy,movement      only these (to find which system differs when a checksum does)
     Sim.nat_want = "off" / "all" / "economy"    the same from a script, for the Sims made after it (tests)
@@ -250,5 +249,4 @@ Measured, ms a step off -> on (4 alternated runs each): large (2,500 units) 11.7
 render_stress was ~8% slower than the library without slots.rs (34.0 against 31.6 ms, ranges overlap), while step_ref
 was ~10-14% quicker.
 
-Not ported or not switched on: `_update_building` (buildings.rs: proven, slower when called from GDScript; it would be
-called from step.rs), ai.gd, sim_map.gd (once per game), sim_checks.gd.
+Not ported: `_update_building` and `_work_queue` (tried, slower when called from GDScript, taken out in v1.46), ai.gd, sim_map.gd (once per game), sim_checks.gd.

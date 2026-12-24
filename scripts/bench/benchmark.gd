@@ -251,8 +251,6 @@ static func native_line() -> String:
 	for sys in Sim.NAT_SYSTEMS:
 		if by_name and not sys in names:
 			continue
-		if not by_name and not must and sys in Sim.NAT_DEFAULT_OFF:
-			continue
 		if ClassDB.class_exists(StringName(Sim.NAT_SYSTEMS[sys])):
 			on.append(sys)
 	var loop := (Sim.nat_loop_want if Sim.nat_loop_want != "" else OS.get_environment("BD_NATIVE_LOOP")) != "0"

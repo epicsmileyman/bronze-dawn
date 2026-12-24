@@ -214,13 +214,9 @@ const GATHER_SKIP := 120     # seconds a target given up stays out of that villa
 # GDScript below runs: the same game either way (tests/perf/native_cmp, step_ref).
 const NAT_ABI := 1
 const NAT_SYSTEMS := {"core": "BdCore", "space": "BdSpace", "spawn": "BdSpawn", "movement": "BdMove",
-	"commands": "BdCommands", "seasons": "BdSeasons", "combat": "BdCombat", "economy": "BdEconomy", "buildings": "BdBuildings"}
+	"commands": "BdCommands", "seasons": "BdSeasons", "combat": "BdCombat", "economy": "BdEconomy"}
 ## Native parts that are not the simulation's: BD_NATIVE names them too, the view loads them itself.
 const NAT_VIEW := {"draw": "BdDraw"}        # (game_units.gd _nat_draw_load)
-## Systems that are ported and proven the same game but measured SLOWER than the GDScript for now (every
-## call crosses the boundary: native/README.md "What it costs"): left on the GDScript unless asked for by
-## name (BD_NATIVE=economy, or "all!"). Players get the others.
-const NAT_DEFAULT_OFF := ["buildings"]
 ## Which systems run native in the Sims made from now on: "all", "off", or names ("economy,movement").
 ## "" = what BD_NATIVE in the environment says (unset: all). Tests set it to play the same game both ways.
 static var nat_want := ""
@@ -243,7 +239,6 @@ var _n_commands = null
 var _n_seasons = null
 var _n_combat = null
 var _n_economy = null
-var _n_buildings = null
 
 
 ## Systems asked for by name (BD_NATIVE=economy, or "all!") that the library doesn't have, or "library"
@@ -271,8 +266,6 @@ func _nat_load() -> void:
 		return
 	for sys in NAT_SYSTEMS:
 		if not (sys in names or not by_name):
-			continue
-		if not by_name and not must and sys in NAT_DEFAULT_OFF:
 			continue
 		var cls: StringName = NAT_SYSTEMS[sys]
 		if ClassDB.class_exists(cls):

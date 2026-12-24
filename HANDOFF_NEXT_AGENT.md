@@ -1,19 +1,26 @@
-# Bronze Dawn - where it stands (2026-12-22)
+# Bronze Dawn - where it stands (2026-12-23)
 
 Read `HANDOFF.md` first (rules, layout, commands). This file: the current state, numbers, proofs, pitfalls, open points.
 
 ## State
-- Latest build: **v1.45** (2026-12-22). GitHub `main` holds v1.45 (pushed with Matt's OK); no releases or tags there by agents.
-- New in it: each map type has its own land (land_look.gd, `_decor_own` in game_fx.gd) and small wildlife (wildlife.gd), looks only;
+- Latest build: **v1.46** (2026-12-23). GitHub `main` holds v1.46 (pushed with Matt's OK); no releases or tags there by agents.
+- New in it: the whole interface (docs/UI_STYLE.md: layout close to TFC2's, all artwork our own): resource bar with the food dial
+  (hud_top.gd, hud_dial.gd), leader and control groups (hud_strip.gd, new: Ctrl+1-9 / 1-9), the map's corner at the bottom RIGHT
+  (map_corner.gd, sized by the setting `minimap_scale`), selection and command panels (hud_selection.gd, command_grid.gd, stat_card.gd),
+  Upgrades window with a picture card each (techtree.gd, upgrade_card.gd, tools/art/gen_cards.py), menus (main.gd, menu_kit.gd), one
+  window frame (stone_window.gd) and theme (ui_theme.gd, tools/art/gen_stone_ui.py), icons (ui_icons.gd, gen_ui_icons.py).
+  Order "back_to_work" (N, "gather last resource"): villagers remember the job an order took them from (`was_st`, `was_tgt`).
+  A new upgrade or civilization needs its scene in gen_cards.py (art_qa checks).
+- New in v1.45: each map type has its own land (land_look.gd, `_decor_own` in game_fx.gd) and small wildlife (wildlife.gd), looks only;
   solid fog over unexplored land; the updater cleans up only the game's own files; hud.gd's fair queue; new still things show
   without delay; a clean-up of the whole code. The hidden settings fog_spread, gpu_minimap_fog, gpu_weather and view_threads are
   gone (no gain measured); gpu_static is no setting any more but how the game draws (static_layer.gd; tests: its `plain`).
-- Open: updater_qa hangs on Windows (step unknown), so Matt gets new versions as zips by hand. native/bd_sim/src/buildings.rs is
-  unused (off by default, slower per call): delete it if Matt says yes.
+- Open: updater_qa hangs on Windows (step unknown), so Matt gets new versions as zips by hand. The lobby has no chat and no
+  "ready" state (both need network code).
 - Engine: Godot 4.8-stable, templates 4.8.stable. Rust: godot-rust gdext 0.5.6 with `api-4-7` (loads in 4.8).
 - Windows draws with Vulkan (Mobile renderer; falls back to OpenGL), Linux and the tests with gl_compatibility.
 - Native ON by default: core, space, spawn, movement, commands, seasons, combat, economy, the step loop, draw, copy, view.
-  OFF: buildings (slower per call), slots. Without the library the GDScript sim plays the identical game.
+  OFF: slots. Without the library the GDScript sim plays the identical game.
 - multi_core: on by default with 6+ processor threads.
 
 ## Switches

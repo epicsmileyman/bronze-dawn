@@ -2,92 +2,92 @@
 
 Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in `sim.gd`) = gameplay, scripts/game/ (ends in `game.gd`) = this computer's view/input/drawing, `hud.gd` = interface.
 
-## sim/sim_base.gd (781 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
+## sim/sim_base.gd (774 lines) - State, constants and small helpers every other part uses (stats, costs, techs, resources).
   - `_base_price(r)` 181
   - `_price(r)` 188 - (Read-only: the market window asks for prices on one player's machine only, so asking must never
-  - `_nat_load()` 257 - Called first thing by Sim._init.
-  - `_slot_drop(id)` 299 - See nat_slots_want.
-  - `_slots_verify(when)` 304
-  - `rand(n)` 317
-  - `idx(x, y)` 322
-  - `inb(x, y)` 326
-  - `isqrt(v)` 330
-  - `tile_of(e)` 334
-  - `ent(id)` 340
-  - `udef(e)` 344
-  - `bdef(e)` 348
-  - `key_of(e)` 352
-  - `stat(e, s, dflt)` 361 - (This and the other small questions below are asked of the game by the core that steps it and of the copy for
-  - `pstat(slot, key, s, dflt)` 376
-  - `max_hp(e)` 380
-  - `tags_of(e)` 384
-  - `is_military(e)` 393
-  - `size_of(e)` 398
-  - `center_milli(e)` 407
-  - `dist_to(e, t)` 420 - Distance in milli-tiles from unit e to the nearest point of target t.
-  - `tradeable()` 442 - Materials the market deals in (research can't be bought, sold or given away).
-  - `resources()` 448 - Every material in the game (game.json "resources"), in display order.
-  - `_empty_res()` 452
-  - `market_value(r)` 460 - A material's market value (1.0 = its usual worth), for showing.
-  - `trade_quote(give_r, get_r, n)` 465 - How much of `get_r` you receive for `n` of `give_r`.
-  - `_trade_run(give_r, get_r, n)` 473 - A trade worked out in slices worth about 100 (at the usual food price): each slice is paid at the
-  - `has_market(slot)` 498
-  - `_drift_prices()` 506
-  - `can_afford(slot, cost)` 515
-  - `pay(slot, cost, sign_value)` 523
-  - `has_reqs(slot, reqs)` 530
-  - `can_choose_civ(slot)` 541 - Can this player still pick a civilization, and have they earned enough points?
-  - `is_wanderer(slot)` 548
-  - `civ_points_needed()` 553
-  - `unit_for(slot, type)` 559 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
-  - `tech_allowed(slot, tech)` 563
-  - `emit_event(slot, msg)` 572
-  - `recompute(slot)` 576
-  - `_raise_hp(x, c, old)` 647
-  - `_matches(target, key)` 654
-  - `_soil_fall(k)` 677
-  - `soil_name(s)` 687
-  - `new_stats()` 693 - Running totals for the end-of-game scoreboard.
-  - `ruins_of(slot)` 700
-  - `_set_solid(g, pt, solid)` 702
-  - `area_free(tx, ty, n)` 704
-  - `nearest_free(from, max_r, slot)` 706
-  - `buildings_of(slot)` 708
-  - `kill(e)` 710
-  - `spawn_building(slot, type, tx, ty, done)` 712
-  - `spawn_resource(type, tx, ty)` 714
-  - `spawn_unit(slot, type, tx, ty)` 716
-  - `cold_mul(e, what)` 718
-  - `disaster_def()` 720
-  - `season_def()` 722
-  - `_back_to_work(e)` 724
-  - `_die_inside(u)` 726
-  - `_find_enemy(e, radius, units_first, spread)` 728
-  - `_remember_job(u)` 730
-  - `_resume_job(u)` 732
-  - `can_garrison(slot, b)` 734
-  - `eject(b, who)` 736
-  - `unit_fits(b, u)` 738
-  - `_dist_pt(from, t)` 740
-  - `_is_gatherable(e, t)` 742
-  - `_is_site(e, t)` 744
-  - `_job_t(e, fallback)` 746
-  - `_next_in_job(e)` 748
-  - `_retarget(e, rtype)` 750
-  - `_rtype(t)` 752
-  - `_learn(slot, tech, cost)` 754
-  - `_spawn_spot(b)` 756
-  - `demolish(slot, b)` 758
-  - `queue_refund(b, i)` 760
-  - `_go_awol(slot)` 762
-  - `_has_or_can_make_villager(p)` 764
-  - `_heal(e)` 766
-  - `_prof(key, t0)` 768
-  - `_regen(e)` 770
-  - `_villager_types()` 772
-  - `is_enemy(a, b)` 774
-  - `side_of(slot)` 776
-  - `step()` 778
+  - `_nat_load()` 252 - Called first thing by Sim._init.
+  - `_slot_drop(id)` 292 - See nat_slots_want.
+  - `_slots_verify(when)` 297
+  - `rand(n)` 310
+  - `idx(x, y)` 315
+  - `inb(x, y)` 319
+  - `isqrt(v)` 323
+  - `tile_of(e)` 327
+  - `ent(id)` 333
+  - `udef(e)` 337
+  - `bdef(e)` 341
+  - `key_of(e)` 345
+  - `stat(e, s, dflt)` 354 - (This and the other small questions below are asked of the game by the core that steps it and of the copy for
+  - `pstat(slot, key, s, dflt)` 369
+  - `max_hp(e)` 373
+  - `tags_of(e)` 377
+  - `is_military(e)` 386
+  - `size_of(e)` 391
+  - `center_milli(e)` 400
+  - `dist_to(e, t)` 413 - Distance in milli-tiles from unit e to the nearest point of target t.
+  - `tradeable()` 435 - Materials the market deals in (research can't be bought, sold or given away).
+  - `resources()` 441 - Every material in the game (game.json "resources"), in display order.
+  - `_empty_res()` 445
+  - `market_value(r)` 453 - A material's market value (1.0 = its usual worth), for showing.
+  - `trade_quote(give_r, get_r, n)` 458 - How much of `get_r` you receive for `n` of `give_r`.
+  - `_trade_run(give_r, get_r, n)` 466 - A trade worked out in slices worth about 100 (at the usual food price): each slice is paid at the
+  - `has_market(slot)` 491
+  - `_drift_prices()` 499
+  - `can_afford(slot, cost)` 508
+  - `pay(slot, cost, sign_value)` 516
+  - `has_reqs(slot, reqs)` 523
+  - `can_choose_civ(slot)` 534 - Can this player still pick a civilization, and have they earned enough points?
+  - `is_wanderer(slot)` 541
+  - `civ_points_needed()` 546
+  - `unit_for(slot, type)` 552 - Tier 2: which unit a player actually gets for `type` (an Elite version once its upgrade is
+  - `tech_allowed(slot, tech)` 556
+  - `emit_event(slot, msg)` 565
+  - `recompute(slot)` 569
+  - `_raise_hp(x, c, old)` 640
+  - `_matches(target, key)` 647
+  - `_soil_fall(k)` 670
+  - `soil_name(s)` 680
+  - `new_stats()` 686 - Running totals for the end-of-game scoreboard.
+  - `ruins_of(slot)` 693
+  - `_set_solid(g, pt, solid)` 695
+  - `area_free(tx, ty, n)` 697
+  - `nearest_free(from, max_r, slot)` 699
+  - `buildings_of(slot)` 701
+  - `kill(e)` 703
+  - `spawn_building(slot, type, tx, ty, done)` 705
+  - `spawn_resource(type, tx, ty)` 707
+  - `spawn_unit(slot, type, tx, ty)` 709
+  - `cold_mul(e, what)` 711
+  - `disaster_def()` 713
+  - `season_def()` 715
+  - `_back_to_work(e)` 717
+  - `_die_inside(u)` 719
+  - `_find_enemy(e, radius, units_first, spread)` 721
+  - `_remember_job(u)` 723
+  - `_resume_job(u)` 725
+  - `can_garrison(slot, b)` 727
+  - `eject(b, who)` 729
+  - `unit_fits(b, u)` 731
+  - `_dist_pt(from, t)` 733
+  - `_is_gatherable(e, t)` 735
+  - `_is_site(e, t)` 737
+  - `_job_t(e, fallback)` 739
+  - `_next_in_job(e)` 741
+  - `_retarget(e, rtype)` 743
+  - `_rtype(t)` 745
+  - `_learn(slot, tech, cost)` 747
+  - `_spawn_spot(b)` 749
+  - `demolish(slot, b)` 751
+  - `queue_refund(b, i)` 753
+  - `_go_awol(slot)` 755
+  - `_has_or_can_make_villager(p)` 757
+  - `_heal(e)` 759
+  - `_prof(key, t0)` 761
+  - `_regen(e)` 763
+  - `_villager_types()` 765
+  - `is_enemy(a, b)` 767
+  - `side_of(slot)` 769
+  - `step()` 771
 
 ## sim/sim_map.gd (939 lines) - Map generation: terrain, water, soil, resources, start positions, ruins.
   - `_generate_soil()` 8 - Soil quality, 0-100%: water feeds the land, so soil is best right beside rivers, lakes and oases
@@ -1002,7 +1002,7 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_show_benchmark(report, path)` 1096
   - `_back_to_menu()` 1154
 
-## bench/benchmark.gd (950 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
+## bench/benchmark.gd (948 lines) - The benchmark (Settings > Benchmark on the title screen): plays mock games of growing size by itself
   - `_init(main_node, which, full_run, secs)` 72 - `which`: a level id ("small", "medium", "large", "extreme"), or "all". `full_run`: the extra scenes too.
   - `level_of(id)` 84
   - `_ready()` 91
@@ -1014,28 +1014,28 @@ Sections (`# ===== name`) and functions with line numbers. scripts/sim/ (ends in
   - `_header()` 199
   - `_progress(part)` 231
   - `native_line()` 237 - Which simulation this PC runs: the native (Rust) library and the systems in it that a game made now
-  - `_start(lv, title, online)` 264 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
-  - `_run_level(lv)` 307
-  - `_run_extras(lv)` 330 - The extra scenes of a Full run, all in one more game of this level.
-  - `_start_battle(s)` 396 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
-  - `_fighting()` 414
-  - `_sweep(g, st, title)` 424 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
-  - `_run_multiplayer(lv)` 450 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
-  - `_sync_checks(g)` 496 - How many times this copy and the other have compared their games so far.
-  - `_stop_client(pid)` 504
-  - `fill(s, level_id)` 512 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
-  - `_free_spot(s, near, n)` 542
-  - `_measure(g, level_name, view)` 557 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
-  - `second_core_during(marks, t0, t1)` 724 - What the step thread was doing over [t0, t1] (usec): "stepping", "copying" (the copy for drawing) or
-  - `_save_shot(level_name, view_name)` 748 - A half-size picture of the view just measured, into shots_dir.
-  - `_storage_line()` 759 - The game's files and saved data on disk, and the room left there.
-  - `_dir_size(dir, deep)` 774 - [bytes, files] under a folder (its subfolders too when `deep`).
-  - `_system_summary(w)` 795 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
-  - `_top_parts(parts, n)` 832
-  - `_compare_with_last()` 843
-  - `_profile_sim(g, what)` 877 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
-  - `_unpause(g)` 918 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
-  - `_time_jobs(g)` 930 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
+  - `_start(lv, title, online)` 262 - Starts a mock game of this level (filled as it starts: see fill()). Returns the game, or null.
+  - `_run_level(lv)` 305
+  - `_run_extras(lv)` 328 - The extra scenes of a Full run, all in one more game of this level.
+  - `_start_battle(s)` 394 - Soldiers for everyone in the middle of the map, each army on its own side of it. Returns how many.
+  - `_fighting()` 412
+  - `_sweep(g, st, title)` 422 - Each graphics setting tried at every value (the others as the player has them), at normal zoom.
+  - `_run_multiplayer(lv)` 448 - A two-computer game: this PC hosts, and a second copy of the game (no window) joins it from this
+  - `_sync_checks(g)` 494 - How many times this copy and the other have compared their games so far.
+  - `_stop_client(pid)` 502
+  - `fill(s, level_id)` 510 - Fills a game just started: buildings round each player's start, villagers sent to gather, an army
+  - `_free_spot(s, near, n)` 540
+  - `_measure(g, level_name, view)` 555 - Watches the game in one view: every frame's length, what each part of a frame cost (the game's own
+  - `second_core_during(marks, t0, t1)` 722 - What the step thread was doing over [t0, t1] (usec): "stepping", "copying" (the copy for drawing) or
+  - `_save_shot(level_name, view_name)` 746 - A half-size picture of the view just measured, into shots_dir.
+  - `_storage_line()` 757 - The game's files and saved data on disk, and the room left there.
+  - `_dir_size(dir, deep)` 772 - [bytes, files] under a folder (its subfolders too when `deep`).
+  - `_system_summary(w)` 793 - The computer's load over the whole run: the highs and lows that tell of a limit being hit (the
+  - `_top_parts(parts, n)` 830
+  - `_compare_with_last()` 841
+  - `_profile_sim(g, what)` 875 - A few seconds with the game's profiler on: where a step's time goes, by kind of work.
+  - `_unpause(g)` 916 - The game paused (its pause, the bug note or a menu open): closed, so it steps again. True if it was.
+  - `_time_jobs(g)` 928 - The jobs that run now and then (each is a pause in the frame it lands on), timed one by one.
 
 ## ui/techtree.gd (825 lines) - The Upgrades window: every upgrade as a card (upgrade_card.gd), the common ones under "Village", the civilizations
   - `_ready()` 64

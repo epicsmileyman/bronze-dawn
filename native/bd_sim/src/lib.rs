@@ -24,7 +24,6 @@ mod draw;
 mod view;
 
 // The systems (scripts/sim/sim_<name>.gd -> src/<name>.rs).
-mod buildings;
 mod combat;
 mod commands;
 mod economy;
