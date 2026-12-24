@@ -125,7 +125,9 @@ def find_f0(x, lo=28.0, hi=2600.0, expect=None):
     for mult in (1, 2, 4, 8, 16):
         c = int(round(period * mult))
         w = max(2, int(period * 0.12))
-        if c + w + 2 >= n // 2:
+        if c - w < 1:
+            continue
+        if c + w + 2 >= min(n // 2, len(r)):
             break
         j = c - w + int(np.argmax(r[c - w:c + w + 1]))
         y0, y1, y2 = r[j - 1], r[j], r[j + 1]
@@ -350,6 +352,8 @@ class Instrument:
         X = np.sqrt(X / X.max())
         g = lambda f: X[max(0, int(f * 131072 / SR) - 6):int(f * 131072 / SR) + 7].max(initial=0)
         h = [g(f0 * k) for k in range(1, 9) if f0 * k < 12000]
+        if not f0 or not h:
+            return -1.
         half = [g(f0 * (k - .5)) for k in range(1, 9) if f0 * k < 12000]
         w = 1 / np.arange(1, len(h) + 1) ** .5
         return float((np.array(h) * w).sum() / w.sum() - (np.array(half) * w).sum() / w.sum()
@@ -554,6 +558,24 @@ def room(rt=2.4, seed=5, predelay=.022, dark=1.0):
     return out / np.sqrt((out ** 2).sum(0).mean())
 
 
+def soften(y, crest=7.):
+    """Rounds the tip of a pluck to about `crest` dB over its body; returns it with its attack position."""
+    e = uniform_filter1d(np.abs(y).max(1), 88)
+    head = e[:int(.35 * SR)]
+    if not len(head) or head.max() <= 0:
+        return y, 0
+    on = int(np.argmax(head > head.max() * .4))
+    cut = max(0, on - int(.03 * SR))
+    y, e = y[cut:].copy(), e[cut:]
+    f = min(len(y), int(.012 * SR)) if cut else 0
+    if f:
+        y[:f] *= np.linspace(0, 1, f)[:, None]
+    body = np.sqrt(np.mean(y[:int(.35 * SR)] ** 2) * 2)
+    g = np.minimum(1, body * db(crest - 3) / np.maximum(e, 1e-9)) ** .75
+    y *= uniform_filter1d(minimum_filter1d(g, 265), 177)[:, None]
+    return y, on - cut
+
+
 def true_peak(x):
     return 20 * np.log10(np.abs(signal.resample_poly(x, 4, 1, axis=0)).max() + 1e-12)
 
@@ -583,10 +605,13 @@ def level_ride(x, target=-24., amount=.45, win=6.):
 # ------------------------------------------------------------------ score
 
 class Score:
-    def __init__(self, clock, seed=1, timing=.010, velocity=.06, room_rt=2.4, dark=1.0, wet=1.0, levels=None):
+    def __init__(self, clock, seed=1, timing=.010, velocity=.06, room_rt=2.4, dark=1.0, wet=1.0, levels=None, room_lu=None,
+                 soft=False):
+        # soft: plucks land on their beat (the finger noise before them does not count) and lose their sharp tip
+        # room_lu: sets the reverb this many LU against the dry sum (-8 = under it) instead of the fixed `wet`
         self.clk, self.rng = clock, np.random.default_rng(seed)
         self.timing, self.velocity = timing, velocity
-        self.rt, self.dark, self.wet = room_rt, dark, wet
+        self.rt, self.dark, self.wet, self.room_lu, self.soft = room_rt, dark, wet, room_lu, soft
         self.levels = levels or {}         # extra dB per instrument for this piece
         self.ev = []                       # (inst, sec, dur, key, vel, options)
 
@@ -667,6 +692,9 @@ class Score:
                 for kk, v2, dt in vv:
                     y = ins.note(kk, d, v2, self.rng, **o)
                     a = int((t + dt) * SR)
+                    if self.soft and ins.kind != "sus":
+                        y, lead = soften(y, 7. if ins.kind == "ring" else 11.)
+                        a = max(0, a - lead)
                     y = y[:n - a]
                     buf[a:a + len(y)] += y
             y, s = ins.channel(buf)
@@ -677,7 +705,12 @@ class Score:
                 st[name] = y * g
         ir = room(self.rt, dark=self.dark)
         rev = np.stack([signal.oaconvolve(wet[:, c], ir[:, c])[:n] for c in (0, 1)], 1)
-        out = dry + rev * self.wet * 1.6
+        gain = self.wet * 1.6
+        meter = pyloudnorm.Meter(SR)
+        if self.room_lu is not None:
+            gain = db(meter.integrated_loudness(dry) + self.room_lu - meter.integrated_loudness(rev))
+        self.room_measured = meter.integrated_loudness(rev * gain) - meter.integrated_loudness(dry)
+        out = dry + rev * gain
         # cut once the room has died away
         e = uniform_filter1d(np.abs(out).max(1), SR // 5)
         last = int(np.nonzero(e > e.max() * db(-52))[0][-1])
@@ -688,14 +721,18 @@ class Score:
         out[:200] *= np.linspace(0, 1, 200)[:, None]
         return (out, st) if stems else out
 
-    def master(self, path, lufs=-24., peak=-6., ride=.45, kbps=112, **kw):
-        x = master_bus(self.render(**kw), lufs, peak, ride)
+    def master(self, path, lufs=-24., peak=-6., ride=.45, kbps=112, narrow=False, **kw):
+        x = master_bus(self.render(**kw), lufs, peak, ride, narrow)
         save(path, x, kbps)
         return x
 
 
-def master_bus(x, lufs=-24., peak=-6., ride=.45):
+def master_bus(x, lufs=-24., peak=-6., ride=.45, narrow=False):
     x = signal.sosfilt(signal.butter(2, 30, "hp", fs=SR, output="sos"), x, axis=0)
+    if narrow:                                   # the lows in the middle, the rest not too wide
+        mid, side = x.mean(1), (x[:, 0] - x[:, 1]) / 2
+        side = signal.sosfilt(signal.butter(2, 170, "hp", fs=SR, output="sos"), side) * .75
+        x = np.stack([mid + side, mid - side], 1)
     if ride:
         x = level_ride(x, amount=ride)
     meter = pyloudnorm.Meter(SR)

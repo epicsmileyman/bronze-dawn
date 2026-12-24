@@ -382,14 +382,14 @@ every other side is beaten. The game won't start with everyone on one team.
 colour can only be used once; the host can recolour computer players). Your colour is used for every
 banner, awning, shield, sash, collar, fringe and plume on your buildings and people.
 
-Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`. All music and sound effects are
-synthesized (no samples): edit `tools/art/gen_audio.py` and run it to change them.
+Rounded shorelines come from `tools/art/gen_shore.py`, cursors from `tools/art/gen_cursors.py`. The sources
+of the music and sounds are in `sounds/CREDITS.md`.
 
-**Music and sounds.** Three calm tracks (harp, held chords, a reed flute and, in some, a soft frame drum;
-about 2.5-3.5 minutes each) play in turn with 20-45 seconds of quiet between them. Interface sounds are soft
-wooden taps and marimba notes, and a button that has its own sound doesn't click on top of it. Each has its
-own volume slider in Settings > Audio. The music is written as Ogg Vorbis (`sounds/music_1.ogg`...): add
-`music_4.ogg` and so on and they join the rotation.
+**Music and sounds.** Five calm pieces (harp, oud, low reed, lyre and clarinet, low strings; about 3 minutes
+each) and a menu theme, all our own melodies, played with recorded instruments. They are written out note by
+note in `tools/audio/calm.py` and rendered by `tools/audio/instruments.py` (needs the free sample libraries
+named in `sounds/CREDITS.md`) to `sounds/music_calm_1.ogg`... and `sounds/music_menu_1.ogg`. Each kind of
+sound has its own volume slider in Settings > Audio.
 
 **Founding a civilization:** everyone starts as **Wanderers**. Every research point you
 spend on upgrades earns a **civilization point** (no limit; the Upgrades window shows how many you have). At 15
